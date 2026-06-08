@@ -10,6 +10,7 @@ src/
   lib/
     sources/        SourceAdapter implementations and registry
     market/         units, liquidity, fees, wear, snapshot helpers
+    market/browser  asset summaries, category filters, source comparison, history helpers
     strategies/     3:1, cross-source flip, triangular and multi-hop scanners
     prediction/     EWMA, momentum, volatility, persistence scoring
     simulation/     dry-run and backtest engines
@@ -28,7 +29,8 @@ Data flow:
 4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured. The production cron path calls this automatically in `auto` mode.
 5. `runDryRun()` scans strategies from the latest state.
 6. `runBacktest()` replays historical fixture states or stored snapshots.
-7. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
+7. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views.
+8. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
 
 Postgres is the intended authoritative long-term store. The current warehouse foundation creates idempotent unique keys for source, league, realm, asset or pair, and snapshot hour. Local JSON/Blob remains a cache and fixture fallback rather than the long-term historical database.
 

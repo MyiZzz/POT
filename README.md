@@ -67,9 +67,16 @@ POT_PG_POOL_MAX=3
 
 The dashboard shows source health, last refresh, dry-run strategies, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade.
 
+The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price history, and related strategy links from the current snapshot cache.
+
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
 
 Operational status is available at `/api/ingestion`. It returns local/Blob cache counts, strategy/backtest cache status, public database migration counts, and table-count overview without exposing database URLs or raw connection errors.
+
+Market APIs:
+
+- `GET /api/market`
+- `GET /api/market/:assetId`
 
 ## Verification
 

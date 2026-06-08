@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Database, Languages, RefreshCw, ScanLine } from "lucide-react";
+import { BarChart3, BookOpen, Database, Languages, RefreshCw, ScanLine, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
@@ -6,7 +6,7 @@ import { localeHref, oppositeLocale, uiText } from "@/lib/i18n";
 
 type AppChromeProps = {
   locale: Locale;
-  active: "scanner" | "backtest" | "detail";
+  active: "scanner" | "backtest" | "detail" | "market";
   league?: string;
   updatedAt?: string;
   children: ReactNode;
@@ -20,6 +20,8 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
     requestedLanguageHref ??
     (active === "backtest"
       ? localeHref("/backtest", oppositeLocale(locale))
+      : active === "market"
+        ? localeHref("/market", oppositeLocale(locale))
       : localeHref("/", oppositeLocale(locale)));
 
   return (
@@ -44,6 +46,10 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
           <Link className={active === "backtest" ? "active" : ""} href={localeHref("/backtest", locale)}>
             <BarChart3 aria-hidden size={18} />
             <span>{t.backtest}</span>
+          </Link>
+          <Link className={active === "market" ? "active" : ""} href={localeHref("/market", locale)}>
+            <Search aria-hidden size={18} />
+            <span>Market</span>
           </Link>
           <a href="#sources">
             <Database aria-hidden size={18} />

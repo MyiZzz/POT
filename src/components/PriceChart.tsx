@@ -1,4 +1,4 @@
-export function PriceChart({ data }: { data: { time: string; equityEx: number }[] }) {
+export function PriceChart({ data, label = "Price chart" }: { data: { time: string; equityEx: number }[]; label?: string }) {
   if (data.length === 0) {
     return <div className="emptyChart">No chart data</div>;
   }
@@ -15,7 +15,7 @@ export function PriceChart({ data }: { data: { time: string; equityEx: number }[
   });
 
   return (
-    <svg className="priceChart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Backtest equity curve">
+    <svg className="priceChart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <polyline points={points.join(" ")} fill="none" stroke="currentColor" strokeWidth="3" />
       {data.map((point, index) => {
         const [x, y] = points[index].split(",").map(Number);

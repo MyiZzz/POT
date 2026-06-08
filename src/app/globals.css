@@ -554,6 +554,11 @@ td a:hover {
   background: #0c1a10;
 }
 
+.itemGlyph.quadrilateral {
+  color: var(--warning);
+  background: #1f1708;
+}
+
 .itemGlyph.multi_hop {
   color: var(--violet);
   background: #171121;
@@ -770,6 +775,50 @@ td a:hover {
 
 .noticeRecipe strong {
   color: var(--ink-strong);
+}
+
+.categoryStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 22px;
+}
+
+.categoryStrip a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  padding: 6px 10px;
+  text-decoration: none;
+  font-weight: 800;
+}
+
+.categoryStrip a.active,
+.categoryStrip a:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.categoryStrip small {
+  color: var(--faint);
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.marketFilters {
+  min-height: 74px;
+}
+
+.marketTable table {
+  min-width: 980px;
+}
+
+.compactTable table {
+  min-width: 520px;
 }
 
 @media (max-width: 1100px) {

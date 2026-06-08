@@ -1,0 +1,200 @@
+import { runDryRun } from "@/lib/simulation/dryRun";
+import { loadMarketState } from "@/lib/storage";
+import type { MarketSnapshot, MarketState, PricePoint, Strategy } from "@/lib/types";
+
+export type MarketPriceUnit = "ex" | "div" | "chaos";
+
+export type MarketAssetSummary = {
+  assetKey: string;
+  sourceId: string;
+  assetId: string;
+  assetName: string;
+  category: string;
+  latestCapturedAt: string;
+  priceEx: number;
+  priceDiv: number | null;
+  priceChaos: number | null;
+  volume24h: number | null;
+  supply: number | null;
+  demand: number | null;
+  confidence: number;
+  sourceCount: number;
+  sourceIds: string[];
+  history: PricePoint[];
+};
+
+export type SourceComparison = {
+  sourceId: string;
+  assetId: string;
+  capturedAt: string;
+  priceEx: number;
+  priceDiv: number | null;
+  priceChaos: number | null;
+  volume24h: number | null;
+  confidence: number;
+};
+
+export type MarketAssetDetail = MarketAssetSummary & {
+  sourceComparisons: SourceComparison[];
+  relatedStrategies: Strategy[];
+};
+
+export type MarketBrowserData = {
+  state: MarketState;
+  assets: MarketAssetSummary[];
+  categories: { category: string; count: number }[];
+};
+
+function normalizeName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function marketAssetKey(snapshot: Pick<MarketSnapshot, "sourceId" | "assetId">): string {
+  return `${snapshot.sourceId}:${snapshot.assetId}`;
+}
+
+function groupKey(snapshot: MarketSnapshot): string {
+  return `${normalizeName(snapshot.assetName)}:${snapshot.category}`;
+}
+
+function latestSnapshot(snapshots: MarketSnapshot[]): MarketSnapshot {
+  return [...snapshots].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0];
+}
+
+function historyFromSnapshots(snapshots: MarketSnapshot[]): PricePoint[] {
+  const points = snapshots.flatMap((snapshot) =>
+    snapshot.history?.length
+      ? snapshot.history
+      : [{ time: snapshot.capturedAt, priceEx: snapshot.priceEx, quantity: snapshot.supply }],
+  );
+  const byTime = new Map<string, PricePoint>();
+  for (const point of points) {
+    byTime.set(point.time, point);
+  }
+  return [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+}
+
+export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] {
+  const groups = new Map<string, MarketSnapshot[]>();
+  for (const snapshot of state.snapshots) {
+    const snapshots = groups.get(groupKey(snapshot)) ?? [];
+    groups.set(groupKey(snapshot), [...snapshots, snapshot]);
+  }
+
+  return [...groups.values()]
+    .map((snapshots) => {
+      const latest = latestSnapshot(snapshots);
+      const sourceIds = [...new Set(snapshots.map((snapshot) => snapshot.sourceId))].sort();
+      return {
+        assetKey: marketAssetKey(latest),
+        sourceId: latest.sourceId,
+        assetId: latest.assetId,
+        assetName: latest.assetName,
+        category: latest.category,
+        latestCapturedAt: latest.capturedAt,
+        priceEx: latest.priceEx,
+        priceDiv: latest.priceDiv ?? null,
+        priceChaos: latest.priceChaos ?? null,
+        volume24h: latest.volume24h ?? null,
+        supply: latest.supply ?? null,
+        demand: latest.demand ?? null,
+        confidence: latest.confidence,
+        sourceCount: sourceIds.length,
+        sourceIds,
+        history: historyFromSnapshots(snapshots),
+      };
+    })
+    .sort((a, b) => {
+      const volumeDelta = (b.volume24h ?? 0) - (a.volume24h ?? 0);
+      if (Math.abs(volumeDelta) > 0.001) {
+        return volumeDelta;
+      }
+      return a.assetName.localeCompare(b.assetName);
+    });
+}
+
+export function marketCategories(assets: MarketAssetSummary[]): { category: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const asset of assets) {
+    counts.set(asset.category, (counts.get(asset.category) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+}
+
+export function filterMarketAssets(
+  assets: MarketAssetSummary[],
+  options: { category?: string; query?: string },
+): MarketAssetSummary[] {
+  const query = options.query?.trim().toLowerCase();
+  return assets.filter((asset) => {
+    if (options.category && asset.category !== options.category) {
+      return false;
+    }
+    if (query && !asset.assetName.toLowerCase().includes(query) && !asset.assetId.toLowerCase().includes(query)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function parseMarketPriceUnit(value: string | string[] | undefined): MarketPriceUnit {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === "div" || raw === "chaos" ? raw : "ex";
+}
+
+export function priceInUnit(asset: Pick<MarketAssetSummary, "priceEx" | "priceDiv" | "priceChaos">, unit: MarketPriceUnit): number | null {
+  if (unit === "div") {
+    return asset.priceDiv;
+  }
+  if (unit === "chaos") {
+    return asset.priceChaos;
+  }
+  return asset.priceEx;
+}
+
+export function findMarketAssetDetail(
+  state: MarketState,
+  assetKey: string,
+  strategies: Strategy[] = runDryRun(state, { top: 80, minRoi: 0.02, minLiquidity: 10 }).strategies,
+): MarketAssetDetail | null {
+  const assets = summarizeMarketAssets(state);
+  const asset = assets.find((candidate) => candidate.assetKey === assetKey);
+  if (!asset) {
+    return null;
+  }
+  const normalized = normalizeName(asset.assetName);
+  const sourceComparisons = state.snapshots
+    .filter((snapshot) => normalizeName(snapshot.assetName) === normalized && snapshot.category === asset.category)
+    .map((snapshot) => ({
+      sourceId: snapshot.sourceId,
+      assetId: snapshot.assetId,
+      capturedAt: snapshot.capturedAt,
+      priceEx: snapshot.priceEx,
+      priceDiv: snapshot.priceDiv ?? null,
+      priceChaos: snapshot.priceChaos ?? null,
+      volume24h: snapshot.volume24h ?? null,
+      confidence: snapshot.confidence,
+    }))
+    .sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+  const relatedStrategies = strategies.filter((strategy) =>
+    strategy.sourceRefs.some((ref) => ref.assetId === asset.assetId || normalizeName(ref.assetName ?? "") === normalized),
+  );
+
+  return {
+    ...asset,
+    sourceComparisons,
+    relatedStrategies,
+  };
+}
+
+export async function getMarketBrowserData(): Promise<MarketBrowserData> {
+  const state = await loadMarketState(true);
+  const assets = summarizeMarketAssets(state);
+  return {
+    state,
+    assets,
+    categories: marketCategories(assets),
+  };
+}
