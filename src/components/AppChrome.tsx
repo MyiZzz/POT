@@ -6,7 +6,7 @@ import { localeHref, oppositeLocale, uiText } from "@/lib/i18n";
 
 type AppChromeProps = {
   locale: Locale;
-  active: "scanner" | "backtest" | "detail" | "market" | "quant";
+  active: "scanner" | "backtest" | "detail" | "market" | "quant" | "sources";
   league?: string;
   updatedAt?: string;
   children: ReactNode;
@@ -24,6 +24,8 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
         ? localeHref("/market", oppositeLocale(locale))
         : active === "quant"
           ? localeHref("/quant", oppositeLocale(locale))
+          : active === "sources"
+            ? localeHref("/sources", oppositeLocale(locale))
       : localeHref("/", oppositeLocale(locale)));
 
   return (
@@ -57,10 +59,10 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
             <TrendingUp aria-hidden size={18} />
             <span>Quant</span>
           </Link>
-          <a href="#sources">
+          <Link className={active === "sources" ? "active" : ""} href={localeHref("/sources", locale)}>
             <Database aria-hidden size={18} />
             <span>{t.sourceHealth}</span>
-          </a>
+          </Link>
           <a href="#guide">
             <BookOpen aria-hidden size={18} />
             <span>{t.guides}</span>

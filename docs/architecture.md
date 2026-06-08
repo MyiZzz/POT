@@ -4,7 +4,7 @@ The repository is a TypeScript-first Next.js App Router project.
 
 ```text
 src/
-  app/              Next.js pages and API routes
+  app/              Next.js pages and API routes, including dashboard/scanner aliases, sources, market, quant, and backtest
   cli/              Node/tsx CLI entrypoint
   components/       dashboard and detail UI
   lib/
@@ -31,7 +31,8 @@ Data flow:
 5. `runDryRun()` scans strategies from the latest state.
 6. `runBacktest()` replays historical fixture states or stored snapshots.
 7. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views.
-8. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
+8. `/sources` renders source health, local cache audit counts, raw samples, and redacted warehouse readiness from the same state and ingestion status helpers.
+9. CLI and Web UI render the same `Strategy`, `BacktestResult`, and quant report schemas.
 
 Postgres is the intended authoritative long-term store. The current warehouse foundation creates idempotent unique keys for source, league, realm, asset or pair, and snapshot hour. Local JSON/Blob remains a cache and fixture fallback rather than the long-term historical database.
 
