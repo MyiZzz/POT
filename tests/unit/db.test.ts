@@ -13,9 +13,12 @@ import {
 import { buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
+import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { toPublicDatabaseStatus } from "@/lib/ingestion/status";
+import { runQuantSignalBacktest } from "@/lib/quant/backtest";
+import { buildQuantSignalReport } from "@/lib/quant/signals";
 
 class RecordingClient implements Queryable {
   queries: string[] = [];
@@ -262,6 +265,34 @@ describe("Postgres warehouse foundation", () => {
     expect(state.recipes.length).toBeGreaterThan(0);
     expect(stormRune?.history?.length).toBeGreaterThan(0);
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
+  });
+
+  it("persists quant signal runs into research warehouse tables", async () => {
+    const client = new RecordingClient();
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 12 });
+    const result = await persistQuantSignalReportWithClient(client, report);
+    const sql = client.queries.join("\n");
+
+    expect(result.signals).toBe(report.signals.length);
+    expect(result.runId).toContain("quant:");
+    expect(sql).toContain("INSERT INTO quant_signal_runs");
+    expect(sql).toContain("INSERT INTO quant_signals");
+    expect(sql).toContain("INSERT INTO assets");
+    expect(sql).toContain("ON CONFLICT (signal_id) DO UPDATE");
+  });
+
+  it("persists quant backtest runs and trades into research warehouse tables", async () => {
+    const client = new RecordingClient();
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 12, maxWindows: 5 });
+    const result = await persistQuantBacktestWithClient(client, report);
+    const sql = client.queries.join("\n");
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(result.trades).toBe(report.trades.length);
+    expect(result.runId).toContain("quant-backtest:");
+    expect(sql).toContain("INSERT INTO backtest_runs");
+    expect(sql).toContain("INSERT INTO backtest_trades");
+    expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
   });
 
   it("redacts database details from public ingestion status", () => {

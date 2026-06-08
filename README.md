@@ -40,8 +40,8 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `sync pull --from remote`: reads the latest warehouse snapshot into a local `MarketState` summary. Add `--write` to overwrite the local cache after review.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
-- `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history.
-- `quant backtest`: replays quant signals at T and evaluates them against later prices without using future history in the signal ranking.
+- `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history; `--persist-postgres` upserts signal runs when `DATABASE_URL` is configured.
+- `quant backtest`: replays quant signals at T and evaluates them against later prices without using future history in the signal ranking; `--persist-postgres` stores replay runs and trades when `DATABASE_URL` is configured.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 

@@ -11,11 +11,15 @@ import {
   getDatabaseStatus,
   hasDatabaseUrl,
   pullMarketStateFromPostgres,
+  persistQuantBacktestToPostgres,
+  persistQuantSignalReportToPostgres,
   persistMarketStateToPostgres,
   type DataAuditResult,
   type DatabaseStatus,
   type MigrationApplyResult,
   type PersistMarketStateResult,
+  type PersistQuantBacktestResult,
+  type PersistQuantSignalReportResult,
 } from "@/lib/db";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -44,6 +48,11 @@ type SyncPullResult = {
   wrote: boolean;
   audit?: ReturnType<typeof auditLocalMarketState>;
   errorMessage?: string;
+};
+
+type PersistAttempt<T> = T | {
+  skipped: true;
+  reason: string;
 };
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
@@ -206,6 +215,37 @@ function syncPullMarkdown(result: SyncPullResult): string {
     .join("\n");
 }
 
+function shouldPersistPostgres(args: string[]): boolean {
+  return hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres";
+}
+
+function skippedPersist(): PersistAttempt<never> {
+  return {
+    skipped: true,
+    reason: "DATABASE_URL is not configured.",
+  };
+}
+
+function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQuantSignalReportResult | PersistQuantBacktestResult>): string {
+  if ("skipped" in result) {
+    return [
+      `# ${label} Persist`,
+      "",
+      "- skipped: yes",
+      `- reason: ${result.reason}`,
+    ].join("\n");
+  }
+  const rows = "signals" in result ? result.signals : result.trades;
+  const rowLabel = "signals" in result ? "signals" : "trades";
+  return [
+    `# ${label} Persist`,
+    "",
+    "- skipped: no",
+    `- run id: ${result.runId}`,
+    `- ${rowLabel}: ${rows}`,
+  ].join("\n");
+}
+
 async function run(): Promise<void> {
   const args = process.argv.slice(2);
   const group = args[0];
@@ -236,7 +276,7 @@ async function run(): Promise<void> {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     await saveMarketState(state);
     let persistResult: PersistMarketStateResult | null = null;
-    if (hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres") {
+    if (shouldPersistPostgres(args)) {
       persistResult = await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual");
     }
     if (format === "json") {
@@ -361,12 +401,19 @@ async function run(): Promise<void> {
       top: numberArg(args, "--top", 120),
       category: argValue(args, "--category"),
     });
+    const persistResult: PersistAttempt<PersistQuantSignalReportResult> | null = shouldPersistPostgres(args)
+      ? hasDatabaseUrl() ? await persistQuantSignalReportToPostgres(report) : skippedPersist()
+      : null;
     if (format === "json") {
-      print(toJson(report));
+      print(toJson(persistResult ? { report, persistResult } : report));
     } else if (format === "csv") {
       print(quantSignalCsv(report));
     } else {
       print(quantSignalMarkdown(report));
+      if (persistResult) {
+        print("");
+        print(persistAttemptMarkdown("Quant Signal", persistResult));
+      }
     }
     return;
   }
@@ -380,12 +427,19 @@ async function run(): Promise<void> {
       maxWindows: numberArg(args, "--max-windows", 12),
       category: argValue(args, "--category"),
     });
+    const persistResult: PersistAttempt<PersistQuantBacktestResult> | null = shouldPersistPostgres(args)
+      ? hasDatabaseUrl() ? await persistQuantBacktestToPostgres(report) : skippedPersist()
+      : null;
     if (format === "json") {
-      print(toJson(report));
+      print(toJson(persistResult ? { report, persistResult } : report));
     } else if (format === "csv") {
       print(quantBacktestCsv(report));
     } else {
       print(quantBacktestMarkdown(report));
+      if (persistResult) {
+        print("");
+        print(persistAttemptMarkdown("Quant Backtest", persistResult));
+      }
     }
     return;
   }
@@ -425,8 +479,8 @@ Usage:
   npm run cli -- sync pull --from remote [--write] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
-  npm run cli -- quant scan --top 120 --format markdown|json|csv
-  npm run cli -- quant backtest --top 80 --horizon-hours 1 --format markdown|json|csv
+  npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
+  npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report --refresh --top 20 --format markdown|json
 
