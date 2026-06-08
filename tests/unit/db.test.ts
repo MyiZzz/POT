@@ -3,11 +3,15 @@ import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import {
   assetRowsFromMarketState,
   canonicalAssetId,
+  exchangePairRowsFromState,
   marketSnapshotRowsFromState,
   rawSampleHash,
+  rawSampleRowsFromState,
   snapshotHour,
+  sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
 import { buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
+import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
@@ -20,6 +24,83 @@ class RecordingClient implements Queryable {
     this.queries.push(sql);
     if (sql.includes("SELECT id FROM pot_schema_migrations")) {
       return { rows: [{ id: MIGRATIONS[0].id }] as T[], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  }
+}
+
+class WarehouseReadClient implements Queryable {
+  async query<T = Record<string, unknown>>(sql: string): Promise<{ rows: T[]; rowCount: number | null }> {
+    const assets = new Map(assetRowsFromMarketState(fixtureMarketState).map((row) => [row.canonicalAssetId, row]));
+    if (sql.includes("max(snapshot_hour)")) {
+      return {
+        rows: [{ latest_snapshot_hour: auditLocalMarketState(fixtureMarketState).snapshotHours[0] }] as T[],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes("FROM market_snapshots_hourly m")) {
+      const rows = marketSnapshotRowsFromState(fixtureMarketState).map((row) => ({
+        source_id: row.sourceId,
+        league: row.league,
+        realm: row.realm,
+        asset_id: row.assetId,
+        asset_name: assets.get(row.canonicalAssetId)?.displayName ?? row.assetId,
+        category: assets.get(row.canonicalAssetId)?.category ?? "unknown",
+        captured_at: row.capturedAt,
+        price_ex: String(row.priceEx),
+        price_div: row.priceDiv,
+        price_chaos: row.priceChaos,
+        volume: row.volume,
+        stock: row.stock,
+        demand: row.demand,
+        confidence: row.confidence,
+        raw_json: row.rawJson,
+      }));
+      return { rows: rows as T[], rowCount: rows.length };
+    }
+    if (sql.includes("FROM exchange_pairs_hourly e")) {
+      const rows = exchangePairRowsFromState(fixtureMarketState).map((row) => ({
+        source_id: row.sourceId,
+        league: row.league,
+        realm: row.realm,
+        from_asset_id: row.fromAssetId,
+        to_asset_id: row.toAssetId,
+        from_asset_name: assets.get(row.fromCanonicalAssetId)?.displayName ?? row.fromAssetId,
+        to_asset_name: assets.get(row.toCanonicalAssetId)?.displayName ?? row.toAssetId,
+        captured_at: row.capturedAt,
+        rate: row.rate,
+        volume: row.volume,
+        stock: row.stock,
+        gold_cost: row.goldCost,
+        confidence: row.confidence,
+        raw_json: row.rawJson,
+      }));
+      return { rows: rows as T[], rowCount: rows.length };
+    }
+    if (sql.includes("FROM source_health")) {
+      const rows = sourceHealthRowsFromState(fixtureMarketState).map((row) => ({
+        source_id: row.sourceId,
+        status: row.status,
+        checked_at: row.lastCheckedAt,
+        last_success_at: row.lastSuccessAt ?? null,
+        last_failure_at: row.lastFailureAt ?? null,
+        freshness_minutes: row.freshnessMinutes,
+        rate_limit_policy: row.rateLimitPolicy,
+        sample_item_count: row.sampleItemCount,
+        endpoint: row.endpoint ?? null,
+        error_message: row.errorMessage ?? null,
+      }));
+      return { rows: rows as T[], rowCount: rows.length };
+    }
+    if (sql.includes("FROM raw_samples")) {
+      const rows = rawSampleRowsFromState(fixtureMarketState).map((row) => ({
+        source_id: row.sourceId,
+        captured_at: row.capturedAt,
+        endpoint: row.endpoint,
+        status_code: row.statusCode ?? null,
+        excerpt: row.excerpt,
+      }));
+      return { rows: rows as T[], rowCount: rows.length };
     }
     return { rows: [], rowCount: 0 };
   }
@@ -167,6 +248,20 @@ describe("Postgres warehouse foundation", () => {
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour)");
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
     expect(firstSql).toContain("ON CONFLICT (sample_hash) DO NOTHING");
+  });
+
+  it("pulls a rebuildable market state from Postgres warehouse rows", async () => {
+    const state = await pullMarketStateWithClient(new WarehouseReadClient());
+    const stormRune = state.snapshots.find((snapshot) => snapshot.assetName === "Storm Rune");
+
+    expect(state.refreshedAt).toBe(fixtureMarketState.refreshedAt);
+    expect(state.snapshots.length).toBe(fixtureMarketState.snapshots.length);
+    expect(state.exchangeEdges.length).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(state.rawSamples.length).toBe(fixtureMarketState.rawSamples.length);
+    expect(state.sourceHealth.length).toBe(fixtureMarketState.sourceHealth.length);
+    expect(state.recipes.length).toBeGreaterThan(0);
+    expect(stormRune?.history?.length).toBeGreaterThan(0);
+    expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
   });
 
   it("redacts database details from public ingestion status", () => {

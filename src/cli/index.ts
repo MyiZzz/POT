@@ -6,8 +6,11 @@ import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
   applyMigrations,
+  auditLocalMarketState,
   auditMarketState,
   getDatabaseStatus,
+  hasDatabaseUrl,
+  pullMarketStateFromPostgres,
   persistMarketStateToPostgres,
   type DataAuditResult,
   type DatabaseStatus,
@@ -34,6 +37,14 @@ loadEnv({ path: ".env.local", override: false, quiet: true });
 loadEnv({ path: ".env", override: false, quiet: true });
 
 type Format = "markdown" | "json" | "csv";
+
+type SyncPullResult = {
+  ok: boolean;
+  source: "remote";
+  wrote: boolean;
+  audit?: ReturnType<typeof auditLocalMarketState>;
+  errorMessage?: string;
+};
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
@@ -174,6 +185,27 @@ function persistResultMarkdown(result: PersistMarketStateResult): string {
   ].join("\n");
 }
 
+function syncPullMarkdown(result: SyncPullResult): string {
+  return [
+    "# Sync Pull",
+    "",
+    `- ok: ${result.ok ? "yes" : "no"}`,
+    `- source: ${result.source}`,
+    `- wrote local cache: ${result.wrote ? "yes" : "no"}`,
+    result.errorMessage ? `- error: ${result.errorMessage}` : null,
+    result.audit ? "" : null,
+    result.audit ? "## Pulled Cache Audit" : null,
+    result.audit ? `- refreshed at: ${result.audit.refreshedAt}` : null,
+    result.audit ? `- assets: ${result.audit.assets}` : null,
+    result.audit ? `- market snapshots: ${result.audit.marketSnapshots}` : null,
+    result.audit ? `- exchange pairs: ${result.audit.exchangePairs}` : null,
+    result.audit ? `- raw samples: ${result.audit.rawSamples}` : null,
+    result.audit ? `- source health rows: ${result.audit.sourceHealth}` : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}
+
 async function run(): Promise<void> {
   const args = process.argv.slice(2);
   const group = args[0];
@@ -231,6 +263,43 @@ async function run(): Promise<void> {
     const state = await loadMarketState(true);
     const result = await auditMarketState(state, true);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
+    return;
+  }
+
+  if (group === "sync" && action === "pull") {
+    const source = argValue(args, "--from");
+    const write = hasFlag(args, "--write");
+    if (source !== "remote") {
+      print("sync pull requires --from remote.");
+      process.exitCode = 1;
+      return;
+    }
+    if (!hasDatabaseUrl()) {
+      const result: SyncPullResult = {
+        ok: false,
+        source: "remote",
+        wrote: false,
+        errorMessage: "DATABASE_URL is not configured.",
+      };
+      print(format === "json" ? toJson(result) : syncPullMarkdown(result));
+      return;
+    }
+    const state = await pullMarketStateFromPostgres({
+      league,
+      realm,
+      since: argValue(args, "--since"),
+      until: argValue(args, "--until"),
+    });
+    if (write) {
+      await saveMarketState(state);
+    }
+    const result: SyncPullResult = {
+      ok: true,
+      source: "remote",
+      wrote: write,
+      audit: auditLocalMarketState(state),
+    };
+    print(format === "json" ? toJson(result) : syncPullMarkdown(result));
     return;
   }
 
@@ -353,6 +422,7 @@ Usage:
   npm run cli -- data refresh --persist-postgres
   npm run cli -- data audit [--remote] [--format markdown|json]
   npm run cli -- sync status [--format markdown|json]
+  npm run cli -- sync pull --from remote [--write] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 --format markdown|json|csv

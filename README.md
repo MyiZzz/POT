@@ -37,6 +37,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres. This requires `DATABASE_URL`.
 - `data audit`: reports local cache counts, source status, snapshot hours, and optional local/remote warehouse comparison with `--remote`.
 - `sync status`: runs the same read-only local/remote warehouse comparison without modifying local cache files.
+- `sync pull --from remote`: reads the latest warehouse snapshot into a local `MarketState` summary. Add `--write` to overwrite the local cache after review.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history.

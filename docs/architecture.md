@@ -18,7 +18,7 @@ src/
     simulation/     dry-run and backtest engines
     reports/        markdown, json, csv output
     storage/        local file and Vercel Blob cache
-    db/             Postgres schema, migrations, warehouse upserts, audits
+    db/             Postgres schema, migrations, warehouse upserts, pull/rebuild, audits
 ```
 
 Core logic lives in `src/lib`, so CLI, API routes, tests, and server-rendered UI all call the same code. Page components do not contain strategy math.
@@ -29,11 +29,12 @@ Data flow:
 2. `refreshMarketData()` merges snapshots, exchange edges, raw samples, source health, and static recipe rules.
 3. `saveMarketState()` writes local JSON or Vercel Blob cache for the dashboard.
 4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured. The production cron path calls this automatically in `auto` mode.
-5. `runDryRun()` scans strategies from the latest state.
-6. `runBacktest()` replays historical fixture states or stored snapshots.
-7. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views, then enrich asset details with quant signals, volume history, raw source refs, and related strategies.
-8. `/sources` renders source health, local cache audit counts, raw samples, and redacted warehouse readiness from the same state and ingestion status helpers.
-9. CLI and Web UI render the same `Strategy`, `BacktestResult`, and quant report schemas.
+5. `pullMarketStateFromPostgres()` can rebuild a local `MarketState` from the remote warehouse once Cloud Postgres is configured.
+6. `runDryRun()` scans strategies from the latest state.
+7. `runBacktest()` replays historical fixture states or stored snapshots.
+8. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views, then enrich asset details with quant signals, volume history, raw source refs, and related strategies.
+9. `/sources` renders source health, local cache audit counts, raw samples, and redacted warehouse readiness from the same state and ingestion status helpers.
+10. CLI and Web UI render the same `Strategy`, `BacktestResult`, and quant report schemas.
 
 Postgres is the intended authoritative long-term store. The current warehouse foundation creates idempotent unique keys for source, league, realm, asset or pair, and snapshot hour. Local JSON/Blob remains a cache and fixture fallback rather than the long-term historical database.
 
