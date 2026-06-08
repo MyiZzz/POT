@@ -1,9 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { refreshMarketCache } from "@/lib/refresh/marketCache";
 
-export async function POST(request: NextRequest) {
-  const force = request.nextUrl.searchParams.get("force") === "1";
-  const result = await refreshMarketCache({ force, allowFixtureFallback: true, includeBacktest: true });
+export async function POST() {
+  const result = await refreshMarketCache({ allowFixtureFallback: true, includeBacktest: true });
   return NextResponse.json({
     ok: true,
     refreshed: result.refreshed,
