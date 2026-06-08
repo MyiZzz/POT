@@ -13,7 +13,7 @@ BLOB_READ_WRITE_TOKEN=<Vercel Blob read/write token>
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
 
-## Cron
+## Hourly Refresh
 
 The cron endpoint is:
 
@@ -21,20 +21,16 @@ The cron endpoint is:
 GET /api/cron/refresh
 ```
 
-Vercel Cron sends `Authorization: Bearer $CRON_SECRET` automatically when `CRON_SECRET` is configured. The endpoint refreshes market data, recomputes dry-run strategies, updates the backtest cache, and never executes trades.
+The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market data, recomputes dry-run strategies, updates the backtest cache, and never executes trades.
 
-Hourly cron is configured in `vercel.json`:
+This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
 
-```json
-{
-  "crons": [
-    {
-      "path": "/api/cron/refresh",
-      "schedule": "0 * * * *"
-    }
-  ]
-}
+```text
+CRON_SECRET=<same value as the Vercel production CRON_SECRET>
+REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
+
+If the Vercel project is upgraded to Pro, the same endpoint can be moved back to Vercel Cron with an hourly `0 * * * *` schedule.
 
 ## Persistence
 

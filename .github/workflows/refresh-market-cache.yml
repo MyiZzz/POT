@@ -1,0 +1,22 @@
+name: Refresh Market Cache
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Refresh production cache
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          REFRESH_URL: ${{ secrets.REFRESH_URL }}
+        run: |
+          test -n "$CRON_SECRET"
+          test -n "$REFRESH_URL"
+          curl --fail --show-error --silent \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${REFRESH_URL}/api/cron/refresh?force=1"
