@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Activity, BarChart3, Gauge, TrendingUp } from "lucide-react";
 import { AppChrome } from "@/components/AppChrome";
+import { PriceChart } from "@/components/PriceChart";
+import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { loadMarketState } from "@/lib/storage";
 import { assetNameLabel, localeHref, resolveLocale } from "@/lib/i18n";
@@ -11,6 +13,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
   const locale = resolveLocale(params);
   const state = await loadMarketState(true);
   const report = buildQuantSignalReport(state, { top: 120 });
+  const backtest = runQuantSignalBacktest({ state, top: 80, horizonHours: 1, maxWindows: 12 });
   const accumulateCount = report.byLabel["Accumulate Candidate"];
   const avoidCount = report.byLabel["Avoid / Distribution Risk"];
 
@@ -84,6 +87,53 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
               <tbody>
                 {Object.entries(report.byLabel).map(([label, count]) => (
                   <tr key={label}><td>{label}</td><td>{count}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section className="twoColumn">
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Signal replay</p>
+              <h2>Historical behavior</h2>
+            </div>
+          </div>
+          <div className="kpiGrid wide">
+            <div><small>win rate</small><strong>{percent(backtest.winRate)}</strong></div>
+            <div><small>avg return</small><strong>{percent(backtest.averageReturn)}</strong></div>
+            <div><small>median return</small><strong>{percent(backtest.medianReturn)}</strong></div>
+            <div><small>drawdown</small><strong>{percent(backtest.maxDrawdown)}</strong></div>
+            <div><small>turnover</small><strong>{percent(backtest.turnover)}</strong></div>
+            <div><small>false positives</small><strong>{percent(backtest.falsePositiveRateProxy)}</strong></div>
+          </div>
+          <PriceChart data={backtest.equityCurve.map((point) => ({ time: point.time, equityEx: point.equity }))} label="quant signal replay equity" />
+          <p className="muted">{backtest.notes.join(" ")}</p>
+        </article>
+
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Backtest families</p>
+              <h2>T+1 signal outcomes</h2>
+            </div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Family</th><th>Count</th><th>Win</th><th>Avg</th></tr>
+              </thead>
+              <tbody>
+                {Object.entries(backtest.byFamily).map(([family, stats]) => (
+                  <tr key={family}>
+                    <td>{family}</td>
+                    <td>{stats.count}</td>
+                    <td>{percent(stats.winRate)}</td>
+                    <td>{percent(stats.averageReturn)}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>

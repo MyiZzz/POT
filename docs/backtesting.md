@@ -11,6 +11,12 @@ Rules:
 
 Fixture data is intentionally small so tests work offline. Production-grade backtesting should import more historical snapshots before using the metrics for capital decisions.
 
+## Quant signal replay
+
+`npm run cli -- quant backtest` derives a sequence of historical market states from the current cache history. For each timestamp T, every snapshot history is truncated to prices at or before T before quant signals are generated. Signals are then evaluated against T+N prices, which keeps ranking separate from future outcomes.
+
+The report includes win rate, average and median direction-adjusted return, drawdown, turnover, liquidity impact proxy, false-positive proxy, and by-category / by-family performance. Until Cloud Postgres history is configured, this remains a cache-backed replay rather than authoritative season-level research.
+
 Known limitations:
 
 - Fill model is conservative but still simplified.

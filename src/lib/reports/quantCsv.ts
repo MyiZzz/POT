@@ -1,3 +1,4 @@
+import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 
 function cell(value: unknown): string {
@@ -27,6 +28,38 @@ export function quantSignalCsv(report: QuantSignalReport): string {
     signal.confidence,
     signal.horizon,
     signal.reasons.join(" | "),
+  ]);
+  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
+  const header = [
+    "signal_id",
+    "asset_name",
+    "category",
+    "family",
+    "label",
+    "opened_at",
+    "closed_at",
+    "realized_return",
+    "direction_adjusted_return",
+    "outcome",
+    "liquidity_impact_proxy",
+    "reason",
+  ];
+  const rows = report.trades.map((trade) => [
+    trade.signalId,
+    trade.assetName,
+    trade.category,
+    trade.family,
+    trade.label,
+    trade.openedAt,
+    trade.closedAt,
+    trade.realizedReturn,
+    trade.directionAdjustedReturn,
+    trade.outcome,
+    trade.liquidityImpactProxy,
+    trade.reason,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

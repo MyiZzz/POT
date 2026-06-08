@@ -39,6 +39,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history.
+- `quant backtest`: replays quant signals at T and evaluates them against later prices without using future history in the signal ranking.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
@@ -70,7 +71,7 @@ The dashboard shows source health, last refresh, dry-run strategies, strategy de
 
 The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price history, and related strategy links from the current snapshot cache.
 
-The quant page is available at `/quant`. It shows trend, mean-reversion, volume, relative-strength, volatility, season-phase, and cross-source disagreement signals. The same report is available through `GET /api/quant`.
+The quant page is available at `/quant`. It shows trend, mean-reversion, volume, relative-strength, volatility, season-phase, and cross-source disagreement signals, plus a T+1 signal replay summary. Current signals are available through `GET /api/quant`; replay metrics are available through `GET /api/quant/backtest`.
 
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
 
@@ -81,6 +82,7 @@ Market APIs:
 - `GET /api/market`
 - `GET /api/market/:assetId`
 - `GET /api/quant`
+- `GET /api/quant/backtest`
 
 ## Verification
 

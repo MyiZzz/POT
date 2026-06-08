@@ -1,9 +1,9 @@
 import { config as loadEnv } from "dotenv";
-import { backtestMarkdown, quantSignalMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
-import { quantSignalCsv } from "@/lib/reports/quantCsv";
+import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
   applyMigrations,
   auditMarketState,
@@ -18,6 +18,7 @@ import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import {
   loadLatestBacktest,
@@ -275,6 +276,25 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "quant" && action === "backtest") {
+    const state = await loadMarketState(true);
+    const report = runQuantSignalBacktest({
+      state,
+      top: numberArg(args, "--top", 80),
+      horizonHours: numberArg(args, "--horizon-hours", 1),
+      maxWindows: numberArg(args, "--max-windows", 12),
+      category: argValue(args, "--category"),
+    });
+    if (format === "json") {
+      print(toJson(report));
+    } else if (format === "csv") {
+      print(quantBacktestCsv(report));
+    } else {
+      print(quantBacktestMarkdown(report));
+    }
+    return;
+  }
+
   if (group === "report") {
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
@@ -309,6 +329,7 @@ Usage:
   npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 --format markdown|json|csv
+  npm run cli -- quant backtest --top 80 --horizon-hours 1 --format markdown|json|csv
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report --refresh --top 20 --format markdown|json
 

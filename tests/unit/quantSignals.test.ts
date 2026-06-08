@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { quantSignalCsv } from "@/lib/reports/quantCsv";
-import { quantSignalMarkdown } from "@/lib/reports/markdown";
+import { buildQuantBacktestStatesFromMarketState, runQuantSignalBacktest } from "@/lib/quant/backtest";
+import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
+import { quantBacktestMarkdown, quantSignalMarkdown } from "@/lib/reports/markdown";
 import { buildQuantSignalReport, type QuantSignalFamily, type QuantSignalLabel } from "@/lib/quant/signals";
 
 describe("quant signal report", () => {
@@ -59,5 +60,56 @@ describe("quant signal report", () => {
     expect(markdown).toContain("trend_momentum");
     expect(csv.split("\n")[0]).toContain("asset_name");
     expect(csv).toContain("relative_strength");
+  });
+
+  it("derives backtest states without future history leakage", () => {
+    const states = buildQuantBacktestStatesFromMarketState(fixtureMarketState);
+
+    expect(states.length).toBeGreaterThan(2);
+    for (const state of states) {
+      const cutoff = Date.parse(state.refreshedAt);
+      for (const snapshot of state.snapshots) {
+        for (const point of snapshot.history ?? []) {
+          expect(Date.parse(point.time)).toBeLessThanOrEqual(cutoff);
+        }
+      }
+    }
+  });
+
+  it("backtests quant signals with required performance metrics", () => {
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 20, horizonHours: 1 });
+
+    expect(report.signalsEvaluated).toBeGreaterThan(0);
+    expect(report.winRate).toBeGreaterThanOrEqual(0);
+    expect(report.winRate).toBeLessThanOrEqual(1);
+    expect(report.falsePositiveRateProxy).toBeGreaterThanOrEqual(0);
+    expect(report.falsePositiveRateProxy).toBeLessThanOrEqual(1);
+    expect(report.maxDrawdown).toBeGreaterThanOrEqual(0);
+    expect(report.turnover).toBeGreaterThanOrEqual(0);
+    expect(report.liquidityImpactProxy).toBeGreaterThanOrEqual(0);
+    expect(Object.keys(report.byCategory).length).toBeGreaterThan(0);
+    expect(report.byFamily.trend_momentum.count).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => Date.parse(trade.openedAt) < Date.parse(trade.closedAt))).toBe(true);
+  });
+
+  it("uses horizon hours as a real time threshold", () => {
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 5, horizonHours: 2 });
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    for (const trade of report.trades) {
+      const elapsedHours = (Date.parse(trade.closedAt) - Date.parse(trade.openedAt)) / (60 * 60 * 1000);
+      expect(elapsedHours).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("renders quant backtests as markdown and csv", () => {
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 12 });
+    const markdown = quantBacktestMarkdown(report);
+    const csv = quantBacktestCsv(report);
+
+    expect(markdown).toContain("# Quant Signal Backtest");
+    expect(markdown).toContain("false-positive proxy");
+    expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv).toContain("trend_momentum");
   });
 });

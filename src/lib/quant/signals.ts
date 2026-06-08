@@ -42,7 +42,7 @@ export type QuantSignalReport = {
   notes: string[];
 };
 
-const SIGNAL_FAMILIES: QuantSignalFamily[] = [
+export const QUANT_SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "trend_momentum",
   "mean_reversion",
   "volume_expansion",
@@ -52,7 +52,7 @@ const SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "cross_source_disagreement",
 ];
 
-const SIGNAL_LABELS: QuantSignalLabel[] = [
+export const QUANT_SIGNAL_LABELS: QuantSignalLabel[] = [
   "Watch",
   "Accumulate Candidate",
   "Avoid / Distribution Risk",
@@ -292,7 +292,7 @@ export function buildQuantSignalReport(state: MarketState, options: { top?: numb
     });
   const requestedTop = options.top ?? 120;
   const limit = Math.max(0, Math.floor(Number.isFinite(requestedTop) ? requestedTop : 120));
-  const familyRepresentatives = SIGNAL_FAMILIES.flatMap((family) => {
+  const familyRepresentatives = QUANT_SIGNAL_FAMILIES.flatMap((family) => {
     const signal = allSignals.find((candidate) => candidate.family === family);
     return signal ? [signal] : [];
   });
@@ -315,8 +315,8 @@ export function buildQuantSignalReport(state: MarketState, options: { top?: numb
     league: state.league,
     realm: state.realm,
     signals,
-    byLabel: countsBy(signals.map((signal) => signal.label), SIGNAL_LABELS),
-    byFamily: countsBy(signals.map((signal) => signal.family), SIGNAL_FAMILIES),
+    byLabel: countsBy(signals.map((signal) => signal.label), QUANT_SIGNAL_LABELS),
+    byFamily: countsBy(signals.map((signal) => signal.family), QUANT_SIGNAL_FAMILIES),
     notes: [
       "Quant signals are explainable research labels, not trade instructions.",
       "Signals use available cache history until Postgres league history is configured.",

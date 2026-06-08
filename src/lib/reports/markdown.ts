@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
@@ -91,6 +92,44 @@ export function quantSignalMarkdown(report: QuantSignalReport): string {
     "| rank | asset | family | label | score | confidence | primary reason |",
     "|---:|---|---|---|---:|---:|---|",
     ...rows,
+    "",
+    ...report.notes.map((note) => `- ${note}`),
+  ].join("\n");
+}
+
+export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string {
+  const familyRows = Object.entries(report.byFamily).map(([family, stats]) =>
+    `| ${family} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`,
+  );
+  const categoryRows = Object.entries(report.byCategory).map(([category, stats]) =>
+    `| ${category} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} |`,
+  );
+  return [
+    "# Quant Signal Backtest",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- window: ${report.from} -> ${report.to}`,
+    `- horizon hours: ${report.horizonHours}`,
+    `- signals evaluated: ${report.signalsEvaluated}`,
+    `- win rate: ${percent(report.winRate)}`,
+    `- average return: ${percent(report.averageReturn)}`,
+    `- median return: ${percent(report.medianReturn)}`,
+    `- max drawdown: ${percent(report.maxDrawdown)}`,
+    `- turnover: ${percent(report.turnover)}`,
+    `- liquidity impact proxy: ${percent(report.liquidityImpactProxy)}`,
+    `- false-positive proxy: ${percent(report.falsePositiveRateProxy)}`,
+    "",
+    "## By Family",
+    "",
+    "| family | count | win rate | average return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|",
+    ...familyRows,
+    "",
+    "## By Category",
+    "",
+    "| category | count | win rate | average return | false-positive proxy |",
+    "|---|---:|---:|---:|---:|",
+    ...(categoryRows.length ? categoryRows : ["| none | 0 | 0.0% | 0.0% | 0.0% |"]),
     "",
     ...report.notes.map((note) => `- ${note}`),
   ].join("\n");
