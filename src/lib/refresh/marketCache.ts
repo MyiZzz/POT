@@ -1,0 +1,129 @@
+import { runBacktest } from "@/lib/simulation/backtest";
+import { runDryRun } from "@/lib/simulation/dryRun";
+import { refreshMarketData } from "@/lib/sources";
+import {
+  loadLatestStrategies,
+  loadMarketState,
+  saveLatestBacktest,
+  saveLatestStrategies,
+  saveMarketState,
+} from "@/lib/storage";
+import type { BacktestResult, MarketState, Realm, Strategy } from "@/lib/types";
+import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
+
+export const DEFAULT_REFRESH_COOLDOWN_MINUTES = 60;
+
+type RefreshMarketCacheOptions = {
+  force?: boolean;
+  maxAgeMinutes?: number;
+  league?: string;
+  realm?: Realm;
+  allowFixtureFallback?: boolean;
+  includeBacktest?: boolean;
+};
+
+export type RefreshMarketCacheResult = {
+  state: MarketState;
+  strategies: Strategy[];
+  backtest?: BacktestResult;
+  refreshed: boolean;
+  cacheStatus: "fresh" | "refreshed";
+  ageMinutes: number | null;
+  maxAgeMinutes: number;
+};
+
+let inFlightRefresh: Promise<RefreshMarketCacheResult> | null = null;
+
+export function marketStateAgeMinutes(state: Pick<MarketState, "refreshedAt">, now = new Date()): number | null {
+  const refreshedAt = new Date(state.refreshedAt).getTime();
+  if (!Number.isFinite(refreshedAt)) {
+    return null;
+  }
+  return Math.max(0, Math.round((now.getTime() - refreshedAt) / 60000));
+}
+
+export function isMarketStateFresh(
+  state: Pick<MarketState, "refreshedAt">,
+  maxAgeMinutes = DEFAULT_REFRESH_COOLDOWN_MINUTES,
+  now = new Date(),
+): boolean {
+  const ageMinutes = marketStateAgeMinutes(state, now);
+  return ageMinutes !== null && ageMinutes < maxAgeMinutes;
+}
+
+async function loadExistingMarketState(): Promise<MarketState | null> {
+  try {
+    return await loadMarketState(false);
+  } catch {
+    return null;
+  }
+}
+
+export async function refreshMarketCache(options: RefreshMarketCacheOptions = {}): Promise<RefreshMarketCacheResult> {
+  const league = options.league ?? DEFAULT_LEAGUE;
+  const realm = options.realm ?? DEFAULT_REALM;
+  const maxAgeMinutes = options.maxAgeMinutes ?? DEFAULT_REFRESH_COOLDOWN_MINUTES;
+  const existingState = await loadExistingMarketState();
+
+  if (
+    existingState &&
+    !options.force &&
+    existingState.league === league &&
+    existingState.realm === realm &&
+    isMarketStateFresh(existingState, maxAgeMinutes)
+  ) {
+    const strategies = (await loadLatestStrategies()) ?? runDryRun(existingState, { top: 20, minRoi: 0.03, minLiquidity: 10 }).strategies;
+    return {
+      state: existingState,
+      strategies,
+      refreshed: false,
+      cacheStatus: "fresh",
+      ageMinutes: marketStateAgeMinutes(existingState),
+      maxAgeMinutes,
+    };
+  }
+
+  if (inFlightRefresh && !options.force) {
+    return inFlightRefresh;
+  }
+
+  const refreshPromise = refreshStaleMarketCache({ ...options, league, realm, maxAgeMinutes });
+  inFlightRefresh = refreshPromise;
+  try {
+    return await refreshPromise;
+  } finally {
+    if (inFlightRefresh === refreshPromise) {
+      inFlightRefresh = null;
+    }
+  }
+}
+
+async function refreshStaleMarketCache(
+  options: RefreshMarketCacheOptions & { league: string; realm: Realm; maxAgeMinutes: number },
+): Promise<RefreshMarketCacheResult> {
+  const state = await refreshMarketData({
+    league: options.league,
+    realm: options.realm,
+    allowFixtureFallback: options.allowFixtureFallback,
+  });
+  await saveMarketState(state);
+
+  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+  await saveLatestStrategies(dryRun.strategies);
+
+  let backtest: BacktestResult | undefined;
+  if (options.includeBacktest) {
+    backtest = runBacktest({ league: state.league });
+    await saveLatestBacktest(backtest);
+  }
+
+  return {
+    state,
+    strategies: dryRun.strategies,
+    backtest,
+    refreshed: true,
+    cacheStatus: "refreshed",
+    ageMinutes: 0,
+    maxAgeMinutes: options.maxAgeMinutes,
+  };
+}

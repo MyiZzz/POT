@@ -1,0 +1,69 @@
+# Algorithms
+
+## Shared Output Contract
+
+Every strategy includes:
+
+- source refs with source id, timestamp, asset, price field, and price in Exalted
+- gross profit and gross ROI
+- gold fee estimate
+- slippage wear
+- stale data wear
+- source disagreement wear
+- volatility wear
+- net profit and net ROI
+- prediction score
+- fill probability estimate
+- risk reasons
+- manual execution checklist
+
+## Fee And Wear Model
+
+```text
+gross_profit_ex = expected_sell_value_ex - expected_buy_cost_ex
+gold_cost_ex_equivalent = gold_cost * gold_to_ex_rate
+slippage_wear_ex = trade_value_ex * slippage_bps / 10000
+stale_data_wear_ex = trade_value_ex * stale_bps / 10000
+source_disagreement_wear_ex = trade_value_ex * disagreement_bps / 10000
+volatility_wear_ex = trade_value_ex * volatility_bps / 10000
+net_profit_ex = gross_profit_ex - total_wear_ex
+net_roi = net_profit_ex / capital_required_ex
+```
+
+Gold conversion is configurable. The default is visible and conservative, not a claim about exact live game fees.
+
+## 3:1 Recipe Arbitrage
+
+The scanner builds candidates only when names clearly imply adjacent 3:1 families, such as `Lesser X -> X`, `X -> Greater X`, or `Greater X -> Perfect X`. It requires both input and output market prices, then applies all wear components.
+
+## Cross-Currency Flip
+
+The scanner compares price estimates for the same asset across source endpoints, such as POE2 Scout category prices versus exchange-pair relative prices, or POE2 Scout versus poe.ninja when available. It treats high disagreement as both the opportunity source and a risk cost.
+
+## Triangular And Multi-Hop
+
+Exchange pairs form a graph:
+
+```text
+node = currency or stackable asset
+edge = manual conversion direction
+rate = estimated output per input after pair-level fee haircut
+capacity = observed volume/stock proxy
+```
+
+The MVP enumerates 3-hop cycles and limited 4-hop cycles. It does not use generic negative-cycle detection yet because current source capacity and stale-data penalties matter more than exhaustive graph search.
+
+## Prediction
+
+The model is transparent and deliberately simple:
+
+- EWMA price trend
+- 1h/short-window momentum proxy
+- volatility
+- spread persistence
+- source agreement
+- liquidity score
+- freshness
+- net ROI after wear
+
+The score is not a promise of profit. It ranks manual candidates and explains risk reasons.

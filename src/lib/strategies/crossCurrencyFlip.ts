@@ -1,0 +1,167 @@
+import { round } from "@/lib/market/currencyUnits";
+import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
+import { freshnessMinutes } from "@/lib/market/snapshots";
+import { calculateWear } from "@/lib/market/wear";
+import { computePriceFeatures } from "@/lib/prediction/features";
+import { scorePrediction } from "@/lib/prediction/score";
+import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
+
+type Estimate = {
+  assetId: string;
+  assetName: string;
+  sourceId: string;
+  capturedAt: string;
+  priceEx: number;
+  confidence: number;
+  liquidityScore: number;
+  priceField: string;
+  volumeEx?: number;
+};
+
+function estimatesFromState(state: MarketState): Estimate[] {
+  const fromSnapshots: Estimate[] = state.snapshots.map((snapshot) => ({
+    assetId: snapshot.assetId,
+    assetName: snapshot.assetName,
+    sourceId: snapshot.sourceId,
+    capturedAt: snapshot.capturedAt,
+    priceEx: snapshot.priceEx,
+    confidence: snapshot.confidence,
+    liquidityScore: liquidityScoreForSnapshot(snapshot),
+    priceField: "CurrentPrice",
+    volumeEx: snapshot.volume24h,
+  }));
+  const fromEdges: Estimate[] = [];
+  for (const edge of state.exchangeEdges) {
+    if (edge.fromPriceEx && edge.fromPriceEx > 0) {
+      fromEdges.push({
+        assetId: edge.fromAssetId,
+        assetName: edge.fromAssetName,
+        sourceId: edge.sourceId,
+        capturedAt: edge.capturedAt,
+        priceEx: edge.fromPriceEx,
+        confidence: edge.confidence,
+        liquidityScore: Math.round(edge.confidence * 100),
+        priceField: "SnapshotPairs.CurrencyOneData.RelativePrice",
+        volumeEx: edge.volumeEx,
+      });
+    }
+    if (edge.toPriceEx && edge.toPriceEx > 0) {
+      fromEdges.push({
+        assetId: edge.toAssetId,
+        assetName: edge.toAssetName,
+        sourceId: edge.sourceId,
+        capturedAt: edge.capturedAt,
+        priceEx: edge.toPriceEx,
+        confidence: edge.confidence,
+        liquidityScore: Math.round(edge.confidence * 100),
+        priceField: "SnapshotPairs.CurrencyTwoData.RelativePrice",
+        volumeEx: edge.volumeEx,
+      });
+    }
+  }
+  return [...fromSnapshots, ...fromEdges].filter((estimate) => Number.isFinite(estimate.priceEx) && estimate.priceEx > 0);
+}
+
+export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions = {}): Strategy[] {
+  const generatedAt = state.refreshedAt;
+  const minRoi = options.minRoi ?? 0.05;
+  const estimates = estimatesFromState(state);
+  const byAsset = new Map<string, Estimate[]>();
+  const strategies: Strategy[] = [];
+
+  for (const estimate of estimates) {
+    const key = estimate.assetId || estimate.assetName.toLowerCase();
+    byAsset.set(key, [...(byAsset.get(key) ?? []), estimate]);
+  }
+
+  for (const assetEstimates of byAsset.values()) {
+    const uniqueFields = new Set(assetEstimates.map((estimate) => `${estimate.sourceId}:${estimate.priceField}`));
+    if (uniqueFields.size < 2) {
+      continue;
+    }
+    const sorted = [...assetEstimates].sort((a, b) => a.priceEx - b.priceEx);
+    const buy = sorted[0];
+    const sell = sorted[sorted.length - 1];
+    const sourceDisagreement = (sell.priceEx - buy.priceEx) / ((sell.priceEx + buy.priceEx) / 2);
+    const uniqueSources = new Set(assetEstimates.map((estimate) => estimate.sourceId));
+    if (uniqueSources.size < 2 && sourceDisagreement > 0.45) {
+      continue;
+    }
+    const size = Math.max(1, Math.min(10, Math.floor(((buy.volumeEx ?? 100) / Math.max(buy.priceEx, 0.01)) * 0.05)));
+    const capitalRequiredEx = buy.priceEx * size;
+    const expectedSellValueEx = sell.priceEx * size;
+    const grossProfitEx = expectedSellValueEx - capitalRequiredEx;
+    const liquidityScore = Math.min(buy.liquidityScore, sell.liquidityScore);
+    const freshest = Math.max(freshnessMinutes({ ...state.snapshots[0], capturedAt: buy.capturedAt }, generatedAt), freshnessMinutes({ ...state.snapshots[0], capturedAt: sell.capturedAt }, generatedAt));
+    const baseSnapshot = state.snapshots.find((snapshot) => snapshot.assetId === buy.assetId || snapshot.assetName === buy.assetName);
+    const features = baseSnapshot ? computePriceFeatures(baseSnapshot) : { momentum: 0, volatility: 0.12, ewma: buy.priceEx, spreadPersistence: 0.45 };
+    const wear = calculateWear({
+      capitalEx: capitalRequiredEx,
+      tradeValueEx: Math.max(capitalRequiredEx, expectedSellValueEx),
+      steps: 3,
+      freshnessMinutes: freshest,
+      sourceDisagreement,
+      volatility: features.volatility,
+      liquidityScore,
+      riskMultiplier: 0.7,
+    });
+    const netProfitEx = grossProfitEx - wear.totalWearEx;
+    const netRoi = capitalRequiredEx > 0 ? netProfitEx / capitalRequiredEx : 0;
+    if (netRoi < minRoi || liquidityScore < (options.minLiquidity ?? 15)) {
+      continue;
+    }
+
+    const prediction = scorePrediction({
+      netRoi,
+      liquidityScore,
+      sourceDisagreement,
+      freshnessMinutes: freshest,
+      momentum: features.momentum,
+      volatility: features.volatility,
+      spreadPersistence: features.spreadPersistence,
+    });
+
+    strategies.push({
+      id: `flip-${buy.assetId}-${buy.sourceId}-${sell.sourceId}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      type: "cross_currency_flip",
+      title: `${buy.assetName} source spread`,
+      league: state.league,
+      realm: state.realm,
+      generatedAt,
+      freshnessMinutes: freshest,
+      steps: [
+        { action: "buy", assetName: buy.assetName, quantity: size, priceEx: buy.priceEx, notes: `Manual buy if current quote still matches ${buy.sourceId}.` },
+        { action: "sell", assetName: sell.assetName, quantity: size, priceEx: sell.priceEx, notes: `Manual sell only after confirming ${sell.sourceId} estimate is still fillable.` },
+      ],
+      capitalRequiredEx: round(capitalRequiredEx),
+      grossProfitEx: round(grossProfitEx),
+      grossRoi: round(grossProfitEx / capitalRequiredEx),
+      wear,
+      netProfitEx: round(netProfitEx),
+      netRoi: round(netRoi),
+      expectedNetRoiNext1h: prediction.expectedNetRoiNext1h,
+      maxRecommendedSizeEx: round(Math.min(capitalRequiredEx * 3, buy.volumeEx ? buy.volumeEx * 0.08 : capitalRequiredEx)),
+      liquidityScore,
+      predictionScore: prediction.predictionScore,
+      fillProbabilityEstimate: prediction.fillProbabilityEstimate,
+      riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
+      riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...prediction.riskReasons],
+      predictionExplanation: prediction.explanation,
+      sourceRefs: [
+        { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
+        { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
+      ],
+      manualExecution: [
+        "Verify both quoted prices manually before acting.",
+        "Use the smaller side of observed liquidity as the cap.",
+        "Do not scale if either side has moved or has no visible counterparties.",
+      ],
+      rejectConditions: [
+        "Only one source or endpoint estimate is available.",
+        "The spread is consumed by slippage, gold cost, stale data, or source disagreement wear.",
+      ],
+    });
+  }
+
+  return strategies;
+}
