@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
     force: request.nextUrl.searchParams.get("force") === "1",
     allowFixtureFallback: true,
     includeBacktest: true,
+    postgresPersistence: request.nextUrl.searchParams.get("persist") === "required" ? "required" : "auto",
+    postgresPersistMode: "cron",
   });
   return NextResponse.json({
     ok: true,
@@ -28,6 +30,7 @@ export async function GET(request: NextRequest) {
     refreshedAt: result.state.refreshedAt,
     snapshotCount: result.state.snapshots.length,
     strategyCount: result.strategies.length,
-    manualOnly: false,
+    persistence: result.persistence,
+    manualOnly: true,
   });
 }

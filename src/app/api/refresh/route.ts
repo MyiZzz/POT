@@ -13,6 +13,7 @@ export async function POST() {
     snapshotCount: result.state.snapshots.length,
     edgeCount: result.state.exchangeEdges.length,
     strategyCount: result.strategies.length,
-    manualOnly: false,
+    persistence: result.persistence,
+    manualOnly: true,
   });
 }

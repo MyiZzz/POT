@@ -50,6 +50,8 @@ Default storage is local file JSON under `data/`. The code reserves `DATABASE_UR
 
 Phase 1 now includes a Postgres-compatible warehouse foundation. Run `npm run cli -- db migrate` after setting `DATABASE_URL`, then use `npm run cli -- data refresh --persist-postgres` to persist refreshed market state into the warehouse. The default dashboard cache remains local JSON or Vercel Blob so existing Vercel deployments still build without a database.
 
+The production refresh path also supports Postgres automatically: `/api/cron/refresh` persists to Postgres when `DATABASE_URL` is configured, and skips Postgres cleanly when it is absent. Use `/api/cron/refresh?persist=required` only when you want the refresh to fail if the database is not reachable.
+
 Runtime env:
 
 ```text
@@ -65,6 +67,8 @@ POT_PG_POOL_MAX=3
 The dashboard shows source health, last refresh, dry-run strategies, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade.
 
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
+
+Operational status is available at `/api/ingestion`. It returns local/Blob cache counts, strategy/backtest cache status, public database migration counts, and table-count overview without exposing database URLs or raw connection errors.
 
 ## Verification
 

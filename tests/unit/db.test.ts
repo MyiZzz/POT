@@ -7,9 +7,23 @@ import {
   rawSampleHash,
   snapshotHour,
 } from "@/lib/db/marketRows";
-import { buildMigrationPlan } from "@/lib/db/migrations";
+import { buildMigrationPlan, type Queryable } from "@/lib/db/migrations";
+import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { toPublicDatabaseStatus } from "@/lib/ingestion/status";
+
+class RecordingClient implements Queryable {
+  queries: string[] = [];
+
+  async query<T = Record<string, unknown>>(sql: string): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: [{ id: MIGRATIONS[0].id }] as T[], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  }
+}
 
 describe("Postgres warehouse foundation", () => {
   it("defines the required Phase 1 warehouse tables in migrations", () => {
@@ -71,5 +85,47 @@ describe("Postgres warehouse foundation", () => {
     expect(audit.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
     expect(audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
+  });
+
+  it("uses deterministic upsert statements for repeated market state persistence", async () => {
+    const firstClient = new RecordingClient();
+    const secondClient = new RecordingClient();
+
+    const first = await persistMarketStateWithClient(firstClient, fixtureMarketState, "manual");
+    const second = await persistMarketStateWithClient(secondClient, fixtureMarketState, "manual");
+    const firstSql = firstClient.queries.join("\n");
+
+    expect(second).toEqual(first);
+    expect(first.runId).toContain(fixtureMarketState.refreshedAt);
+    expect(first.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
+    expect(first.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour)");
+    expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+    expect(firstSql).toContain("ON CONFLICT (sample_hash) DO NOTHING");
+  });
+
+  it("redacts database details from public ingestion status", () => {
+    const status = toPublicDatabaseStatus({
+      configured: true,
+      maskedUrl: "postgres://****:****@db.example.test/pot",
+      connected: false,
+      migrations: [
+        { id: "a", title: "applied", applied: true },
+        { id: "b", title: "pending", applied: false },
+      ],
+      overview: null,
+      errorMessage: "password authentication failed for user pot",
+    });
+
+    expect(status).toEqual({
+      configured: true,
+      connected: false,
+      migrationsApplied: 1,
+      migrationsPending: 1,
+      overview: null,
+      errorMessage: "Database status unavailable.",
+    });
+    expect(JSON.stringify(status)).not.toContain("password");
+    expect(JSON.stringify(status)).not.toContain("db.example.test");
   });
 });

@@ -23,7 +23,9 @@ The cron endpoint is:
 GET /api/cron/refresh
 ```
 
-The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market data, recomputes dry-run strategies, updates the backtest cache, and never executes trades.
+The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market data, recomputes dry-run strategies, updates the backtest cache, persists to Postgres when `DATABASE_URL` is configured, and never executes trades.
+
+`GET /api/cron/refresh?persist=required` can be used for a stricter database verification run. It fails if Postgres persistence cannot run.
 
 This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
 
@@ -48,6 +50,14 @@ npm run cli -- data audit --remote
 ```
 
 If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, and repeated idempotent refreshes have been verified against the actual cloud database.
+
+The public operational status endpoint is:
+
+```text
+GET /api/ingestion
+```
+
+It reports cache counts, latest strategies, backtest cache availability, migration counts, and warehouse table counts without exposing database URLs.
 
 ## Build
 

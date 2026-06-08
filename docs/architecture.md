@@ -25,7 +25,7 @@ Data flow:
 1. `SourceAdapter.refresh()` validates and fetches source data.
 2. `refreshMarketData()` merges snapshots, exchange edges, raw samples, source health, and static recipe rules.
 3. `saveMarketState()` writes local JSON or Vercel Blob cache for the dashboard.
-4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured.
+4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured. The production cron path calls this automatically in `auto` mode.
 5. `runDryRun()` scans strategies from the latest state.
 6. `runBacktest()` replays historical fixture states or stored snapshots.
 7. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
@@ -37,4 +37,5 @@ Failure model:
 - One failed source returns `degraded`.
 - All failed live market sources can fall back to fixture data for local tests and UI.
 - Missing `DATABASE_URL` disables Postgres commands but does not break local scans, tests, or Vercel builds.
+- `/api/ingestion` redacts database URLs and raw connection errors while still reporting whether the warehouse is configured, reachable, and migrated.
 - No source failure triggers trading, automation, or private credential requests.

@@ -1,3 +1,5 @@
+import { hasDatabaseUrl } from "@/lib/db/client";
+import { persistMarketStateToPostgres, type PersistMarketStateResult, type PersistMode } from "@/lib/db/postgresStore";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData } from "@/lib/sources";
@@ -13,6 +15,8 @@ import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 
 export const DEFAULT_REFRESH_COOLDOWN_MINUTES = 60;
 
+export type PostgresPersistenceMode = "auto" | "required" | "disabled";
+
 type RefreshMarketCacheOptions = {
   force?: boolean;
   maxAgeMinutes?: number;
@@ -20,6 +24,16 @@ type RefreshMarketCacheOptions = {
   realm?: Realm;
   allowFixtureFallback?: boolean;
   includeBacktest?: boolean;
+  postgresPersistence?: PostgresPersistenceMode;
+  postgresPersistMode?: PersistMode;
+};
+
+export type RefreshPersistenceResult = {
+  postgresEnabled: boolean;
+  postgresPersisted: boolean;
+  postgresRequired: boolean;
+  runId?: string;
+  rows?: Omit<PersistMarketStateResult, "runId">;
 };
 
 export type RefreshMarketCacheResult = {
@@ -30,6 +44,7 @@ export type RefreshMarketCacheResult = {
   cacheStatus: "fresh" | "refreshed";
   ageMinutes: number | null;
   maxAgeMinutes: number;
+  persistence: RefreshPersistenceResult;
 };
 
 let inFlightRefresh: Promise<RefreshMarketCacheResult> | null = null;
@@ -49,6 +64,55 @@ export function isMarketStateFresh(
 ): boolean {
   const ageMinutes = marketStateAgeMinutes(state, now);
   return ageMinutes !== null && ageMinutes < maxAgeMinutes;
+}
+
+export function shouldPersistMarketStateToPostgres(
+  mode: PostgresPersistenceMode = "auto",
+  databaseConfigured = hasDatabaseUrl(),
+): boolean {
+  if (mode === "disabled") {
+    return false;
+  }
+  if (mode === "required") {
+    return true;
+  }
+  return databaseConfigured || process.env.POE2ARB_STORAGE === "postgres";
+}
+
+function skippedPersistenceResult(mode: PostgresPersistenceMode = "auto"): RefreshPersistenceResult {
+  return {
+    postgresEnabled: false,
+    postgresPersisted: false,
+    postgresRequired: mode === "required",
+  };
+}
+
+async function persistIfConfigured(
+  state: MarketState,
+  options: Pick<RefreshMarketCacheOptions, "postgresPersistence" | "postgresPersistMode">,
+): Promise<RefreshPersistenceResult> {
+  const postgresPersistence = options.postgresPersistence ?? "auto";
+  if (!shouldPersistMarketStateToPostgres(postgresPersistence)) {
+    if (postgresPersistence === "required") {
+      await persistMarketStateToPostgres(state, options.postgresPersistMode ?? "manual");
+    }
+    return skippedPersistenceResult(postgresPersistence);
+  }
+
+  const result = await persistMarketStateToPostgres(state, options.postgresPersistMode ?? "manual");
+  return {
+    postgresEnabled: true,
+    postgresPersisted: true,
+    postgresRequired: postgresPersistence === "required",
+    runId: result.runId,
+    rows: {
+      assets: result.assets,
+      marketSnapshots: result.marketSnapshots,
+      exchangePairs: result.exchangePairs,
+      rawSamples: result.rawSamples,
+      sourceHealth: result.sourceHealth,
+    },
+  };
 }
 
 async function loadExistingMarketState(): Promise<MarketState | null> {
@@ -80,6 +144,7 @@ export async function refreshMarketCache(options: RefreshMarketCacheOptions = {}
       cacheStatus: "fresh",
       ageMinutes: marketStateAgeMinutes(existingState),
       maxAgeMinutes,
+      persistence: skippedPersistenceResult(options.postgresPersistence),
     };
   }
 
@@ -107,6 +172,7 @@ async function refreshStaleMarketCache(
     allowFixtureFallback: options.allowFixtureFallback,
   });
   await saveMarketState(state);
+  const persistence = await persistIfConfigured(state, options);
 
   const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
   await saveLatestStrategies(dryRun.strategies);
@@ -125,5 +191,6 @@ async function refreshStaleMarketCache(
     cacheStatus: "refreshed",
     ageMinutes: 0,
     maxAgeMinutes: options.maxAgeMinutes,
+    persistence,
   };
 }

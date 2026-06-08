@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { isMarketStateFresh, marketStateAgeMinutes } from "@/lib/refresh/marketCache";
+import { isMarketStateFresh, marketStateAgeMinutes, shouldPersistMarketStateToPostgres } from "@/lib/refresh/marketCache";
 
 function stateAt(refreshedAt: string) {
   return { ...fixtureMarketState, refreshedAt };
@@ -25,5 +25,12 @@ describe("market refresh cache", () => {
 
   it("treats invalid refresh timestamps as stale", () => {
     expect(isMarketStateFresh(stateAt("not-a-date"), 60, new Date("2026-06-09T01:00:00.000Z"))).toBe(false);
+  });
+
+  it("only auto-persists to Postgres when a database is configured", () => {
+    expect(shouldPersistMarketStateToPostgres("auto", false)).toBe(false);
+    expect(shouldPersistMarketStateToPostgres("auto", true)).toBe(true);
+    expect(shouldPersistMarketStateToPostgres("disabled", true)).toBe(false);
+    expect(shouldPersistMarketStateToPostgres("required", false)).toBe(true);
   });
 });
