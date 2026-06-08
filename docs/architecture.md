@@ -11,6 +11,7 @@ src/
     sources/        SourceAdapter implementations and registry
     market/         units, liquidity, fees, wear, snapshot helpers
     market/browser  asset summaries, category filters, source comparison, history helpers
+    quant/          explainable market signal families and reports
     strategies/     3:1, cross-source flip, triangular and multi-hop scanners
     prediction/     EWMA, momentum, volatility, persistence scoring
     simulation/     dry-run and backtest engines

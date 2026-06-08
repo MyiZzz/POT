@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
@@ -71,6 +72,25 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
     "",
     "## Research Notes",
     ...report.families.map((family) => `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis}`),
+    "",
+    ...report.notes.map((note) => `- ${note}`),
+  ].join("\n");
+}
+
+export function quantSignalMarkdown(report: QuantSignalReport): string {
+  const rows = report.signals.map((signal, index) =>
+    `| ${index + 1} | ${signal.assetName} | ${signal.family} | ${signal.label} | ${score(signal.score)} | ${percent(signal.confidence)} | ${signal.reasons[0] ?? ""} |`,
+  );
+  return [
+    "# Quant Signals",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- league: ${report.league}`,
+    `- signals: ${report.signals.length}`,
+    "",
+    "| rank | asset | family | label | score | confidence | primary reason |",
+    "|---:|---|---|---|---:|---:|---|",
+    ...rows,
     "",
     ...report.notes.map((note) => `- ${note}`),
   ].join("\n");

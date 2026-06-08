@@ -38,6 +38,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `data audit`: reports local cache counts, source status, snapshot hours, and optional remote DB status with `--remote`.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
+- `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
@@ -69,6 +70,8 @@ The dashboard shows source health, last refresh, dry-run strategies, strategy de
 
 The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price history, and related strategy links from the current snapshot cache.
 
+The quant page is available at `/quant`. It shows trend, mean-reversion, volume, relative-strength, volatility, season-phase, and cross-source disagreement signals. The same report is available through `GET /api/quant`.
+
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
 
 Operational status is available at `/api/ingestion`. It returns local/Blob cache counts, strategy/backtest cache status, public database migration counts, and table-count overview without exposing database URLs or raw connection errors.
@@ -77,6 +80,7 @@ Market APIs:
 
 - `GET /api/market`
 - `GET /api/market/:assetId`
+- `GET /api/quant`
 
 ## Verification
 
