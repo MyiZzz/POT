@@ -6,6 +6,12 @@ import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/grap
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import {
+  defaultScannerStrategyFilters,
+  filterStrategiesForScanner,
+  freshnessMinutes,
+  strategySourceIds,
+} from "@/lib/strategies/strategyFilters";
 
 describe("dry-run strategy scanner", () => {
   it("generates recipe, cross-source, triangular, and quadrilateral opportunities from fixture data", () => {
@@ -65,5 +71,26 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("quadrilateral");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv).toContain("multi_hop");
+  });
+
+  it("filters scanner strategies by liquidity, source, and freshness", () => {
+    const strategies = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 }).strategies;
+    const sourceId = strategySourceIds(strategies[0])[0];
+    const now = new Date(Date.parse(strategies[0].generatedAt) + 30 * 60_000);
+
+    expect(strategySourceIds(strategies[0]).length).toBeGreaterThan(0);
+    expect(freshnessMinutes(strategies[0], now)).toBe(30);
+
+    const filtered = filterStrategiesForScanner(strategies, {
+      ...defaultScannerStrategyFilters,
+      minLiquidityScore: 50,
+      sourceId,
+      freshness: "60m",
+    }, now);
+
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
+    expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
+    expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
   });
 });

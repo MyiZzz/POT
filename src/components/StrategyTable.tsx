@@ -7,6 +7,13 @@ import { StrategyGlyph } from "@/components/StrategyGlyph";
 import type { Locale } from "@/lib/i18n";
 import { localeHref, relativeTimeLabel, riskLabel, strategyTypeLabel, translateAssetName, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import {
+  defaultScannerStrategyFilters,
+  filterStrategiesForScanner,
+  strategySourceIds,
+  type ScannerStrategyFilters,
+  type StrategyFreshnessFilter,
+} from "@/lib/strategies/strategyFilters";
 import type { Strategy } from "@/lib/types";
 
 function compactNumber(value: number): string {
@@ -38,24 +45,15 @@ function pathLabel(strategy: Strategy, locale: Locale): string {
 }
 
 export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; locale: Locale }) {
-  const [minRoi, setMinRoi] = useState(3);
-  const [risk, setRisk] = useState("all");
-  const [type, setType] = useState("all");
+  const [filters, setFilters] = useState<ScannerStrategyFilters>(defaultScannerStrategyFilters);
   const t = uiText[locale];
+  const sourceIds = useMemo(() => [...new Set(strategies.flatMap(strategySourceIds))].sort(), [strategies]);
   const filtered = useMemo(() => {
-    return strategies.filter((strategy) => {
-      if (strategy.netRoi * 100 < minRoi) {
-        return false;
-      }
-      if (risk !== "all" && strategy.riskLevel !== risk) {
-        return false;
-      }
-      if (type !== "all" && strategy.type !== type) {
-        return false;
-      }
-      return true;
-    });
-  }, [strategies, minRoi, risk, type]);
+    return filterStrategiesForScanner(strategies, filters);
+  }, [strategies, filters]);
+  const setFilter = <Key extends keyof ScannerStrategyFilters>(key: Key, value: ScannerStrategyFilters[Key]) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
 
   return (
     <section className="panel strategyPanel">
@@ -69,11 +67,27 @@ export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; 
           <SlidersHorizontal aria-hidden size={16} />
           <label>
             {t.minProfitLoss}
-            <input type="number" min="0" max="50" value={minRoi} onChange={(event) => setMinRoi(Number(event.target.value))} />
+            <input
+              type="number"
+              min="0"
+              max="50"
+              value={filters.minRoiPct}
+              onChange={(event) => setFilter("minRoiPct", Number(event.target.value))}
+            />
+          </label>
+          <label>
+            {t.liquidity}
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={filters.minLiquidityScore}
+              onChange={(event) => setFilter("minLiquidityScore", Number(event.target.value))}
+            />
           </label>
           <label>
             {t.risk}
-            <select value={risk} onChange={(event) => setRisk(event.target.value)}>
+            <select value={filters.risk} onChange={(event) => setFilter("risk", event.target.value as ScannerStrategyFilters["risk"])}>
               <option value="all">{t.all}</option>
               <option value="low">{t.low}</option>
               <option value="medium">{t.medium}</option>
@@ -82,13 +96,30 @@ export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; 
           </label>
           <label>
             {t.type}
-            <select value={type} onChange={(event) => setType(event.target.value)}>
+            <select value={filters.type} onChange={(event) => setFilter("type", event.target.value as ScannerStrategyFilters["type"])}>
               <option value="all">{t.all}</option>
               <option value="recipe_3_to_1">{strategyTypeLabel("recipe_3_to_1", locale)}</option>
               <option value="cross_currency_flip">{strategyTypeLabel("cross_currency_flip", locale)}</option>
               <option value="triangular">{strategyTypeLabel("triangular", locale)}</option>
               <option value="quadrilateral">{strategyTypeLabel("quadrilateral", locale)}</option>
               <option value="multi_hop">{strategyTypeLabel("multi_hop", locale)}</option>
+            </select>
+          </label>
+          <label>
+            {t.source}
+            <select value={filters.sourceId} onChange={(event) => setFilter("sourceId", event.target.value)}>
+              <option value="all">{t.all}</option>
+              {sourceIds.map((sourceId) => <option key={sourceId} value={sourceId}>{sourceId}</option>)}
+            </select>
+          </label>
+          <label>
+            {t.freshness}
+            <select value={filters.freshness} onChange={(event) => setFilter("freshness", event.target.value as StrategyFreshnessFilter)}>
+              <option value="all">{t.all}</option>
+              <option value="15m">15m</option>
+              <option value="60m">60m</option>
+              <option value="24h">24h</option>
+              <option value="stale">stale</option>
             </select>
           </label>
         </div>
@@ -123,7 +154,7 @@ export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; 
                   </td>
                   <td>
                     <span className="routeText">{pathLabel(strategy, locale)}</span>
-                    <small>{strategyTypeLabel(strategy.type, locale)}</small>
+                    <small>{strategyTypeLabel(strategy.type, locale)} / {strategySourceIds(strategy).join(", ")}</small>
                   </td>
                   <td className={strategy.netRoi >= 0 ? "profitCell" : "lossCell"}>
                     {percent(strategy.netRoi)}
