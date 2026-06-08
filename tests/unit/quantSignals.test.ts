@@ -102,6 +102,15 @@ describe("quant signal report", () => {
     }
   });
 
+  it("filters quant backtests by category for research drilldowns", () => {
+    const category = fixtureMarketState.snapshots[0].category;
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 40, category });
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => trade.category === category)).toBe(true);
+    expect(Object.keys(report.byCategory)).toEqual([category]);
+  });
+
   it("renders quant backtests as markdown and csv", () => {
     const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 12 });
     const markdown = quantBacktestMarkdown(report);

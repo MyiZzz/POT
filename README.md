@@ -75,6 +75,8 @@ The market browser is available at `/market`. It supports category filters, sear
 
 The quant page is available at `/quant`. It shows trend, mean-reversion, volume, relative-strength, volatility, season-phase, and cross-source disagreement signals, plus a T+1 signal replay summary. Current signals are available through `GET /api/quant`; replay metrics are available through `GET /api/quant/backtest`.
 
+The backtest page is available at `/backtest`. It now combines the short-term strategy replay with long-term quant signal replay, including family, label, category, false-positive, liquidity-impact, and recent evaluated-trade tables. Add `?category=<category>` to drill into a quant backtest category.
+
 The sources page is available at `/sources`. It shows adapter health, local cache audit counts, raw sample excerpts, latest strategy/backtest cache status, and public database readiness without exposing credentials.
 
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
