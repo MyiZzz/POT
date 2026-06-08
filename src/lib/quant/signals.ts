@@ -269,6 +269,21 @@ function signalForFamilies(asset: MarketAssetSummary, state: MarketState, benchm
   ];
 }
 
+export function buildQuantSignalsForAsset(state: MarketState, assetKey: string): QuantSignal[] {
+  const assets = summarizeMarketAssets(state).filter((asset) => asset.priceEx > 0);
+  const asset = assets.find((candidate) => candidate.assetKey === assetKey);
+  if (!asset) {
+    return [];
+  }
+  const categoryAssets = assets.filter((candidate) => candidate.category === asset.category);
+  const benchmark =
+    categoryAssets.find((candidate) => candidate.assetName === "Divine Orb") ??
+    categoryAssets.find((candidate) => candidate.assetName === "Chaos Orb") ??
+    assets.find((candidate) => candidate.assetName === "Divine Orb") ??
+    assets.find((candidate) => candidate.assetName === "Chaos Orb");
+  return signalForFamilies(asset, state, benchmark).sort((a, b) => b.score - a.score);
+}
+
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
   return Object.fromEntries(all.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
 }

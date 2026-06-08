@@ -11,6 +11,7 @@ src/
     sources/        SourceAdapter implementations and registry
     market/         units, liquidity, fees, wear, snapshot helpers
     market/browser  asset summaries, category filters, source comparison, history helpers
+    market/assetResearch  asset detail aggregation across market, quant, source refs, and strategies
     quant/          explainable market signal families, no-look-ahead replay, and reports
     strategies/     3:1, cross-source flip, triangular and multi-hop scanners
     prediction/     EWMA, momentum, volatility, persistence scoring
@@ -30,7 +31,7 @@ Data flow:
 4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured. The production cron path calls this automatically in `auto` mode.
 5. `runDryRun()` scans strategies from the latest state.
 6. `runBacktest()` replays historical fixture states or stored snapshots.
-7. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views.
+7. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views, then enrich asset details with quant signals, volume history, raw source refs, and related strategies.
 8. `/sources` renders source health, local cache audit counts, raw samples, and redacted warehouse readiness from the same state and ingestion status helpers.
 9. CLI and Web UI render the same `Strategy`, `BacktestResult`, and quant report schemas.
 

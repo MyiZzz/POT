@@ -1,15 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Activity, Database, LineChart, ShieldCheck } from "lucide-react";
+import { Activity, Database, FileText, ShieldCheck, TrendingUp } from "lucide-react";
 import { AppChrome } from "@/components/AppChrome";
 import { PriceChart } from "@/components/PriceChart";
 import { StrategyGlyph } from "@/components/StrategyGlyph";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
-import { findMarketAssetDetail, getMarketBrowserData, parseMarketPriceUnit, priceInUnit } from "@/lib/market/browser";
+import { buildAssetResearch } from "@/lib/market/assetResearch";
+import { getMarketBrowserData, parseMarketPriceUnit, priceInUnit } from "@/lib/market/browser";
 import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(4);
+}
+
+function formatVolume(value: number | null): string {
+  return value === null ? "n/a" : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 }
 
 export default async function AssetDetailPage({
@@ -23,7 +28,7 @@ export default async function AssetDetailPage({
   const locale = resolveLocale(search);
   const unit = parseMarketPriceUnit(search.unit);
   const { state } = await getMarketBrowserData();
-  const detail = findMarketAssetDetail(state, decodeURIComponent(assetId));
+  const detail = buildAssetResearch(state, decodeURIComponent(assetId));
 
   if (!detail) {
     notFound();
@@ -53,12 +58,12 @@ export default async function AssetDetailPage({
           <span><strong>{detail.sourceCount}</strong><small>sources</small></span>
         </div>
         <div className="metric">
-          <LineChart aria-hidden />
-          <span><strong>{detail.history.length}</strong><small>history points</small></span>
+          <Database aria-hidden />
+          <span><strong>{formatVolume(detail.volume24h)}</strong><small>24h volume Ex</small></span>
         </div>
         <div className="metric">
-          <Activity aria-hidden />
-          <span><strong>{score(detail.confidence * 100)}</strong><small>confidence</small></span>
+          <TrendingUp aria-hidden />
+          <span><strong>{detail.quantSignals.length}</strong><small>asset signals</small></span>
         </div>
       </section>
 
@@ -73,6 +78,18 @@ export default async function AssetDetailPage({
           <PriceChart data={detail.history.map((point) => ({ time: point.time, equityEx: point.priceEx }))} label={`${detail.assetName} price history`} />
         </article>
 
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Volume proxy</p>
+              <h2>{detail.volumeHistory.length} points</h2>
+            </div>
+          </div>
+          <PriceChart data={detail.volumeHistory.map((point) => ({ time: point.time, equityEx: point.volume }))} label={`${detail.assetName} volume history`} />
+        </article>
+      </section>
+
+      <section className="twoColumn">
         <article className="panel">
           <div className="panelHeader">
             <div>
@@ -94,6 +111,36 @@ export default async function AssetDetailPage({
                     <td>{score(source.confidence * 100)}</td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Quant signals</p>
+              <h2>{detail.quantSignals.length} families</h2>
+            </div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Family</th><th>Label</th><th>Score</th><th>Confidence</th><th>Reason</th></tr>
+              </thead>
+              <tbody>
+                {detail.quantSignals.map((signal) => (
+                  <tr key={signal.id}>
+                    <td>{signal.family}</td>
+                    <td>{signal.label}</td>
+                    <td>{score(signal.score)}</td>
+                    <td>{percent(signal.confidence)}</td>
+                    <td>{signal.reasons[0]}</td>
+                  </tr>
+                ))}
+                {detail.quantSignals.length === 0 ? (
+                  <tr><td colSpan={5}>No current quant signal references this asset.</td></tr>
+                ) : null}
               </tbody>
             </table>
           </div>
@@ -124,6 +171,37 @@ export default async function AssetDetailPage({
               ))}
               {detail.relatedStrategies.length === 0 ? (
                 <tr><td colSpan={5}>No current strategy candidate references this asset.</td></tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Raw source refs</p>
+            <h2>{detail.rawSourceRefs.length} captured samples</h2>
+          </div>
+          <FileText aria-hidden className="mutedIcon" />
+        </div>
+        <div className="tableWrap marketTable">
+          <table>
+            <thead>
+              <tr><th>Source</th><th>Captured</th><th>Endpoint</th><th>Status</th><th>Excerpt</th></tr>
+            </thead>
+            <tbody>
+              {detail.rawSourceRefs.map((ref) => (
+                <tr key={`${ref.sourceId}-${ref.endpoint}-${ref.capturedAt}`}>
+                  <td>{ref.sourceId}</td>
+                  <td>{ref.capturedAt}</td>
+                  <td>{ref.endpoint}</td>
+                  <td>{ref.statusCode ?? "n/a"}</td>
+                  <td>{ref.excerpt}</td>
+                </tr>
+              ))}
+              {detail.rawSourceRefs.length === 0 ? (
+                <tr><td colSpan={5}>No raw sample is cached for this asset source set.</td></tr>
               ) : null}
             </tbody>
           </table>

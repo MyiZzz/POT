@@ -69,7 +69,7 @@ POT_PG_POOL_MAX=3
 
 The dashboard shows source health, last refresh, dry-run strategies, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade. The dashboard is available at `/` and `/dashboard`; `/scanner` is an alias for the same scanner workspace.
 
-The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price history, and related strategy links from the current snapshot cache.
+The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price and volume history, quant signal context, raw source refs, and related strategy links from the current snapshot cache.
 
 The quant page is available at `/quant`. It shows trend, mean-reversion, volume, relative-strength, volatility, season-phase, and cross-source disagreement signals, plus a T+1 signal replay summary. Current signals are available through `GET /api/quant`; replay metrics are available through `GET /api/quant/backtest`.
 
