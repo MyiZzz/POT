@@ -1,24 +1,27 @@
 import { Activity, BadgeDollarSign, Database, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { AppChrome } from "@/components/AppChrome";
 import { BacktestSummary } from "@/components/BacktestSummary";
 import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
 import { StrategyTable } from "@/components/StrategyTable";
-import { getDashboardData } from "@/lib/dashboard";
-import { localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
+import { dashboardSignalAlerts, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
+import { percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const locale = resolveLocale(await searchParams);
   const t = uiText[locale];
-  const { state, strategies, dryRun, backtest } = await getDashboardData();
+  const { state, strategies, dryRun, backtest, ingestion, quantReport, quantBacktest } = await getDashboardData();
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const lastRefreshLabel = relativeTimeLabel(lastRefresh, locale);
   const okSources = state.sourceHealth.filter((source) => source.status === "ok").length;
   const degradedSources = state.sourceHealth.filter((source) => source.status === "degraded").length;
   const bestRoi = strategies[0]?.netRoi ?? 0;
-  const goldCap = strategies.length ? Math.max(...strategies.map((strategy) => strategy.wear.goldCost)) : 0;
+  const syncStatus = dashboardSyncStatus(ingestion).replaceAll("_", " ");
+  const signalAlerts = dashboardSignalAlerts(quantReport);
 
   return (
     <AppChrome
@@ -66,10 +69,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </span>
         </div>
         <div className="metric">
-          <Activity aria-hidden />
+          <Database aria-hidden />
           <span>
-            <strong>{goldCap.toLocaleString()}</strong>
-            <small>{t.maxGoldFee}</small>
+            <strong>{syncStatus}</strong>
+            <small>cloud/local sync</small>
           </span>
         </div>
       </section>
@@ -86,6 +89,61 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <PriceChart data={backtest.equityCurve} />
           <p className="muted">{dryRun.notes.map((note) => localizePhrase(note, locale)).join(" ")}</p>
         </div>
+      </section>
+
+      <section className="twoColumn">
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Long-term quant</p>
+              <h2>Signal buckets and replay</h2>
+            </div>
+            <Link className="textLink" href={localeHref("/quant", locale)}>Quant</Link>
+          </div>
+          <div className="kpiGrid wide">
+            <div><small>watch</small><strong>{quantReport.byLabel.Watch}</strong></div>
+            <div><small>accumulate</small><strong>{quantReport.byLabel["Accumulate Candidate"]}</strong></div>
+            <div><small>avoid</small><strong>{quantReport.byLabel["Avoid / Distribution Risk"]}</strong></div>
+            <div><small>experimental</small><strong>{quantReport.byLabel.Experimental}</strong></div>
+            <div><small>signal win</small><strong>{percent(quantBacktest.winRate)}</strong></div>
+            <div><small>false positives</small><strong>{percent(quantBacktest.falsePositiveRateProxy)}</strong></div>
+          </div>
+          <PriceChart data={quantBacktest.equityCurve.map((point) => ({ time: point.time, equityEx: point.equity }))} label="dashboard quant replay equity" />
+          <p className="muted">{quantBacktest.notes[0]} {ingestion.sync?.notes[0] ?? "Cloud warehouse sync will appear here when DATABASE_URL is configured."}</p>
+        </article>
+
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Momentum / reversion / volume</p>
+              <h2>Current quant alerts</h2>
+            </div>
+            <Link className="textLink" href={localeHref("/backtest", locale)}>Backtest</Link>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Family</th><th>Asset</th><th>Label</th><th>Score</th><th>Reason</th></tr>
+              </thead>
+              <tbody>
+                {signalAlerts.map((signal) => (
+                  <tr key={signal.id}>
+                    <td>{signal.family}</td>
+                    <td>
+                      <Link href={localeHref(`/market/${encodeURIComponent(signal.assetKey)}`, locale)}>
+                        {assetNameLabel(signal.assetName, locale)}
+                      </Link>
+                      <small>{signal.category}</small>
+                    </td>
+                    <td>{signal.label}</td>
+                    <td>{score(signal.score)}</td>
+                    <td>{signal.reasons[0]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
       </section>
 
       <StrategyTable strategies={strategies} locale={locale} />

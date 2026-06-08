@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import {
+  DASHBOARD_SIGNAL_FAMILIES,
+  dashboardSignalAlerts,
+  dashboardSyncStatus,
+} from "@/lib/dashboard";
+import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { buildQuantSignalReport } from "@/lib/quant/signals";
+import type { IngestionStatus } from "@/lib/ingestion/status";
+
+function ingestionStatusSlice(value: {
+  configured: boolean;
+  syncStatus?: NonNullable<IngestionStatus["sync"]>["status"];
+}): Pick<IngestionStatus, "database" | "sync"> {
+  return {
+    database: {
+      configured: value.configured,
+      connected: false,
+      migrationsApplied: 0,
+      migrationsPending: 1,
+      overview: null,
+    },
+    sync: value.syncStatus
+      ? {
+          status: value.syncStatus,
+          localLatestSnapshotHour: null,
+          remoteLatestSnapshotHour: null,
+          latestSnapshotDeltaMinutes: null,
+          rowDeltas: { marketSnapshots: null, exchangePairs: null, rawSamples: null },
+          missingTables: [],
+          notes: [],
+        }
+      : null,
+  };
+}
+
+describe("dashboard summaries", () => {
+  it("selects dashboard quant alerts from the required mover families", () => {
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 90 });
+    const alerts = dashboardSignalAlerts(report);
+
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(alerts.every((signal) => DASHBOARD_SIGNAL_FAMILIES.includes(signal.family))).toBe(true);
+    for (const family of DASHBOARD_SIGNAL_FAMILIES) {
+      expect(alerts.filter((signal) => signal.family === family).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("summarizes cloud/local sync state for the first-screen dashboard", () => {
+    expect(dashboardSyncStatus(ingestionStatusSlice({ configured: false }))).toBe("not_configured");
+    expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true }))).toBe("unknown");
+    expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true, syncStatus: "in_sync" }))).toBe("in_sync");
+  });
+});
