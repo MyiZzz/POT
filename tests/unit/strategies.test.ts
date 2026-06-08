@@ -3,6 +3,9 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
+import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
+import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 
 describe("dry-run strategy scanner", () => {
   it("generates recipe, cross-source, triangular, and quadrilateral opportunities from fixture data", () => {
@@ -38,5 +41,29 @@ describe("dry-run strategy scanner", () => {
     expect(triangles.every((cycle) => isSimpleCycle(cycle, 3))).toBe(true);
     expect(quadrilaterals.every((cycle) => isSimpleCycle(cycle, 4))).toBe(true);
     expect(new Set(quadrilaterals.map(cycleKey)).size).toBe(quadrilaterals.length);
+  });
+
+  it("benchmarks baseline and experimental strategy families separately", () => {
+    const report = buildStrategyBenchmarkReport(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const byType = Object.fromEntries(report.families.map((family) => [family.type, family]));
+
+    expect(report.benchmarkBaseline).toBe("triangular");
+    expect(byType.triangular.label).toBe("baseline");
+    expect(byType.quadrilateral.label).toBe("experimental");
+    expect(byType.multi_hop.label).toBe("experimental");
+    expect(byType.quadrilateral.candidateCount).toBeGreaterThan(0);
+    expect(byType.quadrilateral.recommendation).not.toBe("promote");
+    expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
+  });
+
+  it("renders benchmark reports as markdown and csv", () => {
+    const report = buildStrategyBenchmarkReport(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const markdown = strategyBenchmarkMarkdown(report);
+    const csv = strategyBenchmarkCsv(report);
+
+    expect(markdown).toContain("# Strategy Benchmark");
+    expect(markdown).toContain("quadrilateral");
+    expect(csv.split("\n")[0]).toContain("false_positive_proxy");
+    expect(csv).toContain("multi_hop");
   });
 });

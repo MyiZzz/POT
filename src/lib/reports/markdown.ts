@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 export function sourceHealthMarkdown(health: SourceHealth[]): string {
@@ -39,5 +40,38 @@ export function backtestMarkdown(result: BacktestResult): string {
     `- gold consumed: ${result.goldConsumed}`,
     `- strategies generated: ${result.strategiesGenerated}`,
     `- strategies rejected by filters: ${result.strategiesRejected}`,
+  ].join("\n");
+}
+
+export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): string {
+  const rows = report.families.map((family) =>
+    [
+      family.type,
+      family.label,
+      family.candidateCount,
+      percent(family.netRoiMedian),
+      percent(family.netRoiMax),
+      score(family.averageLiquidityScore),
+      percent(family.averageFillProbability),
+      percent(family.falsePositiveProxy),
+      family.recommendation,
+    ].join(" | "),
+  );
+  return [
+    "# Strategy Benchmark",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- league: ${report.league}`,
+    `- baseline: ${report.benchmarkBaseline}`,
+    `- total candidates: ${report.totalCandidates}`,
+    "",
+    "| type | label | candidates | median ROI | max ROI | liquidity | fill | false-positive proxy | recommendation |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---|",
+    ...rows.map((row) => `| ${row} |`),
+    "",
+    "## Research Notes",
+    ...report.families.map((family) => `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis}`),
+    "",
+    ...report.notes.map((note) => `- ${note}`),
   ].join("\n");
 }

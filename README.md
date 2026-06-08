@@ -37,6 +37,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres. This requires `DATABASE_URL`.
 - `data audit`: reports local cache counts, source status, snapshot hours, and optional remote DB status with `--remote`.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
+- `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 

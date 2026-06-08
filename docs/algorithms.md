@@ -59,6 +59,17 @@ The graph strategy module currently has separate steps for:
 
 The scanner promotes 3-hop cycles as `triangular` baseline candidates, 4-hop cycles as explicit `quadrilateral` candidates, and reserves 5-hop cycles for `multi_hop` experimental candidates. It does not use generic negative-cycle detection yet because current source capacity and stale-data penalties matter more than exhaustive graph search.
 
+## Strategy Benchmarking
+
+`npm run cli -- benchmark strategies` compares the current candidate set across strategy families.
+
+The benchmark keeps baseline families and experimental families separate:
+
+- baseline: `recipe_3_to_1`, `cross_currency_flip`, `triangular`
+- experimental: `quadrilateral`, `multi_hop`
+
+It reports candidate count, net ROI min/median/max, average fill probability, average liquidity, high-risk share as a false-positive proxy, and a promotion/watch/reject recommendation. Experimental families are not promoted into baseline status by ROI alone; they must be close to the triangular baseline and also pass liquidity, fill-risk, and high-risk thresholds.
+
 ## Prediction
 
 The model is transparent and deliberately simple:
