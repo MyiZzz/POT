@@ -1,4 +1,4 @@
-import { auditLocalMarketState, type LocalMarketAudit } from "@/lib/db/audit";
+import { auditLocalMarketState, compareLocalToDatabase, type LocalMarketAudit, type RemoteDataComparison } from "@/lib/db/audit";
 import { getDatabaseStatus, type DatabaseStatus } from "@/lib/db/migrations";
 import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
@@ -28,6 +28,7 @@ export type IngestionStatus = {
     tradeCount: number;
   };
   database: PublicDatabaseStatus;
+  sync: RemoteDataComparison | null;
   manualOnly: true;
 };
 
@@ -65,13 +66,14 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
     loadLatestBacktest(),
     getDatabaseStatus(),
   ]);
+  const cacheAudit = state ? auditLocalMarketState(state) : null;
 
   return {
     ok: true,
     cache: {
       available: state !== null,
       ageMinutes: state ? marketStateAgeMinutes(state) : null,
-      audit: state ? auditLocalMarketState(state) : null,
+      audit: cacheAudit,
     },
     strategies: {
       latestCount: latestStrategyCount(strategies),
@@ -81,6 +83,7 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
       tradeCount: backtestTradeCount(backtest),
     },
     database: toPublicDatabaseStatus(database),
+    sync: cacheAudit ? compareLocalToDatabase(cacheAudit, database) : null,
     manualOnly: true,
   };
 }

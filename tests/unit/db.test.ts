@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditLocalMarketState } from "@/lib/db/audit";
+import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import {
   assetRowsFromMarketState,
   canonicalAssetId,
@@ -7,7 +7,7 @@ import {
   rawSampleHash,
   snapshotHour,
 } from "@/lib/db/marketRows";
-import { buildMigrationPlan, type Queryable } from "@/lib/db/migrations";
+import { buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
@@ -23,6 +23,24 @@ class RecordingClient implements Queryable {
     }
     return { rows: [], rowCount: 0 };
   }
+}
+
+function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
+  return {
+    configured: true,
+    maskedUrl: "postgres://****:****@db.example.test/pot",
+    connected: true,
+    migrations: buildMigrationPlan(new Set([MIGRATIONS[0].id])),
+    overview: {
+      tableCount: REQUIRED_TABLES.length,
+      missingTables: [],
+      marketSnapshotRows: fixtureMarketState.snapshots.length,
+      exchangePairRows: fixtureMarketState.exchangeEdges.length,
+      rawSampleRows: fixtureMarketState.rawSamples.length,
+      latestSnapshotHour: auditLocalMarketState(fixtureMarketState).snapshotHours[0],
+    },
+    ...overrides,
+  };
 }
 
 describe("Postgres warehouse foundation", () => {
@@ -85,6 +103,53 @@ describe("Postgres warehouse foundation", () => {
     expect(audit.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
     expect(audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
+  });
+
+  it("classifies local and remote audit posture without exposing database details", () => {
+    const local = auditLocalMarketState(fixtureMarketState);
+    const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
+
+    expect(compareLocalToDatabase(local, databaseStatus({
+      configured: false,
+      maskedUrl: null,
+      connected: false,
+      overview: null,
+    })).status).toBe("not_configured");
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: 1,
+        missingTables: ["assets"],
+        marketSnapshotRows: null,
+        exchangePairRows: null,
+        rawSampleRows: null,
+        latestSnapshotHour: null,
+      },
+    })).status).toBe("schema_incomplete");
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots - 1,
+        exchangePairRows: local.exchangePairs,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: localLatest,
+      },
+    })).status).toBe("behind_local");
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: localLatest,
+      },
+    }))).toMatchObject({
+      status: "in_sync",
+      localLatestSnapshotHour: localLatest,
+      remoteLatestSnapshotHour: localLatest,
+      latestSnapshotDeltaMinutes: 0,
+    });
   });
 
   it("uses deterministic upsert statements for repeated market state persistence", async () => {

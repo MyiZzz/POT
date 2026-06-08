@@ -35,7 +35,8 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres. This requires `DATABASE_URL`.
-- `data audit`: reports local cache counts, source status, snapshot hours, and optional remote DB status with `--remote`.
+- `data audit`: reports local cache counts, source status, snapshot hours, and optional local/remote warehouse comparison with `--remote`.
+- `sync status`: runs the same read-only local/remote warehouse comparison without modifying local cache files.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history.

@@ -11,6 +11,13 @@ function yesNo(value: boolean): string {
   return value ? "yes" : "no";
 }
 
+function formatDelta(value: number | null | undefined): string {
+  if (typeof value !== "number") {
+    return "n/a";
+  }
+  return value > 0 ? `+${value}` : String(value);
+}
+
 export default async function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
@@ -109,6 +116,12 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>missing POT tables</td><td>{ingestion.database.overview?.missingTables.length ? ingestion.database.overview.missingTables.join(", ") : "n/a"}</td></tr>
                 <tr><td>market rows</td><td>{ingestion.database.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
                 <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>sync status</td><td>{ingestion.sync?.status ?? "n/a"}</td></tr>
+                <tr><td>local latest hour</td><td>{ingestion.sync?.localLatestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>remote latest hour</td><td>{ingestion.sync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>market row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.marketSnapshots)}</td></tr>
+                <tr><td>exchange row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.exchangePairs)}</td></tr>
+                <tr><td>raw sample delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.rawSamples)}</td></tr>
               </tbody>
             </table>
           </div>

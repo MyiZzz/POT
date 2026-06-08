@@ -23,6 +23,34 @@ export type LocalMarketAudit = {
 export type DataAuditResult = {
   local: LocalMarketAudit;
   database?: DatabaseStatus;
+  remoteComparison?: RemoteDataComparison;
+};
+
+export type RemoteComparisonStatus =
+  | "not_configured"
+  | "unreachable"
+  | "schema_incomplete"
+  | "empty_remote"
+  | "stale_remote"
+  | "behind_local"
+  | "remote_ahead"
+  | "in_sync"
+  | "unknown";
+
+export type RemoteRowDeltas = {
+  marketSnapshots: number | null;
+  exchangePairs: number | null;
+  rawSamples: number | null;
+};
+
+export type RemoteDataComparison = {
+  status: RemoteComparisonStatus;
+  localLatestSnapshotHour: string | null;
+  remoteLatestSnapshotHour: string | null;
+  latestSnapshotDeltaMinutes: number | null;
+  rowDeltas: RemoteRowDeltas;
+  missingTables: string[];
+  notes: string[];
 };
 
 export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
@@ -41,9 +69,160 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
   };
 }
 
-export async function auditMarketState(state: MarketState, includeDatabase: boolean): Promise<DataAuditResult> {
+function latestHour(local: LocalMarketAudit): string | null {
+  return local.snapshotHours.length ? local.snapshotHours[local.snapshotHours.length - 1] : null;
+}
+
+function rowDelta(remote: number | null | undefined, local: number): number | null {
+  return typeof remote === "number" ? remote - local : null;
+}
+
+function latestDeltaMinutes(remote: string | null, local: string | null): number | null {
+  if (!remote || !local) {
+    return null;
+  }
+  const delta = Date.parse(remote) - Date.parse(local);
+  return Number.isFinite(delta) ? Math.round(delta / 60_000) : null;
+}
+
+function hasNegativeDelta(deltas: RemoteRowDeltas): boolean {
+  return Object.values(deltas).some((delta) => typeof delta === "number" && delta < 0);
+}
+
+function hasPositiveDelta(deltas: RemoteRowDeltas): boolean {
+  return Object.values(deltas).some((delta) => typeof delta === "number" && delta > 0);
+}
+
+export function compareLocalToDatabase(local: LocalMarketAudit, database: DatabaseStatus): RemoteDataComparison {
+  const localLatestSnapshotHour = latestHour(local);
+  const emptyDeltas = {
+    marketSnapshots: null,
+    exchangePairs: null,
+    rawSamples: null,
+  };
+
+  if (!database.configured) {
+    return {
+      status: "not_configured",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour: null,
+      latestSnapshotDeltaMinutes: null,
+      rowDeltas: emptyDeltas,
+      missingTables: [],
+      notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
+    };
+  }
+
+  if (!database.connected) {
+    return {
+      status: "unreachable",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour: null,
+      latestSnapshotDeltaMinutes: null,
+      rowDeltas: emptyDeltas,
+      missingTables: [],
+      notes: ["DATABASE_URL is configured, but the remote warehouse is not reachable."],
+    };
+  }
+
+  if (!database.overview) {
+    return {
+      status: "unknown",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour: null,
+      latestSnapshotDeltaMinutes: null,
+      rowDeltas: emptyDeltas,
+      missingTables: [],
+      notes: ["Remote warehouse overview is unavailable."],
+    };
+  }
+
+  const overview = database.overview;
+  const rowDeltas = {
+    marketSnapshots: rowDelta(overview.marketSnapshotRows, local.marketSnapshots),
+    exchangePairs: rowDelta(overview.exchangePairRows, local.exchangePairs),
+    rawSamples: rowDelta(overview.rawSampleRows, local.rawSamples),
+  };
+  const remoteLatestSnapshotHour = overview.latestSnapshotHour;
+  const latestSnapshotDeltaMinutes = latestDeltaMinutes(remoteLatestSnapshotHour, localLatestSnapshotHour);
+
+  if (overview.missingTables.length > 0) {
+    return {
+      status: "schema_incomplete",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      rowDeltas,
+      missingTables: overview.missingTables,
+      notes: ["Remote warehouse is reachable but required POT tables are missing."],
+    };
+  }
+
+  if (!remoteLatestSnapshotHour && (overview.marketSnapshotRows ?? 0) === 0) {
+    return {
+      status: "empty_remote",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      rowDeltas,
+      missingTables: [],
+      notes: ["Remote warehouse has schema but no market snapshots yet."],
+    };
+  }
+
+  if (latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes < 0) {
+    return {
+      status: "stale_remote",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      rowDeltas,
+      missingTables: [],
+      notes: ["Remote latest snapshot hour is older than the local cache."],
+    };
+  }
+
+  if (hasNegativeDelta(rowDeltas)) {
+    return {
+      status: "behind_local",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      rowDeltas,
+      missingTables: [],
+      notes: ["Remote warehouse has fewer rows than the local cache for at least one audited table."],
+    };
+  }
+
+  if ((latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0) || hasPositiveDelta(rowDeltas)) {
+    return {
+      status: "remote_ahead",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      rowDeltas,
+      missingTables: [],
+      notes: ["Remote warehouse has newer or more historical data than the local cache."],
+    };
+  }
+
   return {
-    local: auditLocalMarketState(state),
-    database: includeDatabase ? await getDatabaseStatus() : undefined,
+    status: "in_sync",
+    localLatestSnapshotHour,
+    remoteLatestSnapshotHour,
+    latestSnapshotDeltaMinutes,
+    rowDeltas,
+    missingTables: [],
+    notes: ["Remote warehouse row counts and latest snapshot hour match the local cache audit."],
+  };
+}
+
+export async function auditMarketState(state: MarketState, includeDatabase: boolean): Promise<DataAuditResult> {
+  const local = auditLocalMarketState(state);
+  const database = includeDatabase ? await getDatabaseStatus() : undefined;
+  return {
+    local,
+    database,
+    remoteComparison: database ? compareLocalToDatabase(local, database) : undefined,
   };
 }

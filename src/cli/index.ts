@@ -122,6 +122,24 @@ function migrationResultMarkdown(result: MigrationApplyResult): string {
 function dataAuditMarkdown(result: DataAuditResult): string {
   const local = result.local;
   const sourceLines = Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
+  const comparison = result.remoteComparison;
+  const comparisonLines = comparison
+    ? [
+        "",
+        "## Local / Remote Comparison",
+        `- status: ${comparison.status}`,
+        `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
+        `- remote latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
+        `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
+        `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
+        `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
+        `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
+        `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
+        "",
+        "## Comparison Notes",
+        ...(comparison.notes.length ? comparison.notes.map((note) => `- ${note}`) : ["- none"]),
+      ]
+    : [];
   return [
     "# Data Audit",
     "",
@@ -138,6 +156,7 @@ function dataAuditMarkdown(result: DataAuditResult): string {
     "",
     "## Source Status",
     ...(sourceLines.length ? sourceLines : ["- none"]),
+    ...comparisonLines,
     ...(result.database ? ["", dbStatusMarkdown(result.database)] : []),
   ].join("\n");
 }
@@ -204,6 +223,13 @@ async function run(): Promise<void> {
   if (group === "data" && action === "audit") {
     const state = await loadMarketState(true);
     const result = await auditMarketState(state, hasFlag(args, "--remote") || hasFlag(args, "--db"));
+    print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
+    return;
+  }
+
+  if (group === "sync" && action === "status") {
+    const state = await loadMarketState(true);
+    const result = await auditMarketState(state, true);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
@@ -326,6 +352,7 @@ Usage:
   npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
   npm run cli -- data refresh --persist-postgres
   npm run cli -- data audit [--remote] [--format markdown|json]
+  npm run cli -- sync status [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 --format markdown|json|csv
