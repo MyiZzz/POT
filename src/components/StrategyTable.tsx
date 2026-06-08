@@ -87,6 +87,7 @@ export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; 
               <option value="recipe_3_to_1">{strategyTypeLabel("recipe_3_to_1", locale)}</option>
               <option value="cross_currency_flip">{strategyTypeLabel("cross_currency_flip", locale)}</option>
               <option value="triangular">{strategyTypeLabel("triangular", locale)}</option>
+              <option value="quadrilateral">{strategyTypeLabel("quadrilateral", locale)}</option>
               <option value="multi_hop">{strategyTypeLabel("multi_hop", locale)}</option>
             </select>
           </label>

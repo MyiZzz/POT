@@ -213,8 +213,14 @@ async function run(): Promise<void> {
       minLiquidity: numberArg(args, "--min-liquidity", 15),
     });
     await saveLatestStrategies(result.strategies);
-    printStrategies(format, result.strategies);
-    print(`\nNext validation target: ${result.nextValidationTarget}`);
+    if (format === "json") {
+      print(toJson(result));
+    } else if (format === "csv") {
+      printStrategies(format, result.strategies);
+    } else {
+      printStrategies(format, result.strategies);
+      print(`\nNext validation target: ${result.nextValidationTarget}`);
+    }
     return;
   }
 

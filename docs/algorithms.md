@@ -40,7 +40,7 @@ The scanner builds candidates only when names clearly imply adjacent 3:1 familie
 
 The scanner compares price estimates for the same asset across source endpoints, such as POE2 Scout category prices versus exchange-pair relative prices, or POE2 Scout versus poe.ninja when available. It treats high disagreement as both the opportunity source and a risk cost.
 
-## Triangular And Multi-Hop
+## Graph Routes: Triangular, Quadrilateral, And Multi-Hop
 
 Exchange pairs form a graph:
 
@@ -51,7 +51,13 @@ rate = estimated output per input after pair-level fee haircut
 capacity = observed volume/stock proxy
 ```
 
-The MVP enumerates 3-hop cycles and limited 4-hop cycles. It does not use generic negative-cycle detection yet because current source capacity and stale-data penalties matter more than exhaustive graph search.
+The graph strategy module currently has separate steps for:
+
+- graph construction and edge filtering
+- directed simple-cycle search
+- route product, capacity, liquidity, and freshness pricing
+
+The scanner promotes 3-hop cycles as `triangular` baseline candidates, 4-hop cycles as explicit `quadrilateral` candidates, and reserves 5-hop cycles for `multi_hop` experimental candidates. It does not use generic negative-cycle detection yet because current source capacity and stale-data penalties matter more than exhaustive graph search.
 
 ## Prediction
 

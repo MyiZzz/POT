@@ -137,6 +137,7 @@ export type StrategyType =
   | "cross_currency_flip"
   | "recipe_3_to_1"
   | "triangular"
+  | "quadrilateral"
   | "multi_hop";
 
 export type StrategyStep = {

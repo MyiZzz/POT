@@ -8,6 +8,7 @@ const emptyTypeStats = (): Record<StrategyType, { count: number; netRoi: number;
   cross_currency_flip: { count: 0, netRoi: 0, winRate: 0 },
   recipe_3_to_1: { count: 0, netRoi: 0, winRate: 0 },
   triangular: { count: 0, netRoi: 0, winRate: 0 },
+  quadrilateral: { count: 0, netRoi: 0, winRate: 0 },
   multi_hop: { count: 0, netRoi: 0, winRate: 0 },
 });
 

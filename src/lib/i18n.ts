@@ -258,6 +258,7 @@ export function strategyTypeLabel(type: StrategyType, locale: Locale): string {
     cross_currency_flip: "跨來源/跨幣種價差",
     recipe_3_to_1: "3:1 重鑄套利",
     triangular: "三角換匯",
+    quadrilateral: "四邊形換匯",
     multi_hop: "多跳換匯",
   };
   return labels[type];
@@ -499,6 +500,12 @@ const zhPhraseMap: Record<string, string> = {
     "此掃描器依賴來源/端點價差，對過期報價很敏感。",
   "Multi-leg routes can disappear between manual checks.":
     "多段路徑可能在手動確認期間消失。",
+  "Triangle baseline routes can decay between source snapshots and manual checks.":
+    "三角基準路徑可能在來源快照與手動確認期間衰減。",
+  "Quadrilateral routes compound four manual fills and should be tested at minimum size first.":
+    "四邊形路徑疊加四次手動成交風險，應先用最小規模測試。",
+  "Experimental multi-hop routes require separate benchmark review before scaling.":
+    "實驗性多跳路徑在放大規模前需要單獨基準審查。",
   "Source or endpoint price disagreement is elevated.":
     "來源或端點價格差異偏高。",
   "Market data is older than 90 minutes.":
@@ -567,6 +574,21 @@ export function localizePhrase(text: string, locale: Locale): string {
     return text
       .replace("Manual conversion only. Estimated route rate ", "僅手動換匯。估計路徑匯率 ")
       .replace(" from ", "，來源 ");
+  }
+  if (text.startsWith("Step ")) {
+    return text
+      .replace("Step ", "步驟 ")
+      .replace("verify the opening ", "確認開局 ")
+      .replace(" size and every visible quote before committing capital.", " 規模與所有可見報價後再投入資金。")
+      .replace("manually convert about ", "手動換出約 ")
+      .replace("manually convert ", "手動將 ")
+      .replace(" into ", " 兌換為 ")
+      .replace("; expected output ", "；預期輸出 ")
+      .replace("; abort if the visible rate is lower than the source rate.", "；若可見匯率低於來源匯率則放棄。")
+      .replace(" at route rate ", "，路徑匯率 ")
+      .replace(" from ", "，來源 ")
+      .replace("close back into ", "收尾換回 ")
+      .replace(" and verify the final output exceeds the starting amount after wear.", "，並確認扣除磨損後最終輸出高於起始數量。");
   }
   return text;
 }
