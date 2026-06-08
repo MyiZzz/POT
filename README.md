@@ -13,8 +13,10 @@ npm run lint
 npm test
 npm run build
 
+npm run cli -- db status
 npm run cli -- sources validate
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
+npm run cli -- data audit
 npm run cli -- scan --dry-run --league "Runes of Aldur" --top 20 --format markdown
 npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --league "Runes of Aldur" --capital-ex 1000 --format markdown
 npm run dev
@@ -28,17 +30,25 @@ npm run cli -- report --refresh --top 20 --format markdown
 
 ## CLI
 
+- `db status`: checks whether `DATABASE_URL` is configured, whether Postgres is reachable, which warehouse migrations are applied, and the remote row-count overview when tables exist.
+- `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests.
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
+- `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres. This requires `DATABASE_URL`.
+- `data audit`: reports local cache counts, source status, snapshot hours, and optional remote DB status with `--remote`.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
 Supported output formats: Markdown and JSON for all major commands; CSV for strategy scans.
 
+The CLI loads `.env.local` and `.env` automatically for local workflows. Database URLs are masked in `db status` output.
+
 ## Data And Storage
 
 Default storage is local file JSON under `data/`. The code reserves `DATABASE_URL` and `POE2ARB_STORAGE` for a future Postgres/KV adapter, but this MVP does not require external secrets.
+
+Phase 1 now includes a Postgres-compatible warehouse foundation. Run `npm run cli -- db migrate` after setting `DATABASE_URL`, then use `npm run cli -- data refresh --persist-postgres` to persist refreshed market state into the warehouse. The default dashboard cache remains local JSON or Vercel Blob so existing Vercel deployments still build without a database.
 
 Runtime env:
 
@@ -47,6 +57,7 @@ POE2ARB_STORAGE=file
 POE2ARB_USER_AGENT=POT-MVP/0.1 contact:you@example.com
 POE2ARB_REFRESH_SECRET=
 DATABASE_URL=
+POT_PG_POOL_MAX=3
 ```
 
 ## Web UI

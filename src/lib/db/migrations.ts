@@ -1,0 +1,171 @@
+import { maskDatabaseUrl, withPgClient } from "@/lib/db/client";
+import { MIGRATIONS, REQUIRED_TABLES, type Migration } from "@/lib/db/schema";
+
+export type Queryable = {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }>;
+};
+
+export type MigrationPlanEntry = {
+  id: string;
+  title: string;
+  applied: boolean;
+};
+
+export type MigrationApplyResult = {
+  applied: MigrationPlanEntry[];
+  skipped: MigrationPlanEntry[];
+};
+
+export type DatabaseOverview = {
+  tableCount: number;
+  missingTables: string[];
+  marketSnapshotRows: number | null;
+  exchangePairRows: number | null;
+  rawSampleRows: number | null;
+  latestSnapshotHour: string | null;
+};
+
+export type DatabaseStatus = {
+  configured: boolean;
+  maskedUrl: string | null;
+  connected: boolean;
+  migrations: MigrationPlanEntry[];
+  overview: DatabaseOverview | null;
+  errorMessage?: string;
+};
+
+async function ensureMigrationTable(client: Queryable): Promise<void> {
+  await client.query(`
+CREATE TABLE IF NOT EXISTS pot_schema_migrations (
+  id text PRIMARY KEY,
+  title text NOT NULL,
+  applied_at timestamptz NOT NULL DEFAULT now()
+)`);
+}
+
+export async function getAppliedMigrationIds(client: Queryable): Promise<Set<string>> {
+  await ensureMigrationTable(client);
+  const result = await client.query<{ id: string }>("SELECT id FROM pot_schema_migrations");
+  return new Set(result.rows.map((row) => row.id));
+}
+
+export function buildMigrationPlan(appliedIds: Set<string>, migrations: Migration[] = MIGRATIONS): MigrationPlanEntry[] {
+  return migrations.map((migration) => ({
+    id: migration.id,
+    title: migration.title,
+    applied: appliedIds.has(migration.id),
+  }));
+}
+
+export async function applyMigrationsWithClient(client: Queryable): Promise<MigrationApplyResult> {
+  await ensureMigrationTable(client);
+  const appliedIds = await getAppliedMigrationIds(client);
+  const applied: MigrationPlanEntry[] = [];
+  const skipped: MigrationPlanEntry[] = [];
+
+  for (const migration of MIGRATIONS) {
+    const entry = {
+      id: migration.id,
+      title: migration.title,
+      applied: appliedIds.has(migration.id),
+    };
+    if (entry.applied) {
+      skipped.push(entry);
+      continue;
+    }
+    await client.query("BEGIN");
+    try {
+      await client.query(migration.sql);
+      await client.query("INSERT INTO pot_schema_migrations (id, title) VALUES ($1, $2)", [migration.id, migration.title]);
+      await client.query("COMMIT");
+      applied.push({ ...entry, applied: true });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+  }
+
+  return { applied, skipped };
+}
+
+export async function applyMigrations(): Promise<MigrationApplyResult> {
+  return withPgClient((client) => applyMigrationsWithClient(client));
+}
+
+export async function readDatabaseOverview(client: Queryable): Promise<DatabaseOverview> {
+  const tableResult = await client.query<{ table_name: string }>(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
+  );
+  const existingTables = new Set(tableResult.rows.map((row) => row.table_name));
+  const missingTables = REQUIRED_TABLES.filter((table) => !existingTables.has(table));
+
+  if (missingTables.length > 0) {
+    return {
+      tableCount: existingTables.size,
+      missingTables,
+      marketSnapshotRows: null,
+      exchangePairRows: null,
+      rawSampleRows: null,
+      latestSnapshotHour: null,
+    };
+  }
+
+  const counts = await client.query<{
+    market_snapshot_rows: string;
+    exchange_pair_rows: string;
+    raw_sample_rows: string;
+    latest_snapshot_hour: Date | string | null;
+  }>(`
+SELECT
+  (SELECT count(*) FROM market_snapshots_hourly) AS market_snapshot_rows,
+  (SELECT count(*) FROM exchange_pairs_hourly) AS exchange_pair_rows,
+  (SELECT count(*) FROM raw_samples) AS raw_sample_rows,
+  (SELECT max(snapshot_hour) FROM market_snapshots_hourly) AS latest_snapshot_hour
+`);
+  const row = counts.rows[0];
+
+  return {
+    tableCount: existingTables.size,
+    missingTables,
+    marketSnapshotRows: Number(row?.market_snapshot_rows ?? 0),
+    exchangePairRows: Number(row?.exchange_pair_rows ?? 0),
+    rawSampleRows: Number(row?.raw_sample_rows ?? 0),
+    latestSnapshotHour: row?.latest_snapshot_hour ? new Date(row.latest_snapshot_hour).toISOString() : null,
+  };
+}
+
+export async function getDatabaseStatus(): Promise<DatabaseStatus> {
+  const maskedUrl = maskDatabaseUrl();
+  if (!maskedUrl) {
+    return {
+      configured: false,
+      maskedUrl: null,
+      connected: false,
+      migrations: buildMigrationPlan(new Set()),
+      overview: null,
+    };
+  }
+
+  try {
+    return await withPgClient(async (client) => {
+      const appliedIds = await getAppliedMigrationIds(client);
+      const overview = await readDatabaseOverview(client);
+      return {
+        configured: true,
+        maskedUrl,
+        connected: true,
+        migrations: buildMigrationPlan(appliedIds),
+        overview,
+      };
+    });
+  } catch (error) {
+    return {
+      configured: true,
+      maskedUrl,
+      connected: false,
+      migrations: buildMigrationPlan(new Set()),
+      overview: null,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
+}

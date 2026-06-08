@@ -1,6 +1,17 @@
+import { config as loadEnv } from "dotenv";
 import { backtestMarkdown, sourceHealthMarkdown, strategiesMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { strategiesCsv } from "@/lib/reports/csv";
+import {
+  applyMigrations,
+  auditMarketState,
+  getDatabaseStatus,
+  persistMarketStateToPostgres,
+  type DataAuditResult,
+  type DatabaseStatus,
+  type MigrationApplyResult,
+  type PersistMarketStateResult,
+} from "@/lib/db";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
@@ -13,6 +24,9 @@ import {
 } from "@/lib/storage";
 import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm } from "@/lib/types";
 import type { Strategy } from "@/lib/types";
+
+loadEnv({ path: ".env.local", override: false, quiet: true });
+loadEnv({ path: ".env", override: false, quiet: true });
 
 type Format = "markdown" | "json" | "csv";
 
@@ -52,6 +66,90 @@ function printStrategies(format: Format, strategies: Strategy[]): void {
   }
 }
 
+function dbStatusMarkdown(status: DatabaseStatus): string {
+  const migrationLines = status.migrations.map(
+    (migration) => `- ${migration.applied ? "applied" : "pending"} ${migration.id}: ${migration.title}`,
+  );
+  const overview = status.overview
+    ? [
+        "",
+        "## Warehouse Overview",
+        `- public tables: ${status.overview.tableCount}`,
+        `- missing POT tables: ${status.overview.missingTables.length ? status.overview.missingTables.join(", ") : "none"}`,
+        `- market snapshots: ${status.overview.marketSnapshotRows ?? "unavailable"}`,
+        `- exchange pairs: ${status.overview.exchangePairRows ?? "unavailable"}`,
+        `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}`,
+        `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}`,
+      ]
+    : [];
+
+  return [
+    "# Database Status",
+    "",
+    `- configured: ${status.configured ? "yes" : "no"}`,
+    `- connected: ${status.connected ? "yes" : "no"}`,
+    `- database: ${status.maskedUrl ?? "DATABASE_URL not set"}`,
+    status.errorMessage ? `- error: ${status.errorMessage}` : null,
+    "",
+    "## Migrations",
+    ...(migrationLines.length ? migrationLines : ["- none"]),
+    ...overview,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}
+
+function migrationResultMarkdown(result: MigrationApplyResult): string {
+  return [
+    "# Database Migration Result",
+    "",
+    `- applied: ${result.applied.length}`,
+    `- skipped: ${result.skipped.length}`,
+    "",
+    "## Applied",
+    ...(result.applied.length ? result.applied.map((migration) => `- ${migration.id}: ${migration.title}`) : ["- none"]),
+    "",
+    "## Skipped",
+    ...(result.skipped.length ? result.skipped.map((migration) => `- ${migration.id}: ${migration.title}`) : ["- none"]),
+  ].join("\n");
+}
+
+function dataAuditMarkdown(result: DataAuditResult): string {
+  const local = result.local;
+  const sourceLines = Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
+  return [
+    "# Data Audit",
+    "",
+    "## Local Cache",
+    `- refreshed at: ${local.refreshedAt}`,
+    `- league: ${local.league}`,
+    `- realm: ${local.realm}`,
+    `- assets: ${local.assets}`,
+    `- market snapshots: ${local.marketSnapshots}`,
+    `- exchange pairs: ${local.exchangePairs}`,
+    `- raw samples: ${local.rawSamples}`,
+    `- source health rows: ${local.sourceHealth}`,
+    `- snapshot hours: ${local.snapshotHours.length ? local.snapshotHours.join(", ") : "none"}`,
+    "",
+    "## Source Status",
+    ...(sourceLines.length ? sourceLines : ["- none"]),
+    ...(result.database ? ["", dbStatusMarkdown(result.database)] : []),
+  ].join("\n");
+}
+
+function persistResultMarkdown(result: PersistMarketStateResult): string {
+  return [
+    "# Postgres Persist Result",
+    "",
+    `- run id: ${result.runId}`,
+    `- assets: ${result.assets}`,
+    `- market snapshots: ${result.marketSnapshots}`,
+    `- exchange pairs: ${result.exchangePairs}`,
+    `- raw samples: ${result.rawSamples}`,
+    `- source health rows: ${result.sourceHealth}`,
+  ].join("\n");
+}
+
 async function run(): Promise<void> {
   const args = process.argv.slice(2);
   const group = args[0];
@@ -59,6 +157,18 @@ async function run(): Promise<void> {
   const league = argValue(args, "--league", DEFAULT_LEAGUE) ?? DEFAULT_LEAGUE;
   const realm = (argValue(args, "--realm", DEFAULT_REALM) ?? DEFAULT_REALM) as Realm;
   const format = formatArg(args);
+
+  if (group === "db" && action === "status") {
+    const status = await getDatabaseStatus();
+    print(format === "json" ? toJson(status) : dbStatusMarkdown(status));
+    return;
+  }
+
+  if (group === "db" && action === "migrate") {
+    const result = await applyMigrations();
+    print(format === "json" ? toJson(result) : migrationResultMarkdown(result));
+    return;
+  }
 
   if (group === "sources" && action === "validate") {
     const health = await validateSources(league, realm);
@@ -69,8 +179,27 @@ async function run(): Promise<void> {
   if (group === "data" && action === "refresh") {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     await saveMarketState(state);
-    print(format === "json" ? toJson(state) : sourceHealthMarkdown(state.sourceHealth));
-    print(`\nSaved ${state.snapshots.length} market snapshots, ${state.exchangeEdges.length} exchange edges, and ${state.rawSamples.length} raw samples.`);
+    let persistResult: PersistMarketStateResult | null = null;
+    if (hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres") {
+      persistResult = await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual");
+    }
+    if (format === "json") {
+      print(toJson({ state, persistResult }));
+    } else {
+      if (persistResult) {
+        print(persistResultMarkdown(persistResult));
+        print("");
+      }
+      print(sourceHealthMarkdown(state.sourceHealth));
+      print(`\nSaved ${state.snapshots.length} market snapshots, ${state.exchangeEdges.length} exchange edges, and ${state.rawSamples.length} raw samples.`);
+    }
+    return;
+  }
+
+  if (group === "data" && action === "audit") {
+    const state = await loadMarketState(true);
+    const result = await auditMarketState(state, hasFlag(args, "--remote") || hasFlag(args, "--db"));
+    print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
 
@@ -126,8 +255,12 @@ async function run(): Promise<void> {
   print(`Unknown command.
 
 Usage:
+  npm run cli -- db status [--format markdown|json]
+  npm run cli -- db migrate [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
   npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
+  npm run cli -- data refresh --persist-postgres
+  npm run cli -- data audit [--remote] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report --refresh --top 20 --format markdown|json

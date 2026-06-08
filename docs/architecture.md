@@ -14,7 +14,8 @@ src/
     prediction/     EWMA, momentum, volatility, persistence scoring
     simulation/     dry-run and backtest engines
     reports/        markdown, json, csv output
-    storage/        local file store
+    storage/        local file and Vercel Blob cache
+    db/             Postgres schema, migrations, warehouse upserts, audits
 ```
 
 Core logic lives in `src/lib`, so CLI, API routes, tests, and server-rendered UI all call the same code. Page components do not contain strategy math.
@@ -23,13 +24,17 @@ Data flow:
 
 1. `SourceAdapter.refresh()` validates and fetches source data.
 2. `refreshMarketData()` merges snapshots, exchange edges, raw samples, source health, and static recipe rules.
-3. `saveMarketState()` writes local JSON.
-4. `runDryRun()` scans strategies from the latest state.
-5. `runBacktest()` replays historical fixture states or stored snapshots.
-6. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
+3. `saveMarketState()` writes local JSON or Vercel Blob cache for the dashboard.
+4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured.
+5. `runDryRun()` scans strategies from the latest state.
+6. `runBacktest()` replays historical fixture states or stored snapshots.
+7. CLI and Web UI render the same `Strategy` and `BacktestResult` schemas.
+
+Postgres is the intended authoritative long-term store. The current warehouse foundation creates idempotent unique keys for source, league, realm, asset or pair, and snapshot hour. Local JSON/Blob remains a cache and fixture fallback rather than the long-term historical database.
 
 Failure model:
 
 - One failed source returns `degraded`.
 - All failed live market sources can fall back to fixture data for local tests and UI.
+- Missing `DATABASE_URL` disables Postgres commands but does not break local scans, tests, or Vercel builds.
 - No source failure triggers trading, automation, or private credential requests.

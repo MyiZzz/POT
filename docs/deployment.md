@@ -9,6 +9,8 @@ POE2ARB_STORAGE=blob
 POE2ARB_USER_AGENT=POT-Scanner/0.1 contact:https://github.com/MyiZzz/POT
 CRON_SECRET=<random secret for Vercel Cron>
 BLOB_READ_WRITE_TOKEN=<Vercel Blob read/write token>
+DATABASE_URL=<Postgres or Neon connection string for Phase 1 warehouse>
+POT_PG_POOL_MAX=3
 ```
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
@@ -35,6 +37,17 @@ If the Vercel project is upgraded to Pro, the same endpoint can be moved back to
 ## Persistence
 
 Local development uses JSON files under `data/`. Production should set `POE2ARB_STORAGE=blob` and connect a Vercel Blob store so refresh results persist across serverless invocations. The cache keys are private blobs under `pot-cache/*.json`.
+
+For the long-term warehouse, set `DATABASE_URL` to a Postgres-compatible database such as Neon and run:
+
+```bash
+npm run cli -- db status
+npm run cli -- db migrate
+npm run cli -- data refresh --persist-postgres
+npm run cli -- data audit --remote
+```
+
+If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, and repeated idempotent refreshes have been verified against the actual cloud database.
 
 ## Build
 

@@ -8,6 +8,9 @@ dist/
 coverage/
 data/*.json
 data/*.log
+data/*.sqlite
+data/*.sqlite3
+data/*.db
 !.env.example
 .env
 .env.local
