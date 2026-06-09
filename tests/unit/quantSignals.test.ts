@@ -101,6 +101,9 @@ describe("quant signal report", () => {
     expect(markdown).toContain("# Quant Signals");
     expect(markdown).toContain("trend_momentum");
     expect(csv.split("\n")[0]).toContain("asset_name");
+    expect(csv.split("\n")[0]).toContain("asset_key");
+    expect(csv.split("\n")[0]).toContain("metrics");
+    expect(csv).toContain("demandDriver");
     expect(csv).toContain("relative_strength");
   });
 

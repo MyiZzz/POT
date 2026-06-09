@@ -9,6 +9,7 @@ function cell(value: unknown): string {
 export function quantSignalCsv(report: QuantSignalReport): string {
   const header = [
     "id",
+    "asset_key",
     "asset_name",
     "category",
     "family",
@@ -16,10 +17,13 @@ export function quantSignalCsv(report: QuantSignalReport): string {
     "score",
     "confidence",
     "horizon",
+    "generated_at",
+    "metrics",
     "reasons",
   ];
   const rows = report.signals.map((signal) => [
     signal.id,
+    signal.assetKey,
     signal.assetName,
     signal.category,
     signal.family,
@@ -27,6 +31,8 @@ export function quantSignalCsv(report: QuantSignalReport): string {
     signal.score,
     signal.confidence,
     signal.horizon,
+    signal.generatedAt,
+    JSON.stringify(signal.metrics),
     signal.reasons.join(" | "),
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
