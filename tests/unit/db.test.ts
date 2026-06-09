@@ -895,7 +895,7 @@ describe("Postgres warehouse foundation", () => {
     }
   });
 
-  it("marks cron ready only when the database is reachable and migrations are applied", () => {
+  it("separates database readiness from the current Vercel hourly cron plan limit", () => {
     const originalCronSecret = process.env.CRON_SECRET;
     try {
       process.env.CRON_SECRET = "test-refresh-value";
@@ -912,12 +912,14 @@ describe("Postgres warehouse foundation", () => {
         databaseConfigured: true,
         databaseConnected: true,
         migrationsPending: 0,
-        productionReady: true,
+        scheduleMatchesTarget: false,
+        productionReady: false,
       });
-      expect(ready.missingRequirements).toEqual([]);
+      expect(ready.missingRequirements).toEqual(["Vercel Pro plan for hourly cron"]);
       expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
       expect(pending.productionReady).toBe(false);
       expect(pending.missingRequirements).toContain("applied database migrations");
+      expect(pending.missingRequirements).toContain("Vercel Pro plan for hourly cron");
     } finally {
       if (originalCronSecret === undefined) {
         delete process.env.CRON_SECRET;

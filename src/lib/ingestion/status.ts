@@ -5,7 +5,8 @@ import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib
 import type { BacktestResult, MarketState, Strategy } from "@/lib/types";
 
 export const CRON_REFRESH_PATH = "/api/cron/refresh" as const;
-export const CRON_REFRESH_SCHEDULE = "0 * * * *";
+export const CRON_REFRESH_TARGET_SCHEDULE: string = "0 * * * *";
+export const CRON_REFRESH_SCHEDULE: string = "0 0 * * *";
 
 export type PublicDatabaseStatus = {
   configured: boolean;
@@ -19,6 +20,8 @@ export type PublicDatabaseStatus = {
 export type PublicCronReadiness = {
   route: typeof CRON_REFRESH_PATH;
   schedule: string;
+  targetSchedule: string;
+  scheduleMatchesTarget: boolean;
   protected: boolean;
   secretConfigured: boolean;
   secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"];
@@ -69,11 +72,13 @@ export function cronSecretConfigured(): boolean {
 export function buildCronReadiness(database: DatabaseStatus): PublicCronReadiness {
   const secretConfigured = cronSecretConfigured();
   const migrationsPending = database.migrations.filter((migration) => !migration.applied).length;
+  const scheduleMatchesTarget = CRON_REFRESH_SCHEDULE === CRON_REFRESH_TARGET_SCHEDULE;
   const missingRequirements = [
     secretConfigured ? null : "CRON_SECRET or POE2ARB_REFRESH_SECRET",
     database.configured ? null : database.envVar,
     database.configured && !database.connected ? "reachable database connection" : null,
     database.connected && migrationsPending > 0 ? "applied database migrations" : null,
+    scheduleMatchesTarget ? null : "Vercel Pro plan for hourly cron",
   ].filter((item): item is string => item !== null);
   const notes = [
     secretConfigured
@@ -85,11 +90,16 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
     database.connected && migrationsPending === 0
       ? "Database schema is ready for hourly ingestion."
       : "Run db migrate after the database is configured and reachable.",
+    scheduleMatchesTarget
+      ? "Vercel cron schedule matches the hourly ingestion target."
+      : "Current Vercel plan rejected hourly cron; deployed schedule is daily until the project is upgraded.",
   ];
 
   return {
     route: CRON_REFRESH_PATH,
     schedule: CRON_REFRESH_SCHEDULE,
+    targetSchedule: CRON_REFRESH_TARGET_SCHEDULE,
+    scheduleMatchesTarget,
     protected: secretConfigured,
     secretConfigured,
     secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],

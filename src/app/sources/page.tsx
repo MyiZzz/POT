@@ -126,6 +126,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
                 <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
+                <tr><td>target schedule</td><td>{ingestion.cron.targetSchedule}</td></tr>
+                <tr><td>schedule matches target</td><td>{yesNo(ingestion.cron.scheduleMatchesTarget)}</td></tr>
                 <tr><td>cron protected</td><td>{yesNo(ingestion.cron.protected)}</td></tr>
                 <tr><td>cron production ready</td><td>{yesNo(ingestion.cron.productionReady)}</td></tr>
                 <tr><td>cron missing</td><td>{ingestion.cron.missingRequirements.length ? ingestion.cron.missingRequirements.join(", ") : "none"}</td></tr>
