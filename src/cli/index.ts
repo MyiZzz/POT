@@ -675,6 +675,7 @@ async function run(): Promise<void> {
       printStrategies(format, result.strategies);
     } else {
       printStrategies(format, result.strategies);
+      print(`\nDry-run notes:\n${result.notes.map((note) => `- ${note}`).join("\n")}`);
       print(`\nNext validation target: ${result.nextValidationTarget}`);
       if (persistResult) {
         print("");

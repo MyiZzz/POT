@@ -87,6 +87,47 @@ describe("dry-run strategy scanner", () => {
     expect(graph.edges.map(edgeKey).sort()).toEqual(["a->b", "b->c"]);
     expect(graph.edges.find((edge) => edgeKey(edge) === "a->b")?.volumeEx).toBe(100);
     expect(graph.adjacency.get("a")?.map(edgeKey)).toEqual(["a->b"]);
+    expect(graph.audit.duplicateDirectedEdges).toBe(1);
+    expect(graph.audit.maxEdgesDropped).toBe(0);
+  });
+
+  it("audits graph edge filtering and dropped route samples", () => {
+    const graph = buildExchangeGraph([
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 100 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 90 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "c", volumeEx: 80 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "d", volumeEx: 70 }),
+      exchangeEdge({ fromAssetId: "b", toAssetId: "c", volumeEx: 60 }),
+      exchangeEdge({ fromAssetId: "c", toAssetId: "d", rate: 0, volumeEx: 50 }),
+      exchangeEdge({ fromAssetId: "d", toAssetId: "e", confidence: 0.1, volumeEx: 40 }),
+    ], { maxEdges: 3, maxOutgoing: 1, minConfidence: 0.25 });
+
+    expect(graph.edges.map(edgeKey)).toEqual(["a->b", "a->c", "a->d"]);
+    expect(graph.adjacency.get("a")?.map(edgeKey)).toEqual(["a->b"]);
+    expect(graph.audit).toMatchObject({
+      inputEdges: 7,
+      duplicateDirectedEdges: 1,
+      invalidRateEdges: 1,
+      lowConfidenceEdges: 1,
+      eligibleEdges: 4,
+      retainedEdges: 3,
+      maxEdgesDropped: 1,
+      adjacencyEdges: 1,
+      maxOutgoingDropped: 2,
+    });
+    expect(graph.audit.droppedEdges.map((edge) => `${edge.reason}:${edge.key}`)).toEqual([
+      "max_edges:b->c",
+      "max_outgoing:a->c",
+      "max_outgoing:a->d",
+    ]);
+  });
+
+  it("surfaces route graph audit notes in dry-run output", () => {
+    const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+
+    expect(result.graphAudit.inputEdges).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(result.graphAudit.retainedEdges).toBeLessThanOrEqual(result.graphAudit.eligibleEdges);
+    expect(result.notes.some((note) => note.startsWith("Route graph audit:"))).toBe(true);
   });
 
   it("builds integer graph route execution plans with explicit dust", () => {

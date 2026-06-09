@@ -2,7 +2,7 @@ import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { scorePrediction } from "@/lib/prediction/score";
 import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib/types";
-import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
+import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeFreshnessMinutes, routeLiquidityScore, routeProduct, routeTitle, routeVolumeCap } from "@/lib/strategies/graph/routePricing";
@@ -105,7 +105,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
 }
 
 export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptions = {}): Strategy[] {
-  const graph = buildExchangeGraph(state.exchangeEdges, { minConfidence: 0.25, maxEdges: 180, maxOutgoing: 8 });
+  const graph = buildExchangeGraph(state.exchangeEdges, DEFAULT_EXCHANGE_GRAPH_OPTIONS);
   const strategies: Strategy[] = [];
   const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number }[] = [
     { length: 3, type: "triangular", maxCycles: 250 },

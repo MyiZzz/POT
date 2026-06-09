@@ -1,8 +1,33 @@
 import type { ExchangeRateEdge } from "@/lib/types";
 
+export type DroppedExchangeGraphEdge = {
+  key: string;
+  reason: "max_edges" | "max_outgoing";
+  fromAssetName: string;
+  toAssetName: string;
+  capacity: number;
+  confidence: number;
+};
+
+export type ExchangeGraphAudit = {
+  inputEdges: number;
+  duplicateDirectedEdges: number;
+  invalidRateEdges: number;
+  lowConfidenceEdges: number;
+  eligibleEdges: number;
+  retainedEdges: number;
+  maxEdges: number;
+  maxEdgesDropped: number;
+  adjacencyEdges: number;
+  maxOutgoing: number;
+  maxOutgoingDropped: number;
+  droppedEdges: DroppedExchangeGraphEdge[];
+};
+
 export type ExchangeGraph = {
   edges: ExchangeRateEdge[];
   adjacency: Map<string, ExchangeRateEdge[]>;
+  audit: ExchangeGraphAudit;
 };
 
 export type BuildExchangeGraphOptions = {
