@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { isMarketStateFresh, marketStateAgeMinutes, shouldPersistMarketStateToPostgres } from "@/lib/refresh/marketCache";
 
 function stateAt(refreshedAt: string) {
@@ -32,5 +33,22 @@ describe("market refresh cache", () => {
     expect(shouldPersistMarketStateToPostgres("auto", true)).toBe(true);
     expect(shouldPersistMarketStateToPostgres("disabled", true)).toBe(false);
     expect(shouldPersistMarketStateToPostgres("required", false)).toBe(true);
+  });
+
+  it("summarizes ingestion dry runs without enabling writes", () => {
+    const summary = buildIngestionDryRunSummary(fixtureMarketState);
+
+    expect(summary).toMatchObject({
+      dryRun: true,
+      localCacheWritten: false,
+      postgresWritten: false,
+      refreshedAt: fixtureMarketState.refreshedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+    });
+    expect(summary.audit.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
+    expect(summary.audit.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(summary.audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
+    expect(summary.audit.sourceStatuses.poe2scout).toBe("ok");
   });
 });

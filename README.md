@@ -15,6 +15,7 @@ npm run build
 
 npm run cli -- db status
 npm run cli -- sources validate
+npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
 npm run cli -- data audit
 npm run cli -- scan --dry-run --league "Runes of Aldur" --top 20 --format markdown
@@ -33,6 +34,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `db status`: checks whether `DATABASE_URL` is configured, whether Postgres is reachable, which warehouse migrations are applied, and the remote row-count overview when tables exist.
 - `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests.
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
+- `data refresh --dry-run`: fetches and normalizes live market data, then reports the row counts and source status that would be ingested without writing local cache files or Postgres.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres, including hourly market snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. This requires `DATABASE_URL`.
 - `data backfill --from ISO --to ISO`: reconstructs hourly asset snapshot windows from cached POE2Scout history points. Add `--persist-postgres` to upsert those reconstructed `market_snapshots_hourly` rows when `DATABASE_URL` is configured. It does not fabricate historical exchange pairs.

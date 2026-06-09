@@ -25,6 +25,7 @@ import {
   type PersistQuantSignalReportResult,
   type PersistStrategyScanResult,
 } from "@/lib/db";
+import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
@@ -221,6 +222,34 @@ function persistResultMarkdown(result: PersistMarketStateResult): string {
     `- rows inserted: ${result.rowsInserted}`,
     `- rows updated: ${result.rowsUpdated}`,
     `- rows skipped: ${result.rowsSkipped}`,
+  ].join("\n");
+}
+
+function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
+  const sourceLines = Object.entries(result.audit.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
+  return [
+    "# Ingestion Dry Run",
+    "",
+    `- dry run: ${result.dryRun ? "yes" : "no"}`,
+    `- local cache written: ${result.localCacheWritten ? "yes" : "no"}`,
+    `- Postgres written: ${result.postgresWritten ? "yes" : "no"}`,
+    `- refreshed at: ${result.refreshedAt}`,
+    `- league: ${result.league}`,
+    `- realm: ${result.realm}`,
+    `- assets: ${result.audit.assets}`,
+    `- market snapshots: ${result.audit.marketSnapshots}`,
+    `- exchange pairs: ${result.audit.exchangePairs}`,
+    `- item history rows: ${result.audit.itemHistory}`,
+    `- daily market stats: ${result.audit.dailyMarketStats}`,
+    `- raw samples: ${result.audit.rawSamples}`,
+    `- source health rows: ${result.audit.sourceHealth}`,
+    `- snapshot hours: ${result.audit.snapshotHours.length ? result.audit.snapshotHours.join(", ") : "none"}`,
+    "",
+    "## Source Status",
+    ...(sourceLines.length ? sourceLines : ["- none"]),
+    "",
+    "## Notes",
+    ...(result.notes.length ? result.notes.map((note) => `- ${note}`) : ["- none"]),
   ].join("\n");
 }
 
@@ -423,6 +452,11 @@ async function run(): Promise<void> {
 
   if (group === "data" && action === "refresh") {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
+    if (hasFlag(args, "--dry-run")) {
+      const dryRun = buildIngestionDryRunSummary(state);
+      print(format === "json" ? toJson(dryRun) : ingestionDryRunMarkdown(dryRun));
+      return;
+    }
     await saveMarketState(state);
     let persistResult: PersistMarketStateResult | null = null;
     if (shouldPersistPostgres(args)) {
@@ -654,7 +688,7 @@ Usage:
   npm run cli -- db status [--format markdown|json]
   npm run cli -- db migrate [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
-  npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
+  npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2
   npm run cli -- data refresh --persist-postgres
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
   npm run cli -- data audit [--remote] [--format markdown|json]
