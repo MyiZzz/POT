@@ -116,6 +116,9 @@ class WarehouseReadClient implements Queryable {
         asset_id: row.assetId,
         asset_name: assets.get(row.canonicalAssetId)?.displayName ?? row.assetId,
         category: assets.get(row.canonicalAssetId)?.category ?? "unknown",
+        subcategory: assets.get(row.canonicalAssetId)?.subcategory ?? null,
+        icon_url: assets.get(row.canonicalAssetId)?.iconUrl ?? null,
+        asset_metadata: assets.get(row.canonicalAssetId)?.metadata ?? {},
         captured_at: row.capturedAt,
         price_ex: String(row.priceEx),
         price_div: row.priceDiv,
@@ -137,6 +140,14 @@ class WarehouseReadClient implements Queryable {
         to_asset_id: row.toAssetId,
         from_asset_name: assets.get(row.fromCanonicalAssetId)?.displayName ?? row.fromAssetId,
         to_asset_name: assets.get(row.toCanonicalAssetId)?.displayName ?? row.toAssetId,
+        from_category: assets.get(row.fromCanonicalAssetId)?.category ?? null,
+        to_category: assets.get(row.toCanonicalAssetId)?.category ?? null,
+        from_subcategory: assets.get(row.fromCanonicalAssetId)?.subcategory ?? null,
+        to_subcategory: assets.get(row.toCanonicalAssetId)?.subcategory ?? null,
+        from_icon_url: assets.get(row.fromCanonicalAssetId)?.iconUrl ?? null,
+        to_icon_url: assets.get(row.toCanonicalAssetId)?.iconUrl ?? null,
+        from_metadata: assets.get(row.fromCanonicalAssetId)?.metadata ?? {},
+        to_metadata: assets.get(row.toCanonicalAssetId)?.metadata ?? {},
         captured_at: row.capturedAt,
         rate: row.rate,
         volume: row.volume,
@@ -300,11 +311,19 @@ describe("Postgres warehouse foundation", () => {
   it("builds stable canonical asset ids and de-duplicates assets", () => {
     const rows = assetRowsFromMarketState(fixtureMarketState);
     const ids = rows.map((row) => row.canonicalAssetId);
+    const stormRune = rows.find((row) => row.sourceAssetId === "storm-rune" && row.sourceId === "poe2scout");
 
     expect(canonicalAssetId("POE2 Scout", "Divine Orb")).toBe("poe2-scout:divine-orb");
     expect(rows.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
     expect(rows.every((row) => row.normalizedName === row.normalizedName.toLowerCase())).toBe(true);
+    expect(stormRune?.iconUrl).toBe("https://web.poecdn.com/fixture/storm-rune.png");
+    expect(stormRune?.metadata).toHaveProperty("poe2scout");
+    expect(stormRune?.metadata.poe2scout).toMatchObject({
+      sourceAssetId: "storm-rune",
+      baseType: "Storm Rune",
+      maxStackSize: 10,
+    });
   });
 
   it("turns market snapshots into Postgres-compatible hourly rows", () => {
@@ -315,6 +334,8 @@ describe("Postgres warehouse foundation", () => {
     expect(first.snapshotHour.endsWith(":00:00.000Z")).toBe(true);
     expect(first.canonicalAssetId).toContain(":");
     expect(first.rawJson).toHaveProperty("sourcePriceFields");
+    expect(first.rawJson).toHaveProperty("iconUrl");
+    expect(first.rawJson).toHaveProperty("metadata");
   });
 
   it("turns cached source history into item history and daily market stat rows", () => {
@@ -421,6 +442,8 @@ describe("Postgres warehouse foundation", () => {
     expect(first.dailyMarketStats).toBe(dailyMarketStatRowsFromState(fixtureMarketState).length);
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour)");
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+    expect(firstSql).toContain("icon_url");
+    expect(firstSql).toContain("metadata = assets.metadata || EXCLUDED.metadata");
     expect(firstSql).toContain("INSERT INTO item_history_hourly");
     expect(firstSql).toContain("INSERT INTO daily_market_stats");
     expect(firstSql).toContain("ON CONFLICT (sample_hash) DO NOTHING");
@@ -469,6 +492,11 @@ describe("Postgres warehouse foundation", () => {
     expect(state.rawSamples.length).toBe(fixtureMarketState.rawSamples.length);
     expect(state.sourceHealth.length).toBe(fixtureMarketState.sourceHealth.length);
     expect(state.recipes.length).toBeGreaterThan(0);
+    expect(stormRune?.iconUrl).toBe("https://web.poecdn.com/fixture/storm-rune.png");
+    expect(stormRune?.metadata).toMatchObject({
+      sourceAssetId: "storm-rune",
+      baseType: "Storm Rune",
+    });
     expect(stormRune?.history?.length).toBeGreaterThan(0);
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
   });

@@ -8,6 +8,9 @@ export type AssetRow = {
   displayName: string;
   normalizedName: string;
   category: string;
+  subcategory: string | null;
+  iconUrl: string | null;
+  metadata: Record<string, unknown>;
   firstSeenAt: string;
   lastSeenAt: string;
 };
@@ -122,6 +125,9 @@ function pointNumber(value: number | null | undefined): number | null {
 
 function rawJsonFromSnapshot(snapshot: MarketSnapshot): Record<string, unknown> {
   return {
+    iconUrl: snapshot.iconUrl,
+    subcategory: snapshot.subcategory,
+    metadata: snapshot.metadata,
     sourcePriceFields: snapshot.sourcePriceFields,
     rawExcerpt: snapshot.rawExcerpt,
     history: snapshot.history,
@@ -132,6 +138,40 @@ function rawJsonFromEdge(edge: ExchangeRateEdge): Record<string, unknown> {
   return {
     fromPriceEx: edge.fromPriceEx,
     toPriceEx: edge.toPriceEx,
+    fromIconUrl: edge.fromIconUrl,
+    toIconUrl: edge.toIconUrl,
+    fromMetadata: edge.fromMetadata,
+    toMetadata: edge.toMetadata,
+  };
+}
+
+function cleanMetadata(value: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!value) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined && entry !== null));
+}
+
+function sourceAssetMetadata(
+  sourceId: string,
+  value: {
+    sourceAssetId: string;
+    displayName: string;
+    category: string;
+    subcategory?: string;
+    iconUrl?: string;
+    metadata?: Record<string, unknown>;
+  },
+): Record<string, unknown> {
+  return {
+    [sourceId]: cleanMetadata({
+      sourceAssetId: value.sourceAssetId,
+      displayName: value.displayName,
+      category: value.category,
+      subcategory: value.subcategory,
+      iconUrl: value.iconUrl,
+      ...value.metadata,
+    }),
   };
 }
 
@@ -143,6 +183,13 @@ function upsertAsset(map: Map<string, AssetRow>, asset: AssetRow): void {
   }
   map.set(asset.canonicalAssetId, {
     ...existing,
+    category: existing.category === "exchange" && asset.category !== "exchange" ? asset.category : existing.category,
+    subcategory: existing.subcategory ?? asset.subcategory,
+    iconUrl: existing.iconUrl ?? asset.iconUrl,
+    metadata: {
+      ...existing.metadata,
+      ...asset.metadata,
+    },
     firstSeenAt: existing.firstSeenAt < asset.firstSeenAt ? existing.firstSeenAt : asset.firstSeenAt,
     lastSeenAt: existing.lastSeenAt > asset.lastSeenAt ? existing.lastSeenAt : asset.lastSeenAt,
   });
@@ -159,6 +206,16 @@ export function assetRowsFromMarketState(state: MarketState): AssetRow[] {
       displayName: snapshot.assetName,
       normalizedName: normalizeAssetName(snapshot.assetName),
       category: snapshot.category,
+      subcategory: snapshot.subcategory ?? null,
+      iconUrl: snapshot.iconUrl ?? null,
+      metadata: sourceAssetMetadata(snapshot.sourceId, {
+        sourceAssetId: snapshot.assetId,
+        displayName: snapshot.assetName,
+        category: snapshot.category,
+        subcategory: snapshot.subcategory,
+        iconUrl: snapshot.iconUrl,
+        metadata: snapshot.metadata,
+      }),
       firstSeenAt: snapshot.capturedAt,
       lastSeenAt: snapshot.capturedAt,
     });
@@ -171,7 +228,17 @@ export function assetRowsFromMarketState(state: MarketState): AssetRow[] {
       sourceAssetId: edge.fromAssetId,
       displayName: edge.fromAssetName,
       normalizedName: normalizeAssetName(edge.fromAssetName),
-      category: "exchange",
+      category: edge.fromCategory ?? "exchange",
+      subcategory: edge.fromSubcategory ?? null,
+      iconUrl: edge.fromIconUrl ?? null,
+      metadata: sourceAssetMetadata(edge.sourceId, {
+        sourceAssetId: edge.fromAssetId,
+        displayName: edge.fromAssetName,
+        category: edge.fromCategory ?? "exchange",
+        subcategory: edge.fromSubcategory,
+        iconUrl: edge.fromIconUrl,
+        metadata: edge.fromMetadata,
+      }),
       firstSeenAt: edge.capturedAt,
       lastSeenAt: edge.capturedAt,
     });
@@ -181,7 +248,17 @@ export function assetRowsFromMarketState(state: MarketState): AssetRow[] {
       sourceAssetId: edge.toAssetId,
       displayName: edge.toAssetName,
       normalizedName: normalizeAssetName(edge.toAssetName),
-      category: "exchange",
+      category: edge.toCategory ?? "exchange",
+      subcategory: edge.toSubcategory ?? null,
+      iconUrl: edge.toIconUrl ?? null,
+      metadata: sourceAssetMetadata(edge.sourceId, {
+        sourceAssetId: edge.toAssetId,
+        displayName: edge.toAssetName,
+        category: edge.toCategory ?? "exchange",
+        subcategory: edge.toSubcategory,
+        iconUrl: edge.toIconUrl,
+        metadata: edge.toMetadata,
+      }),
       firstSeenAt: edge.capturedAt,
       lastSeenAt: edge.capturedAt,
     });

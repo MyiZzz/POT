@@ -67,6 +67,9 @@ export type MarketSnapshot = {
   assetId: string;
   assetName: string;
   category: string;
+  subcategory?: string;
+  iconUrl?: string;
+  metadata?: Record<string, unknown>;
   priceEx: number;
   priceDiv?: number;
   priceChaos?: number;
@@ -89,8 +92,16 @@ export type ExchangeRateEdge = {
   capturedAt: string;
   fromAssetId: string;
   fromAssetName: string;
+  fromCategory?: string;
+  fromSubcategory?: string;
+  fromIconUrl?: string;
+  fromMetadata?: Record<string, unknown>;
   toAssetId: string;
   toAssetName: string;
+  toCategory?: string;
+  toSubcategory?: string;
+  toIconUrl?: string;
+  toMetadata?: Record<string, unknown>;
   rate: number;
   fromPriceEx?: number;
   toPriceEx?: number;

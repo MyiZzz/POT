@@ -53,10 +53,19 @@ export function MarketTable({
           {assets.map((asset) => (
             <tr key={asset.assetKey}>
               <td>
-                <Link href={localeHref(`/market/${encodeURIComponent(asset.assetKey)}`, locale)}>
-                  {assetNameLabel(asset.assetName, locale)}
-                </Link>
-                <small>{asset.assetId}</small>
+                <div className="assetCell">
+                  <span
+                    aria-hidden
+                    className={asset.iconUrl ? "assetIcon" : "assetIcon assetIconFallback"}
+                    style={asset.iconUrl ? { backgroundImage: `url(${asset.iconUrl})` } : undefined}
+                  />
+                  <span>
+                    <Link href={localeHref(`/market/${encodeURIComponent(asset.assetKey)}`, locale)}>
+                      {assetNameLabel(asset.assetName, locale)}
+                    </Link>
+                    <small>{asset.assetId}</small>
+                  </span>
+                </div>
               </td>
               <td>{asset.category}</td>
               <td className="profitCell">{formatNumber(priceInUnit(asset, unit))}</td>

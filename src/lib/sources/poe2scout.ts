@@ -21,12 +21,25 @@ type ScoutCategoryResponse = {
 type ScoutCurrencyItem = {
   CurrencyItemId: number;
   ItemId: number;
+  CurrencyCategoryId?: number;
   ApiId: string;
   Text: string;
   CategoryApiId: string;
+  IconUrl?: string;
+  ItemMetadata?: ScoutItemMetadata;
   CurrentPrice?: number;
   CurrentQuantity?: number;
   PriceLogs?: { Price: number; Time: string; Quantity?: number }[];
+};
+
+type ScoutItemMetadata = {
+  name?: string;
+  base_type?: string;
+  icon?: string;
+  stack_size?: number;
+  max_stack_size?: number;
+  description?: string;
+  effect?: string[];
 };
 
 type ScoutSnapshotPair = {
@@ -83,6 +96,35 @@ function makeHealth(
   };
 }
 
+function cleanString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function cleanRecord(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null));
+}
+
+function itemIconUrl(item: ScoutCurrencyItem): string | undefined {
+  return cleanString(item.IconUrl) ?? cleanString(item.ItemMetadata?.icon);
+}
+
+function itemMetadata(item: ScoutCurrencyItem): Record<string, unknown> {
+  return cleanRecord({
+    currencyItemId: item.CurrencyItemId,
+    itemId: item.ItemId,
+    currencyCategoryId: item.CurrencyCategoryId,
+    categoryApiId: item.CategoryApiId,
+    metadataName: item.ItemMetadata?.name,
+    baseType: item.ItemMetadata?.base_type,
+    stackSize: item.ItemMetadata?.stack_size,
+    maxStackSize: item.ItemMetadata?.max_stack_size,
+    description: item.ItemMetadata?.description,
+    effects: item.ItemMetadata?.effect,
+    sourceIconUrl: item.IconUrl,
+    metadataIconUrl: item.ItemMetadata?.icon,
+  });
+}
+
 function toSnapshot(
   item: ScoutCurrencyItem,
   context: SourceContext,
@@ -95,6 +137,7 @@ function toSnapshot(
     return null;
   }
   const quantity = Number(item.CurrentQuantity ?? 0);
+  const iconUrl = itemIconUrl(item);
   return {
     sourceId: "poe2scout",
     league: context.league,
@@ -103,6 +146,9 @@ function toSnapshot(
     assetId: item.ApiId,
     assetName: item.Text,
     category: item.CategoryApiId,
+    subcategory: cleanString(item.ItemMetadata?.base_type),
+    iconUrl,
+    metadata: itemMetadata(item),
     priceEx,
     priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
     priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
@@ -115,11 +161,14 @@ function toSnapshot(
       CurrentQuantity: quantity,
       CurrencyItemId: item.CurrencyItemId,
       ItemId: item.ItemId,
+      CurrencyCategoryId: item.CurrencyCategoryId ?? null,
     },
     rawExcerpt: excerptJson({
       ApiId: item.ApiId,
       Text: item.Text,
       CategoryApiId: item.CategoryApiId,
+      CurrencyCategoryId: item.CurrencyCategoryId,
+      IconUrl: iconUrl,
       CurrentPrice: item.CurrentPrice,
       CurrentQuantity: item.CurrentQuantity,
     }),
@@ -155,8 +204,16 @@ function edgeFromPair(
     capturedAt,
     fromAssetId: from.ApiId,
     fromAssetName: from.Text,
+    fromCategory: from.CategoryApiId,
+    fromSubcategory: cleanString(from.ItemMetadata?.base_type),
+    fromIconUrl: itemIconUrl(from),
+    fromMetadata: itemMetadata(from),
     toAssetId: to.ApiId,
     toAssetName: to.Text,
+    toCategory: to.CategoryApiId,
+    toSubcategory: cleanString(to.ItemMetadata?.base_type),
+    toIconUrl: itemIconUrl(to),
+    toMetadata: itemMetadata(to),
     rate,
     fromPriceEx,
     toPriceEx,

@@ -28,6 +28,9 @@ type SnapshotPullRow = {
   asset_id: string;
   asset_name: string | null;
   category: string | null;
+  subcategory: string | null;
+  icon_url: string | null;
+  asset_metadata: JsonObject | string | null;
   captured_at: Date | string;
   price_ex: number | string | null;
   price_div: number | string | null;
@@ -47,6 +50,14 @@ type ExchangePullRow = {
   to_asset_id: string;
   from_asset_name: string | null;
   to_asset_name: string | null;
+  from_category: string | null;
+  to_category: string | null;
+  from_subcategory: string | null;
+  to_subcategory: string | null;
+  from_icon_url: string | null;
+  to_icon_url: string | null;
+  from_metadata: JsonObject | string | null;
+  to_metadata: JsonObject | string | null;
   captured_at: Date | string;
   rate: number | string | null;
   volume: number | string | null;
@@ -143,6 +154,15 @@ function historyFrom(rawJson: JsonObject): PricePoint[] | undefined {
   return points.length ? points : undefined;
 }
 
+function objectMetadataFrom(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function sourceMetadataFrom(sourceId: string, assetMetadata: JsonObject, fallbackMetadata?: unknown): Record<string, unknown> | undefined {
+  const sourceMetadata = assetMetadata[sourceId];
+  return objectMetadataFrom(sourceMetadata) ?? objectMetadataFrom(fallbackMetadata);
+}
+
 function hourAfter(value: string): string {
   return new Date(Date.parse(value) + 60 * 60 * 1000).toISOString();
 }
@@ -179,6 +199,7 @@ async function resolveWindow(client: Queryable, options: Required<Pick<PullMarke
 
 function snapshotFromRow(row: SnapshotPullRow): MarketSnapshot {
   const rawJson = parseJson(row.raw_json);
+  const assetMetadata = parseJson(row.asset_metadata);
   return {
     sourceId: row.source_id,
     league: row.league,
@@ -187,6 +208,9 @@ function snapshotFromRow(row: SnapshotPullRow): MarketSnapshot {
     assetId: row.asset_id,
     assetName: row.asset_name ?? row.asset_id,
     category: row.category ?? "unknown",
+    subcategory: row.subcategory ?? undefined,
+    iconUrl: row.icon_url ?? (typeof rawJson.iconUrl === "string" ? rawJson.iconUrl : undefined),
+    metadata: sourceMetadataFrom(row.source_id, assetMetadata, rawJson.metadata),
     priceEx: toRequiredNumber(row.price_ex, 0),
     priceDiv: toNumber(row.price_div),
     priceChaos: toNumber(row.price_chaos),
@@ -202,6 +226,8 @@ function snapshotFromRow(row: SnapshotPullRow): MarketSnapshot {
 
 function exchangeEdgeFromRow(row: ExchangePullRow): ExchangeRateEdge {
   const rawJson = parseJson(row.raw_json);
+  const fromMetadata = parseJson(row.from_metadata);
+  const toMetadata = parseJson(row.to_metadata);
   return {
     sourceId: row.source_id,
     league: row.league,
@@ -209,8 +235,16 @@ function exchangeEdgeFromRow(row: ExchangePullRow): ExchangeRateEdge {
     capturedAt: toIso(row.captured_at),
     fromAssetId: row.from_asset_id,
     fromAssetName: row.from_asset_name ?? row.from_asset_id,
+    fromCategory: row.from_category ?? undefined,
+    fromSubcategory: row.from_subcategory ?? undefined,
+    fromIconUrl: row.from_icon_url ?? (typeof rawJson.fromIconUrl === "string" ? rawJson.fromIconUrl : undefined),
+    fromMetadata: sourceMetadataFrom(row.source_id, fromMetadata, rawJson.fromMetadata),
     toAssetId: row.to_asset_id,
     toAssetName: row.to_asset_name ?? row.to_asset_id,
+    toCategory: row.to_category ?? undefined,
+    toSubcategory: row.to_subcategory ?? undefined,
+    toIconUrl: row.to_icon_url ?? (typeof rawJson.toIconUrl === "string" ? rawJson.toIconUrl : undefined),
+    toMetadata: sourceMetadataFrom(row.source_id, toMetadata, rawJson.toMetadata),
     rate: toRequiredNumber(row.rate, 0),
     fromPriceEx: toNumber(rawJson.fromPriceEx as number | string | null | undefined),
     toPriceEx: toNumber(rawJson.toPriceEx as number | string | null | undefined),
@@ -265,6 +299,7 @@ export async function pullMarketStateWithClient(client: Queryable, options: Pull
       `
 SELECT
   m.source_id, m.league, m.realm, m.asset_id, a.display_name AS asset_name, a.category,
+  a.subcategory, a.icon_url, a.metadata AS asset_metadata,
   m.captured_at, m.price_ex, m.price_div, m.price_chaos, m.volume, m.stock, m.demand,
   m.confidence, m.raw_json
 FROM market_snapshots_hourly m
@@ -279,6 +314,10 @@ ORDER BY m.snapshot_hour ASC, m.source_id, m.asset_id
 SELECT
   e.source_id, e.league, e.realm, e.from_asset_id, e.to_asset_id,
   from_asset.display_name AS from_asset_name, to_asset.display_name AS to_asset_name,
+  from_asset.category AS from_category, to_asset.category AS to_category,
+  from_asset.subcategory AS from_subcategory, to_asset.subcategory AS to_subcategory,
+  from_asset.icon_url AS from_icon_url, to_asset.icon_url AS to_icon_url,
+  from_asset.metadata AS from_metadata, to_asset.metadata AS to_metadata,
   e.captured_at, e.rate, e.volume, e.stock, e.gold_cost, e.confidence, e.raw_json
 FROM exchange_pairs_hourly e
 LEFT JOIN assets from_asset ON from_asset.canonical_asset_id = e.from_canonical_asset_id

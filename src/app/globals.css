@@ -488,6 +488,29 @@ td a:hover {
   text-decoration: underline;
 }
 
+.assetCell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.assetIcon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.04);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.assetIconFallback {
+  background-image: linear-gradient(135deg, rgba(215, 179, 76, 0.32), rgba(91, 187, 170, 0.18));
+}
+
 .filterBar {
   justify-content: flex-end;
 }

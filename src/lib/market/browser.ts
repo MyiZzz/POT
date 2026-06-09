@@ -11,6 +11,7 @@ export type MarketAssetSummary = {
   assetId: string;
   assetName: string;
   category: string;
+  iconUrl: string | null;
   latestCapturedAt: string;
   priceEx: number;
   priceDiv: number | null;
@@ -92,6 +93,7 @@ export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] 
         assetId: latest.assetId,
         assetName: latest.assetName,
         category: latest.category,
+        iconUrl: latest.iconUrl ?? snapshots.find((snapshot) => snapshot.iconUrl)?.iconUrl ?? null,
         latestCapturedAt: latest.capturedAt,
         priceEx: latest.priceEx,
         priceDiv: latest.priceDiv ?? null,

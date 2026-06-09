@@ -99,12 +99,16 @@ async function upsertAssets(client: Queryable, state: MarketState): Promise<Muta
     const assetResult = await client.query<MutationRow>(
       `
 INSERT INTO assets (
-  canonical_asset_id, display_name, normalized_name, category, source_ids, first_seen_at, last_seen_at
-) VALUES ($1, $2, $3, $4, jsonb_build_object($5::text, $6::text), $7, $8)
+  canonical_asset_id, display_name, normalized_name, category, subcategory, icon_url, metadata,
+  source_ids, first_seen_at, last_seen_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, jsonb_build_object($8::text, $9::text), $10, $11)
 ON CONFLICT (canonical_asset_id) DO UPDATE SET
   display_name = EXCLUDED.display_name,
   normalized_name = EXCLUDED.normalized_name,
   category = EXCLUDED.category,
+  subcategory = COALESCE(EXCLUDED.subcategory, assets.subcategory),
+  icon_url = COALESCE(EXCLUDED.icon_url, assets.icon_url),
+  metadata = assets.metadata || EXCLUDED.metadata,
   source_ids = assets.source_ids || EXCLUDED.source_ids,
   first_seen_at = LEAST(assets.first_seen_at, EXCLUDED.first_seen_at),
   last_seen_at = GREATEST(assets.last_seen_at, EXCLUDED.last_seen_at)
@@ -115,6 +119,9 @@ RETURNING (xmax = 0) AS inserted
         row.displayName,
         row.normalizedName,
         row.category,
+        row.subcategory,
+        row.iconUrl,
+        JSON.stringify(row.metadata),
         row.sourceId,
         row.sourceAssetId,
         row.firstSeenAt,
