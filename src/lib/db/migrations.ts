@@ -1,5 +1,10 @@
 import { getDatabaseUrlSelection, withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { MIGRATIONS, REQUIRED_TABLES, type Migration } from "@/lib/db/schema";
+import {
+  databaseSnapshotHashFromRows,
+  type DatabaseExchangePairHashRow,
+  type DatabaseMarketSnapshotHashRow,
+} from "@/lib/db/snapshotHash";
 
 export type Queryable = {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }>;
@@ -42,6 +47,7 @@ export type DatabaseOverview = {
   dailyMarketStatRows: number | null;
   rawSampleRows: number | null;
   latestSnapshotHour: string | null;
+  latestSnapshotHash: string | null;
 };
 
 export type DatabaseStatus = {
@@ -148,6 +154,7 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
       dailyMarketStatRows: null,
       rawSampleRows: null,
       latestSnapshotHour: null,
+      latestSnapshotHash: null,
     };
   }
 
@@ -169,6 +176,54 @@ SELECT
 `);
   const row = counts.rows[0];
 
+  const latestSnapshotHour = row?.latest_snapshot_hour ? new Date(row.latest_snapshot_hour).toISOString() : null;
+  let latestSnapshotHash: string | null = null;
+
+  if (latestSnapshotHour) {
+    const [marketHashRows, exchangeHashRows] = await Promise.all([
+      client.query<DatabaseMarketSnapshotHashRow>(`
+SELECT
+  source_id,
+  league,
+  realm,
+  asset_id,
+  canonical_asset_id,
+  snapshot_hour,
+  captured_at,
+  price_ex,
+  price_div,
+  price_chaos,
+  volume,
+  stock,
+  demand,
+  confidence
+FROM market_snapshots_hourly
+WHERE snapshot_hour = $1
+`, [latestSnapshotHour]),
+      client.query<DatabaseExchangePairHashRow>(`
+SELECT
+  source_id,
+  league,
+  realm,
+  from_asset_id,
+  to_asset_id,
+  from_canonical_asset_id,
+  to_canonical_asset_id,
+  snapshot_hour,
+  captured_at,
+  rate,
+  reverse_rate,
+  volume,
+  stock,
+  gold_cost,
+  confidence
+FROM exchange_pairs_hourly
+WHERE snapshot_hour = $1
+`, [latestSnapshotHour]),
+    ]);
+    latestSnapshotHash = databaseSnapshotHashFromRows(marketHashRows.rows, exchangeHashRows.rows);
+  }
+
   return {
     tableCount: existingTables.size,
     missingTables,
@@ -177,7 +232,8 @@ SELECT
     itemHistoryRows: Number(row?.item_history_rows ?? 0),
     dailyMarketStatRows: Number(row?.daily_market_stat_rows ?? 0),
     rawSampleRows: Number(row?.raw_sample_rows ?? 0),
-    latestSnapshotHour: row?.latest_snapshot_hour ? new Date(row.latest_snapshot_hour).toISOString() : null,
+    latestSnapshotHour,
+    latestSnapshotHash,
   };
 }
 

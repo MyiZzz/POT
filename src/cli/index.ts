@@ -143,6 +143,7 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
         `- daily market stats: ${status.overview.dailyMarketStatRows ?? "unavailable"}`,
         `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}`,
         `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}`,
+        `- latest snapshot hash: ${status.overview.latestSnapshotHash ?? "unavailable"}`,
       ]
     : [];
 
@@ -217,6 +218,9 @@ function dataAuditMarkdown(result: DataAuditResult): string {
         `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
         `- warehouse latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
         `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
+        `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}`,
+        `- warehouse latest snapshot hash: ${comparison.remoteLatestSnapshotHash ?? "none"}`,
+        `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}`,
         `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
         `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
         `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
@@ -243,6 +247,7 @@ function dataAuditMarkdown(result: DataAuditResult): string {
     `- raw samples: ${local.rawSamples}`,
     `- source health rows: ${local.sourceHealth}`,
     `- snapshot hours: ${local.snapshotHours.length ? local.snapshotHours.join(", ") : "none"}`,
+    `- latest snapshot hash: ${local.latestSnapshotHash ?? "none"}`,
     "",
     "## Source Status",
     ...(sourceLines.length ? sourceLines : ["- none"]),
@@ -288,6 +293,7 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
     `- raw samples: ${result.audit.rawSamples}`,
     `- source health rows: ${result.audit.sourceHealth}`,
     `- snapshot hours: ${result.audit.snapshotHours.length ? result.audit.snapshotHours.join(", ") : "none"}`,
+    `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}`,
     "",
     "## Source Status",
     ...(sourceLines.length ? sourceLines : ["- none"]),
@@ -315,6 +321,7 @@ function syncPullMarkdown(result: SyncPullResult): string {
     result.audit ? `- daily market stats: ${result.audit.dailyMarketStats}` : null,
     result.audit ? `- raw samples: ${result.audit.rawSamples}` : null,
     result.audit ? `- source health rows: ${result.audit.sourceHealth}` : null,
+    result.audit ? `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}` : null,
   ]
     .filter((line): line is string => line !== null)
     .join("\n");

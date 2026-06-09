@@ -188,6 +188,7 @@ class WarehouseReadClient implements Queryable {
 }
 
 function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
+  const localAudit = auditLocalMarketState(fixtureMarketState);
   return {
     target: "remote",
     envVar: "DATABASE_URL",
@@ -203,7 +204,8 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
       itemHistoryRows: itemHistoryRowsFromState(fixtureMarketState).length,
       dailyMarketStatRows: dailyMarketStatRowsFromState(fixtureMarketState).length,
       rawSampleRows: fixtureMarketState.rawSamples.length,
-      latestSnapshotHour: auditLocalMarketState(fixtureMarketState).snapshotHours[0],
+      latestSnapshotHour: localAudit.snapshotHours[0],
+      latestSnapshotHash: localAudit.latestSnapshotHash,
     },
     ...overrides,
   };
@@ -371,6 +373,25 @@ describe("Postgres warehouse foundation", () => {
     expect(audit.dailyMarketStats).toBe(dailyMarketStatRowsFromState(fixtureMarketState).length);
     expect(audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
+    expect(audit.latestSnapshotHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("hashes the latest snapshot content deterministically", () => {
+    const baseline = auditLocalMarketState(fixtureMarketState);
+    const reordered = auditLocalMarketState({
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots].reverse(),
+      exchangeEdges: [...fixtureMarketState.exchangeEdges].reverse(),
+    });
+    const changedPrice = auditLocalMarketState({
+      ...fixtureMarketState,
+      snapshots: fixtureMarketState.snapshots.map((snapshot, index) =>
+        index === 0 ? { ...snapshot, priceEx: snapshot.priceEx + 1 } : snapshot,
+      ),
+    });
+
+    expect(reordered.latestSnapshotHash).toBe(baseline.latestSnapshotHash);
+    expect(changedPrice.latestSnapshotHash).not.toBe(baseline.latestSnapshotHash);
   });
 
   it("classifies local and remote audit posture without exposing database details", () => {
@@ -393,6 +414,7 @@ describe("Postgres warehouse foundation", () => {
         dailyMarketStatRows: null,
         rawSampleRows: null,
         latestSnapshotHour: null,
+        latestSnapshotHash: null,
       },
     })).status).toBe("schema_incomplete");
     expect(compareLocalToDatabase(local, databaseStatus({
@@ -405,6 +427,7 @@ describe("Postgres warehouse foundation", () => {
         dailyMarketStatRows: local.dailyMarketStats,
         rawSampleRows: local.rawSamples,
         latestSnapshotHour: localLatest,
+        latestSnapshotHash: local.latestSnapshotHash,
       },
     })).status).toBe("behind_local");
     expect(compareLocalToDatabase(local, databaseStatus({
@@ -417,12 +440,32 @@ describe("Postgres warehouse foundation", () => {
         dailyMarketStatRows: local.dailyMarketStats,
         rawSampleRows: local.rawSamples,
         latestSnapshotHour: localLatest,
+        latestSnapshotHash: "different",
+      },
+    }))).toMatchObject({
+      status: "snapshot_mismatch",
+      latestSnapshotHashMatches: false,
+    });
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: localLatest,
+        latestSnapshotHash: local.latestSnapshotHash,
       },
     }))).toMatchObject({
       status: "in_sync",
       localLatestSnapshotHour: localLatest,
       remoteLatestSnapshotHour: localLatest,
       latestSnapshotDeltaMinutes: 0,
+      localLatestSnapshotHash: local.latestSnapshotHash,
+      remoteLatestSnapshotHash: local.latestSnapshotHash,
+      latestSnapshotHashMatches: true,
     });
   });
 
