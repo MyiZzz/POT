@@ -878,6 +878,136 @@ describe("source registry", () => {
     expect(result.notes).toContain("POE2 Scout ignored 8 item metadata fields with unusable icon, text, stack size, or effect values.");
   });
 
+  it("reports POE2Scout quantity and liquidity drift without poisoning confidence", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: -5,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: 18,
+              CurrentQuantity: "not-a-number",
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([
+          {
+            Volume: "-10",
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 4,
+              ItemId: 40,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: 2.5,
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+              HighestStock: "bad-stock",
+            },
+            CurrencyTwoData: {
+              RelativePrice: "2.5",
+              HighestStock: "25",
+            },
+          },
+        ]);
+      }
+
+      throw new Error(`Unexpected POE2Scout quantity drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T09:00:00.000Z",
+    });
+    const currency = result.snapshots.find((snapshot) => snapshot.assetId === "exalted-orb");
+    const unique = result.snapshots.find((snapshot) => snapshot.assetId === "unique-3000");
+
+    expect(result.health.status).toBe("degraded");
+    expect(currency).toMatchObject({
+      volume24h: undefined,
+      supply: undefined,
+      demand: undefined,
+      confidence: 0.28,
+    });
+    expect(unique).toMatchObject({
+      volume24h: undefined,
+      supply: undefined,
+      demand: undefined,
+      confidence: 0.22,
+    });
+    expect(result.exchangeEdges).toHaveLength(2);
+    expect(result.exchangeEdges.every((edge) => Number.isFinite(edge.confidence))).toBe(true);
+    expect(result.exchangeEdges.every((edge) => edge.volumeEx === undefined && edge.stock === 25)).toBe(true);
+    expect(result.notes).toContain("POE2 Scout ignored 2 item quantity fields with invalid or negative current quantity values.");
+    expect(result.notes).toContain("POE2 Scout ignored 2 exchange liquidity fields with invalid or negative volume or stock values.");
+  });
+
   it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);

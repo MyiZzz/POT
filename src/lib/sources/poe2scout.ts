@@ -52,7 +52,7 @@ type ScoutCurrencyItem = {
   IconUrl?: string;
   ItemMetadata?: ScoutItemMetadata;
   CurrentPrice?: number;
-  CurrentQuantity?: number;
+  CurrentQuantity?: unknown;
   PriceLogs?: unknown[];
 };
 
@@ -67,7 +67,7 @@ type ScoutUniqueItem = {
   Type: string;
   IsChanceable?: boolean | null;
   CurrentPrice?: number | null;
-  CurrentQuantity?: number | null;
+  CurrentQuantity?: unknown;
   PriceLogs?: unknown[];
 };
 
@@ -82,7 +82,7 @@ type ScoutItemMetadata = {
 };
 
 type ScoutSnapshotPair = {
-  Volume?: string;
+  Volume?: unknown;
   BaseCurrencyApiId?: string;
   BaseCurrencyText?: string;
   CurrencyOne?: ScoutCurrencyItem;
@@ -93,8 +93,8 @@ type ScoutSnapshotPair = {
 
 type ScoutPairSide = {
   RelativePrice?: string;
-  VolumeTraded?: number;
-  HighestStock?: number;
+  VolumeTraded?: unknown;
+  HighestStock?: unknown;
 };
 
 const BASE_URL = "https://api.poe2scout.com/api";
@@ -158,8 +158,15 @@ function cleanOptionalNumber(value: unknown): { skipped: number; value?: number 
   if (value === undefined || value === null) {
     return { skipped: 0 };
   }
+  if (typeof value === "string" && !value.trim()) {
+    return { skipped: 0 };
+  }
   const normalized = Number(value);
   return Number.isFinite(normalized) && normalized >= 0 ? { skipped: 0, value: normalized } : { skipped: 1 };
+}
+
+function normalizedNonNegativeNumber(value: unknown): { skipped: number; value?: number } {
+  return cleanOptionalNumber(value);
 }
 
 function cleanOptionalStringArray(value: unknown): { skipped: number; value?: string[] } {
@@ -308,12 +315,13 @@ function toSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number } | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number; skippedQuantityFields: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
-  const quantity = Number(item.CurrentQuantity ?? 0);
+  const quantity = normalizedNonNegativeNumber(item.CurrentQuantity);
+  const currentQuantity = quantity.value ?? 0;
   const metadata = normalizeItemMetadata(item, "currency");
   const history = normalizePriceHistory(item.PriceLogs);
   return {
@@ -331,13 +339,13 @@ function toSnapshot(
       priceEx,
       priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
       priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
-      volume24h: quantity > 0 ? quantity * priceEx : undefined,
-      supply: quantity || undefined,
-      demand: quantity ? Math.round(quantity * 0.7) : undefined,
-      confidence: Math.max(0.15, Math.min(1, 0.28 + Math.log10(quantity + 1) / 3)),
+      volume24h: currentQuantity > 0 ? currentQuantity * priceEx : undefined,
+      supply: currentQuantity || undefined,
+      demand: currentQuantity ? Math.round(currentQuantity * 0.7) : undefined,
+      confidence: Math.max(0.15, Math.min(1, 0.28 + Math.log10(currentQuantity + 1) / 3)),
       sourcePriceFields: {
         CurrentPrice: priceEx,
-        CurrentQuantity: quantity,
+        CurrentQuantity: currentQuantity,
         CurrencyItemId: item.CurrencyItemId,
         ItemId: item.ItemId,
         CurrencyCategoryId: item.CurrencyCategoryId ?? null,
@@ -355,6 +363,7 @@ function toSnapshot(
     },
     skippedHistoryPoints: history.skipped,
     skippedMetadataFields: metadata.skippedFields,
+    skippedQuantityFields: quantity.skipped,
   };
 }
 
@@ -364,12 +373,13 @@ function toUniqueSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number } | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number; skippedQuantityFields: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
-  const quantity = Number(item.CurrentQuantity ?? 0);
+  const quantity = normalizedNonNegativeNumber(item.CurrentQuantity);
+  const currentQuantity = quantity.value ?? 0;
   const metadata = normalizeItemMetadata(item, "unique");
   const history = normalizePriceHistory(item.PriceLogs);
   return {
@@ -387,13 +397,13 @@ function toUniqueSnapshot(
       priceEx,
       priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
       priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
-      volume24h: quantity > 0 ? quantity * priceEx : undefined,
-      supply: quantity || undefined,
-      demand: quantity ? Math.round(quantity * 0.55) : undefined,
-      confidence: Math.max(0.12, Math.min(0.92, 0.22 + Math.log10(quantity + 1) / 3.4)),
+      volume24h: currentQuantity > 0 ? currentQuantity * priceEx : undefined,
+      supply: currentQuantity || undefined,
+      demand: currentQuantity ? Math.round(currentQuantity * 0.55) : undefined,
+      confidence: Math.max(0.12, Math.min(0.92, 0.22 + Math.log10(currentQuantity + 1) / 3.4)),
       sourcePriceFields: {
         CurrentPrice: priceEx,
-        CurrentQuantity: quantity,
+        CurrentQuantity: currentQuantity,
         UniqueItemId: item.UniqueItemId,
         ItemId: item.ItemId,
         IsChanceable: item.IsChanceable === undefined ? null : String(Boolean(item.IsChanceable)),
@@ -413,6 +423,7 @@ function toUniqueSnapshot(
     },
     skippedHistoryPoints: history.skipped,
     skippedMetadataFields: metadata.skippedFields,
+    skippedQuantityFields: quantity.skipped,
   };
 }
 
@@ -421,7 +432,7 @@ function edgeFromPair(
   context: SourceContext,
   capturedAt: string,
   direction: "one-to-two" | "two-to-one",
-): ExchangeRateEdge | null {
+): { edge: ExchangeRateEdge; skippedLiquidityFields: number } | null {
   const from = direction === "one-to-two" ? pair.CurrencyOne : pair.CurrencyTwo;
   const to = direction === "one-to-two" ? pair.CurrencyTwo : pair.CurrencyOne;
   const fromData = direction === "one-to-two" ? pair.CurrencyOneData : pair.CurrencyTwoData;
@@ -433,31 +444,39 @@ function edgeFromPair(
   }
   const fromMetadata = normalizeItemMetadata(from, "currency");
   const toMetadata = normalizeItemMetadata(to, "currency");
+  const volume = normalizedNonNegativeNumber(pair.Volume);
+  const fromStock = normalizedNonNegativeNumber(fromData?.HighestStock);
+  const toStock = normalizedNonNegativeNumber(toData?.HighestStock);
+  const stockValues = [fromStock.value, toStock.value].filter((stock): stock is number => stock !== undefined);
+  const stock = stockValues.length ? Math.max(...stockValues) : undefined;
+  const volumeEx = volume.value ?? 0;
   const rate = (fromPriceEx / toPriceEx) * 0.995;
-  const volumeEx = Number(pair.Volume ?? 0);
   return {
-    sourceId: "poe2scout",
-    league: context.league,
-    realm: context.realm,
-    capturedAt,
-    fromAssetId: from.ApiId,
-    fromAssetName: from.Text,
-    fromCategory: from.CategoryApiId,
-    fromSubcategory: fromMetadata.baseType,
-    fromIconUrl: fromMetadata.iconUrl,
-    fromMetadata: fromMetadata.metadata,
-    toAssetId: to.ApiId,
-    toAssetName: to.Text,
-    toCategory: to.CategoryApiId,
-    toSubcategory: toMetadata.baseType,
-    toIconUrl: toMetadata.iconUrl,
-    toMetadata: toMetadata.metadata,
-    rate,
-    fromPriceEx,
-    toPriceEx,
-    volumeEx: Number.isFinite(volumeEx) ? volumeEx : undefined,
-    stock: Math.max(Number(fromData?.HighestStock ?? 0), Number(toData?.HighestStock ?? 0)) || undefined,
-    confidence: Math.max(0.2, Math.min(0.95, 0.4 + Math.log10((volumeEx || 0) + 1) / 5)),
+    edge: {
+      sourceId: "poe2scout",
+      league: context.league,
+      realm: context.realm,
+      capturedAt,
+      fromAssetId: from.ApiId,
+      fromAssetName: from.Text,
+      fromCategory: from.CategoryApiId,
+      fromSubcategory: fromMetadata.baseType,
+      fromIconUrl: fromMetadata.iconUrl,
+      fromMetadata: fromMetadata.metadata,
+      toAssetId: to.ApiId,
+      toAssetName: to.Text,
+      toCategory: to.CategoryApiId,
+      toSubcategory: toMetadata.baseType,
+      toIconUrl: toMetadata.iconUrl,
+      toMetadata: toMetadata.metadata,
+      rate,
+      fromPriceEx,
+      toPriceEx,
+      volumeEx: volume.value,
+      stock,
+      confidence: Math.max(0.2, Math.min(0.95, 0.4 + Math.log10(volumeEx + 1) / 5)),
+    },
+    skippedLiquidityFields: volume.skipped + fromStock.skipped + toStock.skipped,
   };
 }
 
@@ -549,6 +568,8 @@ export const poe2ScoutAdapter: SourceAdapter = {
     let skippedUniqueItems = 0;
     let skippedHistoryPoints = 0;
     let skippedMetadataFields = 0;
+    let skippedQuantityFields = 0;
+    let skippedExchangeLiquidityFields = 0;
     let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
     if (leagueInfo.sample) {
@@ -599,6 +620,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
             snapshots.push(normalized.snapshot);
             skippedHistoryPoints += normalized.skippedHistoryPoints;
             skippedMetadataFields += normalized.skippedMetadataFields;
+            skippedQuantityFields += normalized.skippedQuantityFields;
           } else {
             skippedCurrencyItems += 1;
           }
@@ -631,6 +653,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
             snapshots.push(normalized.snapshot);
             skippedHistoryPoints += normalized.skippedHistoryPoints;
             skippedMetadataFields += normalized.skippedMetadataFields;
+            skippedQuantityFields += normalized.skippedQuantityFields;
           } else {
             skippedUniqueItems += 1;
           }
@@ -644,16 +667,19 @@ export const poe2ScoutAdapter: SourceAdapter = {
     rawSamples.push(rawSampleFromFetch("poe2scout", pairResult, context.capturedAt));
     if (pairResult.ok && pairResult.data) {
       const topPairs = [...pairResult.data]
-        .sort((a, b) => Number(b.Volume ?? 0) - Number(a.Volume ?? 0))
+        .sort((a, b) => (normalizedNonNegativeNumber(b.Volume).value ?? 0) - (normalizedNonNegativeNumber(a.Volume).value ?? 0))
         .slice(0, 700);
       for (const pair of topPairs) {
         const forward = edgeFromPair(pair, context, context.capturedAt, "one-to-two");
         const reverse = edgeFromPair(pair, context, context.capturedAt, "two-to-one");
         if (forward) {
-          exchangeEdges.push(forward);
+          exchangeEdges.push(forward.edge);
         }
         if (reverse) {
-          exchangeEdges.push(reverse);
+          exchangeEdges.push(reverse.edge);
+        }
+        if (forward || reverse) {
+          skippedExchangeLiquidityFields += (forward ?? reverse)?.skippedLiquidityFields ?? 0;
         }
         if (!forward && !reverse) {
           skippedSnapshotPairs += 1;
@@ -674,6 +700,12 @@ export const poe2ScoutAdapter: SourceAdapter = {
     }
     if (skippedMetadataFields > 0) {
       notes.push(`POE2 Scout ignored ${skippedMetadataFields} item metadata fields with unusable icon, text, stack size, or effect values.`);
+    }
+    if (skippedQuantityFields > 0) {
+      notes.push(`POE2 Scout ignored ${skippedQuantityFields} item quantity fields with invalid or negative current quantity values.`);
+    }
+    if (skippedExchangeLiquidityFields > 0) {
+      notes.push(`POE2 Scout ignored ${skippedExchangeLiquidityFields} exchange liquidity fields with invalid or negative volume or stock values.`);
     }
     if (skippedSnapshotPairs > 0) {
       notes.push(`POE2 Scout skipped ${skippedSnapshotPairs} snapshot pairs with missing currencies or invalid relative prices.`);
