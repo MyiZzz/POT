@@ -1008,6 +1008,111 @@ describe("source registry", () => {
     expect(result.notes).toContain("POE2 Scout ignored 2 exchange liquidity fields with invalid or negative volume or stock values.");
   });
 
+  it("uses POE2Scout side volume traded when pair volume is missing", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 20,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 0,
+          Items: [],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([
+          {
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 4,
+              ItemId: 40,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: 2.5,
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+              VolumeTraded: "12",
+              HighestStock: "18",
+            },
+            CurrencyTwoData: {
+              RelativePrice: "2.5",
+              VolumeTraded: "bad-volume",
+              HighestStock: "30",
+            },
+          },
+        ]);
+      }
+
+      throw new Error(`Unexpected POE2Scout volume traded fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T10:00:00.000Z",
+    });
+
+    expect(result.health.status).toBe("degraded");
+    expect(result.exchangeEdges).toHaveLength(2);
+    expect(result.exchangeEdges.every((edge) => edge.volumeEx === 12 && edge.stock === 30)).toBe(true);
+    expect(result.exchangeEdges.every((edge) => Number.isFinite(edge.confidence))).toBe(true);
+    expect(result.notes).toContain("POE2 Scout ignored 1 exchange liquidity fields with invalid or negative volume or stock values.");
+  });
+
   it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);

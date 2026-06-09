@@ -169,6 +169,21 @@ function normalizedNonNegativeNumber(value: unknown): { skipped: number; value?:
   return cleanOptionalNumber(value);
 }
 
+function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: number; stock?: number; volume?: number } {
+  const pairVolume = normalizedNonNegativeNumber(pair.Volume);
+  const oneVolume = normalizedNonNegativeNumber(pair.CurrencyOneData?.VolumeTraded);
+  const twoVolume = normalizedNonNegativeNumber(pair.CurrencyTwoData?.VolumeTraded);
+  const oneStock = normalizedNonNegativeNumber(pair.CurrencyOneData?.HighestStock);
+  const twoStock = normalizedNonNegativeNumber(pair.CurrencyTwoData?.HighestStock);
+  const sideVolumeValues = [oneVolume.value, twoVolume.value].filter((volume): volume is number => volume !== undefined);
+  const stockValues = [oneStock.value, twoStock.value].filter((stock): stock is number => stock !== undefined);
+  return {
+    skippedFields: pairVolume.skipped + oneVolume.skipped + twoVolume.skipped + oneStock.skipped + twoStock.skipped,
+    stock: stockValues.length ? Math.max(...stockValues) : undefined,
+    volume: pairVolume.value ?? (sideVolumeValues.length ? Math.max(...sideVolumeValues) : undefined),
+  };
+}
+
 function cleanOptionalStringArray(value: unknown): { skipped: number; value?: string[] } {
   if (value === undefined || value === null) {
     return { skipped: 0 };
@@ -444,12 +459,8 @@ function edgeFromPair(
   }
   const fromMetadata = normalizeItemMetadata(from, "currency");
   const toMetadata = normalizeItemMetadata(to, "currency");
-  const volume = normalizedNonNegativeNumber(pair.Volume);
-  const fromStock = normalizedNonNegativeNumber(fromData?.HighestStock);
-  const toStock = normalizedNonNegativeNumber(toData?.HighestStock);
-  const stockValues = [fromStock.value, toStock.value].filter((stock): stock is number => stock !== undefined);
-  const stock = stockValues.length ? Math.max(...stockValues) : undefined;
-  const volumeEx = volume.value ?? 0;
+  const liquidity = normalizedPairLiquidity(pair);
+  const volumeEx = liquidity.volume ?? 0;
   const rate = (fromPriceEx / toPriceEx) * 0.995;
   return {
     edge: {
@@ -472,11 +483,11 @@ function edgeFromPair(
       rate,
       fromPriceEx,
       toPriceEx,
-      volumeEx: volume.value,
-      stock,
+      volumeEx: liquidity.volume,
+      stock: liquidity.stock,
       confidence: Math.max(0.2, Math.min(0.95, 0.4 + Math.log10(volumeEx + 1) / 5)),
     },
-    skippedLiquidityFields: volume.skipped + fromStock.skipped + toStock.skipped,
+    skippedLiquidityFields: liquidity.skippedFields,
   };
 }
 
@@ -667,7 +678,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     rawSamples.push(rawSampleFromFetch("poe2scout", pairResult, context.capturedAt));
     if (pairResult.ok && pairResult.data) {
       const topPairs = [...pairResult.data]
-        .sort((a, b) => (normalizedNonNegativeNumber(b.Volume).value ?? 0) - (normalizedNonNegativeNumber(a.Volume).value ?? 0))
+        .sort((a, b) => (normalizedPairLiquidity(b).volume ?? 0) - (normalizedPairLiquidity(a).volume ?? 0))
         .slice(0, 700);
       for (const pair of topPairs) {
         const forward = edgeFromPair(pair, context, context.capturedAt, "one-to-two");
