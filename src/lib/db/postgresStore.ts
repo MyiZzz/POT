@@ -1,7 +1,9 @@
 import { applyMigrationsWithClient, type Queryable } from "@/lib/db/migrations";
 import {
   assetRowsFromMarketState,
+  dailyMarketStatRowsFromState,
   exchangePairRowsFromState,
+  itemHistoryRowsFromState,
   marketSnapshotRowsFromState,
   rawSampleRowsFromState,
   sourceHealthRowsFromState,
@@ -16,6 +18,8 @@ export type PersistMarketStateResult = {
   assets: number;
   marketSnapshots: number;
   exchangePairs: number;
+  itemHistory: number;
+  dailyMarketStats: number;
   rawSamples: number;
   sourceHealth: number;
 };
@@ -162,6 +166,73 @@ ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour
   return rows.length;
 }
 
+async function upsertItemHistory(client: Queryable, state: MarketState): Promise<number> {
+  const rows = itemHistoryRowsFromState(state);
+  for (const row of rows) {
+    await client.query(
+      `
+INSERT INTO item_history_hourly (
+  source_id, league, realm, asset_id, canonical_asset_id, snapshot_hour, price_ex, quantity, raw_json
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour) DO UPDATE SET
+  price_ex = EXCLUDED.price_ex,
+  quantity = EXCLUDED.quantity,
+  raw_json = EXCLUDED.raw_json,
+  updated_at = now()
+`,
+      [
+        row.sourceId,
+        row.league,
+        row.realm,
+        row.assetId,
+        row.canonicalAssetId,
+        row.snapshotHour,
+        row.priceEx,
+        row.quantity,
+        JSON.stringify(row.rawJson),
+      ],
+    );
+  }
+  return rows.length;
+}
+
+async function upsertDailyMarketStats(client: Queryable, state: MarketState): Promise<number> {
+  const rows = dailyMarketStatRowsFromState(state);
+  for (const row of rows) {
+    await client.query(
+      `
+INSERT INTO daily_market_stats (
+  source_id, league, realm, asset_id, canonical_asset_id, market_date,
+  open_ex, high_ex, low_ex, close_ex, volume, raw_json
+) VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11, $12::jsonb)
+ON CONFLICT (source_id, league, realm, asset_id, market_date) DO UPDATE SET
+  open_ex = EXCLUDED.open_ex,
+  high_ex = EXCLUDED.high_ex,
+  low_ex = EXCLUDED.low_ex,
+  close_ex = EXCLUDED.close_ex,
+  volume = EXCLUDED.volume,
+  raw_json = EXCLUDED.raw_json,
+  updated_at = now()
+`,
+      [
+        row.sourceId,
+        row.league,
+        row.realm,
+        row.assetId,
+        row.canonicalAssetId,
+        row.marketDate,
+        row.openEx,
+        row.highEx,
+        row.lowEx,
+        row.closeEx,
+        row.volume,
+        JSON.stringify(row.rawJson),
+      ],
+    );
+  }
+  return rows.length;
+}
+
 async function upsertRawSamples(client: Queryable, state: MarketState): Promise<number> {
   const rows = rawSampleRowsFromState(state);
   for (const row of rows) {
@@ -240,6 +311,8 @@ ON CONFLICT (run_id) DO UPDATE SET
     const assets = await upsertAssets(client, state);
     const marketSnapshots = await upsertMarketSnapshots(client, state);
     const exchangePairs = await upsertExchangePairs(client, state);
+    const itemHistory = await upsertItemHistory(client, state);
+    const dailyMarketStats = await upsertDailyMarketStats(client, state);
     const rawSamples = await upsertRawSamples(client, state);
     const sourceHealth = await upsertSourceHealth(client, state);
 
@@ -252,11 +325,11 @@ SET finished_at = now(),
     rows_updated = $3
 WHERE run_id = $1
 `,
-      [runId, assets + marketSnapshots + exchangePairs + rawSamples + sourceHealth, 0],
+      [runId, assets + marketSnapshots + exchangePairs + itemHistory + dailyMarketStats + rawSamples + sourceHealth, 0],
     );
     await client.query("COMMIT");
 
-    return { runId, assets, marketSnapshots, exchangePairs, rawSamples, sourceHealth };
+    return { runId, assets, marketSnapshots, exchangePairs, itemHistory, dailyMarketStats, rawSamples, sourceHealth };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

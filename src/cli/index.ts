@@ -63,6 +63,8 @@ type BackfillPersistResult = PersistAttempt<{
   assets: number;
   marketSnapshots: number;
   exchangePairs: number;
+  itemHistory: number;
+  dailyMarketStats: number;
   rawSamples: number;
   sourceHealth: number;
 }>;
@@ -115,6 +117,8 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
         `- missing POT tables: ${status.overview.missingTables.length ? status.overview.missingTables.join(", ") : "none"}`,
         `- market snapshots: ${status.overview.marketSnapshotRows ?? "unavailable"}`,
         `- exchange pairs: ${status.overview.exchangePairRows ?? "unavailable"}`,
+        `- item history rows: ${status.overview.itemHistoryRows ?? "unavailable"}`,
+        `- daily market stats: ${status.overview.dailyMarketStatRows ?? "unavailable"}`,
         `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}`,
         `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}`,
       ]
@@ -165,6 +169,8 @@ function dataAuditMarkdown(result: DataAuditResult): string {
         `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
         `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
         `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
+        `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
+        `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"}`,
         `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
         `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
         "",
@@ -182,6 +188,8 @@ function dataAuditMarkdown(result: DataAuditResult): string {
     `- assets: ${local.assets}`,
     `- market snapshots: ${local.marketSnapshots}`,
     `- exchange pairs: ${local.exchangePairs}`,
+    `- item history rows: ${local.itemHistory}`,
+    `- daily market stats: ${local.dailyMarketStats}`,
     `- raw samples: ${local.rawSamples}`,
     `- source health rows: ${local.sourceHealth}`,
     `- snapshot hours: ${local.snapshotHours.length ? local.snapshotHours.join(", ") : "none"}`,
@@ -201,6 +209,8 @@ function persistResultMarkdown(result: PersistMarketStateResult): string {
     `- assets: ${result.assets}`,
     `- market snapshots: ${result.marketSnapshots}`,
     `- exchange pairs: ${result.exchangePairs}`,
+    `- item history rows: ${result.itemHistory}`,
+    `- daily market stats: ${result.dailyMarketStats}`,
     `- raw samples: ${result.rawSamples}`,
     `- source health rows: ${result.sourceHealth}`,
   ].join("\n");
@@ -220,6 +230,8 @@ function syncPullMarkdown(result: SyncPullResult): string {
     result.audit ? `- assets: ${result.audit.assets}` : null,
     result.audit ? `- market snapshots: ${result.audit.marketSnapshots}` : null,
     result.audit ? `- exchange pairs: ${result.audit.exchangePairs}` : null,
+    result.audit ? `- item history rows: ${result.audit.itemHistory}` : null,
+    result.audit ? `- daily market stats: ${result.audit.dailyMarketStats}` : null,
     result.audit ? `- raw samples: ${result.audit.rawSamples}` : null,
     result.audit ? `- source health rows: ${result.audit.sourceHealth}` : null,
   ]
@@ -258,6 +270,8 @@ function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResu
           `- assets: ${persistResult.assets}`,
           `- market snapshots: ${persistResult.marketSnapshots}`,
           `- exchange pairs: ${persistResult.exchangePairs}`,
+          `- item history rows: ${persistResult.itemHistory}`,
+          `- daily market stats: ${persistResult.dailyMarketStats}`,
           `- raw samples: ${persistResult.rawSamples}`,
           `- source health rows: ${persistResult.sourceHealth}`,
         ]
@@ -305,6 +319,8 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult): Promis
     assets: 0,
     marketSnapshots: 0,
     exchangePairs: 0,
+    itemHistory: 0,
+    dailyMarketStats: 0,
     rawSamples: 0,
     sourceHealth: 0,
   };
@@ -314,6 +330,8 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult): Promis
     totals.assets += persisted.assets;
     totals.marketSnapshots += persisted.marketSnapshots;
     totals.exchangePairs += persisted.exchangePairs;
+    totals.itemHistory += persisted.itemHistory;
+    totals.dailyMarketStats += persisted.dailyMarketStats;
     totals.rawSamples += persisted.rawSamples;
     totals.sourceHealth += persisted.sourceHealth;
   }

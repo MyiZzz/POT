@@ -26,7 +26,7 @@ function ingestionStatusSlice(value: {
           localLatestSnapshotHour: null,
           remoteLatestSnapshotHour: null,
           latestSnapshotDeltaMinutes: null,
-          rowDeltas: { marketSnapshots: null, exchangePairs: null, rawSamples: null },
+          rowDeltas: { marketSnapshots: null, exchangePairs: null, itemHistory: null, dailyMarketStats: null, rawSamples: null },
           missingTables: [],
           notes: [],
         }

@@ -21,6 +21,8 @@ export type DatabaseOverview = {
   missingTables: string[];
   marketSnapshotRows: number | null;
   exchangePairRows: number | null;
+  itemHistoryRows: number | null;
+  dailyMarketStatRows: number | null;
   rawSampleRows: number | null;
   latestSnapshotHour: string | null;
 };
@@ -105,6 +107,8 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
       missingTables,
       marketSnapshotRows: null,
       exchangePairRows: null,
+      itemHistoryRows: null,
+      dailyMarketStatRows: null,
       rawSampleRows: null,
       latestSnapshotHour: null,
     };
@@ -113,12 +117,16 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
   const counts = await client.query<{
     market_snapshot_rows: string;
     exchange_pair_rows: string;
+    item_history_rows: string;
+    daily_market_stat_rows: string;
     raw_sample_rows: string;
     latest_snapshot_hour: Date | string | null;
   }>(`
 SELECT
   (SELECT count(*) FROM market_snapshots_hourly) AS market_snapshot_rows,
   (SELECT count(*) FROM exchange_pairs_hourly) AS exchange_pair_rows,
+  (SELECT count(*) FROM item_history_hourly) AS item_history_rows,
+  (SELECT count(*) FROM daily_market_stats) AS daily_market_stat_rows,
   (SELECT count(*) FROM raw_samples) AS raw_sample_rows,
   (SELECT max(snapshot_hour) FROM market_snapshots_hourly) AS latest_snapshot_hour
 `);
@@ -129,6 +137,8 @@ SELECT
     missingTables,
     marketSnapshotRows: Number(row?.market_snapshot_rows ?? 0),
     exchangePairRows: Number(row?.exchange_pair_rows ?? 0),
+    itemHistoryRows: Number(row?.item_history_rows ?? 0),
+    dailyMarketStatRows: Number(row?.daily_market_stat_rows ?? 0),
     rawSampleRows: Number(row?.raw_sample_rows ?? 0),
     latestSnapshotHour: row?.latest_snapshot_hour ? new Date(row.latest_snapshot_hour).toISOString() : null,
   };

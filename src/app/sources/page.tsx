@@ -74,6 +74,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           <div className="kpiGrid wide">
             <div><small>market rows</small><strong>{audit.marketSnapshots}</strong></div>
             <div><small>exchange rows</small><strong>{audit.exchangePairs}</strong></div>
+            <div><small>history rows</small><strong>{audit.itemHistory}</strong></div>
+            <div><small>daily stats</small><strong>{audit.dailyMarketStats}</strong></div>
             <div><small>raw samples</small><strong>{audit.rawSamples}</strong></div>
             <div><small>health rows</small><strong>{audit.sourceHealth}</strong></div>
             <div><small>snapshot hours</small><strong>{audit.snapshotHours.length}</strong></div>
@@ -115,12 +117,16 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>public tables</td><td>{ingestion.database.overview?.tableCount ?? "n/a"}</td></tr>
                 <tr><td>missing POT tables</td><td>{ingestion.database.overview?.missingTables.length ? ingestion.database.overview.missingTables.join(", ") : "n/a"}</td></tr>
                 <tr><td>market rows</td><td>{ingestion.database.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
+                <tr><td>item history rows</td><td>{ingestion.database.overview?.itemHistoryRows ?? "n/a"}</td></tr>
+                <tr><td>daily market stats</td><td>{ingestion.database.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
                 <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>sync status</td><td>{ingestion.sync?.status ?? "n/a"}</td></tr>
                 <tr><td>local latest hour</td><td>{ingestion.sync?.localLatestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>remote latest hour</td><td>{ingestion.sync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>market row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.marketSnapshots)}</td></tr>
                 <tr><td>exchange row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.exchangePairs)}</td></tr>
+                <tr><td>history row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.itemHistory)}</td></tr>
+                <tr><td>daily stats delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.dailyMarketStats)}</td></tr>
                 <tr><td>raw sample delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.rawSamples)}</td></tr>
               </tbody>
             </table>

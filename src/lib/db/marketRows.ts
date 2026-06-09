@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ExchangeRateEdge, MarketSnapshot, MarketState, RawSample, Realm, SourceHealth } from "@/lib/types";
+import type { ExchangeRateEdge, MarketSnapshot, MarketState, PricePoint, RawSample, Realm, SourceHealth } from "@/lib/types";
 
 export type AssetRow = {
   canonicalAssetId: string;
@@ -53,9 +53,38 @@ export type RawSampleRow = RawSample & {
   sampleHash: string;
 };
 
+export type ItemHistoryHourlyRow = {
+  sourceId: string;
+  league: string;
+  realm: Realm;
+  assetId: string;
+  canonicalAssetId: string;
+  snapshotHour: string;
+  priceEx: number;
+  quantity: number | null;
+  rawJson: Record<string, unknown>;
+};
+
+export type DailyMarketStatRow = {
+  sourceId: string;
+  league: string;
+  realm: Realm;
+  assetId: string;
+  canonicalAssetId: string;
+  marketDate: string;
+  openEx: number;
+  highEx: number;
+  lowEx: number;
+  closeEx: number;
+  volume: number | null;
+  rawJson: Record<string, unknown>;
+};
+
 export type SourceHealthRow = SourceHealth & {
   rawJson: Record<string, unknown>;
 };
+
+const TIMEZONE_SUFFIX = /(?:z|[+-]\d{2}:?\d{2})$/i;
 
 function cleanPart(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -76,6 +105,19 @@ export function snapshotHour(value: string): string {
   }
   date.setUTCMinutes(0, 0, 0);
   return date.toISOString();
+}
+
+function pointTimeIso(value: string): string | null {
+  const normalized = TIMEZONE_SUFFIX.test(value) ? value : `${value}Z`;
+  const date = new Date(normalized);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function pointNumber(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return Number.isFinite(value) ? value : null;
 }
 
 function rawJsonFromSnapshot(snapshot: MarketSnapshot): Record<string, unknown> {
@@ -200,6 +242,120 @@ export function rawSampleRowsFromState(state: MarketState): RawSampleRow[] {
     ...sample,
     sampleHash: rawSampleHash(sample),
   }));
+}
+
+type HistoryPointWithTime = PricePoint & {
+  capturedAt: string;
+};
+
+function historyPoints(snapshot: MarketSnapshot): HistoryPointWithTime[] {
+  return (snapshot.history ?? []).flatMap((point) => {
+    const capturedAt = typeof point.time === "string" ? pointTimeIso(point.time) : null;
+    const priceEx = pointNumber(point.priceEx);
+    if (!capturedAt || priceEx === null || priceEx <= 0) {
+      return [];
+    }
+    return [{
+      ...point,
+      capturedAt,
+      priceEx,
+    }];
+  });
+}
+
+export function itemHistoryRowsFromState(state: MarketState): ItemHistoryHourlyRow[] {
+  const rows = new Map<string, ItemHistoryHourlyRow>();
+
+  for (const snapshot of state.snapshots) {
+    const canonicalId = canonicalAssetId(snapshot.sourceId, snapshot.assetId);
+    for (const point of historyPoints(snapshot)) {
+      const hour = snapshotHour(point.capturedAt);
+      const key = `${snapshot.sourceId}:${snapshot.league}:${snapshot.realm}:${snapshot.assetId}:${hour}`;
+      const existing = rows.get(key);
+      if (existing && String(existing.rawJson.capturedAt) > point.capturedAt) {
+        continue;
+      }
+      rows.set(key, {
+        sourceId: snapshot.sourceId,
+        league: snapshot.league,
+        realm: snapshot.realm,
+        assetId: snapshot.assetId,
+        canonicalAssetId: canonicalId,
+        snapshotHour: hour,
+        priceEx: point.priceEx,
+        quantity: pointNumber(point.quantity),
+        rawJson: {
+          capturedAt: point.capturedAt,
+          assetName: snapshot.assetName,
+          category: snapshot.category,
+          sourcePriceFields: snapshot.sourcePriceFields,
+        },
+      });
+    }
+  }
+
+  return [...rows.values()].sort((a, b) =>
+    a.snapshotHour.localeCompare(b.snapshotHour) ||
+    a.sourceId.localeCompare(b.sourceId) ||
+    a.assetId.localeCompare(b.assetId),
+  );
+}
+
+export function dailyMarketStatRowsFromState(state: MarketState): DailyMarketStatRow[] {
+  const groups = new Map<string, {
+    snapshot: MarketSnapshot;
+    canonicalAssetId: string;
+    marketDate: string;
+    points: HistoryPointWithTime[];
+  }>();
+
+  for (const snapshot of state.snapshots) {
+    const canonicalId = canonicalAssetId(snapshot.sourceId, snapshot.assetId);
+    for (const point of historyPoints(snapshot)) {
+      const marketDate = point.capturedAt.slice(0, 10);
+      const key = `${snapshot.sourceId}:${snapshot.league}:${snapshot.realm}:${snapshot.assetId}:${marketDate}`;
+      const group = groups.get(key) ?? {
+        snapshot,
+        canonicalAssetId: canonicalId,
+        marketDate,
+        points: [],
+      };
+      group.points.push(point);
+      groups.set(key, group);
+    }
+  }
+
+  return [...groups.values()]
+    .sort((a, b) =>
+      a.marketDate.localeCompare(b.marketDate) ||
+      a.snapshot.sourceId.localeCompare(b.snapshot.sourceId) ||
+      a.snapshot.assetId.localeCompare(b.snapshot.assetId),
+    )
+    .map((group) => {
+      const points = group.points.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+      const prices = points.map((point) => point.priceEx);
+      const volume = points.reduce((sum, point) => sum + (point.quantity ?? 0), 0);
+      return {
+        sourceId: group.snapshot.sourceId,
+        league: group.snapshot.league,
+        realm: group.snapshot.realm,
+        assetId: group.snapshot.assetId,
+        canonicalAssetId: group.canonicalAssetId,
+        marketDate: group.marketDate,
+        openEx: points[0].priceEx,
+        highEx: Math.max(...prices),
+        lowEx: Math.min(...prices),
+        closeEx: points[points.length - 1].priceEx,
+        volume: volume > 0 ? volume : null,
+        rawJson: {
+          assetName: group.snapshot.assetName,
+          category: group.snapshot.category,
+          pointCount: points.length,
+          firstCapturedAt: points[0].capturedAt,
+          lastCapturedAt: points[points.length - 1].capturedAt,
+        },
+      };
+    });
 }
 
 export function sourceHealthRowsFromState(state: MarketState): SourceHealthRow[] {

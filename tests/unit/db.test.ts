@@ -4,7 +4,9 @@ import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
 import {
   assetRowsFromMarketState,
   canonicalAssetId,
+  dailyMarketStatRowsFromState,
   exchangePairRowsFromState,
+  itemHistoryRowsFromState,
   marketSnapshotRowsFromState,
   rawSampleHash,
   rawSampleRowsFromState,
@@ -113,7 +115,7 @@ class WarehouseReadClient implements Queryable {
 function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
   return {
     configured: true,
-    maskedUrl: "postgres://****:****@db.example.test/pot",
+    maskedUrl: "masked-db-url",
     connected: true,
     migrations: buildMigrationPlan(new Set([MIGRATIONS[0].id])),
     overview: {
@@ -121,6 +123,8 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
       missingTables: [],
       marketSnapshotRows: fixtureMarketState.snapshots.length,
       exchangePairRows: fixtureMarketState.exchangeEdges.length,
+      itemHistoryRows: itemHistoryRowsFromState(fixtureMarketState).length,
+      dailyMarketStatRows: dailyMarketStatRowsFromState(fixtureMarketState).length,
       rawSampleRows: fixtureMarketState.rawSamples.length,
       latestSnapshotHour: auditLocalMarketState(fixtureMarketState).snapshotHours[0],
     },
@@ -172,6 +176,21 @@ describe("Postgres warehouse foundation", () => {
     expect(first.rawJson).toHaveProperty("sourcePriceFields");
   });
 
+  it("turns cached source history into item history and daily market stat rows", () => {
+    const itemRows = itemHistoryRowsFromState(fixtureMarketState);
+    const dailyRows = dailyMarketStatRowsFromState(fixtureMarketState);
+    const stormRuneDaily = dailyRows.find((row) => row.assetId === "storm-rune");
+
+    expect(itemRows.length).toBeGreaterThan(fixtureMarketState.snapshots.length);
+    expect(itemRows.every((row) => row.snapshotHour.endsWith(":00:00.000Z"))).toBe(true);
+    expect(itemRows.every((row) => row.priceEx > 0)).toBe(true);
+    expect(dailyRows.length).toBeGreaterThan(0);
+    expect(stormRuneDaily).toBeDefined();
+    expect(stormRuneDaily!.highEx).toBeGreaterThanOrEqual(stormRuneDaily!.lowEx);
+    expect(stormRuneDaily!.openEx).toBeGreaterThan(0);
+    expect(stormRuneDaily!.closeEx).toBeGreaterThan(0);
+  });
+
   it("hashes raw samples by traceable source fields", () => {
     const sample = fixtureMarketState.rawSamples[0];
     const sameHash = rawSampleHash({ ...sample });
@@ -186,6 +205,8 @@ describe("Postgres warehouse foundation", () => {
 
     expect(audit.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
     expect(audit.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(audit.itemHistory).toBe(itemHistoryRowsFromState(fixtureMarketState).length);
+    expect(audit.dailyMarketStats).toBe(dailyMarketStatRowsFromState(fixtureMarketState).length);
     expect(audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
   });
@@ -206,6 +227,8 @@ describe("Postgres warehouse foundation", () => {
         missingTables: ["assets"],
         marketSnapshotRows: null,
         exchangePairRows: null,
+        itemHistoryRows: null,
+        dailyMarketStatRows: null,
         rawSampleRows: null,
         latestSnapshotHour: null,
       },
@@ -216,6 +239,8 @@ describe("Postgres warehouse foundation", () => {
         missingTables: [],
         marketSnapshotRows: local.marketSnapshots - 1,
         exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
         rawSampleRows: local.rawSamples,
         latestSnapshotHour: localLatest,
       },
@@ -226,6 +251,8 @@ describe("Postgres warehouse foundation", () => {
         missingTables: [],
         marketSnapshotRows: local.marketSnapshots,
         exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
         rawSampleRows: local.rawSamples,
         latestSnapshotHour: localLatest,
       },
@@ -249,8 +276,12 @@ describe("Postgres warehouse foundation", () => {
     expect(first.runId).toContain(fixtureMarketState.refreshedAt);
     expect(first.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
     expect(first.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
+    expect(first.itemHistory).toBe(itemHistoryRowsFromState(fixtureMarketState).length);
+    expect(first.dailyMarketStats).toBe(dailyMarketStatRowsFromState(fixtureMarketState).length);
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour)");
     expect(firstSql).toContain("ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+    expect(firstSql).toContain("INSERT INTO item_history_hourly");
+    expect(firstSql).toContain("INSERT INTO daily_market_stats");
     expect(firstSql).toContain("ON CONFLICT (sample_hash) DO NOTHING");
   });
 
@@ -332,7 +363,7 @@ describe("Postgres warehouse foundation", () => {
   it("redacts database details from public ingestion status", () => {
     const status = toPublicDatabaseStatus({
       configured: true,
-      maskedUrl: "postgres://****:****@db.example.test/pot",
+      maskedUrl: "masked-db-url",
       connected: false,
       migrations: [
         { id: "a", title: "applied", applied: true },

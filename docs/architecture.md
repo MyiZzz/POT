@@ -28,8 +28,8 @@ Data flow:
 1. `SourceAdapter.refresh()` validates and fetches source data.
 2. `refreshMarketData()` merges snapshots, exchange edges, raw samples, source health, and static recipe rules.
 3. `saveMarketState()` writes local JSON or Vercel Blob cache for the dashboard.
-4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured. The production cron path calls this automatically in `auto` mode.
-5. `data backfill` can reconstruct historical asset snapshot windows from cached source history points and upsert them to `market_snapshots_hourly` when Postgres is configured.
+4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured, including assets, hourly snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. The production cron path calls this automatically in `auto` mode.
+5. `data backfill` can reconstruct historical asset snapshot windows from cached source history points and upsert them to `market_snapshots_hourly`, `item_history_hourly`, and `daily_market_stats` when Postgres is configured.
 6. `pullMarketStateFromPostgres()` can rebuild a local `MarketState` from the remote warehouse once Cloud Postgres is configured.
 7. `runDryRun()` scans strategies from the latest state.
 8. `runBacktest()` replays historical fixture states or stored snapshots.

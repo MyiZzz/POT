@@ -1,7 +1,9 @@
 import { getDatabaseStatus, type DatabaseStatus } from "@/lib/db/migrations";
 import {
   assetRowsFromMarketState,
+  dailyMarketStatRowsFromState,
   exchangePairRowsFromState,
+  itemHistoryRowsFromState,
   marketSnapshotRowsFromState,
   rawSampleRowsFromState,
 } from "@/lib/db/marketRows";
@@ -14,6 +16,8 @@ export type LocalMarketAudit = {
   assets: number;
   marketSnapshots: number;
   exchangePairs: number;
+  itemHistory: number;
+  dailyMarketStats: number;
   rawSamples: number;
   sourceHealth: number;
   snapshotHours: string[];
@@ -40,6 +44,8 @@ export type RemoteComparisonStatus =
 export type RemoteRowDeltas = {
   marketSnapshots: number | null;
   exchangePairs: number | null;
+  itemHistory: number | null;
+  dailyMarketStats: number | null;
   rawSamples: number | null;
 };
 
@@ -62,6 +68,8 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
     assets: assetRowsFromMarketState(state).length,
     marketSnapshots: state.snapshots.length,
     exchangePairs: exchangePairRowsFromState(state).length,
+    itemHistory: itemHistoryRowsFromState(state).length,
+    dailyMarketStats: dailyMarketStatRowsFromState(state).length,
     rawSamples: rawSampleRowsFromState(state).length,
     sourceHealth: state.sourceHealth.length,
     snapshotHours: [...snapshotHours].sort(),
@@ -98,6 +106,8 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   const emptyDeltas = {
     marketSnapshots: null,
     exchangePairs: null,
+    itemHistory: null,
+    dailyMarketStats: null,
     rawSamples: null,
   };
 
@@ -141,6 +151,8 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   const rowDeltas = {
     marketSnapshots: rowDelta(overview.marketSnapshotRows, local.marketSnapshots),
     exchangePairs: rowDelta(overview.exchangePairRows, local.exchangePairs),
+    itemHistory: rowDelta(overview.itemHistoryRows, local.itemHistory),
+    dailyMarketStats: rowDelta(overview.dailyMarketStatRows, local.dailyMarketStats),
     rawSamples: rowDelta(overview.rawSampleRows, local.rawSamples),
   };
   const remoteLatestSnapshotHour = overview.latestSnapshotHour;

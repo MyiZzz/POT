@@ -109,6 +109,8 @@ async function persistIfConfigured(
       assets: result.assets,
       marketSnapshots: result.marketSnapshots,
       exchangePairs: result.exchangePairs,
+      itemHistory: result.itemHistory,
+      dailyMarketStats: result.dailyMarketStats,
       rawSamples: result.rawSamples,
       sourceHealth: result.sourceHealth,
     },
