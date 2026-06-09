@@ -66,6 +66,16 @@ git diff -U0 | Select-String -Pattern 'PASSWORD|PRIVATE KEY|BEGIN RSA|BEGIN OPEN
 - `git diff --check` passed with only CRLF normalization warnings.
 - Changed-diff credential scan found no credential-shaped values.
 
+## Production Deployment Verification
+
+- `npm.cmd exec --package vercel@54.9.1 -- vercel deploy --prod --yes` passed after the deployed cron schedule was changed to daily.
+- Vercel deployment `dpl_FXrnGaevKAn7Df4UeTF1tXXscuZS` reached `READY` for commit `0216fa446849ff9eae000d3cb9ac4ca6ce233995`.
+- Production alias `https://pot-puce-seven.vercel.app` points to `https://pot-iayo04p3z-weiliangzeng03-9504s-projects.vercel.app`.
+- `https://pot-puce-seven.vercel.app/api/ingestion` returned `cron.schedule: "0 0 * * *"`, `cron.targetSchedule: "0 * * * *"`, `cron.scheduleMatchesTarget: false`, and missing requirements `DATABASE_URL` plus `Vercel Pro plan for hourly cron`.
+- `https://pot-puce-seven.vercel.app/sources` rendered the warehouse rows `cron schedule = 0 0 * * *`, `target schedule = 0 * * * *`, `schedule matches target = no`, and `cron missing = DATABASE_URL, Vercel Pro plan for hourly cron`.
+- `https://pot-puce-seven.vercel.app/api/cron/refresh` without an authorization secret returned HTTP 401 with `Unauthorized refresh secret.`
+- Vercel runtime logs for the production deployment showed no `error` or `fatal` logs in the 30 minute window checked after deployment.
+
 ## Data Verification
 
 - `data audit --remote --local --format json` reported local cache counts: 1080 assets, 1080 market snapshots, 1400 exchange pairs, 7522 item history rows, 7522 daily market stats, 30 raw samples, latest snapshot hour `2026-06-09T19:00:00.000Z`, and latest snapshot hash `8c0feb8a8015a8d822ca2eb919e8acd42b92b5cbf84357c5ce6ca64ff6601e62`.
@@ -91,4 +101,4 @@ Upgrade the connected Vercel project/account to a plan that supports hourly Cron
 
 ## Git Tag
 
-`phase-1-vercel-cron-hobby-fallback`
+`phase-1-vercel-cron-hobby-fallback-prod`
