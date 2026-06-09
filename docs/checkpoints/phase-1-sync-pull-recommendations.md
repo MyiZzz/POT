@@ -70,7 +70,19 @@ Not strategy-specific. Existing strategy, dashboard, market browser, quant, refr
 
 ## UI / Browser Verification
 
-No UI change. `npm.cmd run build` verified the app and API route graph compiles. Production API verification will be appended after deployment.
+No UI change. `npm.cmd run build` verified the app and API route graph compiles.
+
+## Production Deployment Verification
+
+- `git push origin main`: passed and pushed `main` from `841b684` to `9f02586`.
+- `npm.cmd exec --package vercel@54.9.1 -- vercel deploy --prod --yes`: passed.
+- Vercel deployment `dpl_4dUrK9p7K3VPXpwShKh1xr6zRPvM` reached `READY` for commit `9f02586c742fd7427a618618d4352256c5be1bb2`.
+- Production deployment URL: `https://pot-ofqtsapdm-weiliangzeng03-9504s-projects.vercel.app`.
+- Production alias: `https://pot-puce-seven.vercel.app`.
+- `https://pot-puce-seven.vercel.app/api/ingestion` returned HTTP 200 and preserved the expected readiness state: database not configured, cron schedule `0 0 * * *`, target schedule `0 * * * *`, `scheduleMatchesTarget: false`, and missing requirements `DATABASE_URL` plus `Vercel Pro plan for hourly cron`.
+- The production ingestion response confirmed cron is secret-protected with `secretConfigured: true`.
+- `https://pot-puce-seven.vercel.app/api/cron/refresh` without an authorization secret returned HTTP 401 with `Unauthorized refresh secret.`
+- Vercel runtime logs for `dpl_4dUrK9p7K3VPXpwShKh1xr6zRPvM` showed no `error` or `fatal` logs in the 30 minute window from `2026-06-09T20:54:13.522Z` to `2026-06-09T21:24:13.522Z`.
 
 ## Known Risks
 
@@ -88,4 +100,4 @@ Implementation commit: `fb687c556e89524d52d3329102e3be0411acf6eb`
 
 ## Git Tag
 
-Planned after production deployment verification: `phase-1-sync-pull-recommendations-prod`
+`phase-1-sync-pull-recommendations-prod`
