@@ -4,6 +4,7 @@ import { scorePrediction } from "@/lib/prediction/score";
 import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib/types";
 import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles } from "@/lib/strategies/graph/cycleSearch";
+import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeFreshnessMinutes, routeLiquidityScore, routeProduct, routeTitle, routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 
 type GraphRouteType = "triangular" | "quadrilateral" | "multi_hop";
@@ -26,6 +27,10 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   }
   const volumeCap = routeVolumeCap(edges);
   const capitalRequiredEx = Math.max(5, Math.min(100, volumeCap * 0.04));
+  const execution = buildRouteExecutionPlan(edges, { capitalEx: capitalRequiredEx });
+  if (!execution.feasible) {
+    return null;
+  }
   const liquidityScore = routeLiquidityScore(edges);
   const freshness = routeFreshnessMinutes(state, edges);
   const wear = calculateWear({
@@ -39,7 +44,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     riskMultiplier: 0.25,
   });
   const grossProfitEx = capitalRequiredEx * grossRoi;
-  const netProfitEx = grossProfitEx - wear.totalWearEx;
+  const netProfitEx = grossProfitEx - wear.totalWearEx - execution.roundingLossEx;
   const netRoi = netProfitEx / capitalRequiredEx;
   if (netRoi < (options.minRoi ?? 0.05) || liquidityScore < (options.minLiquidity ?? 15)) {
     return null;
@@ -53,7 +58,9 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     volatility: 0.08,
     spreadPersistence: 0.58,
     });
-  let runningInput = 1;
+  const roundingRiskReasons = execution.roundingLossEx > 0
+    ? [`Integer lot sizing leaves about ${round(execution.roundingLossEx)} Ex of route dust.`]
+    : [];
 
   return {
     id: `${type}-${cycleKey(edges)}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -63,17 +70,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     realm: state.realm,
     generatedAt: state.refreshedAt,
     freshnessMinutes: freshness,
-    steps: edges.map((edge, index) => {
-      const inputQuantity = runningInput;
-      runningInput *= edge.rate;
-      return {
-        action: "convert",
-        assetName: `${edge.fromAssetName} -> ${edge.toAssetName}`,
-        quantity: round(inputQuantity),
-        priceEx: edge.fromPriceEx,
-        notes: `Step ${index + 1}: manually convert about ${round(inputQuantity)} ${edge.fromAssetName}; expected output ${round(runningInput)} ${edge.toAssetName} at route rate ${edge.rate.toFixed(5)} from ${edge.sourceId}.`,
-      };
-    }),
+    steps: execution.steps,
     capitalRequiredEx: round(capitalRequiredEx),
     grossProfitEx: round(grossProfitEx),
     grossRoi: round(grossRoi),
@@ -83,12 +80,12 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     expectedNetRoiNext1h: prediction.expectedNetRoiNext1h,
     volumeMinEx: round(volumeCap),
     maxRecommendedSizeEx: round(Math.min(capitalRequiredEx, volumeCap * 0.05)),
-    roundingLossEx: 0,
+    roundingLossEx: execution.roundingLossEx,
     liquidityScore,
     predictionScore: prediction.predictionScore,
     fillProbabilityEstimate: prediction.fillProbabilityEstimate,
     riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
-    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...prediction.riskReasons],
+    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...prediction.riskReasons],
     predictionExplanation: prediction.explanation,
     sourceRefs: edges.map((edge) => ({
       sourceId: edge.sourceId,
@@ -98,12 +95,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
       priceField: "SnapshotPairs.RelativePrice",
       priceEx: edge.fromPriceEx,
     })),
-    manualExecution: [
-      `Step 1: verify the opening ${edges[0].fromAssetName} size and every visible quote before committing capital.`,
-      ...edges.map((edge, index) => `Step ${index + 2}: manually convert ${edge.fromAssetName} into ${edge.toAssetName}; abort if the visible rate is lower than the source rate.`),
-      `Step ${edges.length + 2}: close back into ${edges[0].fromAssetName} and verify the final output exceeds the starting amount after wear.`,
-      "Run one smallest-size conversion loop first.",
-    ],
+    manualExecution: execution.manualExecution,
     rejectConditions: [
       "Any route leg is missing current visible liquidity.",
       "Net ROI is below fees and wear.",

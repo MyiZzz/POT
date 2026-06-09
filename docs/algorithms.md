@@ -55,9 +55,12 @@ The graph strategy module currently has separate steps for:
 
 - graph construction and edge filtering
 - directed simple-cycle search
+- integer execution planning with per-leg output rounding and dust estimates
 - route product, capacity, liquidity, and freshness pricing
 
 The scanner promotes 3-hop cycles as `triangular` baseline candidates, 4-hop cycles as explicit `quadrilateral` candidates, and reserves 5-hop cycles for `multi_hop` experimental candidates. It does not use generic negative-cycle detection yet because current source capacity and stale-data penalties matter more than exhaustive graph search.
+
+Graph-route playbooks now size each route into whole visible units, floor each expected output leg, estimate dust in Exalted value, and subtract that rounding loss from net profit. A candidate is rejected if a leg would round below one output unit. The strategy table keeps `roundingLossEx` separate from wear so route math remains traceable.
 
 ## Strategy Benchmarking
 

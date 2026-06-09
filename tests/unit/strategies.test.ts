@@ -3,6 +3,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
+import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
@@ -56,6 +57,33 @@ describe("dry-run strategy scanner", () => {
     expect(triangles.every((cycle) => isSimpleCycle(cycle, 3))).toBe(true);
     expect(quadrilaterals.every((cycle) => isSimpleCycle(cycle, 4))).toBe(true);
     expect(new Set(quadrilaterals.map(cycleKey)).size).toBe(quadrilaterals.length);
+  });
+
+  it("builds integer graph route execution plans with explicit dust", () => {
+    const graph = buildExchangeGraph(fixtureMarketState.exchangeEdges);
+    const cycle = findSimpleCycles(graph, { length: 3 })[0];
+    const plan = buildRouteExecutionPlan(cycle, { capitalEx: 100 });
+
+    expect(plan.feasible).toBe(true);
+    expect(plan.steps).toHaveLength(cycle.length);
+    expect(plan.steps.every((step) => Number.isInteger(step.quantity))).toBe(true);
+    expect(plan.legs.every((leg) => Number.isInteger(leg.inputQuantity) && Number.isInteger(leg.outputQuantity))).toBe(true);
+    expect(plan.roundingLossEx).toBeGreaterThanOrEqual(0);
+    expect(plan.manualExecution.join(" ")).toContain("expected integer loop output");
+  });
+
+  it("charges graph strategies for integer route dust instead of hiding rounding loss", () => {
+    const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
+    const graphStrategies = strategies.filter((strategy) =>
+      strategy.type === "triangular" || strategy.type === "quadrilateral" || strategy.type === "multi_hop",
+    );
+
+    expect(graphStrategies.length).toBeGreaterThan(0);
+    expect(graphStrategies.some((strategy) => strategy.roundingLossEx > 0)).toBe(true);
+    for (const strategy of graphStrategies) {
+      expect(strategy.steps.every((step) => Number.isInteger(step.quantity))).toBe(true);
+      expect(strategy.manualExecution.join(" ")).toContain("visible quote would round lower");
+    }
   });
 
   it("benchmarks baseline and experimental strategy families separately", () => {
