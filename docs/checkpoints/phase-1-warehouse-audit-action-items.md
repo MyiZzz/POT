@@ -75,7 +75,19 @@ Not strategy-specific. Existing strategy, dashboard, market browser, quant, refr
 
 ## UI / Browser Verification
 
-No UI change. `npm.cmd run build` verified the app and API route graph compiles. Production API verification will be appended after deployment.
+No UI change. `npm.cmd run build` verified the app and API route graph compiles.
+
+## Production Deployment Verification
+
+- `git push origin main`: passed and pushed `main` from `f60480b` to `2e98fca`.
+- `npm.cmd exec --package vercel@54.9.1 -- vercel deploy --prod --yes`: passed.
+- Vercel deployment `dpl_6fPu1aAEpDxBDN6eg73TUoAxYttn` reached `READY` for commit `2e98fca1504faeaffda0598c5617395ca2c812fe`.
+- Production deployment URL: `https://pot-qv723klv2-weiliangzeng03-9504s-projects.vercel.app`.
+- Production alias: `https://pot-puce-seven.vercel.app`.
+- `https://pot-puce-seven.vercel.app/api/ingestion` returned HTTP 200 and included `sync.actionItems` with `Set DATABASE_URL for the remote warehouse.` and `Run npm run cli -- db status after configuring the database URL.`
+- The same ingestion response preserved the expected readiness state: database not configured, cron schedule `0 0 * * *`, target schedule `0 * * * *`, `scheduleMatchesTarget: false`, and missing requirements `DATABASE_URL` plus `Vercel Pro plan for hourly cron`.
+- `https://pot-puce-seven.vercel.app/api/cron/refresh` without an authorization secret returned HTTP 401 with `Unauthorized refresh secret.`
+- Vercel runtime logs for `dpl_6fPu1aAEpDxBDN6eg73TUoAxYttn` showed no `error` or `fatal` logs in the 30 minute window from `2026-06-09T21:11:15.639Z` to `2026-06-09T21:41:15.639Z`.
 
 ## Known Risks
 
@@ -93,4 +105,4 @@ Implementation commit: `bb93bbeacac980bb56dc4780d3299eb2be7bc8cd`
 
 ## Git Tag
 
-Planned after production deployment verification: `phase-1-warehouse-audit-action-items-prod`
+`phase-1-warehouse-audit-action-items-prod`
