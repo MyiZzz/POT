@@ -1,6 +1,7 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
+import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
@@ -28,6 +29,40 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     ...rows,
     "",
     "Manual boundary: these are dry-run suggestions only. They do not execute trades, clicks, orders, or game input.",
+  ].join("\n");
+}
+
+export function routeGraphAuditMarkdown(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {
+  const guideRows = guide.items.map((item) =>
+    `| ${item.label} | ${item.value} | ${item.meaning} | ${item.action} |`,
+  );
+  const droppedRows = audit.droppedEdges.map((edge) =>
+    `| ${edge.reason} | ${edge.key} | ${ex(edge.capacity)} | ${percent(edge.confidence)} |`,
+  );
+  return [
+    "# Route Graph Audit",
+    "",
+    `- pressure: ${guide.pressure}`,
+    `- retention: ${percent(guide.retentionPct / 100)} (${audit.retainedEdges}/${audit.eligibleEdges})`,
+    `- input edges: ${audit.inputEdges}`,
+    `- maxEdges: ${audit.maxEdges} (${audit.maxEdgesDropped} drops)`,
+    `- maxOutgoing: ${audit.maxOutgoing} (${audit.maxOutgoingDropped} drops)`,
+    `- duplicate directed edges: ${audit.duplicateDirectedEdges}`,
+    `- invalid / low confidence: ${audit.invalidRateEdges} / ${audit.lowConfidenceEdges}`,
+    "",
+    guide.summary,
+    "",
+    "## How To Read It",
+    "",
+    "| metric | value | meaning | action |",
+    "|---|---:|---|---|",
+    ...guideRows,
+    "",
+    "## Representative Drops",
+    "",
+    "| reason | edge | capacity | confidence |",
+    "|---|---|---:|---:|",
+    ...(droppedRows.length ? droppedRows : ["| none | n/a | 0.00 Ex | 0.0% |"]),
   ].join("\n");
 }
 

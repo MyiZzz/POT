@@ -8,7 +8,7 @@ import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
-import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { routeGraphAuditMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import type { ExchangeRateEdge } from "@/lib/types";
 import {
   defaultScannerStrategyFilters,
@@ -145,6 +145,17 @@ describe("dry-run strategy scanner", () => {
     ]);
     expect(guide.items.find((item) => item.label === "maxEdges drops")?.meaning).toContain("global maxEdges=3");
     expect(guide.items.find((item) => item.label === "maxOutgoing drops")?.meaning).toContain("maxOutgoing=1");
+  });
+
+  it("renders route graph audits as a standalone markdown report block", () => {
+    const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+    const markdown = routeGraphAuditMarkdown(result.graphAudit, result.graphAuditGuide);
+
+    expect(markdown).toContain("# Route Graph Audit");
+    expect(markdown).toContain("## How To Read It");
+    expect(markdown).toContain("| maxEdges drops |");
+    expect(markdown).toContain("Route graph search pressure");
+    expect(markdown).toContain("## Representative Drops");
   });
 
   it("surfaces route graph audit notes in dry-run output", () => {

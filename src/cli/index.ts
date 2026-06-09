@@ -1,5 +1,5 @@
 import { config as loadEnv } from "dotenv";
-import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -675,6 +675,7 @@ async function run(): Promise<void> {
       printStrategies(format, result.strategies);
     } else {
       printStrategies(format, result.strategies);
+      print(`\n${routeGraphAuditMarkdown(result.graphAudit, result.graphAuditGuide)}`);
       print(`\nDry-run notes:\n${result.notes.map((note) => `- ${note}`).join("\n")}`);
       print(`\nNext validation target: ${result.nextValidationTarget}`);
       if (persistResult) {
@@ -780,9 +781,19 @@ async function run(): Promise<void> {
     await saveLatestStrategies(dryRun.strategies);
     const latestBacktest = (await loadLatestBacktest()) ?? runBacktest({ league, capitalEx: numberArg(args, "--capital-ex", 1000) });
     if (format === "json") {
-      print(toJson({ sourceHealth: state.sourceHealth, strategies: dryRun.strategies, backtest: latestBacktest }));
+      print(toJson({ sourceHealth: state.sourceHealth, dryRun, strategies: dryRun.strategies, backtest: latestBacktest }));
     } else {
-      print(["# PoE2 Manual Arbitrage Dry Run", "", sourceHealthMarkdown(state.sourceHealth), "", strategiesMarkdown(dryRun.strategies), "", backtestMarkdown(latestBacktest)].join("\n"));
+      print([
+        "# PoE2 Manual Arbitrage Dry Run",
+        "",
+        sourceHealthMarkdown(state.sourceHealth),
+        "",
+        routeGraphAuditMarkdown(dryRun.graphAudit, dryRun.graphAuditGuide),
+        "",
+        strategiesMarkdown(dryRun.strategies),
+        "",
+        backtestMarkdown(latestBacktest),
+      ].join("\n"));
     }
     return;
   }
