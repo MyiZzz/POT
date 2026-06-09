@@ -71,14 +71,16 @@ export function StrategyTable({
           <h2>{t.topManualCandidates}</h2>
           <p className="panelSubtle">{filtered.length} {t.candidatesSubtitle}</p>
         </div>
-        <div className="filterBar">
-          <SlidersHorizontal aria-hidden size={16} />
+        <form action="/scanner" className="filterBar" method="get">
+          {locale === "zh-Hant" ? <input type="hidden" name="lang" value="zh-Hant" /> : null}
           <label>
             {t.minProfitLoss}
             <input
               type="number"
+              name="minRoiPct"
               min="0"
               max="50"
+              step="0.1"
               value={filters.minRoiPct}
               onChange={(event) => setFilter("minRoiPct", Number(event.target.value))}
             />
@@ -87,6 +89,7 @@ export function StrategyTable({
             {t.liquidity}
             <input
               type="number"
+              name="minLiquidityScore"
               min="0"
               max="100"
               value={filters.minLiquidityScore}
@@ -95,7 +98,7 @@ export function StrategyTable({
           </label>
           <label>
             {t.risk}
-            <select value={filters.risk} onChange={(event) => setFilter("risk", event.target.value as ScannerStrategyFilters["risk"])}>
+            <select name="risk" value={filters.risk} onChange={(event) => setFilter("risk", event.target.value as ScannerStrategyFilters["risk"])}>
               <option value="all">{t.all}</option>
               <option value="low">{t.low}</option>
               <option value="medium">{t.medium}</option>
@@ -104,7 +107,7 @@ export function StrategyTable({
           </label>
           <label>
             {t.type}
-            <select value={filters.type} onChange={(event) => setFilter("type", event.target.value as ScannerStrategyFilters["type"])}>
+            <select name="type" value={filters.type} onChange={(event) => setFilter("type", event.target.value as ScannerStrategyFilters["type"])}>
               <option value="all">{t.all}</option>
               <option value="recipe_3_to_1">{strategyTypeLabel("recipe_3_to_1", locale)}</option>
               <option value="cross_currency_flip">{strategyTypeLabel("cross_currency_flip", locale)}</option>
@@ -115,14 +118,14 @@ export function StrategyTable({
           </label>
           <label>
             {t.source}
-            <select value={filters.sourceId} onChange={(event) => setFilter("sourceId", event.target.value)}>
+            <select name="sourceId" value={filters.sourceId} onChange={(event) => setFilter("sourceId", event.target.value)}>
               <option value="all">{t.all}</option>
               {sourceIds.map((sourceId) => <option key={sourceId} value={sourceId}>{sourceId}</option>)}
             </select>
           </label>
           <label>
             {t.freshness}
-            <select value={filters.freshness} onChange={(event) => setFilter("freshness", event.target.value as StrategyFreshnessFilter)}>
+            <select name="freshness" value={filters.freshness} onChange={(event) => setFilter("freshness", event.target.value as StrategyFreshnessFilter)}>
               <option value="all">{t.all}</option>
               <option value="15m">15m</option>
               <option value="60m">60m</option>
@@ -130,7 +133,9 @@ export function StrategyTable({
               <option value="stale">stale</option>
             </select>
           </label>
-        </div>
+          <button className="iconButton" type="submit"><SlidersHorizontal aria-hidden size={16} />{t.applyFilters}</button>
+          <Link className="textLink" href={localeHref("/scanner", locale)}>{t.clearFilters}</Link>
+        </form>
       </div>
       <div className="tableWrap">
         <table>
