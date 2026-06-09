@@ -329,8 +329,11 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
 
 function syncPullMarkdown(result: SyncPullResult): string {
   const snapshotHours = result.audit?.snapshotHours ?? [];
+  const localBeforeSnapshotHours = result.localBeforeAudit?.snapshotHours ?? [];
   const firstSnapshotHour = snapshotHours[0] ?? "none";
   const latestSnapshotHour = snapshotHours[snapshotHours.length - 1] ?? "none";
+  const localBeforeLatestSnapshotHour = localBeforeSnapshotHours[localBeforeSnapshotHours.length - 1] ?? "none";
+  const comparison = result.comparison;
   return [
     "# Sync Pull",
     "",
@@ -338,6 +341,17 @@ function syncPullMarkdown(result: SyncPullResult): string {
     `- source: ${result.source}`,
     `- wrote local cache: ${result.wrote ? "yes" : "no"}`,
     result.errorMessage ? `- error: ${result.errorMessage}` : null,
+    result.comparisonErrorMessage ? `- comparison error: ${result.comparisonErrorMessage}` : null,
+    result.localBeforeAudit ? "" : null,
+    result.localBeforeAudit ? "## Local Cache Before Pull" : null,
+    result.localBeforeAudit ? `- refreshed at: ${result.localBeforeAudit.refreshedAt}` : null,
+    result.localBeforeAudit ? `- market snapshots: ${result.localBeforeAudit.marketSnapshots}` : null,
+    result.localBeforeAudit ? `- exchange pairs: ${result.localBeforeAudit.exchangePairs}` : null,
+    result.localBeforeAudit ? `- item history rows: ${result.localBeforeAudit.itemHistory}` : null,
+    result.localBeforeAudit ? `- daily market stats: ${result.localBeforeAudit.dailyMarketStats}` : null,
+    result.localBeforeAudit ? `- raw samples: ${result.localBeforeAudit.rawSamples}` : null,
+    result.localBeforeAudit ? `- latest snapshot hour: ${localBeforeLatestSnapshotHour}` : null,
+    result.localBeforeAudit ? `- latest snapshot hash: ${result.localBeforeAudit.latestSnapshotHash ?? "none"}` : null,
     result.audit ? "" : null,
     result.audit ? "## Pulled Cache Audit" : null,
     result.audit ? `- refreshed at: ${result.audit.refreshedAt}` : null,
@@ -352,6 +366,23 @@ function syncPullMarkdown(result: SyncPullResult): string {
     result.audit ? `- first snapshot hour: ${firstSnapshotHour}` : null,
     result.audit ? `- latest snapshot hour: ${latestSnapshotHour}` : null,
     result.audit ? `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}` : null,
+    comparison ? "" : null,
+    comparison ? "## Local / Pulled Comparison" : null,
+    comparison ? `- status: ${comparison.status}` : null,
+    comparison ? `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}` : null,
+    comparison ? `- pulled latest snapshot hour: ${comparison.pulledLatestSnapshotHour ?? "none"}` : null,
+    comparison ? `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}` : null,
+    comparison ? `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}` : null,
+    comparison ? `- pulled latest snapshot hash: ${comparison.pulledLatestSnapshotHash ?? "none"}` : null,
+    comparison ? `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}` : null,
+    comparison ? `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots}` : null,
+    comparison ? `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs}` : null,
+    comparison ? `- item history row delta: ${comparison.rowDeltas.itemHistory}` : null,
+    comparison ? `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats}` : null,
+    comparison ? `- raw sample row delta: ${comparison.rowDeltas.rawSamples}` : null,
+    comparison ? "" : null,
+    comparison ? "## Comparison Notes" : null,
+    ...(comparison ? comparison.notes.map((note) => `- ${note}`) : []),
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
@@ -625,6 +656,7 @@ async function run(): Promise<void> {
       realm,
       since: argValue(args, "--since"),
       until: argValue(args, "--until"),
+      loadLocalMarketState: () => loadMarketState(false),
       saveMarketState,
     });
     print(format === "json" ? toJson(result) : syncPullMarkdown(result));

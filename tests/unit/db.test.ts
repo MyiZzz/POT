@@ -19,12 +19,13 @@ import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
-import { runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
+import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { runDryRun } from "@/lib/simulation/dryRun";
+import type { MarketState } from "@/lib/types";
 
 class RecordingClient implements Queryable {
   queries: string[] = [];
@@ -289,6 +290,15 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
       latestSnapshotHash: localAudit.latestSnapshotHash,
     },
     ...overrides,
+  };
+}
+
+function marketStateAt(state: MarketState, capturedAt: string): MarketState {
+  return {
+    ...state,
+    refreshedAt: capturedAt,
+    snapshots: state.snapshots.map((snapshot) => ({ ...snapshot, capturedAt })),
+    exchangeEdges: state.exchangeEdges.map((edge) => ({ ...edge, capturedAt })),
   };
 }
 
@@ -782,6 +792,7 @@ describe("Postgres warehouse foundation", () => {
         });
         return fixtureMarketState;
       },
+      loadLocalMarketState: async () => fixtureMarketState,
       saveMarketState: async (state) => {
         savedState = state;
       },
@@ -797,6 +808,101 @@ describe("Postgres warehouse foundation", () => {
         marketSnapshots: fixtureMarketState.snapshots.length,
         latestSnapshotHash: auditLocalMarketState(fixtureMarketState).latestSnapshotHash,
       },
+    });
+    expect(result.localBeforeAudit?.latestSnapshotHash).toBe(auditLocalMarketState(fixtureMarketState).latestSnapshotHash);
+    expect(result.comparison).toMatchObject({
+      status: "in_sync",
+      latestSnapshotDeltaMinutes: 0,
+      latestSnapshotHashMatches: true,
+      rowDeltas: {
+        marketSnapshots: 0,
+        exchangePairs: 0,
+        itemHistory: 0,
+        dailyMarketStats: 0,
+        rawSamples: 0,
+      },
+    });
+  });
+
+  it("compares a pulled warehouse audit against the current local cache before writing", async () => {
+    const localAudit = auditLocalMarketState(fixtureMarketState);
+    const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];
+    const pulledHour = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
+    const pulledState = marketStateAt(fixtureMarketState, pulledHour);
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => pulledState,
+      loadLocalMarketState: async () => fixtureMarketState,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.localBeforeAudit).toMatchObject({
+      latestSnapshotHash: localAudit.latestSnapshotHash,
+    });
+    expect(result.comparison).toMatchObject({
+      status: "pulled_ahead",
+      localLatestSnapshotHour: localLatest,
+      pulledLatestSnapshotHour: pulledHour,
+      latestSnapshotDeltaMinutes: 60,
+      rowDeltas: {
+        marketSnapshots: 0,
+        exchangePairs: 0,
+        itemHistory: 0,
+        dailyMarketStats: 0,
+        rawSamples: 0,
+      },
+    });
+    expect(result.comparison?.notes.join(" ")).toContain("newer than the local cache");
+  });
+
+  it("continues a successful sync pull when the local comparison cache is unavailable", async () => {
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => fixtureMarketState,
+      loadLocalMarketState: async () => {
+        throw new Error("No market state exists. Run data refresh first.");
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      source: "remote",
+      wrote: false,
+      comparisonErrorMessage: "No market state exists. Run data refresh first.",
+    });
+    expect(result.localBeforeAudit).toBeUndefined();
+    expect(result.comparison).toBeUndefined();
+    expect(result.audit?.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
+  });
+
+  it("classifies sync pull row count and hash deltas when snapshot hours match", () => {
+    const localAudit = auditLocalMarketState(fixtureMarketState);
+    const rowDelta = compareSyncPullAudits(localAudit, {
+      ...localAudit,
+      marketSnapshots: localAudit.marketSnapshots + 1,
+    });
+    const hashDelta = compareSyncPullAudits(localAudit, {
+      ...localAudit,
+      latestSnapshotHash: "different",
+    });
+
+    expect(rowDelta).toMatchObject({
+      status: "row_count_delta",
+      rowDeltas: {
+        marketSnapshots: 1,
+        exchangePairs: 0,
+        itemHistory: 0,
+        dailyMarketStats: 0,
+        rawSamples: 0,
+      },
+    });
+    expect(hashDelta).toMatchObject({
+      status: "snapshot_mismatch",
+      latestSnapshotHashMatches: false,
     });
   });
 
