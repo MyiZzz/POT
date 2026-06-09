@@ -490,14 +490,13 @@ describe("Postgres warehouse foundation", () => {
   it("classifies local and remote audit posture without exposing database details", () => {
     const local = auditLocalMarketState(fixtureMarketState);
     const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
-
-    expect(compareLocalToDatabase(local, databaseStatus({
+    const notConfigured = compareLocalToDatabase(local, databaseStatus({
       configured: false,
       maskedUrl: null,
       connected: false,
       overview: null,
-    })).status).toBe("not_configured");
-    expect(compareLocalToDatabase(local, databaseStatus({
+    }));
+    const schemaIncomplete = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: 1,
         missingTables: ["assets"],
@@ -509,8 +508,8 @@ describe("Postgres warehouse foundation", () => {
         latestSnapshotHour: null,
         latestSnapshotHash: null,
       },
-    })).status).toBe("schema_incomplete");
-    expect(compareLocalToDatabase(local, databaseStatus({
+    }));
+    const behindLocal = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
         missingTables: [],
@@ -522,8 +521,8 @@ describe("Postgres warehouse foundation", () => {
         latestSnapshotHour: localLatest,
         latestSnapshotHash: local.latestSnapshotHash,
       },
-    })).status).toBe("behind_local");
-    expect(compareLocalToDatabase(local, databaseStatus({
+    }));
+    const mismatch = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
         missingTables: [],
@@ -535,11 +534,8 @@ describe("Postgres warehouse foundation", () => {
         latestSnapshotHour: localLatest,
         latestSnapshotHash: "different",
       },
-    }))).toMatchObject({
-      status: "snapshot_mismatch",
-      latestSnapshotHashMatches: false,
-    });
-    expect(compareLocalToDatabase(local, databaseStatus({
+    }));
+    const inSync = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
         missingTables: [],
@@ -551,7 +547,26 @@ describe("Postgres warehouse foundation", () => {
         latestSnapshotHour: localLatest,
         latestSnapshotHash: local.latestSnapshotHash,
       },
-    }))).toMatchObject({
+    }));
+
+    expect(notConfigured).toMatchObject({
+      status: "not_configured",
+      actionItems: expect.arrayContaining([expect.stringContaining("Set DATABASE_URL")]),
+    });
+    expect(schemaIncomplete).toMatchObject({
+      status: "schema_incomplete",
+      actionItems: expect.arrayContaining([expect.stringContaining("db migrate")]),
+    });
+    expect(behindLocal).toMatchObject({
+      status: "behind_local",
+      actionItems: expect.arrayContaining([expect.stringContaining("data refresh --persist-postgres")]),
+    });
+    expect(mismatch).toMatchObject({
+      status: "snapshot_mismatch",
+      latestSnapshotHashMatches: false,
+      actionItems: expect.arrayContaining([expect.stringContaining("Do not overwrite local cache automatically")]),
+    });
+    expect(inSync).toMatchObject({
       status: "in_sync",
       localLatestSnapshotHour: localLatest,
       remoteLatestSnapshotHour: localLatest,
@@ -559,6 +574,7 @@ describe("Postgres warehouse foundation", () => {
       localLatestSnapshotHash: local.latestSnapshotHash,
       remoteLatestSnapshotHash: local.latestSnapshotHash,
       latestSnapshotHashMatches: true,
+      actionItems: ["No warehouse repair action is required for this target."],
     });
   });
 
@@ -567,12 +583,11 @@ describe("Postgres warehouse foundation", () => {
     const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
     const olderThanLocal = new Date(Date.parse(localLatest) - 60 * 60 * 1000).toISOString();
     const newerThanLocal = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
-
-    expect(compareLocalToDatabase(local, databaseStatus({
+    const unreachable = compareLocalToDatabase(local, databaseStatus({
       connected: false,
       overview: null,
-    })).status).toBe("unreachable");
-    expect(compareLocalToDatabase(local, databaseStatus({
+    }));
+    const emptyRemote = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
         missingTables: [],
@@ -584,7 +599,32 @@ describe("Postgres warehouse foundation", () => {
         latestSnapshotHour: null,
         latestSnapshotHash: null,
       },
-    })).status).toBe("empty_remote");
+    }));
+    const remoteAhead = compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: newerThanLocal,
+        latestSnapshotHash: local.latestSnapshotHash,
+      },
+    }));
+    const unknown = compareLocalToDatabase(local, databaseStatus({
+      overview: null,
+    }));
+
+    expect(unreachable).toMatchObject({
+      status: "unreachable",
+      actionItems: expect.arrayContaining([expect.stringContaining("connectivity")]),
+    });
+    expect(emptyRemote).toMatchObject({
+      status: "empty_remote",
+      actionItems: expect.arrayContaining([expect.stringContaining("data refresh --persist-postgres")]),
+    });
     expect(compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
@@ -601,25 +641,15 @@ describe("Postgres warehouse foundation", () => {
       status: "stale_remote",
       latestSnapshotDeltaMinutes: -60,
     });
-    expect(compareLocalToDatabase(local, databaseStatus({
-      overview: {
-        tableCount: REQUIRED_TABLES.length,
-        missingTables: [],
-        marketSnapshotRows: local.marketSnapshots,
-        exchangePairRows: local.exchangePairs,
-        itemHistoryRows: local.itemHistory,
-        dailyMarketStatRows: local.dailyMarketStats,
-        rawSampleRows: local.rawSamples,
-        latestSnapshotHour: newerThanLocal,
-        latestSnapshotHash: local.latestSnapshotHash,
-      },
-    }))).toMatchObject({
+    expect(remoteAhead).toMatchObject({
       status: "remote_ahead",
       latestSnapshotDeltaMinutes: 60,
+      actionItems: expect.arrayContaining([expect.stringContaining("sync pull --from remote --format markdown")]),
     });
-    expect(compareLocalToDatabase(local, databaseStatus({
-      overview: null,
-    })).status).toBe("unknown");
+    expect(unknown).toMatchObject({
+      status: "unknown",
+      actionItems: expect.arrayContaining([expect.stringContaining("db status")]),
+    });
   });
 
   it("builds independent local and remote audit comparisons for one CLI audit result", () => {
@@ -660,6 +690,7 @@ describe("Postgres warehouse foundation", () => {
       localLatestSnapshotHash: local.latestSnapshotHash,
       remoteLatestSnapshotHash: local.latestSnapshotHash,
       latestSnapshotHashMatches: true,
+      actionItems: ["No warehouse repair action is required for this target."],
     });
   });
 

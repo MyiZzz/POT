@@ -198,6 +198,9 @@ function comparisonMarkdownLines(label: string, comparison: NonNullable<DataAudi
     "",
     `## ${label} Comparison Notes`,
     ...(comparison.notes.length ? comparison.notes.map((note) => `- ${note}`) : ["- none"]),
+    "",
+    `## ${label} Action Items`,
+    ...(comparison.actionItems.length ? comparison.actionItems.map((item) => `- ${item}`) : ["- none"]),
   ];
 }
 

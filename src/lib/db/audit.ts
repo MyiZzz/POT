@@ -70,6 +70,7 @@ export type RemoteDataComparison = {
   rowDeltas: RemoteRowDeltas;
   missingTables: string[];
   notes: string[];
+  actionItems: string[];
 };
 
 export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
@@ -122,6 +123,64 @@ function warehouseLabel(database: DatabaseStatus): string {
   return database.target === "local" ? "local warehouse" : "remote warehouse";
 }
 
+function targetFlag(database: DatabaseStatus): string {
+  return database.target === "local" ? " --local" : "";
+}
+
+function warehouseAuditActionItems(status: RemoteComparisonStatus, database: DatabaseStatus): string[] {
+  const flag = targetFlag(database);
+  const source = database.target;
+  if (status === "not_configured") {
+    return [
+      `Set ${database.envVar} for the ${warehouseLabel(database)}.`,
+      `Run npm run cli -- db status${flag} after configuring the database URL.`,
+    ];
+  }
+  if (status === "unreachable") {
+    return [
+      `Fix ${database.envVar} connectivity, credentials, or database allow-listing.`,
+      `Rerun npm run cli -- db status${flag} before any warehouse write.`,
+    ];
+  }
+  if (status === "schema_incomplete") {
+    return [
+      `Run npm run cli -- db migrate${flag} to apply missing POT warehouse tables.`,
+      `Rerun npm run cli -- data audit --${source} after migrations finish.`,
+    ];
+  }
+  if (status === "empty_remote") {
+    return [
+      `Run npm run cli -- data refresh --persist-postgres${flag} to seed the ${warehouseLabel(database)}.`,
+      `Rerun npm run cli -- data audit --${source} and verify row counts, latest hour, and hash.`,
+    ];
+  }
+  if (status === "stale_remote" || status === "behind_local") {
+    return [
+      `Run npm run cli -- data refresh --persist-postgres${flag} to push the latest local cache into the ${warehouseLabel(database)}.`,
+      `Rerun npm run cli -- data audit --${source} and confirm the status moves to in_sync.`,
+    ];
+  }
+  if (status === "remote_ahead") {
+    return [
+      `Run npm run cli -- sync pull --from ${source} --format markdown before writing local cache files.`,
+      `If the pull recommendation is merge, run npm run cli -- sync pull --from ${source} --write --merge.`,
+    ];
+  }
+  if (status === "snapshot_mismatch") {
+    return [
+      "Do not overwrite local cache automatically.",
+      `Run npm run cli -- sync pull --from ${source} --format markdown and investigate the matching snapshot hour.`,
+    ];
+  }
+  if (status === "in_sync") {
+    return ["No warehouse repair action is required for this target."];
+  }
+  return [
+    `Rerun npm run cli -- db status${flag} and npm run cli -- data audit --${source}.`,
+    "Inspect database status errors before running migrations or writes.",
+  ];
+}
+
 export function compareLocalToDatabase(local: LocalMarketAudit, database: DatabaseStatus): RemoteDataComparison {
   const localLatestSnapshotHour = latestHour(local);
   const warehouse = warehouseLabel(database);
@@ -145,6 +204,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas: emptyDeltas,
       missingTables: [],
       notes: [`${database.envVar} is not configured, so ${warehouse} audit cannot run.`],
+      actionItems: warehouseAuditActionItems("not_configured", database),
     };
   }
 
@@ -160,6 +220,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas: emptyDeltas,
       missingTables: [],
       notes: [`${database.envVar} is configured, but the ${warehouse} is not reachable.`],
+      actionItems: warehouseAuditActionItems("unreachable", database),
     };
   }
 
@@ -175,6 +236,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas: emptyDeltas,
       missingTables: [],
       notes: [`${warehouse} overview is unavailable.`],
+      actionItems: warehouseAuditActionItems("unknown", database),
     };
   }
 
@@ -205,6 +267,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: overview.missingTables,
       notes: [`${warehouse} is reachable but required POT tables are missing.`],
+      actionItems: warehouseAuditActionItems("schema_incomplete", database),
     };
   }
 
@@ -220,6 +283,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: [],
       notes: [`${warehouse} has schema but no market snapshots yet.`],
+      actionItems: warehouseAuditActionItems("empty_remote", database),
     };
   }
 
@@ -235,6 +299,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: [],
       notes: [`${warehouse} latest snapshot hour is older than the local cache.`],
+      actionItems: warehouseAuditActionItems("stale_remote", database),
     };
   }
 
@@ -250,6 +315,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: [],
       notes: [`${warehouse} has fewer rows than the local cache for at least one audited table.`],
+      actionItems: warehouseAuditActionItems("behind_local", database),
     };
   }
 
@@ -265,6 +331,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: [],
       notes: [`${warehouse} has newer or more historical data than the local cache.`],
+      actionItems: warehouseAuditActionItems("remote_ahead", database),
     };
   }
 
@@ -280,6 +347,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       rowDeltas,
       missingTables: [],
       notes: [`${warehouse} row counts and latest snapshot hour match, but latest snapshot hash differs.`],
+      actionItems: warehouseAuditActionItems("snapshot_mismatch", database),
     };
   }
 
@@ -294,6 +362,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     rowDeltas,
     missingTables: [],
     notes: [`${warehouse} row counts, latest snapshot hour, and latest snapshot hash match the local cache audit.`],
+    actionItems: warehouseAuditActionItems("in_sync", database),
   };
 }
 

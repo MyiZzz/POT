@@ -62,7 +62,7 @@ The public operational status endpoint is:
 GET /api/ingestion
 ```
 
-It reports cache counts, latest strategies, backtest cache availability, migration counts, and warehouse table counts without exposing database URLs.
+It reports cache counts, latest strategies, backtest cache availability, migration counts, warehouse table counts, and sync action items without exposing database URLs.
 
 ## Build
 

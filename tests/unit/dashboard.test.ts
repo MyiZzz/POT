@@ -51,6 +51,7 @@ function ingestionStatusSlice(value: {
           rowDeltas: { marketSnapshots: null, exchangePairs: null, itemHistory: null, dailyMarketStats: null, rawSamples: null },
           missingTables: [],
           notes: [],
+          actionItems: [],
         }
       : null,
   };
