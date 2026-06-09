@@ -7,6 +7,7 @@ import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/grap
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import type { ExchangeRateEdge } from "@/lib/types";
@@ -156,6 +157,25 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("| maxEdges drops |");
     expect(markdown).toContain("Route graph search pressure");
     expect(markdown).toContain("## Representative Drops");
+  });
+
+  it("renders route graph audits as a machine-readable csv table", () => {
+    const graph = buildExchangeGraph([
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 100 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 90 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "c", volumeEx: 80 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "d", volumeEx: 70 }),
+      exchangeEdge({ fromAssetId: "b", toAssetId: "c", volumeEx: 60 }),
+      exchangeEdge({ fromAssetId: "c", toAssetId: "d", rate: 0, volumeEx: 50 }),
+      exchangeEdge({ fromAssetId: "d", toAssetId: "e", confidence: 0.1, volumeEx: 40 }),
+    ], { maxEdges: 3, maxOutgoing: 1, minConfidence: 0.25 });
+    const csv = routeGraphAuditCsv(graph.audit, buildExchangeGraphAuditGuide(graph.audit));
+
+    expect(csv.split("\n")[0]).toContain("row_type,label,value");
+    expect(csv).toContain("counter,input_edges");
+    expect(csv).toContain("counter,max_edges_dropped");
+    expect(csv).toContain("guide,maxEdges drops");
+    expect(csv).toContain("drop,representative_drop");
   });
 
   it("surfaces route graph audit notes in dry-run output", () => {

@@ -1,3 +1,4 @@
+import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { Strategy } from "@/lib/types";
 
 function cell(value: unknown): string {
@@ -35,4 +36,48 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.freshnessMinutes,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function routeGraphAuditCsv(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {
+  const header = [
+    "row_type",
+    "label",
+    "value",
+    "meaning",
+    "action",
+    "reason",
+    "edge",
+    "capacity_ex",
+    "confidence",
+  ];
+  const counterRows = [
+    ["counter", "input_edges", audit.inputEdges],
+    ["counter", "eligible_edges", audit.eligibleEdges],
+    ["counter", "retained_edges", audit.retainedEdges],
+    ["counter", "retention_pct", guide.retentionPct],
+    ["counter", "max_edges", audit.maxEdges],
+    ["counter", "max_edges_dropped", audit.maxEdgesDropped],
+    ["counter", "adjacency_edges", audit.adjacencyEdges],
+    ["counter", "max_outgoing", audit.maxOutgoing],
+    ["counter", "max_outgoing_dropped", audit.maxOutgoingDropped],
+    ["counter", "duplicate_directed_edges", audit.duplicateDirectedEdges],
+    ["counter", "invalid_rate_edges", audit.invalidRateEdges],
+    ["counter", "low_confidence_edges", audit.lowConfidenceEdges],
+  ].map((row) => [...row, "", "", "", "", "", ""]);
+  const guideRows = [
+    ["summary", "pressure", guide.pressure, guide.summary, "", "", "", "", ""],
+    ...guide.items.map((item) => ["guide", item.label, item.value, item.meaning, item.action, "", "", "", ""]),
+  ];
+  const droppedRows = audit.droppedEdges.map((edge) => [
+    "drop",
+    "representative_drop",
+    "",
+    "",
+    "",
+    edge.reason,
+    edge.key,
+    edge.capacity,
+    edge.confidence,
+  ]);
+  return [header, ...counterRows, ...guideRows, ...droppedRows].map((row) => row.map(cell).join(",")).join("\n");
 }

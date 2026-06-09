@@ -1,7 +1,7 @@
 import { config as loadEnv } from "dotenv";
 import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
-import { strategiesCsv } from "@/lib/reports/csv";
+import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -766,6 +766,31 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "report" && action === "graph-audit") {
+    let state = await loadMarketState(true);
+    if (hasFlag(args, "--refresh")) {
+      state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
+      await saveMarketState(state);
+    }
+    const dryRun = runDryRun(state, { league, realm });
+    const report = {
+      generatedAt: dryRun.generatedAt,
+      league: state.league,
+      realm: state.realm,
+      graphAudit: dryRun.graphAudit,
+      graphAuditGuide: dryRun.graphAuditGuide,
+      notes: dryRun.notes,
+    };
+    if (format === "json") {
+      print(toJson(report));
+    } else if (format === "csv") {
+      print(routeGraphAuditCsv(dryRun.graphAudit, dryRun.graphAuditGuide));
+    } else {
+      print(routeGraphAuditMarkdown(dryRun.graphAudit, dryRun.graphAuditGuide));
+    }
+    return;
+  }
+
   if (group === "report") {
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
@@ -815,6 +840,7 @@ Usage:
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
+  npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);
