@@ -164,6 +164,11 @@ describe("quant signal report", () => {
     expect(markdown).toContain("# Quant Signal Backtest");
     expect(markdown).toContain("false-positive proxy");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv.split("\n")[0]).toContain("asset_key");
+    expect(csv.split("\n")[0]).toContain("direction");
+    expect(csv.split("\n")[0]).toContain("horizon_hours");
+    expect(csv.split("\n")[0]).toContain("open_price_ex");
+    expect(csv.split("\n")[0]).toContain("score");
     expect(csv).toContain("trend_momentum");
   });
 });
