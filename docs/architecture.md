@@ -31,7 +31,7 @@ Data flow:
 4. `persistMarketStateToPostgres()` can upsert the same state into the Phase 1 warehouse when `DATABASE_URL` is configured, including assets, hourly snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. The production cron path calls this automatically in `auto` mode.
 5. `data backfill` can reconstruct historical asset snapshot windows from cached source history points and upsert them to `market_snapshots_hourly`, `item_history_hourly`, and `daily_market_stats` when Postgres is configured.
 6. `pullMarketStateFromPostgres()` can rebuild a local `MarketState` from the remote warehouse once Cloud Postgres is configured.
-7. `runDryRun()` scans strategies from the latest state.
+7. `runDryRun()` scans strategies from the latest state; `scan --persist-postgres` can persist strategy runs, candidate payloads, step edges, playbooks, and abort conditions to the strategy warehouse tables.
 8. `runBacktest()` replays historical fixture states or stored snapshots.
 9. Market browser pages and APIs summarize the same latest `MarketState` into category tables and asset detail views, then enrich asset details with quant signals, volume history, raw source refs, and related strategies.
 10. `/sources` renders source health, local cache audit counts, raw samples, and redacted warehouse readiness from the same state and ingestion status helpers.

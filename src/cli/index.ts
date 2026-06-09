@@ -14,6 +14,7 @@ import {
   pullMarketStateFromPostgres,
   persistQuantBacktestToPostgres,
   persistQuantSignalReportToPostgres,
+  persistStrategyScanToPostgres,
   persistMarketStateToPostgres,
   type DataAuditResult,
   type DatabaseStatus,
@@ -22,6 +23,7 @@ import {
   type PersistMarketStateResult,
   type PersistQuantBacktestResult,
   type PersistQuantSignalReportResult,
+  type PersistStrategyScanResult,
 } from "@/lib/db";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -358,6 +360,26 @@ function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQua
   ].join("\n");
 }
 
+function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
+  if ("skipped" in result) {
+    return [
+      "# Strategy Scan Persist",
+      "",
+      "- skipped: yes",
+      `- reason: ${result.reason}`,
+    ].join("\n");
+  }
+  return [
+    "# Strategy Scan Persist",
+    "",
+    "- skipped: no",
+    `- run id: ${result.runId}`,
+    `- strategies: ${result.strategies}`,
+    `- edges: ${result.edges}`,
+    `- playbooks: ${result.playbooks}`,
+  ].join("\n");
+}
+
 async function run(): Promise<void> {
   const args = process.argv.slice(2);
   const group = args[0];
@@ -491,13 +513,20 @@ async function run(): Promise<void> {
       minLiquidity: numberArg(args, "--min-liquidity", 15),
     });
     await saveLatestStrategies(result.strategies);
+    const persistResult: PersistAttempt<PersistStrategyScanResult> | null = shouldPersistPostgres(args)
+      ? hasDatabaseUrl() ? await persistStrategyScanToPostgres(result, { league, realm }) : skippedPersist()
+      : null;
     if (format === "json") {
-      print(toJson(result));
+      print(toJson(persistResult ? { ...result, persistResult } : result));
     } else if (format === "csv") {
       printStrategies(format, result.strategies);
     } else {
       printStrategies(format, result.strategies);
       print(`\nNext validation target: ${result.nextValidationTarget}`);
+      if (persistResult) {
+        print("");
+        print(strategyPersistMarkdown(persistResult));
+      }
     }
     return;
   }
@@ -616,7 +645,7 @@ Usage:
   npm run cli -- data audit [--remote] [--format markdown|json]
   npm run cli -- sync status [--format markdown|json]
   npm run cli -- sync pull --from remote [--write] [--since ISO] [--until ISO] [--format markdown|json]
-  npm run cli -- scan --dry-run --top 20 --format markdown|json|csv
+  npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv

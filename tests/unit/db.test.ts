@@ -16,12 +16,13 @@ import {
 import { buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
-import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient } from "@/lib/db/researchStore";
+import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
+import { runDryRun } from "@/lib/simulation/dryRun";
 
 class RecordingClient implements Queryable {
   queries: string[] = [];
@@ -344,6 +345,24 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO quant_signals");
     expect(sql).toContain("INSERT INTO assets");
     expect(sql).toContain("ON CONFLICT (signal_id) DO UPDATE");
+  });
+
+  it("persists strategy scans into research warehouse tables", async () => {
+    const client = new RecordingClient();
+    const scan = runDryRun(fixtureMarketState, { top: 12, minRoi: 0.03, minLiquidity: 10 });
+    const result = await persistStrategyScanWithClient(client, scan);
+    const sql = client.queries.join("\n");
+
+    expect(result.runId).toContain("strategy-scan:");
+    expect(result.strategies).toBe(scan.strategies.length);
+    expect(result.edges).toBe(scan.strategies.reduce((sum, strategy) => sum + strategy.steps.length, 0));
+    expect(result.playbooks).toBe(scan.strategies.length);
+    expect(sql).toContain("INSERT INTO strategy_runs");
+    expect(sql).toContain("INSERT INTO strategies");
+    expect(sql).toContain("INSERT INTO strategy_edges");
+    expect(sql).toContain("INSERT INTO strategy_playbooks");
+    expect(sql).toContain("DELETE FROM strategy_edges WHERE strategy_id = $1");
+    expect(sql).toContain("ON CONFLICT (strategy_id, edge_index) DO UPDATE");
   });
 
   it("persists quant backtest runs and trades into research warehouse tables", async () => {

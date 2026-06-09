@@ -3,6 +3,8 @@ import { canonicalAssetId, normalizeAssetName } from "@/lib/db/marketRows";
 import { applyMigrationsWithClient, type Queryable } from "@/lib/db/migrations";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignal, QuantSignalReport } from "@/lib/quant/signals";
+import type { DryRunResult } from "@/lib/simulation/dryRun";
+import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm, type Strategy, type StrategyStep, type StrategyType } from "@/lib/types";
 
 export type PersistQuantSignalReportResult = {
   runId: string;
@@ -14,12 +16,41 @@ export type PersistQuantBacktestResult = {
   trades: number;
 };
 
+export type PersistStrategyScanOptions = {
+  league?: string;
+  realm?: Realm;
+};
+
+export type PersistStrategyScanResult = {
+  runId: string;
+  strategies: number;
+  edges: number;
+  playbooks: number;
+};
+
+const EXPERIMENTAL_STRATEGIES = new Set<StrategyType>(["quadrilateral", "multi_hop"]);
+
 function quantSignalRunId(report: QuantSignalReport): string {
   return `quant:${report.league}:${report.realm}:${report.generatedAt}`;
 }
 
 function quantBacktestRunId(report: QuantSignalBacktestReport): string {
   return `quant-backtest:${report.league}:${report.realm}:${report.from}:${report.to}:${report.horizonHours}:${report.generatedAt}`;
+}
+
+function strategyScanContext(
+  result: DryRunResult,
+  options: PersistStrategyScanOptions = {},
+): { league: string; realm: Realm } {
+  return {
+    league: options.league ?? result.strategies[0]?.league ?? DEFAULT_LEAGUE,
+    realm: options.realm ?? result.strategies[0]?.realm ?? DEFAULT_REALM,
+  };
+}
+
+function strategyScanRunId(result: DryRunResult, options: PersistStrategyScanOptions = {}): string {
+  const context = strategyScanContext(result, options);
+  return `strategy-scan:${context.league}:${context.realm}:${result.generatedAt}`;
 }
 
 function splitAssetKey(assetKey: string): { sourceId: string; assetId: string } {
@@ -36,6 +67,36 @@ function splitAssetKey(assetKey: string): { sourceId: string; assetId: string } 
 function timestampOrNull(value: string): string | null {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function strategyLabel(type: StrategyType): "baseline" | "experimental" {
+  return EXPERIMENTAL_STRATEGIES.has(type) ? "experimental" : "baseline";
+}
+
+function sourceAssetIdsByName(strategy: Strategy): Map<string, string> {
+  const entries = strategy.sourceRefs.flatMap((ref) =>
+    ref.assetName && ref.assetId ? [[normalizeAssetName(ref.assetName), ref.assetId] as const] : [],
+  );
+  return new Map(entries);
+}
+
+function edgeAssetsFromStep(strategy: Strategy, step: StrategyStep): { fromAssetId: string | null; toAssetId: string | null } {
+  const assetIds = sourceAssetIdsByName(strategy);
+  const routeParts = step.assetName.split(" -> ").map((part) => part.trim()).filter(Boolean);
+  if (routeParts.length === 2) {
+    return {
+      fromAssetId: assetIds.get(normalizeAssetName(routeParts[0])) ?? routeParts[0],
+      toAssetId: assetIds.get(normalizeAssetName(routeParts[1])) ?? routeParts[1],
+    };
+  }
+  const stepAssetId = assetIds.get(normalizeAssetName(step.assetName)) ?? null;
+  if (step.action === "buy" || step.action === "craft") {
+    return { fromAssetId: null, toAssetId: stepAssetId };
+  }
+  if (step.action === "sell") {
+    return { fromAssetId: stepAssetId, toAssetId: null };
+  }
+  return { fromAssetId: null, toAssetId: null };
 }
 
 function signalAsset(signal: QuantSignal): {
@@ -151,6 +212,128 @@ ON CONFLICT (signal_id) DO UPDATE SET
     await client.query("ROLLBACK");
     throw error;
   }
+}
+
+export async function persistStrategyScanWithClient(
+  client: Queryable,
+  result: DryRunResult,
+  options: PersistStrategyScanOptions = {},
+): Promise<PersistStrategyScanResult> {
+  const runId = strategyScanRunId(result, options);
+  const context = strategyScanContext(result, options);
+  const baselineCount = result.strategies.filter((strategy) => strategyLabel(strategy.type) === "baseline").length;
+  const experimentalCount = result.strategies.length - baselineCount;
+  let edgeCount = 0;
+
+  await applyMigrationsWithClient(client);
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      `
+INSERT INTO strategy_runs (
+  run_id, generated_at, league, realm, baseline_strategy_count, experimental_strategy_count, payload
+) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+ON CONFLICT (run_id) DO UPDATE SET
+  generated_at = EXCLUDED.generated_at,
+  baseline_strategy_count = EXCLUDED.baseline_strategy_count,
+  experimental_strategy_count = EXCLUDED.experimental_strategy_count,
+  payload = EXCLUDED.payload
+`,
+      [
+        runId,
+        result.generatedAt,
+        context.league,
+        context.realm,
+        baselineCount,
+        experimentalCount,
+        JSON.stringify(result),
+      ],
+    );
+
+    for (const strategy of result.strategies) {
+      const persistedStrategyId = `${runId}:${strategy.id}`;
+      await client.query(
+        `
+INSERT INTO strategies (
+  strategy_id, strategy_type, label, league, realm, generated_at, net_roi, risk_level, payload
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+ON CONFLICT (strategy_id) DO UPDATE SET
+  strategy_type = EXCLUDED.strategy_type,
+  label = EXCLUDED.label,
+  generated_at = EXCLUDED.generated_at,
+  net_roi = EXCLUDED.net_roi,
+  risk_level = EXCLUDED.risk_level,
+  payload = EXCLUDED.payload
+`,
+        [
+          persistedStrategyId,
+          strategy.type,
+          strategyLabel(strategy.type),
+          strategy.league,
+          strategy.realm,
+          strategy.generatedAt,
+          strategy.netRoi,
+          strategy.riskLevel,
+          JSON.stringify({ ...strategy, originalStrategyId: strategy.id, runId }),
+        ],
+      );
+
+      await client.query("DELETE FROM strategy_edges WHERE strategy_id = $1", [persistedStrategyId]);
+      for (const [index, step] of strategy.steps.entries()) {
+        const edgeAssets = edgeAssetsFromStep(strategy, step);
+        await client.query(
+          `
+INSERT INTO strategy_edges (
+  strategy_id, edge_index, from_asset_id, to_asset_id, rate, payload
+) VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+ON CONFLICT (strategy_id, edge_index) DO UPDATE SET
+  from_asset_id = EXCLUDED.from_asset_id,
+  to_asset_id = EXCLUDED.to_asset_id,
+  rate = EXCLUDED.rate,
+  payload = EXCLUDED.payload
+`,
+          [
+            persistedStrategyId,
+            index,
+            edgeAssets.fromAssetId,
+            edgeAssets.toAssetId,
+            step.priceEx ?? null,
+            JSON.stringify(step),
+          ],
+        );
+        edgeCount += 1;
+      }
+
+      await client.query(
+        `
+INSERT INTO strategy_playbooks (
+  strategy_id, playbook, abort_conditions
+) VALUES ($1, $2::jsonb, $3::jsonb)
+ON CONFLICT (strategy_id) DO UPDATE SET
+  playbook = EXCLUDED.playbook,
+  abort_conditions = EXCLUDED.abort_conditions
+`,
+        [
+          persistedStrategyId,
+          JSON.stringify(strategy.manualExecution),
+          JSON.stringify(strategy.rejectConditions),
+        ],
+      );
+    }
+
+    await client.query("COMMIT");
+    return { runId, strategies: result.strategies.length, edges: edgeCount, playbooks: result.strategies.length };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+export async function persistStrategyScanToPostgres(
+  result: DryRunResult,
+  options: PersistStrategyScanOptions = {},
+): Promise<PersistStrategyScanResult> {
+  return withPgClient((client) => persistStrategyScanWithClient(client, result, options));
 }
 
 export async function persistQuantSignalReportToPostgres(
