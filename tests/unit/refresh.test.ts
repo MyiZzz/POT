@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { isMarketStateFresh, marketStateAgeMinutes, shouldPersistMarketStateToPostgres } from "@/lib/refresh/marketCache";
@@ -50,5 +52,12 @@ describe("market refresh cache", () => {
     expect(summary.audit.exchangePairs).toBe(fixtureMarketState.exchangeEdges.length);
     expect(summary.audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
     expect(summary.audit.sourceStatuses.poe2scout).toBe("ok");
+  });
+
+  it("requires Postgres persistence for scheduled production refreshes", () => {
+    const workflow = readFileSync(join(process.cwd(), ".github", "workflows", "refresh-market-cache.yml"), "utf8");
+
+    expect(workflow).toContain("--header \"Authorization: Bearer ${CRON_SECRET}\"");
+    expect(workflow).toContain("/api/cron/refresh?force=1&persist=required");
   });
 });

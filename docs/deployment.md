@@ -34,6 +34,8 @@ CRON_SECRET=<same value as the Vercel production CRON_SECRET>
 REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
 
+The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persist=required`, so the hourly production job is expected to fail until the Vercel project has a working `DATABASE_URL`. This is intentional: Phase 1 production ingestion should not report success unless the cloud warehouse write path works.
+
 If the Vercel project is upgraded to Pro, the same endpoint can be moved back to Vercel Cron with an hourly `0 * * * *` schedule.
 
 ## Persistence
