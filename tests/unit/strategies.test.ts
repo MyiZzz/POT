@@ -10,6 +10,9 @@ import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
   freshnessMinutes,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
   strategySourceIds,
 } from "@/lib/strategies/strategyFilters";
 import { lookupStrategy, recipeStrategyId } from "@/lib/strategies/strategyLookup";
@@ -98,6 +101,29 @@ describe("dry-run strategy scanner", () => {
     expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
     expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
     expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
+  });
+
+  it("parses scanner filter params for shareable UI and API queries", () => {
+    const params = new URLSearchParams({
+      minRoi: "0.12",
+      minLiquidityScore: "65",
+      risk: "high",
+      type: "quadrilateral",
+      source: "poe2scout",
+      freshness: "24h",
+      top: "40",
+      pool: "300",
+    });
+    const filters = scannerStrategyFiltersFromParams(params);
+
+    expect(filters.minRoiPct).toBe(12);
+    expect(filters.minLiquidityScore).toBe(65);
+    expect(filters.risk).toBe("high");
+    expect(filters.type).toBe("quadrilateral");
+    expect(filters.sourceId).toBe("poe2scout");
+    expect(filters.freshness).toBe("24h");
+    expect(scannerStrategyLimitFromParams(params)).toBe(40);
+    expect(scannerStrategyPoolFromParams(params)).toBe(300);
   });
 
   it("looks up strategy details and recipe fallback ids for APIs and pages", () => {

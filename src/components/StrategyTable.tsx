@@ -44,8 +44,16 @@ function pathLabel(strategy: Strategy, locale: Locale): string {
   return route.length > 44 ? `${route.slice(0, 44)}...` : route;
 }
 
-export function StrategyTable({ strategies, locale }: { strategies: Strategy[]; locale: Locale }) {
-  const [filters, setFilters] = useState<ScannerStrategyFilters>(defaultScannerStrategyFilters);
+export function StrategyTable({
+  strategies,
+  locale,
+  initialFilters = defaultScannerStrategyFilters,
+}: {
+  strategies: Strategy[];
+  locale: Locale;
+  initialFilters?: ScannerStrategyFilters;
+}) {
+  const [filters, setFilters] = useState<ScannerStrategyFilters>(initialFilters);
   const t = uiText[locale];
   const sourceIds = useMemo(() => [...new Set(strategies.flatMap(strategySourceIds))].sort(), [strategies]);
   const filtered = useMemo(() => {

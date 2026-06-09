@@ -10,9 +10,20 @@ import { dashboardSignalAlerts, dashboardSyncStatus, getDashboardData } from "@/
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
+import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const locale = resolveLocale(await searchParams);
+  const params = await searchParams;
+  const locale = resolveLocale(params);
+  const scannerFilters = scannerStrategyFiltersFromParams(params);
+  const scannerFilterKey = [
+    scannerFilters.minRoiPct,
+    scannerFilters.minLiquidityScore,
+    scannerFilters.risk,
+    scannerFilters.type,
+    scannerFilters.sourceId,
+    scannerFilters.freshness,
+  ].join("|");
   const t = uiText[locale];
   const { state, strategies, dryRun, backtest, ingestion, quantReport, quantBacktest } = await getDashboardData();
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
@@ -146,7 +157,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </article>
       </section>
 
-      <StrategyTable strategies={strategies} locale={locale} />
+      <StrategyTable key={scannerFilterKey} strategies={strategies} locale={locale} initialFilters={scannerFilters} />
       <div id="guide">
         <BacktestSummary result={backtest} locale={locale} />
       </div>

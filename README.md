@@ -70,7 +70,7 @@ POT_PG_POOL_MAX=3
 
 ## Web UI
 
-The dashboard shows source health, latest refresh, cloud/local sync status, short-term opportunities, quant signal buckets, trend/mean-reversion/volume alerts, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The scanner table includes ROI, liquidity, risk, strategy type, source, and freshness filters. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade. The dashboard is available at `/` and `/dashboard`; `/scanner` is an alias for the same scanner workspace.
+The dashboard shows source health, latest refresh, cloud/local sync status, short-term opportunities, quant signal buckets, trend/mean-reversion/volume alerts, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The scanner table includes ROI, liquidity, risk, strategy type, source, and freshness filters. Scanner URLs can prefill filters with `minRoiPct`, `minLiquidityScore`, `risk`, `type`, `sourceId`, and `freshness`. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade. The dashboard is available at `/` and `/dashboard`; `/scanner` is an alias for the same scanner workspace.
 
 The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, current price tables, asset detail pages, source comparison, hourly price history, daily OHLC and volume history, quant signal context, raw source refs, and related strategy links from the current snapshot cache.
 
@@ -86,7 +86,7 @@ Operational status is available at `/api/ingestion`. It returns local/Blob cache
 
 Market APIs:
 
-- `GET /api/strategies`
+- `GET /api/strategies` with optional `top`, `pool`, `minRoiPct` or decimal `minRoi`, `minLiquidityScore`, `risk`, `type`, `sourceId`, and `freshness` filters
 - `GET /api/strategies/:id`
 - `GET /api/market`
 - `GET /api/market/:assetId`
