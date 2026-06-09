@@ -495,4 +495,181 @@ describe("source registry", () => {
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 503"))).toBe(true);
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 500"))).toBe(true);
   });
+
+  it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 3,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+            },
+            {
+              CurrencyItemId: 2,
+              ItemId: 20,
+              CurrencyCategoryId: 100,
+              ApiId: "zero-price",
+              Text: "Zero Price",
+              CategoryApiId: "currency",
+              CurrentPrice: 0,
+              CurrentQuantity: 5,
+            },
+            {
+              CurrencyItemId: 3,
+              ItemId: 30,
+              CurrencyCategoryId: 100,
+              ApiId: "missing-price",
+              Text: "Missing Price",
+              CategoryApiId: "currency",
+              CurrentQuantity: 8,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 2,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: 18,
+              CurrentQuantity: 3,
+            },
+            {
+              UniqueItemId: 301,
+              ItemId: 3001,
+              Text: "Broken Fang",
+              Name: "Broken Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: -1,
+              CurrentQuantity: 3,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([
+          {
+            Volume: "250",
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 4,
+              ItemId: 40,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: 2.5,
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+              HighestStock: 300,
+            },
+            CurrencyTwoData: {
+              RelativePrice: "2.5",
+              HighestStock: 80,
+            },
+          },
+          {
+            Volume: "10",
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 5,
+              ItemId: 50,
+              ApiId: "bad-rate",
+              Text: "Bad Rate",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+            },
+            CurrencyTwoData: {
+              RelativePrice: "0",
+            },
+          },
+        ]);
+      }
+
+      throw new Error(`Unexpected POE2Scout malformed fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T05:00:00.000Z",
+    });
+
+    expect(result.health.status).toBe("degraded");
+    expect(result.snapshots.map((snapshot) => snapshot.assetId).sort()).toEqual([
+      "exalted-orb",
+      "unique-3000",
+    ]);
+    expect(result.exchangeEdges.map((edge) => `${edge.fromAssetId}->${edge.toAssetId}`).sort()).toEqual([
+      "exalted-orb->storm-rune",
+      "storm-rune->exalted-orb",
+    ]);
+    expect(result.rawSamples).toHaveLength(5);
+    expect(result.notes).toContain("POE2 Scout skipped 2 currency items with missing or non-positive prices.");
+    expect(result.notes).toContain("POE2 Scout skipped 1 unique items with missing or non-positive prices.");
+    expect(result.notes).toContain("POE2 Scout skipped 1 snapshot pairs with missing currencies or invalid relative prices.");
+  });
 });

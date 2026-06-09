@@ -410,6 +410,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     const snapshots: MarketSnapshot[] = [];
     const exchangeEdges: ExchangeRateEdge[] = [];
     const notes: string[] = [];
+    let skippedCurrencyItems = 0;
+    let skippedUniqueItems = 0;
+    let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
     if (leagueInfo.sample) {
       rawSamples.push(leagueInfo.sample);
@@ -456,6 +459,8 @@ export const poe2ScoutAdapter: SourceAdapter = {
           );
           if (normalized) {
             snapshots.push(normalized);
+          } else {
+            skippedCurrencyItems += 1;
           }
         }
         page += 1;
@@ -484,6 +489,8 @@ export const poe2ScoutAdapter: SourceAdapter = {
           );
           if (normalized) {
             snapshots.push(normalized);
+          } else {
+            skippedUniqueItems += 1;
           }
         }
         page += 1;
@@ -506,9 +513,22 @@ export const poe2ScoutAdapter: SourceAdapter = {
         if (reverse) {
           exchangeEdges.push(reverse);
         }
+        if (!forward && !reverse) {
+          skippedSnapshotPairs += 1;
+        }
       }
     } else {
       notes.push(`POE2 Scout snapshot pairs failed: ${pairResult.errorMessage || "unknown error"}`);
+    }
+
+    if (skippedCurrencyItems > 0) {
+      notes.push(`POE2 Scout skipped ${skippedCurrencyItems} currency items with missing or non-positive prices.`);
+    }
+    if (skippedUniqueItems > 0) {
+      notes.push(`POE2 Scout skipped ${skippedUniqueItems} unique items with missing or non-positive prices.`);
+    }
+    if (skippedSnapshotPairs > 0) {
+      notes.push(`POE2 Scout skipped ${skippedSnapshotPairs} snapshot pairs with missing currencies or invalid relative prices.`);
     }
 
     const status = snapshots.length > 0 ? (notes.length ? "degraded" : "ok") : "down";
