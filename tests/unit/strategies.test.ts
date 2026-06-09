@@ -34,7 +34,12 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.steps.every((step) => step.action !== "verify" || step.notes.length > 0)).toBe(true);
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
       expect(strategy.netProfitEx).toBeLessThan(strategy.grossProfitEx);
+      expect(Number.isFinite(strategy.volumeMinEx)).toBe(true);
+      expect(strategy.volumeMinEx).toBeGreaterThan(0);
+      expect(Number.isFinite(strategy.roundingLossEx)).toBe(true);
+      expect(strategy.roundingLossEx).toBeGreaterThanOrEqual(0);
       expect(strategy.riskReasons.length).toBeGreaterThan(0);
+      expect(strategy.rejectConditions.length).toBeGreaterThan(0);
     }
   });
 

@@ -87,7 +87,8 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     if (uniqueSources.size < 2 && sourceDisagreement > 0.45) {
       continue;
     }
-    const size = Math.max(1, Math.min(10, Math.floor(((buy.volumeEx ?? 100) / Math.max(buy.priceEx, 0.01)) * 0.05)));
+    const rawSize = ((buy.volumeEx ?? 100) / Math.max(buy.priceEx, 0.01)) * 0.05;
+    const size = Math.max(1, Math.min(10, Math.floor(rawSize)));
     const capitalRequiredEx = buy.priceEx * size;
     const expectedSellValueEx = sell.priceEx * size;
     const grossProfitEx = expectedSellValueEx - capitalRequiredEx;
@@ -140,7 +141,9 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       netProfitEx: round(netProfitEx),
       netRoi: round(netRoi),
       expectedNetRoiNext1h: prediction.expectedNetRoiNext1h,
+      volumeMinEx: round(Math.min(buy.volumeEx ?? capitalRequiredEx, sell.volumeEx ?? expectedSellValueEx)),
       maxRecommendedSizeEx: round(Math.min(capitalRequiredEx * 3, buy.volumeEx ? buy.volumeEx * 0.08 : capitalRequiredEx)),
+      roundingLossEx: round(Math.max(0, Math.min(10, rawSize) - size) * buy.priceEx),
       liquidityScore,
       predictionScore: prediction.predictionScore,
       fillProbabilityEstimate: prediction.fillProbabilityEstimate,

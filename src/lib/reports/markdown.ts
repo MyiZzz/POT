@@ -20,11 +20,11 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     return "No strategy candidates passed the current filters.";
   }
   const rows = strategies.map((strategy, index) =>
-    `| ${index + 1} | ${strategy.type} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
+    `| ${index + 1} | ${strategy.type} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
   return [
-    "| rank | type | route | net_roi | net_profit | prediction | risk | freshness_min |",
-    "|---:|---|---|---:|---:|---:|---|---:|",
+    "| rank | type | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,
     "",
     "Manual boundary: these are dry-run suggestions only. They do not execute trades, clicks, orders, or game input.",

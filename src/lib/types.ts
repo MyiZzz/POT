@@ -174,7 +174,9 @@ export type Strategy = {
   netProfitEx: number;
   netRoi: number;
   expectedNetRoiNext1h: number;
+  volumeMinEx: number;
   maxRecommendedSizeEx: number;
+  roundingLossEx: number;
   liquidityScore: number;
   predictionScore: number;
   fillProbabilityEstimate: number;

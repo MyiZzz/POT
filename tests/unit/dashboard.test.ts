@@ -3,10 +3,13 @@ import {
   DASHBOARD_SIGNAL_FAMILIES,
   dashboardSignalAlerts,
   dashboardSyncStatus,
+  strategyHasExecutionEconomics,
 } from "@/lib/dashboard";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus } from "@/lib/ingestion/status";
+import { runDryRun } from "@/lib/simulation/dryRun";
+import type { Strategy } from "@/lib/types";
 
 function ingestionStatusSlice(value: {
   configured: boolean;
@@ -50,5 +53,14 @@ describe("dashboard summaries", () => {
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: false }))).toBe("not_configured");
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true }))).toBe("unknown");
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true, syncStatus: "in_sync" }))).toBe("in_sync");
+  });
+
+  it("detects legacy cached strategies without execution economics", () => {
+    const current = runDryRun(fixtureMarketState, { top: 5, minRoi: 0.03, minLiquidity: 10 }).strategies[0];
+    const legacy = { ...current } as Partial<Strategy>;
+    delete legacy.volumeMinEx;
+
+    expect(strategyHasExecutionEconomics(current)).toBe(true);
+    expect(strategyHasExecutionEconomics(legacy as Strategy)).toBe(false);
   });
 });

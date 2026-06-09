@@ -23,6 +23,15 @@ export function StrategyDetail({ strategy, locale }: { strategy: Strategy; local
           <div><small>{t.prediction}</small><strong>{score(strategy.predictionScore)}</strong></div>
           <div><small>{t.fillProbability}</small><strong>{percent(strategy.fillProbabilityEstimate)}</strong></div>
         </div>
+        <h3>{t.executionEconomics}</h3>
+        <div className="kpiGrid wide">
+          <div><small>{t.capital}</small><strong>{ex(strategy.capitalRequiredEx)}</strong></div>
+          <div><small>{t.grossProfit}</small><strong>{ex(strategy.grossProfitEx)}</strong></div>
+          <div><small>{t.expectedNextHour}</small><strong>{percent(strategy.expectedNetRoiNext1h)}</strong></div>
+          <div><small>{t.capacityFloor}</small><strong>{ex(strategy.volumeMinEx)}</strong></div>
+          <div><small>{t.suggestedSize}</small><strong>{ex(strategy.maxRecommendedSizeEx)}</strong></div>
+          <div><small>{t.roundingLoss}</small><strong>{ex(strategy.roundingLossEx)}</strong></div>
+        </div>
         <h3>{t.manualPlaybook}</h3>
         <ol className="stepList">
           {strategy.manualExecution.map((step) => <li key={step}>{localizePhrase(step, locale)}</li>)}
@@ -63,6 +72,10 @@ export function StrategyDetail({ strategy, locale }: { strategy: Strategy; local
         <h3>{t.riskReasons}</h3>
         <ul className="plainList">
           {strategy.riskReasons.map((item) => <li key={item}>{localizePhrase(item, locale)}</li>)}
+        </ul>
+        <h3>{t.abortConditions}</h3>
+        <ul className="plainList">
+          {strategy.rejectConditions.map((item) => <li key={item}>{localizePhrase(item, locale)}</li>)}
         </ul>
         <h3>{t.sourceRefs}</h3>
         <ul className="plainList">

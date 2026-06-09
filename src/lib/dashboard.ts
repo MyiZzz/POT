@@ -9,6 +9,7 @@ import {
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
+import type { Strategy } from "@/lib/types";
 
 export const DASHBOARD_SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "trend_momentum",
@@ -35,6 +36,10 @@ export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" 
   return ingestion.database.configured ? "unknown" : "not_configured";
 }
 
+export function strategyHasExecutionEconomics(strategy: Strategy): boolean {
+  return Number.isFinite(strategy.volumeMinEx) && Number.isFinite(strategy.roundingLossEx);
+}
+
 export async function getDashboardData() {
   const state = await loadMarketState(true);
   const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
@@ -43,7 +48,7 @@ export async function getDashboardData() {
     loadLatestBacktest(),
     getIngestionStatus(),
   ]);
-  const strategies = latestStrategies ?? dryRun.strategies;
+  const strategies = latestStrategies?.every(strategyHasExecutionEconomics) ? latestStrategies : dryRun.strategies;
   const backtest = latestBacktest ?? runBacktest({ league: state.league });
   const quantReport = buildQuantSignalReport(state, { top: 90 });
   const quantBacktest = runQuantSignalBacktest({ state, top: 60, horizonHours: 1, maxWindows: 8 });
