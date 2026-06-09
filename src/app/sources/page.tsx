@@ -125,6 +125,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>daily market stats</td><td>{ingestion.database.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
                 <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
+                <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
                 <tr><td>cron protected</td><td>{yesNo(ingestion.cron.protected)}</td></tr>
                 <tr><td>cron production ready</td><td>{yesNo(ingestion.cron.productionReady)}</td></tr>
                 <tr><td>cron missing</td><td>{ingestion.cron.missingRequirements.length ? ingestion.cron.missingRequirements.join(", ") : "none"}</td></tr>

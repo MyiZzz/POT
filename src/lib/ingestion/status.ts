@@ -4,6 +4,9 @@ import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import type { BacktestResult, MarketState, Strategy } from "@/lib/types";
 
+export const CRON_REFRESH_PATH = "/api/cron/refresh" as const;
+export const CRON_REFRESH_SCHEDULE = "0 * * * *";
+
 export type PublicDatabaseStatus = {
   configured: boolean;
   connected: boolean;
@@ -14,7 +17,8 @@ export type PublicDatabaseStatus = {
 };
 
 export type PublicCronReadiness = {
-  route: "/api/cron/refresh";
+  route: typeof CRON_REFRESH_PATH;
+  schedule: string;
   protected: boolean;
   secretConfigured: boolean;
   secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"];
@@ -84,7 +88,8 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
   ];
 
   return {
-    route: "/api/cron/refresh",
+    route: CRON_REFRESH_PATH,
+    schedule: CRON_REFRESH_SCHEDULE,
     protected: secretConfigured,
     secretConfigured,
     secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],

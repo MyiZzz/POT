@@ -25,6 +25,7 @@ function ingestionStatusSlice(value: {
     },
     cron: {
       route: "/api/cron/refresh",
+      schedule: "0 * * * *",
       protected: false,
       secretConfigured: false,
       secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],
