@@ -52,6 +52,7 @@ select {
 
 .marketShell {
   min-height: 100vh;
+  min-width: 0;
   display: grid;
   grid-template-columns: 270px minmax(0, 1fr);
 }
@@ -179,6 +180,7 @@ select {
 
 .workspace {
   width: min(100%, 1680px);
+  min-width: 0;
   padding: 26px 26px 56px;
 }
 
@@ -283,6 +285,7 @@ select {
 .panel {
   border: 1px solid var(--line);
   border-radius: 8px;
+  min-width: 0;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0)),
     var(--panel);
@@ -341,11 +344,17 @@ td small,
   padding: 20px 22px;
 }
 
+.panelHeader > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .panel h2 {
   margin: 0;
   color: var(--ink-strong);
   font-size: 20px;
   letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel h3 {
@@ -360,6 +369,7 @@ td small,
   margin: 6px 0 0;
   font-size: 14px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .tableWrap {
@@ -701,6 +711,68 @@ td a:hover {
   font-size: 22px;
 }
 
+.routeGraphDrops {
+  padding: 0 22px 20px;
+}
+
+.routeGraphDropList,
+.strategyAuditStrip {
+  display: grid;
+  gap: 10px;
+}
+
+.routeGraphDropList {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.routeGraphDropList span,
+.strategyAuditStrip span {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.routeGraphDropList span {
+  padding: 10px 12px;
+}
+
+.routeGraphDropList strong,
+.routeGraphDropList small,
+.strategyAuditStrip strong,
+.strategyAuditStrip small {
+  display: block;
+  min-width: 0;
+}
+
+.routeGraphDropList strong {
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+
+.routeGraphDropList small,
+.strategyAuditStrip small {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.strategyAuditStrip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.strategyAuditStrip span {
+  padding: 10px 12px;
+}
+
+.strategyAuditStrip strong {
+  margin-top: 4px;
+  color: var(--ink-strong);
+  font-family: Consolas, "Courier New", monospace;
+  overflow-wrap: anywhere;
+}
+
 .breakdown {
   display: grid;
   gap: 0;
@@ -845,8 +917,17 @@ td a:hover {
 }
 
 @media (max-width: 1100px) {
+  .marketShell,
+  .sideRail,
+  .workspace {
+    max-width: 100vw;
+    min-width: 0;
+    width: 100%;
+  }
+
   .marketShell {
     grid-template-columns: 1fr;
+    overflow-x: clip;
   }
 
   .sideRail {
@@ -868,12 +949,18 @@ td a:hover {
   .twoColumn,
   .detailGrid,
   .kpiGrid,
-  .kpiGrid.wide {
+  .kpiGrid.wide,
+  .routeGraphDropList,
+  .strategyAuditStrip {
     grid-template-columns: 1fr;
   }
 
   .workspace {
     padding: 18px 12px 42px;
+  }
+
+  .actionDock {
+    justify-content: flex-start;
   }
 
   .workspaceHeader,

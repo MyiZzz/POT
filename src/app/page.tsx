@@ -4,6 +4,7 @@ import { AppChrome } from "@/components/AppChrome";
 import { BacktestSummary } from "@/components/BacktestSummary";
 import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
+import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
 import { StrategyTable } from "@/components/StrategyTable";
 import { dashboardSignalAlerts, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
@@ -88,6 +89,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
+      <RouteGraphAuditPanel audit={dryRun.graphAudit} />
+
       <section className="twoColumn">
         <SourceHealthPanel health={state.sourceHealth} locale={locale} />
         <div className="panel">
@@ -157,7 +160,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </article>
       </section>
 
-      <StrategyTable key={scannerFilterKey} strategies={strategies} locale={locale} initialFilters={scannerFilters} />
+      <StrategyTable key={scannerFilterKey} strategies={strategies} locale={locale} initialFilters={scannerFilters} graphAudit={dryRun.graphAudit} />
       <div id="guide">
         <BacktestSummary result={backtest} locale={locale} />
       </div>

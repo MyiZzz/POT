@@ -3,10 +3,12 @@
 import { ExternalLink, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { RouteGraphAuditStrip } from "@/components/RouteGraphAuditSummary";
 import { StrategyGlyph } from "@/components/StrategyGlyph";
 import type { Locale } from "@/lib/i18n";
 import { localeHref, relativeTimeLabel, riskLabel, strategyTypeLabel, translateAssetName, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { ExchangeGraphAudit } from "@/lib/strategies/graph/graphTypes";
 import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
@@ -48,10 +50,12 @@ export function StrategyTable({
   strategies,
   locale,
   initialFilters = defaultScannerStrategyFilters,
+  graphAudit,
 }: {
   strategies: Strategy[];
   locale: Locale;
   initialFilters?: ScannerStrategyFilters;
+  graphAudit?: ExchangeGraphAudit;
 }) {
   const [filters, setFilters] = useState<ScannerStrategyFilters>(initialFilters);
   const t = uiText[locale];
@@ -137,6 +141,7 @@ export function StrategyTable({
           <Link className="textLink" href={localeHref("/scanner", locale)}>{t.clearFilters}</Link>
         </form>
       </div>
+      {graphAudit ? <RouteGraphAuditStrip audit={graphAudit} /> : null}
       <div className="tableWrap">
         <table>
           <thead>
