@@ -8,6 +8,7 @@ import {
   applyMigrations,
   auditLocalMarketState,
   auditMarketState,
+  auditMarketStateTargets,
   buildHistoryBackfillFromState,
   buildMigrationDryRun,
   databaseEnvVarForTarget,
@@ -103,14 +104,30 @@ function formatArg(args: string[], fallback: Format = "markdown"): Format {
 }
 
 function databaseTargetArg(args: string[]): DatabaseTarget {
-  if (hasFlag(args, "--local")) {
-    return "local";
+  const targets = databaseTargetsArg(args);
+  if (targets.length > 0) {
+    return targets[0];
   }
   return databaseTargetFrom(argValue(args, "--db-target", "remote"));
 }
 
+function databaseTargetsArg(args: string[]): DatabaseTarget[] {
+  const explicitTarget = argValue(args, "--db-target");
+  if (explicitTarget !== undefined) {
+    return [databaseTargetFrom(explicitTarget)];
+  }
+  const targets: DatabaseTarget[] = [];
+  if (hasFlag(args, "--remote") || hasFlag(args, "--db")) {
+    targets.push("remote");
+  }
+  if (hasFlag(args, "--local")) {
+    targets.push("local");
+  }
+  return [...new Set(targets)];
+}
+
 function databaseComparisonRequested(args: string[]): boolean {
-  return hasFlag(args, "--remote") || hasFlag(args, "--db") || hasFlag(args, "--local") || argValue(args, "--db-target") !== undefined;
+  return databaseTargetsArg(args).length > 0;
 }
 
 function print(value: string): void {
@@ -165,6 +182,33 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
     .join("\n");
 }
 
+function warehouseTitle(target: DatabaseTarget): string {
+  return target === "local" ? "Local Warehouse" : "Remote Warehouse";
+}
+
+function comparisonMarkdownLines(label: string, comparison: NonNullable<DataAuditResult["remoteComparison"]>): string[] {
+  return [
+    "",
+    `## Cache / ${label} Comparison`,
+    `- status: ${comparison.status}`,
+    `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
+    `- warehouse latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
+    `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
+    `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}`,
+    `- warehouse latest snapshot hash: ${comparison.remoteLatestSnapshotHash ?? "none"}`,
+    `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}`,
+    `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
+    `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
+    `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
+    `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"}`,
+    `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
+    `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
+    "",
+    `## ${label} Comparison Notes`,
+    ...(comparison.notes.length ? comparison.notes.map((note) => `- ${note}`) : ["- none"]),
+  ];
+}
+
 function migrationResultMarkdown(result: MigrationApplyResult): string {
   return [
     "# Database Migration Result",
@@ -210,28 +254,16 @@ function dataAuditMarkdown(result: DataAuditResult): string {
   const local = result.local;
   const sourceLines = Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
   const comparison = result.remoteComparison;
-  const comparisonLines = comparison
-    ? [
-        "",
-        "## Cache / Warehouse Comparison",
-        `- status: ${comparison.status}`,
-        `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
-        `- warehouse latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
-        `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
-        `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}`,
-        `- warehouse latest snapshot hash: ${comparison.remoteLatestSnapshotHash ?? "none"}`,
-        `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}`,
-        `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
-        `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
-        `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
-        `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"}`,
-        `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
-        `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
-        "",
-        "## Comparison Notes",
-        ...(comparison.notes.length ? comparison.notes.map((note) => `- ${note}`) : ["- none"]),
-      ]
+  const targetEntries = result.databaseTargets
+    ? (["remote", "local"] as const)
+        .flatMap((target) => result.databaseTargets?.[target] ? [[target, result.databaseTargets[target]] as const] : [])
     : [];
+  const comparisonLines = targetEntries.length
+    ? targetEntries.flatMap(([target, entry]) => comparisonMarkdownLines(warehouseTitle(target), entry.comparison))
+    : comparison ? comparisonMarkdownLines("Warehouse", comparison) : [];
+  const databaseLines = targetEntries.length
+    ? targetEntries.flatMap(([, entry]) => ["", dbStatusMarkdown(entry.database)])
+    : result.database ? ["", dbStatusMarkdown(result.database)] : [];
   return [
     "# Data Audit",
     "",
@@ -252,7 +284,7 @@ function dataAuditMarkdown(result: DataAuditResult): string {
     "## Source Status",
     ...(sourceLines.length ? sourceLines : ["- none"]),
     ...comparisonLines,
-    ...(result.database ? ["", dbStatusMarkdown(result.database)] : []),
+    ...databaseLines,
   ].join("\n");
 }
 
@@ -534,7 +566,10 @@ async function run(): Promise<void> {
 
   if (group === "data" && action === "audit") {
     const state = await loadMarketState(true);
-    const result = await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
+    const comparisonTargets = databaseTargetsArg(args);
+    const result = comparisonTargets.length > 1
+      ? await auditMarketStateTargets(state, comparisonTargets)
+      : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
@@ -567,7 +602,10 @@ async function run(): Promise<void> {
 
   if (group === "sync" && action === "status") {
     const state = await loadMarketState(true);
-    const result = await auditMarketState(state, true, databaseTarget);
+    const comparisonTargets = databaseTargetsArg(args);
+    const result = comparisonTargets.length > 1
+      ? await auditMarketStateTargets(state, comparisonTargets)
+      : await auditMarketState(state, true, databaseTarget);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
@@ -750,8 +788,8 @@ Usage:
   npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2
   npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local]
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
-  npm run cli -- data audit [--remote|--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- sync status [--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
+  npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync pull --from remote|local [--write] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv

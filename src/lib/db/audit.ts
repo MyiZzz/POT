@@ -27,10 +27,16 @@ export type LocalMarketAudit = {
   sourceStatuses: Record<string, string>;
 };
 
+export type DataAuditTargetResult = {
+  database: DatabaseStatus;
+  comparison: RemoteDataComparison;
+};
+
 export type DataAuditResult = {
   local: LocalMarketAudit;
   database?: DatabaseStatus;
   remoteComparison?: RemoteDataComparison;
+  databaseTargets?: Partial<Record<DatabaseTarget, DataAuditTargetResult>>;
 };
 
 export type RemoteComparisonStatus =
@@ -291,6 +297,19 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   };
 }
 
+export function compareLocalToDatabaseTargets(
+  local: LocalMarketAudit,
+  databases: DatabaseStatus[],
+): Partial<Record<DatabaseTarget, DataAuditTargetResult>> {
+  return Object.fromEntries(databases.map((database) => [
+    database.target,
+    {
+      database,
+      comparison: compareLocalToDatabase(local, database),
+    },
+  ])) as Partial<Record<DatabaseTarget, DataAuditTargetResult>>;
+}
+
 export async function auditMarketState(
   state: MarketState,
   includeDatabase: boolean,
@@ -302,5 +321,22 @@ export async function auditMarketState(
     local,
     database,
     remoteComparison: database ? compareLocalToDatabase(local, database) : undefined,
+  };
+}
+
+export async function auditMarketStateTargets(
+  state: MarketState,
+  targets: DatabaseTarget[],
+): Promise<DataAuditResult> {
+  const local = auditLocalMarketState(state);
+  const uniqueTargets = [...new Set(targets)];
+  const databases = await Promise.all(uniqueTargets.map((target) => getDatabaseStatus(target)));
+  const databaseTargets = compareLocalToDatabaseTargets(local, databases);
+  const primaryDatabase = databases[0];
+  return {
+    local,
+    database: primaryDatabase,
+    remoteComparison: primaryDatabase ? databaseTargets[primaryDatabase.target]?.comparison : undefined,
+    databaseTargets,
   };
 }

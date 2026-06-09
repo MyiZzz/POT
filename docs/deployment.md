@@ -46,10 +46,10 @@ For the long-term warehouse, set `DATABASE_URL` to a Postgres-compatible databas
 npm run cli -- db status
 npm run cli -- db migrate
 npm run cli -- data refresh --persist-postgres
-npm run cli -- data audit --remote
+npm run cli -- data audit --remote --local
 ```
 
-If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, and repeated idempotent refreshes have been verified against the actual cloud database.
+If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, latest snapshot hash, and repeated idempotent refreshes have been verified against the actual cloud database.
 
 The public operational status endpoint is:
 

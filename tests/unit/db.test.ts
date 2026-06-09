@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
+import { auditLocalMarketState, compareLocalToDatabase, compareLocalToDatabaseTargets } from "@/lib/db/audit";
 import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl } from "@/lib/db/client";
 import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
 import {
@@ -463,6 +463,47 @@ describe("Postgres warehouse foundation", () => {
       localLatestSnapshotHour: localLatest,
       remoteLatestSnapshotHour: localLatest,
       latestSnapshotDeltaMinutes: 0,
+      localLatestSnapshotHash: local.latestSnapshotHash,
+      remoteLatestSnapshotHash: local.latestSnapshotHash,
+      latestSnapshotHashMatches: true,
+    });
+  });
+
+  it("builds independent local and remote audit comparisons for one CLI audit result", () => {
+    const local = auditLocalMarketState(fixtureMarketState);
+    const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
+    const targets = compareLocalToDatabaseTargets(local, [
+      databaseStatus({
+        configured: false,
+        maskedUrl: null,
+        connected: false,
+        overview: null,
+      }),
+      databaseStatus({
+        target: "local",
+        envVar: "POT_LOCAL_DATABASE_URL",
+        configured: true,
+        maskedUrl: "masked-local-db-url",
+        connected: true,
+        overview: {
+          tableCount: REQUIRED_TABLES.length,
+          missingTables: [],
+          marketSnapshotRows: local.marketSnapshots,
+          exchangePairRows: local.exchangePairs,
+          itemHistoryRows: local.itemHistory,
+          dailyMarketStatRows: local.dailyMarketStats,
+          rawSampleRows: local.rawSamples,
+          latestSnapshotHour: localLatest,
+          latestSnapshotHash: local.latestSnapshotHash,
+        },
+      }),
+    ]);
+
+    expect(targets.remote?.database.envVar).toBe("DATABASE_URL");
+    expect(targets.remote?.comparison.status).toBe("not_configured");
+    expect(targets.local?.database.envVar).toBe("POT_LOCAL_DATABASE_URL");
+    expect(targets.local?.comparison).toMatchObject({
+      status: "in_sync",
       localLatestSnapshotHash: local.latestSnapshotHash,
       remoteLatestSnapshotHash: local.latestSnapshotHash,
       latestSnapshotHashMatches: true,
