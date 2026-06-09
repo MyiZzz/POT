@@ -8,3 +8,4 @@ export * from "./postgresStore";
 export * from "./researchStore";
 export * from "./schema";
 export * from "./snapshotHash";
+export * from "./syncPull";

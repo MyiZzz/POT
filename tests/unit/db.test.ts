@@ -19,6 +19,7 @@ import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
+import { runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
@@ -726,6 +727,86 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(stormRune?.history?.length).toBeGreaterThan(0);
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
+  });
+
+  it("returns a structured sync pull failure when the source database is not configured", async () => {
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => false,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      source: "remote",
+      wrote: false,
+      errorMessage: "DATABASE_URL is not configured.",
+    });
+  });
+
+  it("returns a structured sync pull failure when the warehouse has no market snapshots", async () => {
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => {
+        throw new Error("Remote warehouse returned no market snapshots for Runes of Aldur/poe2.");
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      source: "remote",
+      wrote: false,
+      errorMessage: "Remote warehouse returned no market snapshots for Runes of Aldur/poe2.",
+    });
+  });
+
+  it("audits and writes a successful sync pull result without hiding the source target", async () => {
+    let savedState: typeof fixtureMarketState | null = null;
+    const result = await runSyncPull({
+      source: "local",
+      write: true,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      since: "2026-06-09T00:00:00.000Z",
+      until: "2026-06-09T23:00:00.000Z",
+      hasDatabaseUrlForSource: (source) => source === "local",
+      pullMarketState: async (options) => {
+        expect(options).toMatchObject({
+          databaseTarget: "local",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          since: "2026-06-09T00:00:00.000Z",
+          until: "2026-06-09T23:00:00.000Z",
+        });
+        return fixtureMarketState;
+      },
+      saveMarketState: async (state) => {
+        savedState = state;
+      },
+    });
+
+    expect(savedState).toBe(fixtureMarketState);
+    expect(result).toMatchObject({
+      ok: true,
+      source: "local",
+      wrote: true,
+      audit: {
+        assets: assetRowsFromMarketState(fixtureMarketState).length,
+        marketSnapshots: fixtureMarketState.snapshots.length,
+        latestSnapshotHash: auditLocalMarketState(fixtureMarketState).latestSnapshotHash,
+      },
+    });
+  });
+
+  it("redacts credential-shaped sync pull errors", () => {
+    expect(syncPullErrorMessage(new Error("password authentication failed for user pot"))).toBe(
+      "Postgres pull failed. Check database credentials and permissions.",
+    );
+    expect(syncPullErrorMessage(new Error("failed to connect postgresql://user:secret@db.example.test/pot"))).toBe(
+      "failed to connect [redacted database url]",
+    );
   });
 
   it("builds warehouse backfill states from cached asset history", () => {

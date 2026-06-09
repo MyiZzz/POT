@@ -6,7 +6,6 @@ import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
   applyMigrations,
-  auditLocalMarketState,
   auditMarketState,
   auditMarketStateTargets,
   buildHistoryBackfillFromState,
@@ -15,11 +14,12 @@ import {
   databaseTargetFrom,
   getDatabaseStatus,
   hasDatabaseUrl,
-  pullMarketStateFromPostgres,
+  runSyncPull,
   persistQuantBacktestToPostgres,
   persistQuantSignalReportToPostgres,
   persistStrategyScanToPostgres,
   persistMarketStateToPostgres,
+  type SyncPullResult,
   type DataAuditResult,
   type DatabaseTarget,
   type DatabaseStatus,
@@ -52,14 +52,6 @@ loadEnv({ path: ".env.local", override: false, quiet: true });
 loadEnv({ path: ".env", override: false, quiet: true });
 
 type Format = "markdown" | "json" | "csv";
-
-type SyncPullResult = {
-  ok: boolean;
-  source: DatabaseTarget;
-  wrote: boolean;
-  audit?: ReturnType<typeof auditLocalMarketState>;
-  errorMessage?: string;
-};
 
 type PersistAttempt<T> = T | {
   skipped: true;
@@ -626,33 +618,19 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    if (!hasDatabaseUrl(sourceTarget)) {
-      const result: SyncPullResult = {
-        ok: false,
-        source: sourceTarget,
-        wrote: false,
-        errorMessage: `${databaseEnvVarForTarget(sourceTarget)} is not configured.`,
-      };
-      print(format === "json" ? toJson(result) : syncPullMarkdown(result));
-      return;
-    }
-    const state = await pullMarketStateFromPostgres({
+    const result = await runSyncPull({
+      source: sourceTarget,
+      write,
       league,
       realm,
       since: argValue(args, "--since"),
       until: argValue(args, "--until"),
-      databaseTarget: sourceTarget,
+      saveMarketState,
     });
-    if (write) {
-      await saveMarketState(state);
-    }
-    const result: SyncPullResult = {
-      ok: true,
-      source: sourceTarget,
-      wrote: write,
-      audit: auditLocalMarketState(state),
-    };
     print(format === "json" ? toJson(result) : syncPullMarkdown(result));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
     return;
   }
 
