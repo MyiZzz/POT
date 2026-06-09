@@ -28,6 +28,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   const state = await loadMarketState(true);
   const audit = auditLocalMarketState(state);
   const ingestion = await getIngestionStatus();
+  const remoteDatabase = ingestion.databaseTargets.remote;
+  const localDatabase = ingestion.databaseTargets.local;
+  const remoteSync = ingestion.syncTargets.remote;
+  const localSync = ingestion.syncTargets.local;
   const okSources = state.sourceHealth.filter((source) => source.status === "ok").length;
   const degradedSources = state.sourceHealth.filter((source) => source.status === "degraded").length;
   const failedSources = state.sourceHealth.filter((source) => source.status === "down" || source.status === "disabled").length;
@@ -61,7 +65,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
         </div>
         <div className="metric">
           <ServerCog aria-hidden />
-          <span><strong>{yesNo(ingestion.database.configured)}</strong><small>database configured</small></span>
+          <span><strong>{yesNo(remoteDatabase.configured)}</strong><small>remote db configured</small></span>
         </div>
         <div className="metric">
           <ServerCog aria-hidden />
@@ -107,14 +111,14 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Warehouse</p>
-              <h2>Cloud database status</h2>
+              <h2>Cloud and local database status</h2>
             </div>
           </div>
           <div className="kpiGrid">
-            <div><small>configured</small><strong>{yesNo(ingestion.database.configured)}</strong></div>
-            <div><small>connected</small><strong>{yesNo(ingestion.database.connected)}</strong></div>
-            <div><small>migrations applied</small><strong>{ingestion.database.migrationsApplied}</strong></div>
-            <div><small>migrations pending</small><strong>{ingestion.database.migrationsPending}</strong></div>
+            <div><small>remote configured</small><strong>{yesNo(remoteDatabase.configured)}</strong></div>
+            <div><small>remote connected</small><strong>{yesNo(remoteDatabase.connected)}</strong></div>
+            <div><small>local configured</small><strong>{yesNo(localDatabase.configured)}</strong></div>
+            <div><small>local connected</small><strong>{yesNo(localDatabase.connected)}</strong></div>
           </div>
           <div className="tableWrap compactTable">
             <table>
@@ -122,12 +126,22 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><th>Metric</th><th>Value</th></tr>
               </thead>
               <tbody>
-                <tr><td>public tables</td><td>{ingestion.database.overview?.tableCount ?? "n/a"}</td></tr>
-                <tr><td>missing POT tables</td><td>{ingestion.database.overview?.missingTables.length ? ingestion.database.overview.missingTables.join(", ") : "n/a"}</td></tr>
-                <tr><td>market rows</td><td>{ingestion.database.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
-                <tr><td>item history rows</td><td>{ingestion.database.overview?.itemHistoryRows ?? "n/a"}</td></tr>
-                <tr><td>daily market stats</td><td>{ingestion.database.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
-                <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>remote migrations applied</td><td>{remoteDatabase.migrationsApplied}</td></tr>
+                <tr><td>remote migrations pending</td><td>{remoteDatabase.migrationsPending}</td></tr>
+                <tr><td>remote public tables</td><td>{remoteDatabase.overview?.tableCount ?? "n/a"}</td></tr>
+                <tr><td>remote missing POT tables</td><td>{remoteDatabase.overview?.missingTables.length ? remoteDatabase.overview.missingTables.join(", ") : "n/a"}</td></tr>
+                <tr><td>remote market rows</td><td>{remoteDatabase.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
+                <tr><td>remote item history rows</td><td>{remoteDatabase.overview?.itemHistoryRows ?? "n/a"}</td></tr>
+                <tr><td>remote daily market stats</td><td>{remoteDatabase.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
+                <tr><td>remote latest snapshot hour</td><td>{remoteDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>local migrations applied</td><td>{localDatabase.migrationsApplied}</td></tr>
+                <tr><td>local migrations pending</td><td>{localDatabase.migrationsPending}</td></tr>
+                <tr><td>local public tables</td><td>{localDatabase.overview?.tableCount ?? "n/a"}</td></tr>
+                <tr><td>local missing POT tables</td><td>{localDatabase.overview?.missingTables.length ? localDatabase.overview.missingTables.join(", ") : "n/a"}</td></tr>
+                <tr><td>local market rows</td><td>{localDatabase.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
+                <tr><td>local item history rows</td><td>{localDatabase.overview?.itemHistoryRows ?? "n/a"}</td></tr>
+                <tr><td>local daily market stats</td><td>{localDatabase.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
+                <tr><td>local latest snapshot hour</td><td>{localDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
                 <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
                 <tr><td>target schedule</td><td>{ingestion.cron.targetSchedule}</td></tr>
@@ -139,15 +153,22 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>cron production ready</td><td>{yesNo(ingestion.cron.productionReady)}</td></tr>
                 <tr><td>cron missing</td><td>{ingestion.cron.missingRequirements.length ? ingestion.cron.missingRequirements.join(", ") : "none"}</td></tr>
                 <tr><td>cron action items</td><td>{formatList(ingestion.cron.actionItems)}</td></tr>
-                <tr><td>sync status</td><td>{ingestion.sync?.status ?? "n/a"}</td></tr>
-                <tr><td>sync action items</td><td>{formatList(ingestion.sync?.actionItems)}</td></tr>
-                <tr><td>local latest hour</td><td>{ingestion.sync?.localLatestSnapshotHour ?? "n/a"}</td></tr>
-                <tr><td>remote latest hour</td><td>{ingestion.sync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
-                <tr><td>market row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.marketSnapshots)}</td></tr>
-                <tr><td>exchange row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.exchangePairs)}</td></tr>
-                <tr><td>history row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.itemHistory)}</td></tr>
-                <tr><td>daily stats delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.dailyMarketStats)}</td></tr>
-                <tr><td>raw sample delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.rawSamples)}</td></tr>
+                <tr><td>remote sync status</td><td>{remoteSync?.status ?? "n/a"}</td></tr>
+                <tr><td>remote sync action items</td><td>{formatList(remoteSync?.actionItems)}</td></tr>
+                <tr><td>remote warehouse latest hour</td><td>{remoteSync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>remote market row delta</td><td>{formatDelta(remoteSync?.rowDeltas.marketSnapshots)}</td></tr>
+                <tr><td>remote exchange row delta</td><td>{formatDelta(remoteSync?.rowDeltas.exchangePairs)}</td></tr>
+                <tr><td>remote history row delta</td><td>{formatDelta(remoteSync?.rowDeltas.itemHistory)}</td></tr>
+                <tr><td>remote daily stats delta</td><td>{formatDelta(remoteSync?.rowDeltas.dailyMarketStats)}</td></tr>
+                <tr><td>remote raw sample delta</td><td>{formatDelta(remoteSync?.rowDeltas.rawSamples)}</td></tr>
+                <tr><td>local sync status</td><td>{localSync?.status ?? "n/a"}</td></tr>
+                <tr><td>local sync action items</td><td>{formatList(localSync?.actionItems)}</td></tr>
+                <tr><td>local warehouse latest hour</td><td>{localSync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>local market row delta</td><td>{formatDelta(localSync?.rowDeltas.marketSnapshots)}</td></tr>
+                <tr><td>local exchange row delta</td><td>{formatDelta(localSync?.rowDeltas.exchangePairs)}</td></tr>
+                <tr><td>local history row delta</td><td>{formatDelta(localSync?.rowDeltas.itemHistory)}</td></tr>
+                <tr><td>local daily stats delta</td><td>{formatDelta(localSync?.rowDeltas.dailyMarketStats)}</td></tr>
+                <tr><td>local raw sample delta</td><td>{formatDelta(localSync?.rowDeltas.rawSamples)}</td></tr>
               </tbody>
             </table>
           </div>

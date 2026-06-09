@@ -64,7 +64,7 @@ The public operational status endpoint is:
 GET /api/ingestion
 ```
 
-It reports cache counts, latest strategies, backtest cache availability, migration counts, warehouse table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and sync action items without exposing database URLs.
+It reports cache counts, latest strategies, backtest cache availability, remote and local warehouse migration/table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and remote/local sync action items without exposing database URLs.
 
 ## Build
 

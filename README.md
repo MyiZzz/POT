@@ -101,11 +101,11 @@ The quant page is available at `/quant`. It shows trend, mean-reversion, volume,
 
 The backtest page is available at `/backtest`. It now combines the short-term strategy replay with long-term quant signal replay, including family, label, category, false-positive, liquidity-impact, and recent evaluated-trade tables. Add `?category=<category>` to drill into a quant backtest category.
 
-The sources page is available at `/sources`. It shows adapter health, local cache audit counts, raw sample excerpts, latest strategy/backtest cache status, and public database readiness without exposing credentials.
+The sources page is available at `/sources`. It shows adapter health, local cache audit counts, raw sample excerpts, latest strategy/backtest cache status, and public remote/local database readiness without exposing credentials.
 
 The Web UI supports English by default and Traditional Chinese through `?lang=zh-Hant`, with navigation links preserving the selected language.
 
-Operational status is available at `/api/ingestion`. It returns local/Blob cache counts, strategy/backtest cache status, public database migration counts, and table-count overview without exposing database URLs or raw connection errors.
+Operational status is available at `/api/ingestion`. It returns local/Blob cache counts, strategy/backtest cache status, public remote/local database migration counts, table-count overviews, and sync action items without exposing database URLs or raw connection errors.
 
 Market APIs:
 

@@ -62,8 +62,16 @@ export type IngestionStatus = {
     tradeCount: number;
   };
   database: PublicDatabaseStatus;
+  databaseTargets: {
+    remote: PublicDatabaseStatus;
+    local: PublicDatabaseStatus;
+  };
   cron: PublicCronReadiness;
   sync: RemoteDataComparison | null;
+  syncTargets: {
+    remote: RemoteDataComparison | null;
+    local: RemoteDataComparison | null;
+  };
   manualOnly: true;
 };
 
@@ -190,13 +198,16 @@ async function loadCacheState(): Promise<MarketState | null> {
 }
 
 export async function getIngestionStatus(): Promise<IngestionStatus> {
-  const [state, strategies, backtest, database] = await Promise.all([
+  const [state, strategies, backtest, remoteDatabase, localDatabase] = await Promise.all([
     loadCacheState(),
     loadLatestStrategies(),
     loadLatestBacktest(),
-    getDatabaseStatus(),
+    getDatabaseStatus("remote"),
+    getDatabaseStatus("local"),
   ]);
   const cacheAudit = state ? auditLocalMarketState(state) : null;
+  const remoteSync = cacheAudit ? compareLocalToDatabase(cacheAudit, remoteDatabase) : null;
+  const localSync = cacheAudit ? compareLocalToDatabase(cacheAudit, localDatabase) : null;
 
   return {
     ok: true,
@@ -212,9 +223,17 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
       available: backtest !== null,
       tradeCount: backtestTradeCount(backtest),
     },
-    database: toPublicDatabaseStatus(database),
-    cron: buildCronReadiness(database),
-    sync: cacheAudit ? compareLocalToDatabase(cacheAudit, database) : null,
+    database: toPublicDatabaseStatus(remoteDatabase),
+    databaseTargets: {
+      remote: toPublicDatabaseStatus(remoteDatabase),
+      local: toPublicDatabaseStatus(localDatabase),
+    },
+    cron: buildCronReadiness(remoteDatabase),
+    sync: remoteSync,
+    syncTargets: {
+      remote: remoteSync,
+      local: localSync,
+    },
     manualOnly: true,
   };
 }
