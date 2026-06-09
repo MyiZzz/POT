@@ -2,14 +2,14 @@ import Link from "next/link";
 import { Activity, Database, Search, Tags } from "lucide-react";
 import { AppChrome } from "@/components/AppChrome";
 import { MarketTable } from "@/components/MarketTable";
-import { filterMarketAssets, getMarketBrowserData, parseMarketPriceUnit } from "@/lib/market/browser";
+import { filterMarketAssets, getMarketBrowserData, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
 import { localeHref, resolveLocale, uiText } from "@/lib/i18n";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function marketHref(params: { locale: ReturnType<typeof resolveLocale>; category?: string; q?: string; unit?: string }): string {
+function marketHref(params: { locale: ReturnType<typeof resolveLocale>; category?: string; q?: string; unit?: string; sort?: string }): string {
   const search = new URLSearchParams();
   if (params.locale === "zh-Hant") {
     search.set("lang", "zh-Hant");
@@ -23,6 +23,9 @@ function marketHref(params: { locale: ReturnType<typeof resolveLocale>; category
   if (params.unit && params.unit !== "ex") {
     search.set("unit", params.unit);
   }
+  if (params.sort && params.sort !== "volume") {
+    search.set("sort", params.sort);
+  }
   const query = search.toString();
   return `/market${query ? `?${query}` : ""}`;
 }
@@ -35,7 +38,8 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const category = valueFromParam(params.category);
   const query = valueFromParam(params.q);
   const unit = parseMarketPriceUnit(params.unit);
-  const filtered = filterMarketAssets(assets, { category, query }).slice(0, 160);
+  const sort = parseMarketSortKey(params.sort);
+  const filtered = sortMarketAssets(filterMarketAssets(assets, { category, query }), sort).slice(0, 160);
   const latest = assets.reduce((max, asset) => Math.max(max, Date.parse(asset.latestCapturedAt)), 0);
 
   return (
@@ -69,6 +73,10 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
           <Activity aria-hidden />
           <span><strong>{unit.toUpperCase()}</strong><small>price unit</small></span>
         </div>
+        <div className="metric">
+          <Activity aria-hidden />
+          <span><strong>{sort}</strong><small>sort</small></span>
+        </div>
       </section>
 
       <section className="panel">
@@ -88,15 +96,25 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
                 <option value="chaos">Chaos</option>
               </select>
             </label>
+            <label>
+              Sort
+              <select name="sort" defaultValue={sort}>
+                <option value="volume">Volume</option>
+                <option value="price">Price</option>
+                <option value="updated">Updated</option>
+                <option value="confidence">Confidence</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
             <button className="iconButton" type="submit"><Search aria-hidden size={16} />Apply</button>
           </form>
         </div>
         <div className="categoryStrip">
-          <Link className={!category ? "active" : ""} href={marketHref({ locale, q: query, unit })}>All</Link>
+          <Link className={!category ? "active" : ""} href={marketHref({ locale, q: query, unit, sort })}>All</Link>
           {categories.slice(0, 18).map((item) => (
             <Link
               className={category === item.category ? "active" : ""}
-              href={marketHref({ locale, category: item.category, q: query, unit })}
+              href={marketHref({ locale, category: item.category, q: query, unit, sort })}
               key={item.category}
             >
               {item.category}<small>{item.count}</small>

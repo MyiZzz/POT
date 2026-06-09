@@ -6,7 +6,9 @@ import {
   findMarketAssetDetail,
   marketCategories,
   parseMarketPriceUnit,
+  parseMarketSortKey,
   priceInUnit,
+  sortMarketAssets,
   summarizeMarketAssets,
 } from "@/lib/market/browser";
 
@@ -76,5 +78,19 @@ describe("market browser", () => {
     expect(priceInUnit(asset, "ex")).toBe(asset.priceEx);
     expect(priceInUnit(asset, "div")).toBe(asset.priceDiv);
     expect(priceInUnit(asset, "chaos")).toBe(asset.priceChaos);
+  });
+
+  it("sorts market assets by URL-selectable research dimensions", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const byPrice = sortMarketAssets(assets, "price");
+    const byName = sortMarketAssets(assets, "name");
+    const byConfidence = sortMarketAssets(assets, "confidence");
+
+    expect(parseMarketSortKey("price")).toBe("price");
+    expect(parseMarketSortKey("unknown")).toBe("volume");
+    expect(byPrice[0].priceEx).toBeGreaterThanOrEqual(byPrice[1].priceEx);
+    expect(byName[0].assetName.localeCompare(byName[1].assetName)).toBeLessThanOrEqual(0);
+    expect(byConfidence[0].confidence).toBeGreaterThanOrEqual(byConfidence[1].confidence);
+    expect(sortMarketAssets(assets, "updated")[0].latestCapturedAt).toBe(assets[0].latestCapturedAt);
   });
 });

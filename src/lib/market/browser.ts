@@ -3,6 +3,7 @@ import { loadMarketState } from "@/lib/storage";
 import type { MarketSnapshot, MarketState, PricePoint, Strategy } from "@/lib/types";
 
 export type MarketPriceUnit = "ex" | "div" | "chaos";
+export type MarketSortKey = "volume" | "price" | "updated" | "confidence" | "name";
 
 export type MarketAssetSummary = {
   assetKey: string;
@@ -136,6 +137,29 @@ export function filterMarketAssets(
       return false;
     }
     return true;
+  });
+}
+
+export function parseMarketSortKey(value: string | string[] | undefined): MarketSortKey {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === "price" || raw === "updated" || raw === "confidence" || raw === "name" ? raw : "volume";
+}
+
+export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortKey): MarketAssetSummary[] {
+  return [...assets].sort((a, b) => {
+    if (sort === "name") {
+      return a.assetName.localeCompare(b.assetName);
+    }
+    if (sort === "price") {
+      return b.priceEx - a.priceEx || a.assetName.localeCompare(b.assetName);
+    }
+    if (sort === "updated") {
+      return Date.parse(b.latestCapturedAt) - Date.parse(a.latestCapturedAt) || a.assetName.localeCompare(b.assetName);
+    }
+    if (sort === "confidence") {
+      return b.confidence - a.confidence || a.assetName.localeCompare(b.assetName);
+    }
+    return (b.volume24h ?? 0) - (a.volume24h ?? 0) || a.assetName.localeCompare(b.assetName);
   });
 }
 
