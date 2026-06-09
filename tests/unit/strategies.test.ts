@@ -9,7 +9,7 @@ import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
-import { routeGraphAuditMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import type { ExchangeRateEdge } from "@/lib/types";
 import {
   defaultScannerStrategyFilters,
@@ -157,6 +157,21 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("| maxEdges drops |");
     expect(markdown).toContain("Route graph search pressure");
     expect(markdown).toContain("## Representative Drops");
+  });
+
+  it("renders strategy markdown with executable playbook evidence and abort conditions", () => {
+    const result = runDryRun(fixtureMarketState, { top: 3, minRoi: 0.03, minLiquidity: 10 });
+    const markdown = strategiesMarkdown(result.strategies);
+
+    expect(markdown).toContain("# Execution Playbooks");
+    expect(markdown).toContain("### Manual Playbook");
+    expect(markdown).toContain("### Route Steps");
+    expect(markdown).toContain("### Risk Reasons");
+    expect(markdown).toContain("### Abort Conditions");
+    expect(markdown).toContain("### Source References");
+    expect(markdown).toContain("total wear:");
+    expect(markdown).toContain("| step | action | asset | input_qty | output_qty | dust_qty | dust_value | price | notes |");
+    expect(markdown).toContain("Manual boundary: these are dry-run suggestions only.");
   });
 
   it("renders route graph audits as a machine-readable csv table", () => {

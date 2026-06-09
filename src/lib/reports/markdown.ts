@@ -23,10 +23,61 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   const rows = strategies.map((strategy, index) =>
     `| ${index + 1} | ${strategy.type} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
+  const detailLines = strategies.flatMap((strategy, index) => {
+    const stepRows = strategy.steps.map((step, stepIndex) =>
+      `| ${stepIndex + 1} | ${step.action} | ${step.assetName} | ${step.quantity} | ${step.expectedOutputQuantity ?? "n/a"} | ${step.dustQuantity ?? 0} | ${ex(step.dustEx ?? 0)} | ${step.priceEx ? ex(step.priceEx) : "n/a"} | ${step.notes} |`,
+    );
+    const sourceRows = strategy.sourceRefs.map((ref) =>
+      `| ${ref.sourceId} | ${ref.assetName ?? ref.assetId ?? "rule"} | ${ref.capturedAt} | ${ref.priceField} | ${ref.priceEx ? ex(ref.priceEx) : "n/a"} |`,
+    );
+
+    return [
+      "",
+      `## ${index + 1}. ${strategy.title}`,
+      "",
+      `- id: ${strategy.id}`,
+      `- type: ${strategy.type}`,
+      `- risk: ${strategy.riskLevel}`,
+      `- gross ROI: ${percent(strategy.grossRoi)}`,
+      `- net ROI: ${percent(strategy.netRoi)}`,
+      `- expected next-hour net ROI: ${percent(strategy.expectedNetRoiNext1h)}`,
+      `- fill probability: ${percent(strategy.fillProbabilityEstimate)}`,
+      `- capital required: ${ex(strategy.capitalRequiredEx)}`,
+      `- capacity floor: ${ex(strategy.volumeMinEx)}`,
+      `- max recommended size: ${ex(strategy.maxRecommendedSizeEx)}`,
+      `- rounding loss: ${ex(strategy.roundingLossEx)}`,
+      `- total wear: ${ex(strategy.wear.totalWearEx)} (gold ${strategy.wear.goldCost}, slippage ${ex(strategy.wear.slippageWearEx)}, stale ${ex(strategy.wear.staleDataWearEx)}, source ${ex(strategy.wear.sourceDisagreementWearEx)}, volatility ${ex(strategy.wear.volatilityWearEx)})`,
+      "",
+      "### Manual Playbook",
+      ...(strategy.manualExecution.length ? strategy.manualExecution.map((item, itemIndex) => `${itemIndex + 1}. ${item}`) : ["- none"]),
+      "",
+      "### Route Steps",
+      "",
+      "| step | action | asset | input_qty | output_qty | dust_qty | dust_value | price | notes |",
+      "|---:|---|---|---:|---:|---:|---:|---:|---|",
+      ...stepRows,
+      "",
+      "### Risk Reasons",
+      ...(strategy.riskReasons.length ? strategy.riskReasons.map((item) => `- ${item}`) : ["- none"]),
+      "",
+      "### Abort Conditions",
+      ...(strategy.rejectConditions.length ? strategy.rejectConditions.map((item) => `- ${item}`) : ["- none"]),
+      "",
+      "### Source References",
+      "",
+      "| source | asset | captured_at | field | price |",
+      "|---|---|---|---|---:|",
+      ...(sourceRows.length ? sourceRows : ["| none | n/a | n/a | n/a | n/a |"]),
+    ];
+  });
+
   return [
     "| rank | type | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
     "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,
+    "",
+    "# Execution Playbooks",
+    ...detailLines,
     "",
     "Manual boundary: these are dry-run suggestions only. They do not execute trades, clicks, orders, or game input.",
   ].join("\n");
