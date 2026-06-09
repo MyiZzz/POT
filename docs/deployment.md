@@ -52,7 +52,7 @@ npm run cli -- db migrate
 npm run cli -- data refresh --persist-postgres
 npm run cli -- data audit --remote --local
 npm run cli -- sync pull --from remote --format markdown
-npm run cli -- phase verify --format markdown
+npm run cli -- phase verify --include-unit-tests --format markdown
 ```
 
 If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, latest snapshot hash, and repeated idempotent refreshes have been verified against the actual cloud database.
@@ -75,5 +75,5 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run cli -- phase verify --format markdown
+npm run cli -- phase verify --include-unit-tests --format markdown
 ```

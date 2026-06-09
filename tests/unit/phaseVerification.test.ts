@@ -64,6 +64,7 @@ describe("Phase 1 verification report", () => {
 
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
     expect(report.checks.find((check) => check.id === "row_count_audit")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "latest_snapshot_audit")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "remote_sync_audit")).toMatchObject({ status: "blocked" });
@@ -72,5 +73,45 @@ describe("Phase 1 verification report", () => {
       "Set DATABASE_URL in the Vercel production environment.",
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
+  });
+
+  it("accepts bounded unit-test evidence for the idempotent upsert gate", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-09T00:00:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      unitTestEvidence: {
+        command: "npm.cmd test -- tests/unit/db.test.ts tests/unit/phaseVerification.test.ts",
+        exitCode: 0,
+        passed: true,
+        summary: ["Test Files 2 passed (2)", "Tests 36 passed (36)"],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "idempotent_upsert_test");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence.join(" ")).toContain("Test Files 2 passed");
+    expect(report.summary.warning).toBe(0);
   });
 });

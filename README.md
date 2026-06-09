@@ -20,7 +20,7 @@ npm run cli -- sources validate
 npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
 npm run cli -- data audit
-npm run cli -- phase verify --format markdown
+npm run cli -- phase verify --include-unit-tests --format markdown
 npm run cli -- scan --dry-run --league "Runes of Aldur" --top 20 --format markdown
 npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --league "Runes of Aldur" --capital-ex 1000 --format markdown
 npm run dev
@@ -44,7 +44,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `data audit`: reports local cache counts, source status, snapshot hours, and optional warehouse comparison with `--remote` or `--local`, including action items for missing configuration, migrations, stale warehouses, and sync pulls.
 - `sync status`: runs the same read-only cache/warehouse comparison without modifying local cache files. Add `--local` to compare against `POT_LOCAL_DATABASE_URL`; use the action items before running migrations, writes, or sync pulls.
 - `sync pull --from remote`: reads the latest cloud warehouse snapshot into a local `MarketState` summary and compares it with the current cache. Use `sync pull --from local` for the local research replica. Review the recommended action first; add `--write --merge` to preserve local-only windows, or plain `--write` only when an intentional replacement is safe.
-- `phase verify`: runs a read-only Phase 1 verification report covering source validation, ingestion dry-run counts, migration dry-run plans, row/latest-hash/raw-sample audits, remote/local sync audits, degraded-source handling, cron readiness, and the unit-test evidence still required for idempotent upsert proof. Add `--strict` to return a non-zero exit code when any check is blocked.
+- `phase verify`: runs a read-only Phase 1 verification report covering source validation, ingestion dry-run counts, migration dry-run plans, row/latest-hash/raw-sample audits, remote/local sync audits, degraded-source handling, cron readiness, and idempotent upsert test evidence. Add `--include-unit-tests` before checkpointing to run the bounded Phase 1 unit suite inside the report. Add `--strict` to return a non-zero exit code when any check is blocked.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback. Add `--persist-postgres` to upsert strategy runs, strategies, strategy edges, and playbooks when `DATABASE_URL` is configured.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history; `--persist-postgres` upserts signal runs when `DATABASE_URL` is configured.

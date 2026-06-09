@@ -28,9 +28,17 @@ export type Phase1VerificationReport = {
   sourceHealth: SourceHealth[];
   ingestionDryRun: IngestionDryRunSummary;
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
+  unitTestEvidence?: Phase1UnitTestEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   notes: string[];
+};
+
+export type Phase1UnitTestEvidence = {
+  command: string;
+  exitCode: number | null;
+  passed: boolean;
+  summary: string[];
 };
 
 export type Phase1VerificationInput = {
@@ -38,6 +46,7 @@ export type Phase1VerificationInput = {
   sourceHealth: SourceHealth[];
   ingestionDryRun: IngestionDryRunSummary;
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
+  unitTestEvidence?: Phase1UnitTestEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
 };
@@ -207,15 +216,28 @@ function cronReadinessCheck(cron: PublicCronReadiness): Phase1VerificationCheck 
   });
 }
 
-function unitTestEvidenceCheck(): Phase1VerificationCheck {
+function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
+  if (evidence) {
+    return check(evidence.passed ? "pass" : "blocked", {
+      id: "idempotent_upsert_test",
+      label: "Idempotent upsert test",
+      summary: evidence.passed ? "Bounded Phase 1 unit tests passed." : "Bounded Phase 1 unit tests failed.",
+      evidence: [
+        `command: ${evidence.command}`,
+        `exit code: ${evidence.exitCode ?? "unavailable"}`,
+        ...evidence.summary,
+      ],
+      actionItems: evidence.passed ? [] : ["Fix the failing bounded Phase 1 unit tests before checkpointing Phase 1 changes."],
+    });
+  }
   return check("warning", {
     id: "idempotent_upsert_test",
     label: "Idempotent upsert test",
-    summary: "This report does not execute the unit suite; run npm test to prove idempotent upsert coverage in the current worktree.",
+    summary: "This report did not execute the unit suite; run with --include-unit-tests to prove idempotent upsert coverage.",
     evidence: [
       "tests/unit/db.test.ts covers idempotent mutation clients, repeated persistence, raw sample conflict handling, and sync pull merge behavior.",
     ],
-    actionItems: ["Run npm.cmd test -- tests/unit/db.test.ts before checkpointing Phase 1 changes."],
+    actionItems: ["Run npm.cmd run cli -- phase verify --include-unit-tests before checkpointing Phase 1 changes."],
   });
 }
 
@@ -230,7 +252,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
     cronReadinessCheck(input.cron),
-    unitTestEvidenceCheck(),
+    unitTestEvidenceCheck(input.unitTestEvidence),
   ];
   const summary = {
     pass: checks.filter((item) => item.status === "pass").length,
@@ -248,6 +270,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     sourceHealth: input.sourceHealth,
     ingestionDryRun: input.ingestionDryRun,
     migrationDryRuns: input.migrationDryRuns,
+    unitTestEvidence: input.unitTestEvidence,
     audit: input.audit,
     cron: input.cron,
     notes: [

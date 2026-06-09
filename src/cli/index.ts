@@ -1,4 +1,5 @@
 import { config as loadEnv } from "dotenv";
+import { spawnSync } from "node:child_process";
 import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
@@ -32,7 +33,11 @@ import {
   type PersistStrategyScanResult,
 } from "@/lib/db";
 import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
-import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
+import {
+  buildPhase1VerificationReport,
+  phase1VerificationMarkdown,
+  type Phase1UnitTestEvidence,
+} from "@/lib/ingestion/phase1Verification";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -536,6 +541,34 @@ function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQua
   ].join("\n");
 }
 
+function runPhase1UnitTests(): Phase1UnitTestEvidence {
+  const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
+  const args = ["test", "--", "tests/unit/db.test.ts", "tests/unit/phaseVerification.test.ts"];
+  const command = `${npmRunner} ${args.join(" ")}`;
+  const result = process.platform === "win32"
+    ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", command], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        shell: false,
+      })
+    : spawnSync(npmRunner, args, {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        shell: false,
+      });
+  const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const summary = output
+    .split(/\r?\n/)
+    .filter((line) => /Test Files|Tests|failed|passed/i.test(line))
+    .slice(-8);
+  return {
+    command,
+    exitCode: result.status,
+    passed: result.status === 0,
+    summary: summary.length ? summary : ["No test summary was captured."],
+  };
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -799,6 +832,7 @@ async function run(): Promise<void> {
   }
 
   if (group === "phase" && action === "verify") {
+    const unitTestEvidence = hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const [sourceHealth, dryRunState, cachedState, remoteDatabase] = await Promise.all([
       validateSources(league, realm),
       refreshMarketData({ league, realm, allowFixtureFallback: true }),
@@ -813,6 +847,7 @@ async function run(): Promise<void> {
         remote: buildMigrationDryRun("remote"),
         local: buildMigrationDryRun("local"),
       },
+      unitTestEvidence,
       audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
       cron: buildCronReadiness(remoteDatabase),
     });
@@ -896,7 +931,7 @@ Usage:
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- phase verify [--strict] --format markdown|json
+  npm run cli -- phase verify [--strict] [--include-unit-tests] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json
