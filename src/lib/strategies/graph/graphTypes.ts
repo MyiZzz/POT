@@ -24,6 +24,20 @@ export type ExchangeGraphAudit = {
   droppedEdges: DroppedExchangeGraphEdge[];
 };
 
+export type ExchangeGraphAuditGuideItem = {
+  label: string;
+  value: string;
+  meaning: string;
+  action: string;
+};
+
+export type ExchangeGraphAuditGuide = {
+  retentionPct: number;
+  pressure: "low" | "moderate" | "high";
+  summary: string;
+  items: ExchangeGraphAuditGuideItem[];
+};
+
 export type ExchangeGraph = {
   edges: ExchangeRateEdge[];
   adjacency: Map<string, ExchangeRateEdge[]>;

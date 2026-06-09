@@ -1,4 +1,4 @@
-import type { ExchangeGraphAudit } from "@/lib/strategies/graph/graphTypes";
+import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 
 function integer(value: number): string {
   return value.toLocaleString("en-US");
@@ -32,14 +32,14 @@ export function RouteGraphAuditStrip({ audit }: { audit: ExchangeGraphAudit }) {
   );
 }
 
-export function RouteGraphAuditPanel({ audit }: { audit: ExchangeGraphAudit }) {
+export function RouteGraphAuditPanel({ audit, guide }: { audit: ExchangeGraphAudit; guide: ExchangeGraphAuditGuide }) {
   return (
     <section className="panel routeGraphPanel">
       <div className="panelHeader">
         <div>
           <p className="eyebrow">Route graph audit</p>
           <h2>Pre-ranking edge retention</h2>
-          <p className="panelSubtle">{integer(audit.inputEdges)} source edges normalized into {integer(audit.adjacencyEdges)} searchable adjacency edges.</p>
+          <p className="panelSubtle">{guide.summary}</p>
         </div>
       </div>
       <div className="kpiGrid wide">
@@ -58,6 +58,24 @@ export function RouteGraphAuditPanel({ audit }: { audit: ExchangeGraphAudit }) {
               <strong>{edge.key}</strong>
               <small>{edge.reason} / cap {compact(edge.capacity)} / conf {edge.confidence.toFixed(2)}</small>
             </span>
+          ))}
+        </div>
+      </div>
+      <div className="routeGraphGuide">
+        <div className="routeGraphGuideHeader">
+          <p className="eyebrow">How to read it</p>
+          <strong>{guide.pressure} pressure</strong>
+        </div>
+        <div className="routeGraphGuideList">
+          {guide.items.map((item) => (
+            <article key={item.label}>
+              <div>
+                <small>{item.label}</small>
+                <strong>{item.value}</strong>
+              </div>
+              <p>{item.meaning}</p>
+              <p>{item.action}</p>
+            </article>
           ))}
         </div>
       </div>

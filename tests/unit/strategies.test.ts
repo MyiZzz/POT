@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { runDryRun } from "@/lib/simulation/dryRun";
+import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
@@ -122,11 +123,37 @@ describe("dry-run strategy scanner", () => {
     ]);
   });
 
+  it("explains route graph audit caps for API and UI consumers", () => {
+    const graph = buildExchangeGraph([
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 100 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 90 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "c", volumeEx: 80 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "d", volumeEx: 70 }),
+      exchangeEdge({ fromAssetId: "b", toAssetId: "c", volumeEx: 60 }),
+      exchangeEdge({ fromAssetId: "c", toAssetId: "d", rate: 0, volumeEx: 50 }),
+      exchangeEdge({ fromAssetId: "d", toAssetId: "e", confidence: 0.1, volumeEx: 40 }),
+    ], { maxEdges: 3, maxOutgoing: 1, minConfidence: 0.25 });
+    const guide = buildExchangeGraphAuditGuide(graph.audit);
+
+    expect(guide.pressure).toBe("high");
+    expect(guide.summary).toContain("Route graph search pressure is high");
+    expect(guide.items.map((item) => item.label)).toEqual([
+      "retained edges",
+      "maxEdges drops",
+      "maxOutgoing drops",
+      "duplicates",
+    ]);
+    expect(guide.items.find((item) => item.label === "maxEdges drops")?.meaning).toContain("global maxEdges=3");
+    expect(guide.items.find((item) => item.label === "maxOutgoing drops")?.meaning).toContain("maxOutgoing=1");
+  });
+
   it("surfaces route graph audit notes in dry-run output", () => {
     const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
 
     expect(result.graphAudit.inputEdges).toBe(fixtureMarketState.exchangeEdges.length);
     expect(result.graphAudit.retainedEdges).toBeLessThanOrEqual(result.graphAudit.eligibleEdges);
+    expect(result.graphAuditGuide.summary).toContain("Route graph search pressure");
+    expect(result.notes).toContain(result.graphAuditGuide.summary);
     expect(result.notes.some((note) => note.startsWith("Route graph audit:"))).toBe(true);
   });
 

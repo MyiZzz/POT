@@ -773,6 +773,68 @@ td a:hover {
   overflow-wrap: anywhere;
 }
 
+.routeGraphGuide {
+  border-top: 1px solid var(--line);
+  padding: 18px 22px 20px;
+}
+
+.routeGraphGuideHeader {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.routeGraphGuideHeader strong {
+  color: var(--ink-strong);
+  font-size: 18px;
+  font-weight: 900;
+  text-transform: capitalize;
+}
+
+.routeGraphGuideList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.routeGraphGuideList article {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 12px;
+}
+
+.routeGraphGuideList small,
+.routeGraphGuideList strong,
+.routeGraphGuideList p {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.routeGraphGuideList small {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.routeGraphGuideList strong {
+  margin-top: 4px;
+  color: var(--ink-strong);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 18px;
+}
+
+.routeGraphGuideList p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.routeGraphGuideList p:last-child {
+  color: var(--gold);
+}
+
 .breakdown {
   display: grid;
   gap: 0;
@@ -951,6 +1013,7 @@ td a:hover {
   .kpiGrid,
   .kpiGrid.wide,
   .routeGraphDropList,
+  .routeGraphGuideList,
   .strategyAuditStrip {
     grid-template-columns: 1fr;
   }

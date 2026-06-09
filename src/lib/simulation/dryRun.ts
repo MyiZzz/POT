@@ -1,12 +1,14 @@
 import { scanStrategies } from "@/lib/strategies/ranking";
+import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
-import type { ExchangeGraphAudit } from "@/lib/strategies/graph/graphTypes";
+import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 export type DryRunResult = {
   generatedAt: string;
   strategies: Strategy[];
   graphAudit: ExchangeGraphAudit;
+  graphAuditGuide: ExchangeGraphAuditGuide;
   notes: string[];
   nextValidationTarget: string;
 };
@@ -37,6 +39,7 @@ function droppedEdgeNote(audit: ExchangeGraphAudit): string | null {
 export function runDryRun(state: MarketState, options: ScanOptions = {}): DryRunResult {
   const strategies = scanStrategies(state, options);
   const graphAudit = buildExchangeGraph(state.exchangeEdges, DEFAULT_EXCHANGE_GRAPH_OPTIONS).audit;
+  const graphAuditGuide = buildExchangeGraphAuditGuide(graphAudit);
   const nextValidationTarget = new Date(Date.parse(state.refreshedAt) + 60 * 60 * 1000).toISOString();
   const optionalDroppedEdgeNote = droppedEdgeNote(graphAudit);
   const notes = [
@@ -45,12 +48,14 @@ export function runDryRun(state: MarketState, options: ScanOptions = {}): DryRun
       ? `${strategies.length} strategy candidates passed conservative fee and wear filters.`
       : "No strategy passed filters. Check source health, liquidity, freshness, and min ROI.",
     graphAuditNote(graphAudit),
+    graphAuditGuide.summary,
     ...(optionalDroppedEdgeNote ? [optionalDroppedEdgeNote] : []),
   ];
   return {
     generatedAt: state.refreshedAt,
     strategies,
     graphAudit,
+    graphAuditGuide,
     notes,
     nextValidationTarget,
   };

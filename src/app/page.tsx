@@ -89,7 +89,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </div>
       </section>
 
-      <RouteGraphAuditPanel audit={dryRun.graphAudit} />
+      <RouteGraphAuditPanel audit={dryRun.graphAudit} guide={dryRun.graphAuditGuide} />
 
       <section className="twoColumn">
         <SourceHealthPanel health={state.sourceHealth} locale={locale} />
