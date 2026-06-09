@@ -37,6 +37,7 @@ function ingestionStatusSlice(value: {
       migrationsPending: 1,
       productionReady: false,
       missingRequirements: [],
+      actionItems: [],
       notes: [],
     },
     sync: value.syncStatus

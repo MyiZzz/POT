@@ -18,6 +18,10 @@ function formatDelta(value: number | null | undefined): string {
   return value > 0 ? `+${value}` : String(value);
 }
 
+function formatList(values: string[] | undefined): string {
+  return values?.length ? values.join(" ") : "n/a";
+}
+
 export default async function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
@@ -131,7 +135,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>cron protected</td><td>{yesNo(ingestion.cron.protected)}</td></tr>
                 <tr><td>cron production ready</td><td>{yesNo(ingestion.cron.productionReady)}</td></tr>
                 <tr><td>cron missing</td><td>{ingestion.cron.missingRequirements.length ? ingestion.cron.missingRequirements.join(", ") : "none"}</td></tr>
+                <tr><td>cron action items</td><td>{formatList(ingestion.cron.actionItems)}</td></tr>
                 <tr><td>sync status</td><td>{ingestion.sync?.status ?? "n/a"}</td></tr>
+                <tr><td>sync action items</td><td>{formatList(ingestion.sync?.actionItems)}</td></tr>
                 <tr><td>local latest hour</td><td>{ingestion.sync?.localLatestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>remote latest hour</td><td>{ingestion.sync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>market row delta</td><td>{formatDelta(ingestion.sync?.rowDeltas.marketSnapshots)}</td></tr>

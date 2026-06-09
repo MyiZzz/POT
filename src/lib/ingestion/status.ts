@@ -31,6 +31,7 @@ export type PublicCronReadiness = {
   migrationsPending: number;
   productionReady: boolean;
   missingRequirements: string[];
+  actionItems: string[];
   notes: string[];
 };
 
@@ -69,6 +70,29 @@ export function cronSecretConfigured(): boolean {
   return Boolean(process.env.CRON_SECRET || process.env.POE2ARB_REFRESH_SECRET);
 }
 
+function buildCronActionItems(options: {
+  secretConfigured: boolean;
+  database: DatabaseStatus;
+  migrationsPending: number;
+  scheduleMatchesTarget: boolean;
+}): string[] {
+  const items = [
+    options.secretConfigured ? null : "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
+    options.database.configured ? null : `Set ${options.database.envVar} in the Vercel production environment.`,
+    options.database.configured && !options.database.connected
+      ? `Fix ${options.database.envVar} connectivity, credentials, or database allow-listing.`
+      : null,
+    options.database.connected && options.migrationsPending > 0
+      ? "Run npm run cli -- db migrate after verifying the production database connection."
+      : null,
+    options.scheduleMatchesTarget
+      ? null
+      : "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+  ].filter((item): item is string => item !== null);
+
+  return items.length ? items : ["No cron readiness action is required."];
+}
+
 export function buildCronReadiness(database: DatabaseStatus): PublicCronReadiness {
   const secretConfigured = cronSecretConfigured();
   const migrationsPending = database.migrations.filter((migration) => !migration.applied).length;
@@ -94,6 +118,12 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
       ? "Vercel cron schedule matches the hourly ingestion target."
       : "Current Vercel plan rejected hourly cron; deployed schedule is daily until the project is upgraded.",
   ];
+  const actionItems = buildCronActionItems({
+    secretConfigured,
+    database,
+    migrationsPending,
+    scheduleMatchesTarget,
+  });
 
   return {
     route: CRON_REFRESH_PATH,
@@ -109,6 +139,7 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
     migrationsPending,
     productionReady: missingRequirements.length === 0,
     missingRequirements,
+    actionItems,
     notes,
   };
 }

@@ -1181,6 +1181,11 @@ describe("Postgres warehouse foundation", () => {
       });
       expect(readiness.missingRequirements).toContain("CRON_SECRET or POE2ARB_REFRESH_SECRET");
       expect(readiness.missingRequirements).toContain("DATABASE_URL");
+      expect(readiness.actionItems).toEqual(expect.arrayContaining([
+        "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
+        "Set DATABASE_URL in the Vercel production environment.",
+        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      ]));
       expect(readiness.notes.join(" ")).toContain("Set CRON_SECRET");
     } finally {
       if (originalCronSecret === undefined) {
@@ -1217,10 +1222,17 @@ describe("Postgres warehouse foundation", () => {
         productionReady: false,
       });
       expect(ready.missingRequirements).toEqual(["Vercel Pro plan for hourly cron"]);
+      expect(ready.actionItems).toEqual([
+        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      ]);
       expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
       expect(pending.productionReady).toBe(false);
       expect(pending.missingRequirements).toContain("applied database migrations");
       expect(pending.missingRequirements).toContain("Vercel Pro plan for hourly cron");
+      expect(pending.actionItems).toEqual(expect.arrayContaining([
+        "Run npm run cli -- db migrate after verifying the production database connection.",
+        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      ]));
     } finally {
       if (originalCronSecret === undefined) {
         delete process.env.CRON_SECRET;
