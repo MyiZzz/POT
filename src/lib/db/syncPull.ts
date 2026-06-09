@@ -1,14 +1,20 @@
 import { auditLocalMarketState, type LocalMarketAudit } from "@/lib/db/audit";
 import { databaseEnvVarForTarget, hasDatabaseUrl, type DatabaseTarget } from "@/lib/db/client";
+import { snapshotHour } from "@/lib/db/marketRows";
 import { pullMarketStateFromPostgres, type PullMarketStateOptions } from "@/lib/db/postgresPull";
-import type { MarketState, Realm } from "@/lib/types";
+import { buildRecipeRulesFromSnapshots } from "@/lib/strategies/recipeRules";
+import type { ExchangeRateEdge, MarketSnapshot, MarketState, PricePoint, RawSample, Realm, SourceHealth } from "@/lib/types";
+
+export type SyncPullWriteMode = "replace" | "merge";
 
 export type SyncPullResult = {
   ok: boolean;
   source: DatabaseTarget;
   wrote: boolean;
+  writeMode?: SyncPullWriteMode;
   localBeforeAudit?: LocalMarketAudit;
   audit?: LocalMarketAudit;
+  mergedAudit?: LocalMarketAudit;
   comparison?: SyncPullComparison;
   comparisonErrorMessage?: string;
   errorMessage?: string;
@@ -51,6 +57,7 @@ export type RunSyncPullOptions = {
   hasDatabaseUrlForSource?: (source: DatabaseTarget) => boolean;
   pullMarketState?: (options: PullMarketStateOptions) => Promise<MarketState>;
   loadLocalMarketState?: () => Promise<MarketState>;
+  mergeWithLocal?: boolean;
   saveMarketState?: (state: MarketState) => Promise<void>;
 };
 
@@ -128,6 +135,133 @@ export function syncPullErrorMessage(error: unknown): string {
   return redactedMessage;
 }
 
+function compareIsoDesc(a: string, b: string): number {
+  return Date.parse(b) - Date.parse(a);
+}
+
+function maxIso(a: string, b: string): string {
+  return compareIsoDesc(a, b) <= 0 ? a : b;
+}
+
+function snapshotKey(snapshot: MarketSnapshot): string {
+  return [
+    snapshot.sourceId,
+    snapshot.league,
+    snapshot.realm,
+    snapshot.assetId,
+    snapshotHour(snapshot.capturedAt),
+  ].join(":");
+}
+
+function exchangeKey(edge: ExchangeRateEdge): string {
+  return [
+    edge.sourceId,
+    edge.league,
+    edge.realm,
+    edge.fromAssetId,
+    edge.toAssetId,
+    snapshotHour(edge.capturedAt),
+  ].join(":");
+}
+
+function rawSampleKey(sample: RawSample): string {
+  return [sample.sourceId, sample.capturedAt, sample.endpoint, sample.excerpt].join(":");
+}
+
+function sourceHealthNewer(a: SourceHealth, b: SourceHealth): SourceHealth {
+  return Date.parse(a.lastCheckedAt) >= Date.parse(b.lastCheckedAt) ? a : b;
+}
+
+function mergeHistory(existing: PricePoint[] | undefined, pulled: PricePoint[] | undefined): PricePoint[] | undefined {
+  const rows = new Map<string, PricePoint>();
+  for (const point of existing ?? []) {
+    rows.set(point.time, point);
+  }
+  for (const point of pulled ?? []) {
+    rows.set(point.time, point);
+  }
+  const merged = [...rows.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  return merged.length ? merged : undefined;
+}
+
+function sortSnapshots(snapshots: MarketSnapshot[]): MarketSnapshot[] {
+  return snapshots.sort((a, b) =>
+    Date.parse(a.capturedAt) - Date.parse(b.capturedAt) ||
+    a.sourceId.localeCompare(b.sourceId) ||
+    a.assetName.localeCompare(b.assetName),
+  );
+}
+
+function sortExchangeEdges(edges: ExchangeRateEdge[]): ExchangeRateEdge[] {
+  return edges.sort((a, b) =>
+    Date.parse(a.capturedAt) - Date.parse(b.capturedAt) ||
+    a.sourceId.localeCompare(b.sourceId) ||
+    a.fromAssetName.localeCompare(b.fromAssetName) ||
+    a.toAssetName.localeCompare(b.toAssetName),
+  );
+}
+
+export function mergePulledMarketState(local: MarketState, pulled: MarketState): MarketState {
+  const snapshots = new Map<string, MarketSnapshot>();
+  for (const snapshot of local.snapshots) {
+    snapshots.set(snapshotKey(snapshot), snapshot);
+  }
+  for (const snapshot of pulled.snapshots) {
+    const existing = snapshots.get(snapshotKey(snapshot));
+    snapshots.set(snapshotKey(snapshot), {
+      ...existing,
+      ...snapshot,
+      history: mergeHistory(existing?.history, snapshot.history),
+    });
+  }
+
+  const exchangeEdges = new Map<string, ExchangeRateEdge>();
+  for (const edge of local.exchangeEdges) {
+    exchangeEdges.set(exchangeKey(edge), edge);
+  }
+  for (const edge of pulled.exchangeEdges) {
+    exchangeEdges.set(exchangeKey(edge), edge);
+  }
+
+  const rawSamples = new Map<string, RawSample>();
+  for (const sample of local.rawSamples) {
+    rawSamples.set(rawSampleKey(sample), sample);
+  }
+  for (const sample of pulled.rawSamples) {
+    rawSamples.set(rawSampleKey(sample), sample);
+  }
+
+  const sourceHealth = new Map<string, SourceHealth>();
+  for (const health of local.sourceHealth) {
+    sourceHealth.set(health.sourceId, health);
+  }
+  for (const health of pulled.sourceHealth) {
+    sourceHealth.set(health.sourceId, sourceHealth.has(health.sourceId)
+      ? sourceHealthNewer(health, sourceHealth.get(health.sourceId)!)
+      : health);
+  }
+
+  const mergedSnapshots = sortSnapshots([...snapshots.values()]);
+  const mergedExchangeEdges = sortExchangeEdges([...exchangeEdges.values()]);
+  return {
+    refreshedAt: maxIso(local.refreshedAt, pulled.refreshedAt),
+    league: pulled.league,
+    realm: pulled.realm,
+    sourceHealth: [...sourceHealth.values()].sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
+    snapshots: mergedSnapshots,
+    exchangeEdges: mergedExchangeEdges,
+    recipes: buildRecipeRulesFromSnapshots(mergedSnapshots, [...local.recipes, ...pulled.recipes]),
+    rawSamples: [...rawSamples.values()].sort((a, b) => compareIsoDesc(a.capturedAt, b.capturedAt)),
+    notes: [
+      ...new Set([
+        ...local.notes,
+        ...pulled.notes,
+        `Merged sync pull from ${pulled.refreshedAt} into local cache ${local.refreshedAt}.`,
+      ]),
+    ],
+  };
+}
+
 export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPullResult> {
   const sourceConfigured = options.hasDatabaseUrlForSource?.(options.source) ?? hasDatabaseUrl(options.source);
   if (!sourceConfigured) {
@@ -148,12 +282,14 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       databaseTarget: options.source,
     });
     const audit = auditLocalMarketState(state);
+    let localBeforeState: MarketState | undefined;
     let localBeforeAudit: LocalMarketAudit | undefined;
     let comparison: SyncPullComparison | undefined;
     let comparisonErrorMessage: string | undefined;
     if (options.loadLocalMarketState) {
       try {
-        localBeforeAudit = auditLocalMarketState(await options.loadLocalMarketState());
+        localBeforeState = await options.loadLocalMarketState();
+        localBeforeAudit = auditLocalMarketState(localBeforeState);
         comparison = compareSyncPullAudits(localBeforeAudit, audit);
       } catch (error) {
         comparisonErrorMessage = syncPullErrorMessage(error);
@@ -168,12 +304,27 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
           errorMessage: "sync pull --write requires a local cache writer.",
         };
       }
-      await options.saveMarketState(state);
+      const stateToSave = options.mergeWithLocal && localBeforeState
+        ? mergePulledMarketState(localBeforeState, state)
+        : state;
+      await options.saveMarketState(stateToSave);
+      const mergedAudit = options.mergeWithLocal ? auditLocalMarketState(stateToSave) : undefined;
+      return {
+        ok: true,
+        source: options.source,
+        wrote: true,
+        writeMode: options.mergeWithLocal ? "merge" : "replace",
+        localBeforeAudit,
+        audit,
+        mergedAudit,
+        comparison,
+        comparisonErrorMessage,
+      };
     }
     return {
       ok: true,
       source: options.source,
-      wrote: options.write,
+      wrote: false,
       localBeforeAudit,
       audit,
       comparison,

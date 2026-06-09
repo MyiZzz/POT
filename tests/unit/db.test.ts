@@ -19,7 +19,7 @@ import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
-import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
+import { compareSyncPullAudits, mergePulledMarketState, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
@@ -820,6 +820,67 @@ describe("Postgres warehouse foundation", () => {
         itemHistory: 0,
         dailyMarketStats: 0,
         rawSamples: 0,
+      },
+    });
+  });
+
+  it("merges pulled warehouse windows into the local cache without duplicating existing snapshot hours", () => {
+    const localAudit = auditLocalMarketState(fixtureMarketState);
+    const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];
+    const nextHour = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
+    const pulledNextWindow = marketStateAt(fixtureMarketState, nextHour);
+    const merged = mergePulledMarketState(fixtureMarketState, pulledNextWindow);
+    const mergedAudit = auditLocalMarketState(merged);
+
+    expect(merged.refreshedAt).toBe(nextHour);
+    expect(merged.snapshots.length).toBe(fixtureMarketState.snapshots.length + pulledNextWindow.snapshots.length);
+    expect(merged.exchangeEdges.length).toBe(fixtureMarketState.exchangeEdges.length + pulledNextWindow.exchangeEdges.length);
+    expect(mergedAudit.snapshotHours).toEqual([localLatest, nextHour]);
+    expect(merged.notes.join(" ")).toContain("Merged sync pull");
+
+    const sameWindow = mergePulledMarketState(fixtureMarketState, {
+      ...fixtureMarketState,
+      snapshots: fixtureMarketState.snapshots.map((snapshot) => ({
+        ...snapshot,
+        confidence: 0.99,
+      })),
+    });
+    expect(sameWindow.snapshots.length).toBe(fixtureMarketState.snapshots.length);
+    expect(sameWindow.snapshots.every((snapshot) => snapshot.confidence === 0.99)).toBe(true);
+  });
+
+  it("writes a merged sync pull cache when requested", async () => {
+    const localAudit = auditLocalMarketState(fixtureMarketState);
+    const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];
+    const nextHour = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
+    const pulledNextWindow = marketStateAt(fixtureMarketState, nextHour);
+    let savedState: MarketState | null = null;
+
+    const result = await runSyncPull({
+      source: "remote",
+      write: true,
+      mergeWithLocal: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => pulledNextWindow,
+      loadLocalMarketState: async () => fixtureMarketState,
+      saveMarketState: async (state) => {
+        savedState = state;
+      },
+    });
+
+    expect(savedState).not.toBeNull();
+    expect(savedState!.snapshots.length).toBe(fixtureMarketState.snapshots.length + pulledNextWindow.snapshots.length);
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: true,
+      writeMode: "merge",
+      comparison: {
+        status: "pulled_ahead",
+        latestSnapshotDeltaMinutes: 60,
+      },
+      mergedAudit: {
+        marketSnapshots: savedState!.snapshots.length,
+        latestSnapshotHash: auditLocalMarketState(savedState!).latestSnapshotHash,
       },
     });
   });

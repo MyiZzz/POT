@@ -340,6 +340,7 @@ function syncPullMarkdown(result: SyncPullResult): string {
     `- ok: ${result.ok ? "yes" : "no"}`,
     `- source: ${result.source}`,
     `- wrote local cache: ${result.wrote ? "yes" : "no"}`,
+    result.writeMode ? `- write mode: ${result.writeMode}` : null,
     result.errorMessage ? `- error: ${result.errorMessage}` : null,
     result.comparisonErrorMessage ? `- comparison error: ${result.comparisonErrorMessage}` : null,
     result.localBeforeAudit ? "" : null,
@@ -366,6 +367,17 @@ function syncPullMarkdown(result: SyncPullResult): string {
     result.audit ? `- first snapshot hour: ${firstSnapshotHour}` : null,
     result.audit ? `- latest snapshot hour: ${latestSnapshotHour}` : null,
     result.audit ? `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}` : null,
+    result.mergedAudit ? "" : null,
+    result.mergedAudit ? "## Merged Cache Audit" : null,
+    result.mergedAudit ? `- refreshed at: ${result.mergedAudit.refreshedAt}` : null,
+    result.mergedAudit ? `- assets: ${result.mergedAudit.assets}` : null,
+    result.mergedAudit ? `- market snapshots: ${result.mergedAudit.marketSnapshots}` : null,
+    result.mergedAudit ? `- exchange pairs: ${result.mergedAudit.exchangePairs}` : null,
+    result.mergedAudit ? `- item history rows: ${result.mergedAudit.itemHistory}` : null,
+    result.mergedAudit ? `- daily market stats: ${result.mergedAudit.dailyMarketStats}` : null,
+    result.mergedAudit ? `- raw samples: ${result.mergedAudit.rawSamples}` : null,
+    result.mergedAudit ? `- source health rows: ${result.mergedAudit.sourceHealth}` : null,
+    result.mergedAudit ? `- latest snapshot hash: ${result.mergedAudit.latestSnapshotHash ?? "none"}` : null,
     comparison ? "" : null,
     comparison ? "## Local / Pulled Comparison" : null,
     comparison ? `- status: ${comparison.status}` : null,
@@ -644,6 +656,7 @@ async function run(): Promise<void> {
     const source = argValue(args, "--from");
     const sourceTarget = databaseTargetFrom(source);
     const write = hasFlag(args, "--write");
+    const mergeWithLocal = hasFlag(args, "--merge");
     if (!source) {
       print("sync pull requires --from remote or --from local.");
       process.exitCode = 1;
@@ -657,6 +670,7 @@ async function run(): Promise<void> {
       since: argValue(args, "--since"),
       until: argValue(args, "--until"),
       loadLocalMarketState: () => loadMarketState(false),
+      mergeWithLocal,
       saveMarketState,
     });
     print(format === "json" ? toJson(result) : syncPullMarkdown(result));
@@ -844,7 +858,7 @@ Usage:
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
   npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
-  npm run cli -- sync pull --from remote|local [--write] [--since ISO] [--until ISO] [--format markdown|json]
+  npm run cli -- sync pull --from remote|local [--write] [--merge] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
