@@ -1284,9 +1284,11 @@ describe("source registry", () => {
       "exalted-orb->storm-rune",
       "storm-rune->exalted-orb",
     ]);
+    expect(result.exchangeEdges.reduce((product, edge) => product * edge.rate, 1)).toBeCloseTo(0.995 ** 2, 10);
     expect(result.rawSamples).toHaveLength(5);
     expect(result.notes).toContain("POE2 Scout skipped 2 currency items with missing or non-positive prices.");
     expect(result.notes).toContain("POE2 Scout skipped 1 unique items with missing or non-positive prices.");
+    expect(result.notes).toContain("POE2 Scout skipped 1 snapshot pair rate fields with missing, blank, invalid, or non-positive relative prices.");
     expect(result.notes).toContain("POE2 Scout skipped 1 snapshot pairs with missing currencies or invalid relative prices.");
   });
 });

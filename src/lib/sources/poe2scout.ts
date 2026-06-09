@@ -97,6 +97,12 @@ type ScoutPairSide = {
   HighestStock?: unknown;
 };
 
+type ScoutPairRates = {
+  onePriceEx?: number;
+  skippedFields: number;
+  twoPriceEx?: number;
+};
+
 const BASE_URL = "https://api.poe2scout.com/api";
 export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
   "currency",
@@ -167,6 +173,27 @@ function cleanOptionalNumber(value: unknown): { skipped: number; value?: number 
 
 function normalizedNonNegativeNumber(value: unknown): { skipped: number; value?: number } {
   return cleanOptionalNumber(value);
+}
+
+function requiredPositiveNumber(value: unknown): { skipped: number; value?: number } {
+  if (value === undefined || value === null) {
+    return { skipped: 1 };
+  }
+  if (typeof value === "string" && !value.trim()) {
+    return { skipped: 1 };
+  }
+  const normalized = Number(value);
+  return Number.isFinite(normalized) && normalized > 0 ? { skipped: 0, value: normalized } : { skipped: 1 };
+}
+
+function normalizedPairRates(pair: ScoutSnapshotPair): ScoutPairRates {
+  const onePrice = requiredPositiveNumber(pair.CurrencyOneData?.RelativePrice);
+  const twoPrice = requiredPositiveNumber(pair.CurrencyTwoData?.RelativePrice);
+  return {
+    onePriceEx: onePrice.value,
+    skippedFields: onePrice.skipped + twoPrice.skipped,
+    twoPriceEx: twoPrice.value,
+  };
 }
 
 function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: number; stock?: number; volume?: number } {
@@ -444,17 +471,16 @@ function toUniqueSnapshot(
 
 function edgeFromPair(
   pair: ScoutSnapshotPair,
+  rates: ScoutPairRates,
   context: SourceContext,
   capturedAt: string,
   direction: "one-to-two" | "two-to-one",
 ): { edge: ExchangeRateEdge; skippedLiquidityFields: number } | null {
   const from = direction === "one-to-two" ? pair.CurrencyOne : pair.CurrencyTwo;
   const to = direction === "one-to-two" ? pair.CurrencyTwo : pair.CurrencyOne;
-  const fromData = direction === "one-to-two" ? pair.CurrencyOneData : pair.CurrencyTwoData;
-  const toData = direction === "one-to-two" ? pair.CurrencyTwoData : pair.CurrencyOneData;
-  const fromPriceEx = Number(fromData?.RelativePrice);
-  const toPriceEx = Number(toData?.RelativePrice);
-  if (!from || !to || !Number.isFinite(fromPriceEx) || !Number.isFinite(toPriceEx) || fromPriceEx <= 0 || toPriceEx <= 0) {
+  const fromPriceEx = direction === "one-to-two" ? rates.onePriceEx : rates.twoPriceEx;
+  const toPriceEx = direction === "one-to-two" ? rates.twoPriceEx : rates.onePriceEx;
+  if (!from || !to || fromPriceEx === undefined || toPriceEx === undefined) {
     return null;
   }
   const fromMetadata = normalizeItemMetadata(from, "currency");
@@ -580,6 +606,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     let skippedHistoryPoints = 0;
     let skippedMetadataFields = 0;
     let skippedQuantityFields = 0;
+    let skippedExchangeRateFields = 0;
     let skippedExchangeLiquidityFields = 0;
     let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
@@ -681,8 +708,10 @@ export const poe2ScoutAdapter: SourceAdapter = {
         .sort((a, b) => (normalizedPairLiquidity(b).volume ?? 0) - (normalizedPairLiquidity(a).volume ?? 0))
         .slice(0, 700);
       for (const pair of topPairs) {
-        const forward = edgeFromPair(pair, context, context.capturedAt, "one-to-two");
-        const reverse = edgeFromPair(pair, context, context.capturedAt, "two-to-one");
+        const rates = normalizedPairRates(pair);
+        skippedExchangeRateFields += rates.skippedFields;
+        const forward = edgeFromPair(pair, rates, context, context.capturedAt, "one-to-two");
+        const reverse = edgeFromPair(pair, rates, context, context.capturedAt, "two-to-one");
         if (forward) {
           exchangeEdges.push(forward.edge);
         }
@@ -714,6 +743,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     }
     if (skippedQuantityFields > 0) {
       notes.push(`POE2 Scout ignored ${skippedQuantityFields} item quantity fields with invalid or negative current quantity values.`);
+    }
+    if (skippedExchangeRateFields > 0) {
+      notes.push(`POE2 Scout skipped ${skippedExchangeRateFields} snapshot pair rate fields with missing, blank, invalid, or non-positive relative prices.`);
     }
     if (skippedExchangeLiquidityFields > 0) {
       notes.push(`POE2 Scout ignored ${skippedExchangeLiquidityFields} exchange liquidity fields with invalid or negative volume or stock values.`);
