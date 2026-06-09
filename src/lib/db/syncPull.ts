@@ -27,6 +27,8 @@ export type SyncPullComparisonStatus =
   | "row_count_delta"
   | "snapshot_mismatch";
 
+export type SyncPullRecommendedAction = "none" | "merge" | "skip" | "investigate";
+
 export type SyncPullRowDeltas = {
   marketSnapshots: number;
   exchangePairs: number;
@@ -37,6 +39,9 @@ export type SyncPullRowDeltas = {
 
 export type SyncPullComparison = {
   status: SyncPullComparisonStatus;
+  recommendedAction: SyncPullRecommendedAction;
+  recommendedWriteMode: SyncPullWriteMode | null;
+  recommendation: string;
   localLatestSnapshotHour: string | null;
   pulledLatestSnapshotHour: string | null;
   latestSnapshotDeltaMinutes: number | null;
@@ -77,6 +82,42 @@ function hasRowDelta(deltas: SyncPullRowDeltas): boolean {
   return Object.values(deltas).some((delta) => delta !== 0);
 }
 
+function syncPullRecommendation(status: SyncPullComparisonStatus): Pick<SyncPullComparison, "recommendedAction" | "recommendedWriteMode" | "recommendation"> {
+  if (status === "pulled_ahead") {
+    return {
+      recommendedAction: "merge",
+      recommendedWriteMode: "merge",
+      recommendation: "Use sync pull --write --merge to add newer warehouse windows while preserving local-only cache rows.",
+    };
+  }
+  if (status === "local_ahead") {
+    return {
+      recommendedAction: "skip",
+      recommendedWriteMode: null,
+      recommendation: "Do not replace the local cache from this pull; verify cloud ingestion because the local cache is newer than the warehouse.",
+    };
+  }
+  if (status === "row_count_delta") {
+    return {
+      recommendedAction: "merge",
+      recommendedWriteMode: "merge",
+      recommendation: "Use sync pull --write --merge instead of replacement, then rerun data audit to verify row counts and hashes.",
+    };
+  }
+  if (status === "snapshot_mismatch") {
+    return {
+      recommendedAction: "investigate",
+      recommendedWriteMode: null,
+      recommendation: "Do not write automatically; audit the matching snapshot hour before choosing a bounded merge or replacement.",
+    };
+  }
+  return {
+    recommendedAction: "none",
+    recommendedWriteMode: null,
+    recommendation: "No local cache write is recommended; pulled warehouse audit already matches the local cache.",
+  };
+}
+
 export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMarketAudit): SyncPullComparison {
   const localLatestSnapshotHour = latestHour(local);
   const pulledLatestSnapshotHour = latestHour(pulled);
@@ -112,9 +153,11 @@ export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMark
           : latestSnapshotHashMatches === false
             ? "snapshot_mismatch"
             : "in_sync";
+  const recommendation = syncPullRecommendation(status);
 
   return {
     status,
+    ...recommendation,
     localLatestSnapshotHour,
     pulledLatestSnapshotHour,
     latestSnapshotDeltaMinutes,

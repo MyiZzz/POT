@@ -812,6 +812,8 @@ describe("Postgres warehouse foundation", () => {
     expect(result.localBeforeAudit?.latestSnapshotHash).toBe(auditLocalMarketState(fixtureMarketState).latestSnapshotHash);
     expect(result.comparison).toMatchObject({
       status: "in_sync",
+      recommendedAction: "none",
+      recommendedWriteMode: null,
       latestSnapshotDeltaMinutes: 0,
       latestSnapshotHashMatches: true,
       rowDeltas: {
@@ -876,6 +878,8 @@ describe("Postgres warehouse foundation", () => {
       writeMode: "merge",
       comparison: {
         status: "pulled_ahead",
+        recommendedAction: "merge",
+        recommendedWriteMode: "merge",
         latestSnapshotDeltaMinutes: 60,
       },
       mergedAudit: {
@@ -904,6 +908,8 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(result.comparison).toMatchObject({
       status: "pulled_ahead",
+      recommendedAction: "merge",
+      recommendedWriteMode: "merge",
       localLatestSnapshotHour: localLatest,
       pulledLatestSnapshotHour: pulledHour,
       latestSnapshotDeltaMinutes: 60,
@@ -950,9 +956,17 @@ describe("Postgres warehouse foundation", () => {
       ...localAudit,
       latestSnapshotHash: "different",
     });
+    const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];
+    const previousHour = new Date(Date.parse(localLatest) - 60 * 60 * 1000).toISOString();
+    const localAhead = compareSyncPullAudits(localAudit, {
+      ...localAudit,
+      snapshotHours: [previousHour],
+    });
 
     expect(rowDelta).toMatchObject({
       status: "row_count_delta",
+      recommendedAction: "merge",
+      recommendedWriteMode: "merge",
       rowDeltas: {
         marketSnapshots: 1,
         exchangePairs: 0,
@@ -963,7 +977,15 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(hashDelta).toMatchObject({
       status: "snapshot_mismatch",
+      recommendedAction: "investigate",
+      recommendedWriteMode: null,
       latestSnapshotHashMatches: false,
+    });
+    expect(localAhead).toMatchObject({
+      status: "local_ahead",
+      recommendedAction: "skip",
+      recommendedWriteMode: null,
+      latestSnapshotDeltaMinutes: -60,
     });
   });
 

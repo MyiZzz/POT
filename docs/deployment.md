@@ -49,9 +49,12 @@ npm run cli -- db status
 npm run cli -- db migrate
 npm run cli -- data refresh --persist-postgres
 npm run cli -- data audit --remote --local
+npm run cli -- sync pull --from remote --format markdown
 ```
 
 If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, latest snapshot hash, and repeated idempotent refreshes have been verified against the actual cloud database.
+
+Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 
 The public operational status endpoint is:
 
