@@ -637,6 +637,112 @@ describe("source registry", () => {
     expect(result.notes).toContain("POE2 Scout collapsed 1 duplicate unique category ApiId values.");
   });
 
+  it("reports POE2Scout history field drift without dropping valid history points", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: "1.25", Quantity: "32" },
+                { Time: "2026-06-09T01:00:00.000Z", Price: 1.5, Quantity: "not-a-number" },
+                null,
+                "not-a-history-object",
+                { Price: 1.75, Quantity: 20 },
+                { Time: "2026-06-09T02:00:00.000Z", Price: 0, Quantity: 20 },
+                { Time: "not-a-date", Price: 2, Quantity: 20 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: 18,
+              CurrentQuantity: 3,
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: 18, Quantity: 3 },
+                { Time: "2026-06-09T01:00:00.000Z", Price: -1, Quantity: 3 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([]);
+      }
+
+      throw new Error(`Unexpected POE2Scout history drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T07:00:00.000Z",
+    });
+    const currency = result.snapshots.find((snapshot) => snapshot.assetId === "exalted-orb");
+    const unique = result.snapshots.find((snapshot) => snapshot.assetId === "unique-3000");
+
+    expect(result.health.status).toBe("degraded");
+    expect(currency?.history).toEqual([
+      { time: "2026-06-09T00:00:00.000Z", priceEx: 1.25, quantity: 32 },
+      { time: "2026-06-09T01:00:00.000Z", priceEx: 1.5, quantity: undefined },
+    ]);
+    expect(unique?.history).toEqual([
+      { time: "2026-06-09T00:00:00.000Z", priceEx: 18, quantity: 3 },
+    ]);
+    expect(result.notes).toContain("POE2 Scout skipped 6 history points with missing times, invalid times, or non-positive prices.");
+  });
+
   it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);

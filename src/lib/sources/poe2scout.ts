@@ -1,6 +1,6 @@
 import type { SourceAdapter, SourceContext, SourceRefreshResult } from "@/lib/sources/SourceAdapter";
 import { excerptJson, fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
-import type { ExchangeRateEdge, MarketSnapshot, RawSample, SourceHealth } from "@/lib/types";
+import type { ExchangeRateEdge, MarketSnapshot, PricePoint, RawSample, SourceHealth } from "@/lib/types";
 
 type ScoutLeague = {
   Value: string;
@@ -36,6 +36,12 @@ type ScoutCategoryListResponse = {
   UniqueCategories?: ScoutCategoryRef[];
 };
 
+type ScoutPriceLog = {
+  Price?: unknown;
+  Time?: unknown;
+  Quantity?: unknown;
+};
+
 type ScoutCurrencyItem = {
   CurrencyItemId: number;
   ItemId: number;
@@ -47,7 +53,7 @@ type ScoutCurrencyItem = {
   ItemMetadata?: ScoutItemMetadata;
   CurrentPrice?: number;
   CurrentQuantity?: number;
-  PriceLogs?: { Price: number; Time: string; Quantity?: number }[];
+  PriceLogs?: unknown[];
 };
 
 type ScoutUniqueItem = {
@@ -62,7 +68,7 @@ type ScoutUniqueItem = {
   IsChanceable?: boolean | null;
   CurrentPrice?: number | null;
   CurrentQuantity?: number | null;
-  PriceLogs?: { Price: number; Time: string; Quantity?: number }[];
+  PriceLogs?: unknown[];
 };
 
 type ScoutItemMetadata = {
@@ -192,6 +198,37 @@ function categoryApiIds(categories?: ScoutCategoryRef[]): { ignored: number; dup
   };
 }
 
+function normalizePriceHistory(logs?: unknown[]): { history?: PricePoint[]; skipped: number } {
+  if (!logs?.length) {
+    return { skipped: 0 };
+  }
+  const history: PricePoint[] = [];
+  let skipped = 0;
+  for (const point of logs) {
+    if (!point || typeof point !== "object") {
+      skipped += 1;
+      continue;
+    }
+    const log = point as ScoutPriceLog;
+    const time = cleanString(log.Time);
+    const priceEx = Number(log.Price);
+    if (!time || Number.isNaN(Date.parse(time)) || !Number.isFinite(priceEx) || priceEx <= 0) {
+      skipped += 1;
+      continue;
+    }
+    const quantity = Number(log.Quantity);
+    history.push({
+      time,
+      priceEx,
+      quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : undefined,
+    });
+  }
+  return {
+    history: history.length ? history : undefined,
+    skipped,
+  };
+}
+
 export function poe2ScoutCurrencyCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
   const categories = categoryApiIds(response?.CurrencyCategories).values;
   return categories.length ? categories : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES];
@@ -207,52 +244,52 @@ function toSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): MarketSnapshot | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
   const quantity = Number(item.CurrentQuantity ?? 0);
   const iconUrl = itemIconUrl(item);
+  const history = normalizePriceHistory(item.PriceLogs);
   return {
-    sourceId: "poe2scout",
-    league: context.league,
-    realm: context.realm,
-    capturedAt,
-    assetId: item.ApiId,
-    assetName: item.Text,
-    category: item.CategoryApiId,
-    subcategory: cleanString(item.ItemMetadata?.base_type),
-    iconUrl,
-    metadata: itemMetadata(item, "currency"),
-    priceEx,
-    priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
-    priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
-    volume24h: quantity > 0 ? quantity * priceEx : undefined,
-    supply: quantity || undefined,
-    demand: quantity ? Math.round(quantity * 0.7) : undefined,
-    confidence: Math.max(0.15, Math.min(1, 0.28 + Math.log10(quantity + 1) / 3)),
-    sourcePriceFields: {
-      CurrentPrice: priceEx,
-      CurrentQuantity: quantity,
-      CurrencyItemId: item.CurrencyItemId,
-      ItemId: item.ItemId,
-      CurrencyCategoryId: item.CurrencyCategoryId ?? null,
+    snapshot: {
+      sourceId: "poe2scout",
+      league: context.league,
+      realm: context.realm,
+      capturedAt,
+      assetId: item.ApiId,
+      assetName: item.Text,
+      category: item.CategoryApiId,
+      subcategory: cleanString(item.ItemMetadata?.base_type),
+      iconUrl,
+      metadata: itemMetadata(item, "currency"),
+      priceEx,
+      priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
+      priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
+      volume24h: quantity > 0 ? quantity * priceEx : undefined,
+      supply: quantity || undefined,
+      demand: quantity ? Math.round(quantity * 0.7) : undefined,
+      confidence: Math.max(0.15, Math.min(1, 0.28 + Math.log10(quantity + 1) / 3)),
+      sourcePriceFields: {
+        CurrentPrice: priceEx,
+        CurrentQuantity: quantity,
+        CurrencyItemId: item.CurrencyItemId,
+        ItemId: item.ItemId,
+        CurrencyCategoryId: item.CurrencyCategoryId ?? null,
+      },
+      rawExcerpt: excerptJson({
+        ApiId: item.ApiId,
+        Text: item.Text,
+        CategoryApiId: item.CategoryApiId,
+        CurrencyCategoryId: item.CurrencyCategoryId,
+        IconUrl: iconUrl,
+        CurrentPrice: item.CurrentPrice,
+        CurrentQuantity: item.CurrentQuantity,
+      }),
+      history: history.history,
     },
-    rawExcerpt: excerptJson({
-      ApiId: item.ApiId,
-      Text: item.Text,
-      CategoryApiId: item.CategoryApiId,
-      CurrencyCategoryId: item.CurrencyCategoryId,
-      IconUrl: iconUrl,
-      CurrentPrice: item.CurrentPrice,
-      CurrentQuantity: item.CurrentQuantity,
-    }),
-    history: item.PriceLogs?.filter((point) => point && Number.isFinite(Number(point.Price))).map((point) => ({
-      time: point.Time,
-      priceEx: Number(point.Price),
-      quantity: point.Quantity,
-    })),
+    skippedHistoryPoints: history.skipped,
   };
 }
 
@@ -262,54 +299,54 @@ function toUniqueSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): MarketSnapshot | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
   const quantity = Number(item.CurrentQuantity ?? 0);
   const iconUrl = itemIconUrl(item);
+  const history = normalizePriceHistory(item.PriceLogs);
   return {
-    sourceId: "poe2scout",
-    league: context.league,
-    realm: context.realm,
-    capturedAt,
-    assetId: `unique-${item.ItemId}`,
-    assetName: item.Text,
-    category: item.CategoryApiId,
-    subcategory: cleanString(item.Type) ?? cleanString(item.ItemMetadata?.base_type),
-    iconUrl,
-    metadata: itemMetadata(item, "unique"),
-    priceEx,
-    priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
-    priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
-    volume24h: quantity > 0 ? quantity * priceEx : undefined,
-    supply: quantity || undefined,
-    demand: quantity ? Math.round(quantity * 0.55) : undefined,
-    confidence: Math.max(0.12, Math.min(0.92, 0.22 + Math.log10(quantity + 1) / 3.4)),
-    sourcePriceFields: {
-      CurrentPrice: priceEx,
-      CurrentQuantity: quantity,
-      UniqueItemId: item.UniqueItemId,
-      ItemId: item.ItemId,
-      IsChanceable: item.IsChanceable === undefined ? null : String(Boolean(item.IsChanceable)),
+    snapshot: {
+      sourceId: "poe2scout",
+      league: context.league,
+      realm: context.realm,
+      capturedAt,
+      assetId: `unique-${item.ItemId}`,
+      assetName: item.Text,
+      category: item.CategoryApiId,
+      subcategory: cleanString(item.Type) ?? cleanString(item.ItemMetadata?.base_type),
+      iconUrl,
+      metadata: itemMetadata(item, "unique"),
+      priceEx,
+      priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
+      priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
+      volume24h: quantity > 0 ? quantity * priceEx : undefined,
+      supply: quantity || undefined,
+      demand: quantity ? Math.round(quantity * 0.55) : undefined,
+      confidence: Math.max(0.12, Math.min(0.92, 0.22 + Math.log10(quantity + 1) / 3.4)),
+      sourcePriceFields: {
+        CurrentPrice: priceEx,
+        CurrentQuantity: quantity,
+        UniqueItemId: item.UniqueItemId,
+        ItemId: item.ItemId,
+        IsChanceable: item.IsChanceable === undefined ? null : String(Boolean(item.IsChanceable)),
+      },
+      rawExcerpt: excerptJson({
+        UniqueItemId: item.UniqueItemId,
+        ItemId: item.ItemId,
+        Text: item.Text,
+        Name: item.Name,
+        Type: item.Type,
+        CategoryApiId: item.CategoryApiId,
+        IconUrl: iconUrl,
+        CurrentPrice: item.CurrentPrice,
+        CurrentQuantity: item.CurrentQuantity,
+      }),
+      history: history.history,
     },
-    rawExcerpt: excerptJson({
-      UniqueItemId: item.UniqueItemId,
-      ItemId: item.ItemId,
-      Text: item.Text,
-      Name: item.Name,
-      Type: item.Type,
-      CategoryApiId: item.CategoryApiId,
-      IconUrl: iconUrl,
-      CurrentPrice: item.CurrentPrice,
-      CurrentQuantity: item.CurrentQuantity,
-    }),
-    history: item.PriceLogs?.filter((point) => point && Number.isFinite(Number(point.Price))).map((point) => ({
-      time: point.Time,
-      priceEx: Number(point.Price),
-      quantity: point.Quantity,
-    })),
+    skippedHistoryPoints: history.skipped,
   };
 }
 
@@ -442,6 +479,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     const notes: string[] = [];
     let skippedCurrencyItems = 0;
     let skippedUniqueItems = 0;
+    let skippedHistoryPoints = 0;
     let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
     if (leagueInfo.sample) {
@@ -489,7 +527,8 @@ export const poe2ScoutAdapter: SourceAdapter = {
             leagueInfo.league.ChaosDivinePrice,
           );
           if (normalized) {
-            snapshots.push(normalized);
+            snapshots.push(normalized.snapshot);
+            skippedHistoryPoints += normalized.skippedHistoryPoints;
           } else {
             skippedCurrencyItems += 1;
           }
@@ -519,7 +558,8 @@ export const poe2ScoutAdapter: SourceAdapter = {
             leagueInfo.league.ChaosDivinePrice,
           );
           if (normalized) {
-            snapshots.push(normalized);
+            snapshots.push(normalized.snapshot);
+            skippedHistoryPoints += normalized.skippedHistoryPoints;
           } else {
             skippedUniqueItems += 1;
           }
@@ -557,6 +597,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     }
     if (skippedUniqueItems > 0) {
       notes.push(`POE2 Scout skipped ${skippedUniqueItems} unique items with missing or non-positive prices.`);
+    }
+    if (skippedHistoryPoints > 0) {
+      notes.push(`POE2 Scout skipped ${skippedHistoryPoints} history points with missing times, invalid times, or non-positive prices.`);
     }
     if (skippedSnapshotPairs > 0) {
       notes.push(`POE2 Scout skipped ${skippedSnapshotPairs} snapshot pairs with missing currencies or invalid relative prices.`);
