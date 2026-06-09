@@ -1,0 +1,291 @@
+import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
+import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import type { PublicCronReadiness } from "@/lib/ingestion/status";
+import type { SourceHealth } from "@/lib/types";
+
+export type Phase1VerificationStatus = "pass" | "warning" | "blocked";
+
+export type Phase1VerificationCheck = {
+  id: string;
+  label: string;
+  status: Phase1VerificationStatus;
+  summary: string;
+  evidence: string[];
+  actionItems: string[];
+};
+
+export type Phase1VerificationReport = {
+  generatedAt: string;
+  league: string;
+  realm: string;
+  ok: boolean;
+  summary: {
+    pass: number;
+    warning: number;
+    blocked: number;
+  };
+  checks: Phase1VerificationCheck[];
+  sourceHealth: SourceHealth[];
+  ingestionDryRun: IngestionDryRunSummary;
+  migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
+  audit: DataAuditResult;
+  cron: PublicCronReadiness;
+  notes: string[];
+};
+
+export type Phase1VerificationInput = {
+  generatedAt: string;
+  sourceHealth: SourceHealth[];
+  ingestionDryRun: IngestionDryRunSummary;
+  migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
+  audit: DataAuditResult;
+  cron: PublicCronReadiness;
+};
+
+function check(status: Phase1VerificationStatus, value: Omit<Phase1VerificationCheck, "status">): Phase1VerificationCheck {
+  return { status, ...value };
+}
+
+function sourceValidationCheck(sourceHealth: SourceHealth[]): Phase1VerificationCheck {
+  const down = sourceHealth.filter((source) => source.status === "down");
+  if (sourceHealth.length === 0) {
+    return check("blocked", {
+      id: "source_validation",
+      label: "Source validation",
+      summary: "No source validation rows were returned.",
+      evidence: [],
+      actionItems: ["Run npm run cli -- sources validate and inspect adapter errors."],
+    });
+  }
+  return check(down.length ? "warning" : "pass", {
+    id: "source_validation",
+    label: "Source validation",
+    summary: down.length ? `${down.length} source validation row(s) are down.` : "Source validation returned adapter health rows.",
+    evidence: sourceHealth.map((source) => `${source.sourceId}: ${source.status}`),
+    actionItems: down.map((source) => `Inspect ${source.sourceId}: ${source.errorMessage ?? "no error message"}`),
+  });
+}
+
+function ingestionDryRunCheck(dryRun: IngestionDryRunSummary): Phase1VerificationCheck {
+  const ok =
+    dryRun.dryRun &&
+    !dryRun.localCacheWritten &&
+    !dryRun.postgresWritten &&
+    dryRun.audit.assets > 0 &&
+    dryRun.audit.marketSnapshots > 0 &&
+    dryRun.audit.exchangePairs > 0 &&
+    dryRun.audit.rawSamples > 0 &&
+    dryRun.audit.latestSnapshotHash !== null;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "ingestion_dry_run",
+    label: "Ingestion dry run",
+    summary: ok ? "Dry run produced market, exchange, raw sample, and hash evidence without writing." : "Dry run evidence is incomplete.",
+    evidence: [
+      `assets: ${dryRun.audit.assets}`,
+      `market snapshots: ${dryRun.audit.marketSnapshots}`,
+      `exchange pairs: ${dryRun.audit.exchangePairs}`,
+      `raw samples: ${dryRun.audit.rawSamples}`,
+      `latest snapshot hash: ${dryRun.audit.latestSnapshotHash ?? "none"}`,
+      `local cache written: ${dryRun.localCacheWritten ? "yes" : "no"}`,
+      `Postgres written: ${dryRun.postgresWritten ? "yes" : "no"}`,
+    ],
+    actionItems: ok ? [] : ["Run npm run cli -- data refresh --dry-run --format json and inspect source notes."],
+  });
+}
+
+function migrationDryRunCheck(target: DatabaseTarget, result: MigrationDryRunResult): Phase1VerificationCheck {
+  const ok = result.dryRun && !result.connectionRequired && result.migrations.length > 0;
+  return check(ok ? "pass" : "blocked", {
+    id: `${target}_migration_dry_run`,
+    label: `${target === "remote" ? "Remote" : "Local"} migration dry run`,
+    summary: ok ? `${result.migrations.length} migration(s) are available without requiring a connection.` : "Migration dry run plan is incomplete.",
+    evidence: [
+      `env var: ${result.envVar}`,
+      `configured: ${result.configured ? "yes" : "no"}`,
+      `connection required: ${result.connectionRequired ? "yes" : "no"}`,
+      `migrations: ${result.migrations.map((migration) => migration.id).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [`Run npm run cli -- db migrate --dry-run${target === "local" ? " --local" : ""}.`],
+  });
+}
+
+function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationCheck[] {
+  const audit = dryRun.audit;
+  return [
+    check(audit.marketSnapshots > 0 && audit.exchangePairs > 0 && audit.itemHistory > 0 && audit.dailyMarketStats > 0 ? "pass" : "blocked", {
+      id: "row_count_audit",
+      label: "Row count audit",
+      summary: "Local dry-run audit reports row counts for Phase 1 tables.",
+      evidence: [
+        `market snapshots: ${audit.marketSnapshots}`,
+        `exchange pairs: ${audit.exchangePairs}`,
+        `item history rows: ${audit.itemHistory}`,
+        `daily market stats: ${audit.dailyMarketStats}`,
+      ],
+      actionItems: audit.marketSnapshots > 0 ? [] : ["Refresh source data and inspect adapter failures."],
+    }),
+    check(audit.snapshotHours.length > 0 && audit.latestSnapshotHash !== null ? "pass" : "blocked", {
+      id: "latest_snapshot_audit",
+      label: "Latest snapshot audit",
+      summary: "Dry-run audit includes a latest snapshot hour and deterministic hash.",
+      evidence: [
+        `snapshot hours: ${audit.snapshotHours.join(", ") || "none"}`,
+        `latest snapshot hash: ${audit.latestSnapshotHash ?? "none"}`,
+      ],
+      actionItems: audit.latestSnapshotHash ? [] : ["Inspect market snapshot and exchange pair rows for hashable latest-hour data."],
+    }),
+    check(audit.rawSamples > 0 ? "pass" : "blocked", {
+      id: "raw_sample_audit",
+      label: "Raw sample audit",
+      summary: "Dry-run audit includes raw source samples.",
+      evidence: [`raw samples: ${audit.rawSamples}`],
+      actionItems: audit.rawSamples > 0 ? [] : ["Inspect SourceAdapter.refresh rawSamples output."],
+    }),
+  ];
+}
+
+function comparisonFor(audit: DataAuditResult, target: DatabaseTarget): RemoteDataComparison | null {
+  return audit.databaseTargets?.[target]?.comparison ?? null;
+}
+
+function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison | null): Phase1VerificationCheck {
+  if (!comparison) {
+    return check("blocked", {
+      id: `${target}_sync_audit`,
+      label: `${target === "remote" ? "Remote" : "Local"} sync audit`,
+      summary: "No sync comparison was produced.",
+      evidence: [],
+      actionItems: [`Run npm run cli -- data audit --${target} --format json.`],
+    });
+  }
+  const blockedStatuses = new Set(["not_configured", "unreachable", "schema_incomplete", "empty_remote"]);
+  const status = comparison.status === "in_sync" ? "pass" : blockedStatuses.has(comparison.status) ? "blocked" : "warning";
+  return check(status, {
+    id: `${target}_sync_audit`,
+    label: `${target === "remote" ? "Remote" : "Local"} sync audit`,
+    summary: `Sync comparison status is ${comparison.status}.`,
+    evidence: [
+      `local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
+      `warehouse latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
+      `latest snapshot hash matches: ${
+        comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"
+      }`,
+    ],
+    actionItems: comparison.actionItems,
+  });
+}
+
+function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1VerificationCheck {
+  const statuses = Object.values(dryRun.audit.sourceStatuses);
+  const degraded = statuses.filter((status) => status === "degraded" || status === "down" || status === "disabled").length;
+  const ok = dryRun.audit.marketSnapshots > 0 && dryRun.audit.rawSamples > 0;
+  return check(ok ? "pass" : "blocked", {
+    id: "degraded_source_handling",
+    label: "Degraded source handling",
+    summary: degraded
+      ? `Dry run remained usable with ${degraded} degraded/down/disabled source status row(s).`
+      : "Dry run remained usable; no degraded source status rows were present.",
+    evidence: Object.entries(dryRun.audit.sourceStatuses).map(([sourceId, status]) => `${sourceId}: ${status}`),
+    actionItems: ok ? [] : ["Inspect dry-run notes and source validation output for source fallback failures."],
+  });
+}
+
+function cronReadinessCheck(cron: PublicCronReadiness): Phase1VerificationCheck {
+  return check(cron.productionReady ? "pass" : "blocked", {
+    id: "cron_readiness",
+    label: "Protected hourly cron readiness",
+    summary: cron.productionReady ? "Protected hourly cron is production ready." : "Protected hourly cron still has missing requirements.",
+    evidence: [
+      `route: ${cron.route}`,
+      `schedule: ${cron.schedule}`,
+      `target schedule: ${cron.targetSchedule}`,
+      `fallback schedule: ${cron.fallbackScheduler.schedule}`,
+      `missing requirements: ${cron.missingRequirements.join(", ") || "none"}`,
+    ],
+    actionItems: cron.actionItems,
+  });
+}
+
+function unitTestEvidenceCheck(): Phase1VerificationCheck {
+  return check("warning", {
+    id: "idempotent_upsert_test",
+    label: "Idempotent upsert test",
+    summary: "This report does not execute the unit suite; run npm test to prove idempotent upsert coverage in the current worktree.",
+    evidence: [
+      "tests/unit/db.test.ts covers idempotent mutation clients, repeated persistence, raw sample conflict handling, and sync pull merge behavior.",
+    ],
+    actionItems: ["Run npm.cmd test -- tests/unit/db.test.ts before checkpointing Phase 1 changes."],
+  });
+}
+
+export function buildPhase1VerificationReport(input: Phase1VerificationInput): Phase1VerificationReport {
+  const checks = [
+    sourceValidationCheck(input.sourceHealth),
+    ingestionDryRunCheck(input.ingestionDryRun),
+    migrationDryRunCheck("remote", input.migrationDryRuns.remote),
+    migrationDryRunCheck("local", input.migrationDryRuns.local),
+    ...localAuditChecks(input.ingestionDryRun),
+    syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
+    syncAuditCheck("local", comparisonFor(input.audit, "local")),
+    degradedSourceHandlingCheck(input.ingestionDryRun),
+    cronReadinessCheck(input.cron),
+    unitTestEvidenceCheck(),
+  ];
+  const summary = {
+    pass: checks.filter((item) => item.status === "pass").length,
+    warning: checks.filter((item) => item.status === "warning").length,
+    blocked: checks.filter((item) => item.status === "blocked").length,
+  };
+
+  return {
+    generatedAt: input.generatedAt,
+    league: input.ingestionDryRun.league,
+    realm: input.ingestionDryRun.realm,
+    ok: summary.blocked === 0,
+    summary,
+    checks,
+    sourceHealth: input.sourceHealth,
+    ingestionDryRun: input.ingestionDryRun,
+    migrationDryRuns: input.migrationDryRuns,
+    audit: input.audit,
+    cron: input.cron,
+    notes: [
+      "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",
+      "Database connection and hourly Vercel Cron checks remain blocked until the required environment and plan are available.",
+    ],
+  };
+}
+
+export function phase1VerificationMarkdown(report: Phase1VerificationReport): string {
+  const checkLines = report.checks.flatMap((item) => [
+    "",
+    `## ${item.label}`,
+    "",
+    `- id: ${item.id}`,
+    `- status: ${item.status}`,
+    `- summary: ${item.summary}`,
+    "",
+    "### Evidence",
+    ...(item.evidence.length ? item.evidence.map((entry) => `- ${entry}`) : ["- none"]),
+    "",
+    "### Action Items",
+    ...(item.actionItems.length ? item.actionItems.map((entry) => `- ${entry}`) : ["- none"]),
+  ]);
+
+  return [
+    "# Phase 1 Verification",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- league: ${report.league}`,
+    `- realm: ${report.realm}`,
+    `- ok: ${report.ok ? "yes" : "no"}`,
+    `- passed: ${report.summary.pass}`,
+    `- warnings: ${report.summary.warning}`,
+    `- blocked: ${report.summary.blocked}`,
+    "",
+    "## Notes",
+    ...report.notes.map((note) => `- ${note}`),
+    ...checkLines,
+  ].join("\n");
+}

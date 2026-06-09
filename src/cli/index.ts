@@ -32,6 +32,8 @@ import {
   type PersistStrategyScanResult,
 } from "@/lib/db";
 import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
+import { buildCronReadiness } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
@@ -796,6 +798,31 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "phase" && action === "verify") {
+    const [sourceHealth, dryRunState, cachedState, remoteDatabase] = await Promise.all([
+      validateSources(league, realm),
+      refreshMarketData({ league, realm, allowFixtureFallback: true }),
+      loadMarketState(true),
+      getDatabaseStatus("remote"),
+    ]);
+    const report = buildPhase1VerificationReport({
+      generatedAt: new Date().toISOString(),
+      sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(dryRunState),
+      migrationDryRuns: {
+        remote: buildMigrationDryRun("remote"),
+        local: buildMigrationDryRun("local"),
+      },
+      audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    print(format === "json" ? toJson(report) : phase1VerificationMarkdown(report));
+    if (hasFlag(args, "--strict") && !report.ok) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (group === "report" && action === "graph-audit") {
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
@@ -869,6 +896,7 @@ Usage:
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
+  npm run cli -- phase verify [--strict] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json

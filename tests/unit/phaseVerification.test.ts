@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
+import { buildMigrationPlan, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
+import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
+import { buildCronReadiness } from "@/lib/ingestion/status";
+
+function databaseStatus(target: "remote" | "local"): DatabaseStatus {
+  return {
+    target,
+    envVar: target === "remote" ? "DATABASE_URL" : "POT_LOCAL_DATABASE_URL",
+    configured: false,
+    maskedUrl: null,
+    connected: false,
+    migrations: buildMigrationPlan(new Set()),
+    overview: null,
+  };
+}
+
+function migrationDryRun(target: "remote" | "local"): MigrationDryRunResult {
+  return {
+    dryRun: true,
+    target,
+    envVar: target === "remote" ? "DATABASE_URL" : "POT_LOCAL_DATABASE_URL",
+    configured: false,
+    maskedUrl: null,
+    connectionRequired: false,
+    appliedStateKnown: false,
+    migrations: [
+      { id: "0001_postgres_foundation", title: "Postgres market warehouse foundation", sql: "create table assets();" },
+    ],
+  };
+}
+
+describe("Phase 1 verification report", () => {
+  it("reports local evidence while keeping missing warehouse requirements blocked", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-09T00:00:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "row_count_audit")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "latest_snapshot_audit")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "remote_sync_audit")).toMatchObject({ status: "blocked" });
+    expect(report.checks.find((check) => check.id === "local_sync_audit")).toMatchObject({ status: "blocked" });
+    expect(report.checks.find((check) => check.id === "cron_readiness")?.actionItems).toContain(
+      "Set DATABASE_URL in the Vercel production environment.",
+    );
+    expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
+  });
+});
