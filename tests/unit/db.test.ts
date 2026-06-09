@@ -110,6 +110,7 @@ class WarehouseReadClient implements Queryable {
     }
     if (sql.includes("FROM market_snapshots_hourly m")) {
       const rows = marketSnapshotRowsFromState(fixtureMarketState).map((row) => ({
+        rawJson: { ...row.rawJson },
         source_id: row.sourceId,
         league: row.league,
         realm: row.realm,
@@ -128,7 +129,13 @@ class WarehouseReadClient implements Queryable {
         demand: row.demand,
         confidence: row.confidence,
         raw_json: row.rawJson,
-      }));
+      })).map(({ rawJson, ...row }) => {
+        delete rawJson.history;
+        return {
+          ...row,
+          raw_json: rawJson,
+        };
+      });
       return { rows: rows as T[], rowCount: rows.length };
     }
     if (sql.includes("FROM exchange_pairs_hourly e")) {
@@ -170,6 +177,19 @@ class WarehouseReadClient implements Queryable {
         sample_item_count: row.sampleItemCount,
         endpoint: row.endpoint ?? null,
         error_message: row.errorMessage ?? null,
+      }));
+      return { rows: rows as T[], rowCount: rows.length };
+    }
+    if (sql.includes("FROM item_history_hourly")) {
+      const rows = itemHistoryRowsFromState(fixtureMarketState).map((row) => ({
+        source_id: row.sourceId,
+        league: row.league,
+        realm: row.realm,
+        asset_id: row.assetId,
+        snapshot_hour: row.snapshotHour,
+        price_ex: row.priceEx,
+        quantity: row.quantity,
+        raw_json: row.rawJson,
       }));
       return { rows: rows as T[], rowCount: rows.length };
     }
@@ -637,6 +657,7 @@ describe("Postgres warehouse foundation", () => {
     expect(state.exchangeEdges.length).toBe(fixtureMarketState.exchangeEdges.length);
     expect(state.rawSamples.length).toBe(fixtureMarketState.rawSamples.length);
     expect(state.sourceHealth.length).toBe(fixtureMarketState.sourceHealth.length);
+    expect(itemHistoryRowsFromState(state).length).toBe(itemHistoryRowsFromState(fixtureMarketState).length);
     expect(state.recipes.length).toBeGreaterThan(0);
     expect(stormRune?.iconUrl).toBe("https://web.poecdn.com/fixture/storm-rune.png");
     expect(stormRune?.metadata).toMatchObject({

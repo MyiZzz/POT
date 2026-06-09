@@ -88,6 +88,17 @@ type RawSamplePullRow = {
   excerpt: string;
 };
 
+type ItemHistoryPullRow = {
+  source_id: string;
+  league: string;
+  realm: Realm;
+  asset_id: string;
+  snapshot_hour: Date | string;
+  price_ex: number | string | null;
+  quantity: number | string | null;
+  raw_json: JsonObject | string | null;
+};
+
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
@@ -280,6 +291,69 @@ function rawSampleFromRow(row: RawSamplePullRow): RawSample {
   };
 }
 
+function historyKey(row: Pick<ItemHistoryPullRow, "source_id" | "league" | "realm" | "asset_id">): string {
+  return `${row.source_id}:${row.league}:${row.realm}:${row.asset_id}`;
+}
+
+function snapshotHistoryKey(snapshot: Pick<MarketSnapshot, "sourceId" | "league" | "realm" | "assetId">): string {
+  return `${snapshot.sourceId}:${snapshot.league}:${snapshot.realm}:${snapshot.assetId}`;
+}
+
+function isoFromRawCapturedAt(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function historyPointFromRow(row: ItemHistoryPullRow): PricePoint | null {
+  const priceEx = toNumber(row.price_ex);
+  if (priceEx === undefined || priceEx <= 0) {
+    return null;
+  }
+  const rawJson = parseJson(row.raw_json);
+  return {
+    time: isoFromRawCapturedAt(rawJson.capturedAt) ?? toIso(row.snapshot_hour),
+    priceEx,
+    quantity: toNumber(row.quantity),
+  };
+}
+
+function mergeHistory(existing: PricePoint[] | undefined, pulled: PricePoint[], capturedAt: string): PricePoint[] | undefined {
+  const cutoff = Date.parse(capturedAt);
+  const byTime = new Map<string, PricePoint>();
+  for (const point of [...(existing ?? []), ...pulled]) {
+    if (!Number.isFinite(point.priceEx) || point.priceEx <= 0) {
+      continue;
+    }
+    const pointTime = Date.parse(point.time);
+    if (!Number.isFinite(pointTime) || pointTime > cutoff) {
+      continue;
+    }
+    byTime.set(point.time, point);
+  }
+  const merged = [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  return merged.length ? merged : undefined;
+}
+
+function attachHistoryToSnapshots(snapshots: MarketSnapshot[], rows: ItemHistoryPullRow[]): MarketSnapshot[] {
+  const byAsset = new Map<string, PricePoint[]>();
+  for (const row of rows) {
+    const point = historyPointFromRow(row);
+    if (!point) {
+      continue;
+    }
+    const key = historyKey(row);
+    byAsset.set(key, [...(byAsset.get(key) ?? []), point]);
+  }
+
+  return snapshots.map((snapshot) => ({
+    ...snapshot,
+    history: mergeHistory(snapshot.history, byAsset.get(snapshotHistoryKey(snapshot)) ?? [], snapshot.capturedAt),
+  }));
+}
+
 function latestCapturedAt(snapshots: MarketSnapshot[], fallback: string): string {
   const times = snapshots.map((snapshot) => Date.parse(snapshot.capturedAt)).filter(Number.isFinite);
   return times.length ? new Date(Math.max(...times)).toISOString() : fallback;
@@ -294,7 +368,7 @@ export async function pullMarketStateWithClient(client: Queryable, options: Pull
   const window = await resolveWindow(client, resolved);
   const rawSampleLimit = Math.max(0, Math.floor(options.rawSampleLimit ?? 50));
 
-  const [snapshots, exchangeEdges, sourceHealth, rawSamples] = await Promise.all([
+  const [snapshots, exchangeEdges, sourceHealth, rawSamples, itemHistory] = await Promise.all([
     client.query<SnapshotPullRow>(
       `
 SELECT
@@ -348,9 +422,18 @@ LIMIT $3
 `,
       [window.since, window.auxUntil, rawSampleLimit],
     ),
+    client.query<ItemHistoryPullRow>(
+      `
+SELECT source_id, league, realm, asset_id, snapshot_hour, price_ex, quantity, raw_json
+FROM item_history_hourly
+WHERE league = $1 AND realm = $2 AND snapshot_hour >= $3::timestamptz AND snapshot_hour <= $4::timestamptz
+ORDER BY snapshot_hour ASC, source_id, asset_id
+`,
+      [resolved.league, resolved.realm, window.since, window.auxUntil],
+    ),
   ]);
 
-  const marketSnapshots = snapshots.rows.map(snapshotFromRow);
+  const marketSnapshots = attachHistoryToSnapshots(snapshots.rows.map(snapshotFromRow), itemHistory.rows);
   const state: MarketState = {
     refreshedAt: latestCapturedAt(marketSnapshots, window.latestOnly ? window.auxUntil : window.until),
     league: resolved.league,
