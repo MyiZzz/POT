@@ -15,6 +15,7 @@ npm run build
 
 npm run cli -- db status
 npm run cli -- db status --local
+npm run cli -- db migrate --dry-run --local
 npm run cli -- sources validate
 npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
@@ -33,7 +34,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 ## CLI
 
 - `db status`: checks whether the selected Postgres target is configured, whether it is reachable, which warehouse migrations are applied, and the row-count overview when tables exist. It defaults to cloud/remote `DATABASE_URL`; add `--local` or `--db-target local` to check `POT_LOCAL_DATABASE_URL`.
-- `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests. It defaults to cloud/remote `DATABASE_URL`; add `--local` for a local research replica.
+- `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests. It defaults to cloud/remote `DATABASE_URL`; add `--local` for a local research replica. Add `--dry-run` to print the local migration SQL plan without connecting or writing.
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
 - `data refresh --dry-run`: fetches and normalizes live market data, then reports the row counts and source status that would be ingested without writing local cache files or Postgres.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
@@ -67,11 +68,13 @@ Cloud/remote Postgres and local research Postgres are intentionally separate:
 # Cloud or Neon authority, used by Vercel and default CLI commands.
 DATABASE_URL=postgresql://...
 npm run cli -- db status
+npm run cli -- db migrate --dry-run
 npm run cli -- db migrate
 
 # Local research replica, only used when explicitly selected.
 POT_LOCAL_DATABASE_URL=postgresql://...
 npm run cli -- db status --local
+npm run cli -- db migrate --dry-run --local
 npm run cli -- db migrate --local
 npm run cli -- data refresh --persist-postgres --local
 npm run cli -- sync pull --from local

@@ -16,6 +16,23 @@ export type MigrationApplyResult = {
   skipped: MigrationPlanEntry[];
 };
 
+export type MigrationDryRunEntry = {
+  id: string;
+  title: string;
+  sql: string;
+};
+
+export type MigrationDryRunResult = {
+  dryRun: true;
+  target: DatabaseTarget;
+  envVar: string;
+  configured: boolean;
+  maskedUrl: string | null;
+  connectionRequired: false;
+  appliedStateKnown: false;
+  migrations: MigrationDryRunEntry[];
+};
+
 export type DatabaseOverview = {
   tableCount: number;
   missingTables: string[];
@@ -94,6 +111,24 @@ export async function applyMigrationsWithClient(client: Queryable): Promise<Migr
 
 export async function applyMigrations(target: DatabaseTarget = "remote"): Promise<MigrationApplyResult> {
   return withPgClient((client) => applyMigrationsWithClient(client), target);
+}
+
+export function buildMigrationDryRun(target: DatabaseTarget = "remote"): MigrationDryRunResult {
+  const selection = getDatabaseUrlSelection(target);
+  return {
+    dryRun: true,
+    target,
+    envVar: selection.envVar,
+    configured: selection.url !== null,
+    maskedUrl: selection.maskedUrl,
+    connectionRequired: false,
+    appliedStateKnown: false,
+    migrations: MIGRATIONS.map((migration) => ({
+      id: migration.id,
+      title: migration.title,
+      sql: migration.sql.trim(),
+    })),
+  };
 }
 
 export async function readDatabaseOverview(client: Queryable): Promise<DatabaseOverview> {

@@ -9,6 +9,7 @@ import {
   auditLocalMarketState,
   auditMarketState,
   buildHistoryBackfillFromState,
+  buildMigrationDryRun,
   databaseEnvVarForTarget,
   databaseTargetFrom,
   getDatabaseStatus,
@@ -21,6 +22,7 @@ import {
   type DataAuditResult,
   type DatabaseTarget,
   type DatabaseStatus,
+  type MigrationDryRunResult,
   type HistoryBackfillBuildResult,
   type MigrationApplyResult,
   type PersistMarketStateResult,
@@ -174,6 +176,32 @@ function migrationResultMarkdown(result: MigrationApplyResult): string {
     "",
     "## Skipped",
     ...(result.skipped.length ? result.skipped.map((migration) => `- ${migration.id}: ${migration.title}`) : ["- none"]),
+  ].join("\n");
+}
+
+function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
+  const migrationSections = result.migrations.flatMap((migration) => [
+    "",
+    `## ${migration.id}`,
+    "",
+    `- title: ${migration.title}`,
+    "",
+    "```sql",
+    migration.sql,
+    "```",
+  ]);
+  return [
+    "# Database Migration Dry Run",
+    "",
+    `- dry run: ${result.dryRun ? "yes" : "no"}`,
+    `- target: ${result.target}`,
+    `- env var: ${result.envVar}`,
+    `- configured: ${result.configured ? "yes" : "no"}`,
+    `- database: ${result.maskedUrl ?? `${result.envVar} not set`}`,
+    `- connection required: ${result.connectionRequired ? "yes" : "no"}`,
+    `- applied state known: ${result.appliedStateKnown ? "yes" : "no"}`,
+    `- migrations in local plan: ${result.migrations.length}`,
+    ...migrationSections,
   ].join("\n");
 }
 
@@ -456,6 +484,11 @@ async function run(): Promise<void> {
   }
 
   if (group === "db" && action === "migrate") {
+    if (hasFlag(args, "--dry-run")) {
+      const result = buildMigrationDryRun(databaseTarget);
+      print(format === "json" ? toJson(result) : migrationDryRunMarkdown(result));
+      return;
+    }
     const result = await applyMigrations(databaseTarget);
     print(format === "json" ? toJson(result) : migrationResultMarkdown(result));
     return;
@@ -705,7 +738,7 @@ async function run(): Promise<void> {
 
 Usage:
   npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- db migrate [--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
   npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2
   npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local]

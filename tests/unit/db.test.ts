@@ -14,7 +14,7 @@ import {
   snapshotHour,
   sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
-import { buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
+import { buildMigrationDryRun, buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
@@ -235,6 +235,37 @@ describe("Postgres warehouse foundation", () => {
       } else {
         process.env.DATABASE_URL = originalRemote;
       }
+      if (originalLocal === undefined) {
+        delete process.env.POT_LOCAL_DATABASE_URL;
+      } else {
+        process.env.POT_LOCAL_DATABASE_URL = originalLocal;
+      }
+    }
+  });
+
+  it("builds a no-connection migration dry run for the selected target", () => {
+    const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
+    try {
+      delete process.env.POT_LOCAL_DATABASE_URL;
+      const result = buildMigrationDryRun("local");
+
+      expect(result).toMatchObject({
+        dryRun: true,
+        target: "local",
+        envVar: "POT_LOCAL_DATABASE_URL",
+        configured: false,
+        maskedUrl: null,
+        connectionRequired: false,
+        appliedStateKnown: false,
+      });
+      expect(result.migrations).toHaveLength(MIGRATIONS.length);
+      expect(result.migrations[0]).toMatchObject({
+        id: MIGRATIONS[0].id,
+        title: MIGRATIONS[0].title,
+      });
+      expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS assets");
+      expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS market_snapshots_hourly");
+    } finally {
       if (originalLocal === undefined) {
         delete process.env.POT_LOCAL_DATABASE_URL;
       } else {
