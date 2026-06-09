@@ -15,6 +15,13 @@ function jsonResponse(value: unknown): Response {
   });
 }
 
+function textResponse(value: string, status: number): Response {
+  return new Response(value, {
+    status,
+    headers: { "content-type": "text/plain" },
+  });
+}
+
 describe("source registry", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -270,5 +277,96 @@ describe("source registry", () => {
       "storm-rune->exalted-orb",
     ]);
     expect(result.exchangeEdges.every((edge) => edge.volumeEx === 250 && edge.stock === 300)).toBe(true);
+  });
+
+  it("keeps POE2Scout refresh degraded but usable when discovery and pair endpoints fail", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return textResponse("category discovery unavailable", 404);
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: 1, Quantity: 120 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 0,
+          Items: [],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return textResponse("snapshot pairs unavailable", 400);
+      }
+
+      throw new Error(`Unexpected POE2Scout degraded fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T03:00:00.000Z",
+    });
+    const fetchedFallbackCategories = new Set(
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes("/Currencies/ByCategory"))
+        .map((url) => new URL(url).searchParams.get("Category")),
+    );
+
+    expect(result.health).toMatchObject({
+      sourceId: "poe2scout",
+      status: "degraded",
+      sampleItemCount: 1,
+    });
+    expect(result.snapshots).toHaveLength(1);
+    expect(result.snapshots[0]).toMatchObject({
+      assetId: "exalted-orb",
+      assetName: "Exalted Orb",
+      priceEx: 1,
+    });
+    expect(result.exchangeEdges).toHaveLength(0);
+    expect(result.notes.join(" ")).toContain("falling back to 9 built-in currency categories");
+    expect(result.notes.join(" ")).toContain("snapshot pairs failed");
+    expect(fetchedFallbackCategories).toEqual(new Set(FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES));
+    expect(result.rawSamples).toHaveLength(12);
+    expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 404"))).toBe(true);
+    expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 400"))).toBe(true);
   });
 });
