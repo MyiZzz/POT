@@ -369,4 +369,130 @@ describe("source registry", () => {
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 404"))).toBe(true);
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 400"))).toBe(true);
   });
+
+  it("keeps paginated POE2Scout category data when later category pages fail", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+            { ApiId: "runes", Label: "Runes", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency") && href.includes("Page=1")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 2,
+          Total: 2,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency") && href.includes("Page=2")) {
+        return jsonResponse({
+          CurrentPage: 2,
+          Pages: 2,
+          Total: 2,
+          Items: [
+            {
+              CurrencyItemId: 2,
+              ItemId: 20,
+              CurrencyCategoryId: 100,
+              ApiId: "divine-orb",
+              Text: "Divine Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 100,
+              CurrentQuantity: 24,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=runes")) {
+        return textResponse("rune page unavailable", 503);
+      }
+
+      if (href.includes("/Uniques/ByCategory") && href.includes("Page=1")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 2,
+          Total: 2,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: 18,
+              CurrentQuantity: 3,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory") && href.includes("Page=2")) {
+        return textResponse("unique page unavailable", 500);
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([]);
+      }
+
+      throw new Error(`Unexpected POE2Scout pagination fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T04:00:00.000Z",
+    });
+    const fetchedUrls = fetchMock.mock.calls.map(([url]) => String(url));
+
+    expect(result.health.status).toBe("degraded");
+    expect(result.snapshots.map((snapshot) => snapshot.assetId).sort()).toEqual([
+      "divine-orb",
+      "exalted-orb",
+      "unique-3000",
+    ]);
+    expect(result.exchangeEdges).toHaveLength(0);
+    expect(result.rawSamples).toHaveLength(8);
+    expect(fetchedUrls.some((url) => url.includes("Category=currency") && url.includes("Page=2"))).toBe(true);
+    expect(fetchedUrls.some((url) => url.includes("/Uniques/ByCategory") && url.includes("Page=2"))).toBe(true);
+    expect(result.notes.join(" ")).toContain("category runes page 1 failed");
+    expect(result.notes.join(" ")).toContain("unique category weapon page 2 failed");
+    expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 503"))).toBe(true);
+    expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 500"))).toBe(true);
+  });
 });
