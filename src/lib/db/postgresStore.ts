@@ -22,16 +22,81 @@ export type PersistMarketStateResult = {
   dailyMarketStats: number;
   rawSamples: number;
   sourceHealth: number;
+  rowsInserted: number;
+  rowsUpdated: number;
+  rowsSkipped: number;
 };
 
 function runIdFor(state: MarketState, mode: PersistMode): string {
   return `${mode}:${state.sourceHealth.map((health) => health.sourceId).sort().join("+")}:${state.league}:${state.realm}:${state.refreshedAt}`;
 }
 
-async function upsertAssets(client: Queryable, state: MarketState): Promise<number> {
+type MutationRow = {
+  inserted: boolean | string | number | null;
+};
+
+type MutationSummary = {
+  processed: number;
+  inserted: number;
+  updated: number;
+  skipped: number;
+};
+
+function emptyMutationSummary(): MutationSummary {
+  return { processed: 0, inserted: 0, updated: 0, skipped: 0 };
+}
+
+function mergeMutationSummary(target: MutationSummary, next: MutationSummary): MutationSummary {
+  target.processed += next.processed;
+  target.inserted += next.inserted;
+  target.updated += next.updated;
+  target.skipped += next.skipped;
+  return target;
+}
+
+function rowInsertedValue(value: MutationRow["inserted"]): boolean | null {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return value === 1 ? true : value === 0 ? false : null;
+  }
+  if (typeof value === "string") {
+    const normalized = value.toLowerCase();
+    if (normalized === "true" || normalized === "t" || normalized === "1") {
+      return true;
+    }
+    if (normalized === "false" || normalized === "f" || normalized === "0") {
+      return false;
+    }
+  }
+  return null;
+}
+
+function mutationSummaryFromResult(result: { rows: MutationRow[]; rowCount: number | null }): MutationSummary {
+  const summary = emptyMutationSummary();
+  if (result.rows.length === 0) {
+    summary.processed = result.rowCount ?? 0;
+    summary.skipped = result.rowCount === 0 ? 1 : 0;
+    return summary;
+  }
+  summary.processed = result.rows.length;
+  for (const row of result.rows) {
+    const inserted = rowInsertedValue(row.inserted);
+    if (inserted === true) {
+      summary.inserted += 1;
+    } else if (inserted === false) {
+      summary.updated += 1;
+    }
+  }
+  return summary;
+}
+
+async function upsertAssets(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = assetRowsFromMarketState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const assetResult = await client.query<MutationRow>(
       `
 INSERT INTO assets (
   canonical_asset_id, display_name, normalized_name, category, source_ids, first_seen_at, last_seen_at
@@ -43,6 +108,7 @@ ON CONFLICT (canonical_asset_id) DO UPDATE SET
   source_ids = assets.source_ids || EXCLUDED.source_ids,
   first_seen_at = LEAST(assets.first_seen_at, EXCLUDED.first_seen_at),
   last_seen_at = GREATEST(assets.last_seen_at, EXCLUDED.last_seen_at)
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.canonicalAssetId,
@@ -55,7 +121,8 @@ ON CONFLICT (canonical_asset_id) DO UPDATE SET
         row.lastSeenAt,
       ],
     );
-    await client.query(
+    mergeMutationSummary(summary, mutationSummaryFromResult(assetResult));
+    const aliasResult = await client.query<MutationRow>(
       `
 INSERT INTO asset_aliases (
   alias_id, canonical_asset_id, source_id, source_asset_id, alias_name, normalized_alias_name, first_seen_at, last_seen_at
@@ -64,6 +131,7 @@ ON CONFLICT (source_id, source_asset_id) DO UPDATE SET
   alias_name = EXCLUDED.alias_name,
   normalized_alias_name = EXCLUDED.normalized_alias_name,
   last_seen_at = GREATEST(asset_aliases.last_seen_at, EXCLUDED.last_seen_at)
+RETURNING (xmax = 0) AS inserted
 `,
       [
         `${row.sourceId}:${row.sourceAssetId}`,
@@ -76,14 +144,17 @@ ON CONFLICT (source_id, source_asset_id) DO UPDATE SET
         row.lastSeenAt,
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(aliasResult));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertMarketSnapshots(client: Queryable, state: MarketState): Promise<number> {
+async function upsertMarketSnapshots(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = marketSnapshotRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO market_snapshots_hourly (
   source_id, league, realm, asset_id, canonical_asset_id, snapshot_hour, captured_at,
@@ -100,6 +171,7 @@ ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour) DO UPDATE SET
   confidence = EXCLUDED.confidence,
   raw_json = EXCLUDED.raw_json,
   updated_at = now()
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.sourceId,
@@ -119,14 +191,17 @@ ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour) DO UPDATE SET
         JSON.stringify(row.rawJson),
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertExchangePairs(client: Queryable, state: MarketState): Promise<number> {
+async function upsertExchangePairs(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = exchangePairRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO exchange_pairs_hourly (
   source_id, league, realm, from_asset_id, to_asset_id, from_canonical_asset_id, to_canonical_asset_id,
@@ -142,6 +217,7 @@ ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour
   confidence = EXCLUDED.confidence,
   raw_json = EXCLUDED.raw_json,
   updated_at = now()
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.sourceId,
@@ -162,14 +238,17 @@ ON CONFLICT (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour
         JSON.stringify(row.rawJson),
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertItemHistory(client: Queryable, state: MarketState): Promise<number> {
+async function upsertItemHistory(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = itemHistoryRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO item_history_hourly (
   source_id, league, realm, asset_id, canonical_asset_id, snapshot_hour, price_ex, quantity, raw_json
@@ -179,6 +258,7 @@ ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour) DO UPDATE SET
   quantity = EXCLUDED.quantity,
   raw_json = EXCLUDED.raw_json,
   updated_at = now()
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.sourceId,
@@ -192,14 +272,17 @@ ON CONFLICT (source_id, league, realm, asset_id, snapshot_hour) DO UPDATE SET
         JSON.stringify(row.rawJson),
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertDailyMarketStats(client: Queryable, state: MarketState): Promise<number> {
+async function upsertDailyMarketStats(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = dailyMarketStatRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO daily_market_stats (
   source_id, league, realm, asset_id, canonical_asset_id, market_date,
@@ -213,6 +296,7 @@ ON CONFLICT (source_id, league, realm, asset_id, market_date) DO UPDATE SET
   volume = EXCLUDED.volume,
   raw_json = EXCLUDED.raw_json,
   updated_at = now()
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.sourceId,
@@ -229,29 +313,36 @@ ON CONFLICT (source_id, league, realm, asset_id, market_date) DO UPDATE SET
         JSON.stringify(row.rawJson),
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertRawSamples(client: Queryable, state: MarketState): Promise<number> {
+async function upsertRawSamples(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = rawSampleRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO raw_samples (sample_hash, source_id, captured_at, endpoint, status_code, excerpt)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (sample_hash) DO NOTHING
+RETURNING true AS inserted
 `,
       [row.sampleHash, row.sourceId, row.capturedAt, row.endpoint, row.statusCode ?? null, row.excerpt],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
-async function upsertSourceHealth(client: Queryable, state: MarketState): Promise<number> {
+async function upsertSourceHealth(client: Queryable, state: MarketState): Promise<MutationSummary> {
   const rows = sourceHealthRowsFromState(state);
+  const summary = emptyMutationSummary();
   for (const row of rows) {
-    await client.query(
+    const result = await client.query<MutationRow>(
       `
 INSERT INTO source_health (
   source_id, checked_at, status, last_success_at, last_failure_at, freshness_minutes,
@@ -267,6 +358,7 @@ ON CONFLICT (source_id, checked_at) DO UPDATE SET
   endpoint = EXCLUDED.endpoint,
   error_message = EXCLUDED.error_message,
   raw_json = EXCLUDED.raw_json
+RETURNING (xmax = 0) AS inserted
 `,
       [
         row.sourceId,
@@ -282,8 +374,10 @@ ON CONFLICT (source_id, checked_at) DO UPDATE SET
         JSON.stringify(row.rawJson),
       ],
     );
+    mergeMutationSummary(summary, mutationSummaryFromResult(result));
   }
-  return rows.length;
+  summary.processed = rows.length;
+  return summary;
 }
 
 export async function persistMarketStateWithClient(
@@ -315,6 +409,12 @@ ON CONFLICT (run_id) DO UPDATE SET
     const dailyMarketStats = await upsertDailyMarketStats(client, state);
     const rawSamples = await upsertRawSamples(client, state);
     const sourceHealth = await upsertSourceHealth(client, state);
+    const rowsInserted = assets.inserted + marketSnapshots.inserted + exchangePairs.inserted + itemHistory.inserted +
+      dailyMarketStats.inserted + rawSamples.inserted + sourceHealth.inserted;
+    const rowsUpdated = assets.updated + marketSnapshots.updated + exchangePairs.updated + itemHistory.updated +
+      dailyMarketStats.updated + sourceHealth.updated;
+    const rowsSkipped = assets.skipped + marketSnapshots.skipped + exchangePairs.skipped + itemHistory.skipped +
+      dailyMarketStats.skipped + rawSamples.skipped + sourceHealth.skipped;
 
     await client.query(
       `
@@ -325,11 +425,23 @@ SET finished_at = now(),
     rows_updated = $3
 WHERE run_id = $1
 `,
-      [runId, assets + marketSnapshots + exchangePairs + itemHistory + dailyMarketStats + rawSamples + sourceHealth, 0],
+      [runId, rowsInserted, rowsUpdated],
     );
     await client.query("COMMIT");
 
-    return { runId, assets, marketSnapshots, exchangePairs, itemHistory, dailyMarketStats, rawSamples, sourceHealth };
+    return {
+      runId,
+      assets: assets.processed,
+      marketSnapshots: marketSnapshots.processed,
+      exchangePairs: exchangePairs.processed,
+      itemHistory: itemHistory.processed,
+      dailyMarketStats: dailyMarketStats.processed,
+      rawSamples: rawSamples.processed,
+      sourceHealth: sourceHealth.processed,
+      rowsInserted,
+      rowsUpdated,
+      rowsSkipped,
+    };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

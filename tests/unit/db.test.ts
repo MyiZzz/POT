@@ -36,6 +36,68 @@ class RecordingClient implements Queryable {
   }
 }
 
+class StatefulMutationClient implements Queryable {
+  queries: string[] = [];
+  ingestionRunUpdates: { runId: string; rowsInserted: number; rowsUpdated: number }[] = [];
+  private seen = new Set<string>();
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: [{ id: MIGRATIONS[0].id }] as T[], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE ingestion_runs")) {
+      this.ingestionRunUpdates.push({
+        runId: String(params[0]),
+        rowsInserted: Number(params[1]),
+        rowsUpdated: Number(params[2]),
+      });
+      return { rows: [], rowCount: 1 };
+    }
+    if (!sql.includes("RETURNING")) {
+      return { rows: [], rowCount: 1 };
+    }
+
+    const key = mutationKey(sql, params);
+    const alreadySeen = this.seen.has(key);
+    if (!alreadySeen) {
+      this.seen.add(key);
+    }
+    if (alreadySeen && sql.includes("ON CONFLICT (sample_hash) DO NOTHING")) {
+      return { rows: [], rowCount: 0 };
+    }
+    return { rows: [{ inserted: !alreadySeen }] as T[], rowCount: 1 };
+  }
+}
+
+function mutationKey(sql: string, params: unknown[]): string {
+  if (sql.includes("INSERT INTO assets")) {
+    return `assets:${params[0]}`;
+  }
+  if (sql.includes("INSERT INTO asset_aliases")) {
+    return `asset_aliases:${params[2]}:${params[3]}`;
+  }
+  if (sql.includes("INSERT INTO market_snapshots_hourly")) {
+    return `market_snapshots_hourly:${params[0]}:${params[1]}:${params[2]}:${params[3]}:${params[5]}`;
+  }
+  if (sql.includes("INSERT INTO exchange_pairs_hourly")) {
+    return `exchange_pairs_hourly:${params[0]}:${params[1]}:${params[2]}:${params[3]}:${params[4]}:${params[7]}`;
+  }
+  if (sql.includes("INSERT INTO item_history_hourly")) {
+    return `item_history_hourly:${params[0]}:${params[1]}:${params[2]}:${params[3]}:${params[5]}`;
+  }
+  if (sql.includes("INSERT INTO daily_market_stats")) {
+    return `daily_market_stats:${params[0]}:${params[1]}:${params[2]}:${params[3]}:${params[5]}`;
+  }
+  if (sql.includes("INSERT INTO raw_samples")) {
+    return `raw_samples:${params[0]}`;
+  }
+  if (sql.includes("INSERT INTO source_health")) {
+    return `source_health:${params[0]}:${params[1]}`;
+  }
+  return `unknown:${sql}:${params.join(":")}`;
+}
+
 class WarehouseReadClient implements Queryable {
   async query<T = Record<string, unknown>>(sql: string): Promise<{ rows: T[]; rowCount: number | null }> {
     const assets = new Map(assetRowsFromMarketState(fixtureMarketState).map((row) => [row.canonicalAssetId, row]));
@@ -284,6 +346,39 @@ describe("Postgres warehouse foundation", () => {
     expect(firstSql).toContain("INSERT INTO item_history_hourly");
     expect(firstSql).toContain("INSERT INTO daily_market_stats");
     expect(firstSql).toContain("ON CONFLICT (sample_hash) DO NOTHING");
+  });
+
+  it("records inserted, updated, and skipped row counts for repeated market ingestion", async () => {
+    const client = new StatefulMutationClient();
+    const first = await persistMarketStateWithClient(client, fixtureMarketState, "manual");
+    const second = await persistMarketStateWithClient(client, fixtureMarketState, "manual");
+    const assetAliasOperations = assetRowsFromMarketState(fixtureMarketState).length * 2;
+    const upsertedRowsWithoutRawSamples = assetAliasOperations +
+      fixtureMarketState.snapshots.length +
+      fixtureMarketState.exchangeEdges.length +
+      itemHistoryRowsFromState(fixtureMarketState).length +
+      dailyMarketStatRowsFromState(fixtureMarketState).length +
+      fixtureMarketState.sourceHealth.length;
+    const rawSamples = rawSampleRowsFromState(fixtureMarketState).length;
+    const firstUpdate = client.ingestionRunUpdates[0];
+    const secondUpdate = client.ingestionRunUpdates[1];
+
+    expect(first.rowsInserted).toBe(upsertedRowsWithoutRawSamples + rawSamples);
+    expect(first.rowsUpdated).toBe(0);
+    expect(first.rowsSkipped).toBe(0);
+    expect(second.rowsInserted).toBe(0);
+    expect(second.rowsUpdated).toBe(upsertedRowsWithoutRawSamples);
+    expect(second.rowsSkipped).toBe(rawSamples);
+    expect(firstUpdate).toMatchObject({
+      runId: first.runId,
+      rowsInserted: first.rowsInserted,
+      rowsUpdated: first.rowsUpdated,
+    });
+    expect(secondUpdate).toMatchObject({
+      runId: second.runId,
+      rowsInserted: second.rowsInserted,
+      rowsUpdated: second.rowsUpdated,
+    });
   });
 
   it("pulls a rebuildable market state from Postgres warehouse rows", async () => {

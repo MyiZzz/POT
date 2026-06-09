@@ -69,6 +69,9 @@ type BackfillPersistResult = PersistAttempt<{
   dailyMarketStats: number;
   rawSamples: number;
   sourceHealth: number;
+  rowsInserted: number;
+  rowsUpdated: number;
+  rowsSkipped: number;
 }>;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
@@ -215,6 +218,9 @@ function persistResultMarkdown(result: PersistMarketStateResult): string {
     `- daily market stats: ${result.dailyMarketStats}`,
     `- raw samples: ${result.rawSamples}`,
     `- source health rows: ${result.sourceHealth}`,
+    `- rows inserted: ${result.rowsInserted}`,
+    `- rows updated: ${result.rowsUpdated}`,
+    `- rows skipped: ${result.rowsSkipped}`,
   ].join("\n");
 }
 
@@ -276,6 +282,9 @@ function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResu
           `- daily market stats: ${persistResult.dailyMarketStats}`,
           `- raw samples: ${persistResult.rawSamples}`,
           `- source health rows: ${persistResult.sourceHealth}`,
+          `- rows inserted: ${persistResult.rowsInserted}`,
+          `- rows updated: ${persistResult.rowsUpdated}`,
+          `- rows skipped: ${persistResult.rowsSkipped}`,
         ]
     : [];
   return [
@@ -325,6 +334,9 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult): Promis
     dailyMarketStats: 0,
     rawSamples: 0,
     sourceHealth: 0,
+    rowsInserted: 0,
+    rowsUpdated: 0,
+    rowsSkipped: 0,
   };
   for (const state of result.states) {
     const persisted = await persistMarketStateToPostgres(state, "backfill");
@@ -336,6 +348,9 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult): Promis
     totals.dailyMarketStats += persisted.dailyMarketStats;
     totals.rawSamples += persisted.rawSamples;
     totals.sourceHealth += persisted.sourceHealth;
+    totals.rowsInserted += persisted.rowsInserted;
+    totals.rowsUpdated += persisted.rowsUpdated;
+    totals.rowsSkipped += persisted.rowsSkipped;
   }
   return totals;
 }

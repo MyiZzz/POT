@@ -113,6 +113,9 @@ async function persistIfConfigured(
       dailyMarketStats: result.dailyMarketStats,
       rawSamples: result.rawSamples,
       sourceHealth: result.sourceHealth,
+      rowsInserted: result.rowsInserted,
+      rowsUpdated: result.rowsUpdated,
+      rowsSkipped: result.rowsSkipped,
     },
   };
 }
