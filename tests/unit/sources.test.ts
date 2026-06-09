@@ -1,12 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES,
+  poe2ScoutAdapter,
   poe2ScoutCurrencyCategoriesFromResponse,
   poe2ScoutUniqueCategoriesFromResponse,
 } from "@/lib/sources/poe2scout";
 import { sourceRegistry } from "@/lib/sources/sourceRegistry";
+import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
+
+function jsonResponse(value: unknown): Response {
+  return new Response(JSON.stringify(value), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
 
 describe("source registry", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("keeps reference and optional official sources out of automatic collection by default", () => {
     const divineTendies = sourceRegistry.find((source) => source.id === "divine_tendies");
     const gggCx = sourceRegistry.find((source) => source.id === "ggg_cxapi");
@@ -48,5 +61,214 @@ describe("source registry", () => {
         { ApiId: "accessory", Label: "Accessories", Icon: "" },
       ],
     })).toEqual(["accessory", "armour", "weapon"]);
+  });
+
+  it("normalizes POE2Scout refresh fixture shapes into full market state rows", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+            { ApiId: "runes", Label: "Runes", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              IconUrl: "https://cdn.example/exalted.png",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+              ItemMetadata: {
+                base_type: "Exalted Orb",
+                max_stack_size: 20,
+              },
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: 1, Quantity: 120 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=runes")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 2,
+              ItemId: 20,
+              CurrencyCategoryId: 200,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: "2.5",
+              CurrentQuantity: "40",
+              ItemMetadata: {
+                base_type: "Storm Rune",
+                icon: "https://cdn.example/storm-rune.png",
+                stack_size: 1,
+                max_stack_size: 10,
+                effect: ["Adds lightning pressure"],
+              },
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: "2.25", Quantity: 32 },
+                { Time: "2026-06-09T01:00:00.000Z", Price: "2.5", Quantity: 40 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              IconUrl: null,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              IsChanceable: true,
+              CurrentPrice: "18",
+              CurrentQuantity: "3",
+              ItemMetadata: {
+                base_type: "Claw",
+                icon: "https://cdn.example/fixture-fang.png",
+              },
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: 17, Quantity: 2 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([
+          {
+            Volume: "250",
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 2,
+              ItemId: 20,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: 2.5,
+              ItemMetadata: {
+                base_type: "Storm Rune",
+                icon: "https://cdn.example/storm-rune.png",
+              },
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+              HighestStock: 300,
+            },
+            CurrencyTwoData: {
+              RelativePrice: "2.5",
+              HighestStock: 80,
+            },
+          },
+        ]);
+      }
+
+      throw new Error(`Unexpected POE2Scout fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T02:00:00.000Z",
+    });
+    const stormRune = result.snapshots.find((snapshot) => snapshot.assetId === "storm-rune");
+    const unique = result.snapshots.find((snapshot) => snapshot.assetId === "unique-3000");
+
+    expect(result.health.status).toBe("ok");
+    expect(result.snapshots).toHaveLength(3);
+    expect(result.exchangeEdges).toHaveLength(2);
+    expect(result.rawSamples).toHaveLength(6);
+    expect(stormRune).toMatchObject({
+      assetName: "Storm Rune",
+      category: "runes",
+      subcategory: "Storm Rune",
+      iconUrl: "https://cdn.example/storm-rune.png",
+      priceEx: 2.5,
+      priceDiv: 0.025,
+      priceChaos: 3.75,
+      supply: 40,
+    });
+    expect(stormRune?.metadata).toMatchObject({
+      kind: "currency",
+      baseType: "Storm Rune",
+      maxStackSize: 10,
+      metadataIconUrl: "https://cdn.example/storm-rune.png",
+    });
+    expect(stormRune?.history).toEqual([
+      { time: "2026-06-09T00:00:00.000Z", priceEx: 2.25, quantity: 32 },
+      { time: "2026-06-09T01:00:00.000Z", priceEx: 2.5, quantity: 40 },
+    ]);
+    expect(unique).toMatchObject({
+      assetName: "Fixture Fang",
+      category: "weapon",
+      subcategory: "Claw",
+      iconUrl: "https://cdn.example/fixture-fang.png",
+      priceEx: 18,
+      supply: 3,
+    });
+    expect(unique?.metadata).toMatchObject({
+      kind: "unique",
+      uniqueItemId: 300,
+      isChanceable: true,
+      metadataIconUrl: "https://cdn.example/fixture-fang.png",
+    });
+    expect(unique?.metadata).not.toHaveProperty("sourceIconUrl");
+    expect(result.exchangeEdges.map((edge) => `${edge.fromAssetId}->${edge.toAssetId}`).sort()).toEqual([
+      "exalted-orb->storm-rune",
+      "storm-rune->exalted-orb",
+    ]);
+    expect(result.exchangeEdges.every((edge) => edge.volumeEx === 250 && edge.stock === 300)).toBe(true);
   });
 });
