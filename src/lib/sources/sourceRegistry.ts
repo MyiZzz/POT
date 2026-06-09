@@ -12,7 +12,7 @@ export const sourceRegistry: SourceRegistryEntry[] = [
     refreshCadenceMinutes: 60,
     requiresAuth: false,
     implemented: true,
-    notes: "OpenAPI document verified at /openapi.json. Used for league, category price, and exchange pair data.",
+    notes: "OpenAPI document verified at /openapi.json. Used for league, category discovery, currency category prices, unique item category prices, and exchange pair data.",
   },
   {
     id: "poe_ninja",

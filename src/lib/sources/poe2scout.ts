@@ -18,6 +18,24 @@ type ScoutCategoryResponse = {
   Items: ScoutCurrencyItem[];
 };
 
+type ScoutUniqueCategoryResponse = {
+  CurrentPage: number;
+  Pages: number;
+  Total: number;
+  Items: ScoutUniqueItem[];
+};
+
+type ScoutCategoryRef = {
+  ApiId: string;
+  Label: string;
+  Icon: string;
+};
+
+type ScoutCategoryListResponse = {
+  CurrencyCategories?: ScoutCategoryRef[];
+  UniqueCategories?: ScoutCategoryRef[];
+};
+
 type ScoutCurrencyItem = {
   CurrencyItemId: number;
   ItemId: number;
@@ -29,6 +47,21 @@ type ScoutCurrencyItem = {
   ItemMetadata?: ScoutItemMetadata;
   CurrentPrice?: number;
   CurrentQuantity?: number;
+  PriceLogs?: { Price: number; Time: string; Quantity?: number }[];
+};
+
+type ScoutUniqueItem = {
+  UniqueItemId: number;
+  ItemId: number;
+  IconUrl?: string | null;
+  Text: string;
+  Name: string;
+  CategoryApiId: string;
+  ItemMetadata?: ScoutItemMetadata | null;
+  Type: string;
+  IsChanceable?: boolean | null;
+  CurrentPrice?: number | null;
+  CurrentQuantity?: number | null;
   PriceLogs?: { Price: number; Time: string; Quantity?: number }[];
 };
 
@@ -59,7 +92,7 @@ type ScoutPairSide = {
 };
 
 const BASE_URL = "https://api.poe2scout.com/api";
-const CATEGORIES = [
+export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
   "currency",
   "runes",
   "essences",
@@ -69,7 +102,7 @@ const CATEGORIES = [
   "verisium",
   "breach",
   "vaal",
-];
+] as const;
 
 function apiUrl(context: SourceContext, path: string): string {
   return `${BASE_URL}/${encodeURIComponent(context.realm)}/Leagues/${encodeURIComponent(context.league)}${path}`;
@@ -104,16 +137,39 @@ function cleanRecord(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null));
 }
 
-function itemIconUrl(item: ScoutCurrencyItem): string | undefined {
+function itemIconUrl(item: { IconUrl?: string | null; ItemMetadata?: ScoutItemMetadata | null }): string | undefined {
   return cleanString(item.IconUrl) ?? cleanString(item.ItemMetadata?.icon);
 }
 
-function itemMetadata(item: ScoutCurrencyItem): Record<string, unknown> {
+function itemMetadata(
+  item: {
+    CurrencyItemId?: number;
+    UniqueItemId?: number;
+    ItemId: number;
+    CurrencyCategoryId?: number;
+    ApiId?: string | null;
+    Text: string;
+    CategoryApiId: string;
+    IconUrl?: string | null;
+    ItemMetadata?: ScoutItemMetadata | null;
+    Name?: string | null;
+    Type?: string | null;
+    IsChanceable?: boolean | null;
+  },
+  kind: "currency" | "unique",
+): Record<string, unknown> {
   return cleanRecord({
+    kind,
     currencyItemId: item.CurrencyItemId,
+    uniqueItemId: item.UniqueItemId,
     itemId: item.ItemId,
     currencyCategoryId: item.CurrencyCategoryId,
+    apiId: item.ApiId,
     categoryApiId: item.CategoryApiId,
+    displayText: item.Text,
+    itemName: item.Name,
+    itemType: item.Type,
+    isChanceable: item.IsChanceable,
     metadataName: item.ItemMetadata?.name,
     baseType: item.ItemMetadata?.base_type,
     stackSize: item.ItemMetadata?.stack_size,
@@ -123,6 +179,20 @@ function itemMetadata(item: ScoutCurrencyItem): Record<string, unknown> {
     sourceIconUrl: item.IconUrl,
     metadataIconUrl: item.ItemMetadata?.icon,
   });
+}
+
+export function poe2ScoutCurrencyCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
+  const categories = response?.CurrencyCategories
+    ?.map((category) => cleanString(category.ApiId))
+    .filter((category): category is string => Boolean(category));
+  return categories?.length ? [...new Set(categories)].sort() : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES];
+}
+
+export function poe2ScoutUniqueCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
+  const categories = response?.UniqueCategories
+    ?.map((category) => cleanString(category.ApiId))
+    .filter((category): category is string => Boolean(category));
+  return categories?.length ? [...new Set(categories)].sort() : [];
 }
 
 function toSnapshot(
@@ -148,7 +218,7 @@ function toSnapshot(
     category: item.CategoryApiId,
     subcategory: cleanString(item.ItemMetadata?.base_type),
     iconUrl,
-    metadata: itemMetadata(item),
+    metadata: itemMetadata(item, "currency"),
     priceEx,
     priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
     priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
@@ -168,6 +238,63 @@ function toSnapshot(
       Text: item.Text,
       CategoryApiId: item.CategoryApiId,
       CurrencyCategoryId: item.CurrencyCategoryId,
+      IconUrl: iconUrl,
+      CurrentPrice: item.CurrentPrice,
+      CurrentQuantity: item.CurrentQuantity,
+    }),
+    history: item.PriceLogs?.filter((point) => point && Number.isFinite(Number(point.Price))).map((point) => ({
+      time: point.Time,
+      priceEx: Number(point.Price),
+      quantity: point.Quantity,
+    })),
+  };
+}
+
+function toUniqueSnapshot(
+  item: ScoutUniqueItem,
+  context: SourceContext,
+  capturedAt: string,
+  divinePrice?: number,
+  chaosDivinePrice?: number,
+): MarketSnapshot | null {
+  const priceEx = Number(item.CurrentPrice);
+  if (!Number.isFinite(priceEx) || priceEx <= 0) {
+    return null;
+  }
+  const quantity = Number(item.CurrentQuantity ?? 0);
+  const iconUrl = itemIconUrl(item);
+  return {
+    sourceId: "poe2scout",
+    league: context.league,
+    realm: context.realm,
+    capturedAt,
+    assetId: `unique-${item.ItemId}`,
+    assetName: item.Text,
+    category: item.CategoryApiId,
+    subcategory: cleanString(item.Type) ?? cleanString(item.ItemMetadata?.base_type),
+    iconUrl,
+    metadata: itemMetadata(item, "unique"),
+    priceEx,
+    priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
+    priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
+    volume24h: quantity > 0 ? quantity * priceEx : undefined,
+    supply: quantity || undefined,
+    demand: quantity ? Math.round(quantity * 0.55) : undefined,
+    confidence: Math.max(0.12, Math.min(0.92, 0.22 + Math.log10(quantity + 1) / 3.4)),
+    sourcePriceFields: {
+      CurrentPrice: priceEx,
+      CurrentQuantity: quantity,
+      UniqueItemId: item.UniqueItemId,
+      ItemId: item.ItemId,
+      IsChanceable: item.IsChanceable === undefined ? null : String(Boolean(item.IsChanceable)),
+    },
+    rawExcerpt: excerptJson({
+      UniqueItemId: item.UniqueItemId,
+      ItemId: item.ItemId,
+      Text: item.Text,
+      Name: item.Name,
+      Type: item.Type,
+      CategoryApiId: item.CategoryApiId,
       IconUrl: iconUrl,
       CurrentPrice: item.CurrentPrice,
       CurrentQuantity: item.CurrentQuantity,
@@ -207,13 +334,13 @@ function edgeFromPair(
     fromCategory: from.CategoryApiId,
     fromSubcategory: cleanString(from.ItemMetadata?.base_type),
     fromIconUrl: itemIconUrl(from),
-    fromMetadata: itemMetadata(from),
+    fromMetadata: itemMetadata(from, "currency"),
     toAssetId: to.ApiId,
     toAssetName: to.Text,
     toCategory: to.CategoryApiId,
     toSubcategory: cleanString(to.ItemMetadata?.base_type),
     toIconUrl: itemIconUrl(to),
-    toMetadata: itemMetadata(to),
+    toMetadata: itemMetadata(to, "currency"),
     rate,
     fromPriceEx,
     toPriceEx,
@@ -235,6 +362,29 @@ async function fetchLeagueInfo(context: SourceContext): Promise<{ league?: Scout
   };
 }
 
+async function fetchMarketCategories(context: SourceContext): Promise<{
+  currencyCategories: string[];
+  uniqueCategories: string[];
+  sample?: RawSample;
+  error?: string;
+}> {
+  const result = await fetchJson<ScoutCategoryListResponse>(apiUrl(context, "/Items/Categories"));
+  const sample = rawSampleFromFetch("poe2scout", result, context.capturedAt);
+  if (!result.ok || !result.data) {
+    return {
+      currencyCategories: [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES],
+      uniqueCategories: [],
+      sample,
+      error: result.errorMessage || "Items categories endpoint failed",
+    };
+  }
+  return {
+    currencyCategories: poe2ScoutCurrencyCategoriesFromResponse(result.data),
+    uniqueCategories: poe2ScoutUniqueCategoriesFromResponse(result.data),
+    sample,
+  };
+}
+
 export const poe2ScoutAdapter: SourceAdapter = {
   id: "poe2scout",
 
@@ -243,12 +393,16 @@ export const poe2ScoutAdapter: SourceAdapter = {
     if (league.error || !league.league) {
       return makeHealth(context, "down", 0, `${BASE_URL}/${context.realm}/Leagues`, league.error || "League not found");
     }
-    const categoryUrl = apiUrl(context, "/Currencies/ByCategory?Category=currency&PerPage=5");
+    const categories = await fetchMarketCategories(context);
+    if (categories.error) {
+      return makeHealth(context, "degraded", 0, apiUrl(context, "/Items/Categories"), categories.error);
+    }
+    const categoryUrl = apiUrl(context, `/Currencies/ByCategory?Category=${encodeURIComponent(categories.currencyCategories[0] ?? "currency")}&PerPage=5`);
     const category = await fetchJson<ScoutCategoryResponse>(categoryUrl);
     if (!category.ok || !category.data) {
       return makeHealth(context, "degraded", 0, categoryUrl, category.errorMessage || "Category endpoint failed");
     }
-    return makeHealth(context, "ok", category.data.Items?.length ?? 0, categoryUrl);
+    return makeHealth(context, "ok", (category.data.Items?.length ?? 0) + categories.uniqueCategories.length, categoryUrl);
   },
 
   async refresh(context: SourceContext): Promise<SourceRefreshResult> {
@@ -272,25 +426,67 @@ export const poe2ScoutAdapter: SourceAdapter = {
       };
     }
 
-    for (const category of CATEGORIES) {
-      const url = apiUrl(context, `/Currencies/ByCategory?Category=${encodeURIComponent(category)}&PerPage=250`);
-      const result = await fetchJson<ScoutCategoryResponse>(url);
-      rawSamples.push(rawSampleFromFetch("poe2scout", result, context.capturedAt));
-      if (!result.ok || !result.data) {
-        notes.push(`POE2 Scout category ${category} failed: ${result.errorMessage || "unknown error"}`);
-        continue;
-      }
-      for (const item of result.data.Items ?? []) {
-        const normalized = toSnapshot(
-          item,
-          context,
-          context.capturedAt,
-          leagueInfo.league.DivinePrice,
-          leagueInfo.league.ChaosDivinePrice,
-        );
-        if (normalized) {
-          snapshots.push(normalized);
+    const marketCategories = await fetchMarketCategories(context);
+    if (marketCategories.sample) {
+      rawSamples.push(marketCategories.sample);
+    }
+    if (marketCategories.error) {
+      notes.push(`POE2 Scout categories failed: ${marketCategories.error}; falling back to ${marketCategories.currencyCategories.length} built-in currency categories.`);
+    }
+
+    for (const category of marketCategories.currencyCategories) {
+      let page = 1;
+      let pages = 1;
+      while (page <= pages) {
+        const url = apiUrl(context, `/Currencies/ByCategory?Category=${encodeURIComponent(category)}&Page=${page}&PerPage=250`);
+        const result = await fetchJson<ScoutCategoryResponse>(url);
+        rawSamples.push(rawSampleFromFetch("poe2scout", result, context.capturedAt));
+        if (!result.ok || !result.data) {
+          notes.push(`POE2 Scout category ${category} page ${page} failed: ${result.errorMessage || "unknown error"}`);
+          break;
         }
+        pages = Math.max(1, Math.min(25, Number(result.data.Pages) || 1));
+        for (const item of result.data.Items ?? []) {
+          const normalized = toSnapshot(
+            item,
+            context,
+            context.capturedAt,
+            leagueInfo.league.DivinePrice,
+            leagueInfo.league.ChaosDivinePrice,
+          );
+          if (normalized) {
+            snapshots.push(normalized);
+          }
+        }
+        page += 1;
+      }
+    }
+
+    for (const category of marketCategories.uniqueCategories) {
+      let page = 1;
+      let pages = 1;
+      while (page <= pages) {
+        const url = apiUrl(context, `/Uniques/ByCategory?Category=${encodeURIComponent(category)}&Page=${page}&PerPage=250`);
+        const result = await fetchJson<ScoutUniqueCategoryResponse>(url);
+        rawSamples.push(rawSampleFromFetch("poe2scout", result, context.capturedAt));
+        if (!result.ok || !result.data) {
+          notes.push(`POE2 Scout unique category ${category} page ${page} failed: ${result.errorMessage || "unknown error"}`);
+          break;
+        }
+        pages = Math.max(1, Math.min(25, Number(result.data.Pages) || 1));
+        for (const item of result.data.Items ?? []) {
+          const normalized = toUniqueSnapshot(
+            item,
+            context,
+            context.capturedAt,
+            leagueInfo.league.DivinePrice,
+            leagueInfo.league.ChaosDivinePrice,
+          );
+          if (normalized) {
+            snapshots.push(normalized);
+          }
+        }
+        page += 1;
       }
     }
 
