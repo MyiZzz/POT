@@ -1,11 +1,23 @@
 import type { ExchangeRateEdge, MarketState } from "@/lib/types";
 
+const DEFAULT_ROUTE_CAPACITY_EX = 100;
+
 export function routeProduct(edges: ExchangeRateEdge[]): number {
   return edges.reduce((value, edge) => value * edge.rate, 1);
 }
 
+function edgeCapacityEx(edge: ExchangeRateEdge): number {
+  if (edge.volumeEx !== undefined && Number.isFinite(edge.volumeEx) && edge.volumeEx >= 0) {
+    return edge.volumeEx;
+  }
+  if (edge.stock !== undefined && Number.isFinite(edge.stock) && edge.stock >= 0) {
+    return edge.stock;
+  }
+  return DEFAULT_ROUTE_CAPACITY_EX;
+}
+
 export function routeVolumeCap(edges: ExchangeRateEdge[]): number {
-  return Math.min(...edges.map((edge) => edge.volumeEx ?? 100));
+  return Math.min(...edges.map(edgeCapacityEx));
 }
 
 export function routeLiquidityScore(edges: ExchangeRateEdge[]): number {

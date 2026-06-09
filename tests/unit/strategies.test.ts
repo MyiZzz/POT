@@ -4,9 +4,11 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
+import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import type { ExchangeRateEdge } from "@/lib/types";
 import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
@@ -17,6 +19,22 @@ import {
   strategySourceIds,
 } from "@/lib/strategies/strategyFilters";
 import { lookupStrategy, recipeStrategyId } from "@/lib/strategies/strategyLookup";
+
+function exchangeEdge(overrides: Partial<ExchangeRateEdge> = {}): ExchangeRateEdge {
+  return {
+    sourceId: "fixture",
+    league: fixtureMarketState.league,
+    realm: fixtureMarketState.realm,
+    capturedAt: fixtureMarketState.refreshedAt,
+    fromAssetId: "a",
+    fromAssetName: "A",
+    toAssetId: "b",
+    toAssetName: "B",
+    rate: 1.1,
+    confidence: 0.8,
+    ...overrides,
+  };
+}
 
 describe("dry-run strategy scanner", () => {
   it("generates recipe, cross-source, triangular, and quadrilateral opportunities from fixture data", () => {
@@ -88,6 +106,22 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.steps.every((step) => typeof step.dustQuantity === "number" && typeof step.dustEx === "number")).toBe(true);
       expect(strategy.manualExecution.join(" ")).toContain("visible quote would round lower");
     }
+  });
+
+  it("uses stock as the graph route capacity fallback when volume is unavailable", () => {
+    expect(routeVolumeCap([
+      exchangeEdge({ volumeEx: undefined, stock: 60 }),
+      exchangeEdge({ volumeEx: undefined, stock: 45 }),
+      exchangeEdge({ volumeEx: undefined, stock: 80 }),
+    ])).toBe(45);
+    expect(routeVolumeCap([
+      exchangeEdge({ volumeEx: 12, stock: 2 }),
+      exchangeEdge({ volumeEx: undefined, stock: 80 }),
+    ])).toBe(12);
+    expect(routeVolumeCap([
+      exchangeEdge(),
+      exchangeEdge({ volumeEx: Number.NaN, stock: -1 }),
+    ])).toBe(100);
   });
 
   it("benchmarks baseline and experimental strategy families separately", () => {
