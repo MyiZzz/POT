@@ -68,7 +68,12 @@ git diff -U0 | Select-String -Pattern 'PASSWORD|PRIVATE KEY|BEGIN RSA|BEGIN OPEN
 
 ## Production Deployment Verification
 
-Pending. Push and deploy this checkpoint to Vercel, then verify the production deployment reaches `READY`.
+- `npm.cmd exec --package vercel@54.9.1 -- vercel deploy --prod --yes` passed.
+- Vercel deployment `dpl_7Xq2jH6y2vXoGhmMV6YQLwheaUj5` reached `READY` for commit `3a526d93f27b8624ab32a534eba860ebf76cee21`.
+- Production alias `https://pot-puce-seven.vercel.app` points to `https://pot-17qswu9hl-weiliangzeng03-9504s-projects.vercel.app`.
+- `https://pot-puce-seven.vercel.app/api/ingestion` returned HTTP 200 and preserved the current readiness state: database not configured, cron schedule `0 0 * * *`, target schedule `0 * * * *`, and missing requirements `DATABASE_URL` plus `Vercel Pro plan for hourly cron`.
+- `https://pot-puce-seven.vercel.app/api/cron/refresh` without an authorization secret returned HTTP 401 with `Unauthorized refresh secret.`
+- Vercel runtime logs for the production deployment showed no `error` or `fatal` logs in the 30 minute window checked after deployment.
 
 ## Known Risks
 
