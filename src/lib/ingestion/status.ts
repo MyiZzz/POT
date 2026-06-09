@@ -13,6 +13,20 @@ export type PublicDatabaseStatus = {
   errorMessage?: string;
 };
 
+export type PublicCronReadiness = {
+  route: "/api/cron/refresh";
+  protected: boolean;
+  secretConfigured: boolean;
+  secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"];
+  databaseEnvVar: string;
+  databaseConfigured: boolean;
+  databaseConnected: boolean;
+  migrationsPending: number;
+  productionReady: boolean;
+  missingRequirements: string[];
+  notes: string[];
+};
+
 export type IngestionStatus = {
   ok: true;
   cache: {
@@ -28,6 +42,7 @@ export type IngestionStatus = {
     tradeCount: number;
   };
   database: PublicDatabaseStatus;
+  cron: PublicCronReadiness;
   sync: RemoteDataComparison | null;
   manualOnly: true;
 };
@@ -40,6 +55,46 @@ export function toPublicDatabaseStatus(status: DatabaseStatus): PublicDatabaseSt
     migrationsPending: status.migrations.filter((migration) => !migration.applied).length,
     overview: status.overview,
     errorMessage: status.errorMessage ? "Database status unavailable." : undefined,
+  };
+}
+
+export function cronSecretConfigured(): boolean {
+  return Boolean(process.env.CRON_SECRET || process.env.POE2ARB_REFRESH_SECRET);
+}
+
+export function buildCronReadiness(database: DatabaseStatus): PublicCronReadiness {
+  const secretConfigured = cronSecretConfigured();
+  const migrationsPending = database.migrations.filter((migration) => !migration.applied).length;
+  const missingRequirements = [
+    secretConfigured ? null : "CRON_SECRET or POE2ARB_REFRESH_SECRET",
+    database.configured ? null : database.envVar,
+    database.configured && !database.connected ? "reachable database connection" : null,
+    database.connected && migrationsPending > 0 ? "applied database migrations" : null,
+  ].filter((item): item is string => item !== null);
+  const notes = [
+    secretConfigured
+      ? "Cron refresh is secret-protected."
+      : "Set CRON_SECRET in Vercel before enabling production cron refresh.",
+    database.configured
+      ? "Cron refresh can attempt Postgres persistence."
+      : `${database.envVar} is required before cron can persist authoritative hourly snapshots.`,
+    database.connected && migrationsPending === 0
+      ? "Database schema is ready for hourly ingestion."
+      : "Run db migrate after the database is configured and reachable.",
+  ];
+
+  return {
+    route: "/api/cron/refresh",
+    protected: secretConfigured,
+    secretConfigured,
+    secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],
+    databaseEnvVar: database.envVar,
+    databaseConfigured: database.configured,
+    databaseConnected: database.connected,
+    migrationsPending,
+    productionReady: missingRequirements.length === 0,
+    missingRequirements,
+    notes,
   };
 }
 
@@ -83,6 +138,7 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
       tradeCount: backtestTradeCount(backtest),
     },
     database: toPublicDatabaseStatus(database),
+    cron: buildCronReadiness(database),
     sync: cacheAudit ? compareLocalToDatabase(cacheAudit, database) : null,
     manualOnly: true,
   };

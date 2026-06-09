@@ -59,6 +59,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           <ServerCog aria-hidden />
           <span><strong>{yesNo(ingestion.database.configured)}</strong><small>database configured</small></span>
         </div>
+        <div className="metric">
+          <ServerCog aria-hidden />
+          <span><strong>{yesNo(ingestion.cron.productionReady)}</strong><small>cron ready</small></span>
+        </div>
       </section>
 
       <SourceHealthPanel health={state.sourceHealth} locale={locale} />
@@ -120,6 +124,10 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>item history rows</td><td>{ingestion.database.overview?.itemHistoryRows ?? "n/a"}</td></tr>
                 <tr><td>daily market stats</td><td>{ingestion.database.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
                 <tr><td>latest snapshot hour</td><td>{ingestion.database.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
+                <tr><td>cron protected</td><td>{yesNo(ingestion.cron.protected)}</td></tr>
+                <tr><td>cron production ready</td><td>{yesNo(ingestion.cron.productionReady)}</td></tr>
+                <tr><td>cron missing</td><td>{ingestion.cron.missingRequirements.length ? ingestion.cron.missingRequirements.join(", ") : "none"}</td></tr>
                 <tr><td>sync status</td><td>{ingestion.sync?.status ?? "n/a"}</td></tr>
                 <tr><td>local latest hour</td><td>{ingestion.sync?.localLatestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>remote latest hour</td><td>{ingestion.sync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
@@ -131,7 +139,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
-          <p className="muted">Cloud Postgres remains optional at runtime. When DATABASE_URL is absent, local cache and Vercel Blob fallback continue to serve the console.</p>
+          <p className="muted">{ingestion.cron.notes.join(" ")}</p>
         </article>
       </section>
 

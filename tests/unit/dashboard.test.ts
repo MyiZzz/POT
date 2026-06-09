@@ -14,7 +14,7 @@ import type { Strategy } from "@/lib/types";
 function ingestionStatusSlice(value: {
   configured: boolean;
   syncStatus?: NonNullable<IngestionStatus["sync"]>["status"];
-}): Pick<IngestionStatus, "database" | "sync"> {
+}): Pick<IngestionStatus, "database" | "cron" | "sync"> {
   return {
     database: {
       configured: value.configured,
@@ -22,6 +22,19 @@ function ingestionStatusSlice(value: {
       migrationsApplied: 0,
       migrationsPending: 1,
       overview: null,
+    },
+    cron: {
+      route: "/api/cron/refresh",
+      protected: false,
+      secretConfigured: false,
+      secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],
+      databaseEnvVar: "DATABASE_URL",
+      databaseConfigured: value.configured,
+      databaseConnected: false,
+      migrationsPending: 1,
+      productionReady: false,
+      missingRequirements: [],
+      notes: [],
     },
     sync: value.syncStatus
       ? {

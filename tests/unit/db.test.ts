@@ -20,7 +20,7 @@ import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { toPublicDatabaseStatus } from "@/lib/ingestion/status";
+import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -854,5 +854,76 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(JSON.stringify(status)).not.toContain("password");
     expect(JSON.stringify(status)).not.toContain("db.example.test");
+  });
+
+  it("reports missing production cron requirements without exposing secrets", () => {
+    const originalCronSecret = process.env.CRON_SECRET;
+    const originalRefreshSecret = process.env.POE2ARB_REFRESH_SECRET;
+    try {
+      delete process.env.CRON_SECRET;
+      delete process.env.POE2ARB_REFRESH_SECRET;
+
+      const readiness = buildCronReadiness(databaseStatus({
+        configured: false,
+        maskedUrl: null,
+        connected: false,
+        overview: null,
+      }));
+
+      expect(readiness).toMatchObject({
+        route: "/api/cron/refresh",
+        protected: false,
+        secretConfigured: false,
+        databaseEnvVar: "DATABASE_URL",
+        databaseConfigured: false,
+        productionReady: false,
+      });
+      expect(readiness.missingRequirements).toContain("CRON_SECRET or POE2ARB_REFRESH_SECRET");
+      expect(readiness.missingRequirements).toContain("DATABASE_URL");
+      expect(readiness.notes.join(" ")).toContain("Set CRON_SECRET");
+    } finally {
+      if (originalCronSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalCronSecret;
+      }
+      if (originalRefreshSecret === undefined) {
+        delete process.env.POE2ARB_REFRESH_SECRET;
+      } else {
+        process.env.POE2ARB_REFRESH_SECRET = originalRefreshSecret;
+      }
+    }
+  });
+
+  it("marks cron ready only when the database is reachable and migrations are applied", () => {
+    const originalCronSecret = process.env.CRON_SECRET;
+    try {
+      process.env.CRON_SECRET = "test-refresh-value";
+      const ready = buildCronReadiness(databaseStatus({
+        migrations: buildMigrationPlan(new Set(MIGRATIONS.map((migration) => migration.id))),
+      }));
+      const pending = buildCronReadiness(databaseStatus({
+        migrations: buildMigrationPlan(new Set()),
+      }));
+
+      expect(ready).toMatchObject({
+        protected: true,
+        secretConfigured: true,
+        databaseConfigured: true,
+        databaseConnected: true,
+        migrationsPending: 0,
+        productionReady: true,
+      });
+      expect(ready.missingRequirements).toEqual([]);
+      expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
+      expect(pending.productionReady).toBe(false);
+      expect(pending.missingRequirements).toContain("applied database migrations");
+    } finally {
+      if (originalCronSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalCronSecret;
+      }
+    }
   });
 });
