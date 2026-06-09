@@ -6,6 +6,7 @@ import {
   poe2ScoutUniqueCategoriesFromResponse,
 } from "@/lib/sources/poe2scout";
 import { getFetchRetries, getFetchTimeoutMs } from "@/lib/sources/http";
+import { poeNinjaAdapter } from "@/lib/sources/poeNinja";
 import { sourceRegistry } from "@/lib/sources/sourceRegistry";
 import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 
@@ -55,6 +56,121 @@ describe("source HTTP configuration", () => {
       restoreEnv("POE2ARB_FETCH_TIMEOUT_MS", previousTimeout);
       restoreEnv("POE2ARB_FETCH_RETRIES", previousRetries);
     }
+  });
+});
+
+describe("poe.ninja source adapter", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the PoE2 exchange overview query contract and normalizes current currency rows", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = new URL(String(url));
+
+      expect(`${href.origin}${href.pathname}`).toBe("https://poe.ninja/poe2/api/economy/exchange/current/overview");
+      expect(href.searchParams.get("league")).toBe(DEFAULT_LEAGUE);
+      expect(href.searchParams.get("type")).toBe("Currency");
+
+      return jsonResponse({
+        core: {
+          primary: "divine",
+          secondary: "exalted",
+          rates: {
+            exalted: 100,
+            chaos: 10,
+          },
+        },
+        items: [
+          {
+            id: "alch",
+            name: "Orb of Alchemy",
+            detailsId: "orb-of-alchemy",
+            category: "Currency",
+            image: "/gen/image/alch.png",
+          },
+          {
+            id: "divine",
+            name: "Divine Orb",
+            detailsId: "divine-orb",
+            category: "Currency",
+          },
+        ],
+        lines: [
+          {
+            id: "alch",
+            primaryValue: 0.025,
+            volumePrimaryValue: 200,
+            maxVolumeRate: 4,
+          },
+          {
+            id: "divine",
+            primaryValue: 1,
+            volumePrimaryValue: 10,
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const health = await poeNinjaAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:00:00.000Z",
+    });
+    const result = await poeNinjaAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:00:00.000Z",
+    });
+
+    const alch = result.snapshots.find((snapshot) => snapshot.assetId === "orb-of-alchemy");
+    expect(health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "ok",
+      sampleItemCount: 2,
+    });
+    expect(result.health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "ok",
+      sampleItemCount: 2,
+    });
+    expect(result.snapshots).toHaveLength(2);
+    expect(result.rawSamples).toHaveLength(1);
+    expect(alch).toMatchObject({
+      assetName: "Orb of Alchemy",
+      category: "currency",
+      iconUrl: "https://poe.ninja/gen/image/alch.png",
+      priceEx: 2.5,
+      priceDiv: 0.025,
+      priceChaos: 0.25,
+      volume24h: 500,
+      supply: 200,
+    });
+    expect(alch?.sourcePriceFields).toMatchObject({
+      primaryValue: 0.025,
+      volumePrimaryValue: 200,
+      maxVolumeRate: 4,
+    });
+  });
+
+  it("keeps poe.ninja degraded when the exchange overview query fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => textResponse("bad query", 400)));
+
+    const result = await poeNinjaAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:00:00.000Z",
+    });
+
+    expect(result.health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "degraded",
+      sampleItemCount: 0,
+    });
+    expect(result.snapshots).toHaveLength(0);
+    expect(result.rawSamples).toHaveLength(1);
+    expect(result.notes.join(" ")).toContain("poe.ninja exchange overview is unavailable");
   });
 });
 
