@@ -155,6 +155,9 @@ export type StrategyStep = {
   action: "buy" | "sell" | "convert" | "craft" | "verify";
   assetName: string;
   quantity: number;
+  expectedOutputQuantity?: number;
+  dustQuantity?: number;
+  dustEx?: number;
   priceEx?: number;
   notes: string;
 };

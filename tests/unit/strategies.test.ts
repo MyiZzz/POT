@@ -67,6 +67,8 @@ describe("dry-run strategy scanner", () => {
     expect(plan.feasible).toBe(true);
     expect(plan.steps).toHaveLength(cycle.length);
     expect(plan.steps.every((step) => Number.isInteger(step.quantity))).toBe(true);
+    expect(plan.steps.every((step) => Number.isInteger(step.expectedOutputQuantity))).toBe(true);
+    expect(plan.steps.every((step) => typeof step.dustQuantity === "number" && typeof step.dustEx === "number")).toBe(true);
     expect(plan.legs.every((leg) => Number.isInteger(leg.inputQuantity) && Number.isInteger(leg.outputQuantity))).toBe(true);
     expect(plan.roundingLossEx).toBeGreaterThanOrEqual(0);
     expect(plan.manualExecution.join(" ")).toContain("expected integer loop output");
@@ -82,6 +84,8 @@ describe("dry-run strategy scanner", () => {
     expect(graphStrategies.some((strategy) => strategy.roundingLossEx > 0)).toBe(true);
     for (const strategy of graphStrategies) {
       expect(strategy.steps.every((step) => Number.isInteger(step.quantity))).toBe(true);
+      expect(strategy.steps.every((step) => Number.isInteger(step.expectedOutputQuantity))).toBe(true);
+      expect(strategy.steps.every((step) => typeof step.dustQuantity === "number" && typeof step.dustEx === "number")).toBe(true);
       expect(strategy.manualExecution.join(" ")).toContain("visible quote would round lower");
     }
   });

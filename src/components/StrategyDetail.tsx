@@ -5,6 +5,24 @@ import { actionLabel, assetNameLabel, localizePhrase, riskLabel, strategyTitle, 
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import type { Strategy } from "@/lib/types";
 
+function routeQuantityLabel(step: Strategy["steps"][number], locale: Locale): string | null {
+  if (step.expectedOutputQuantity === undefined) {
+    return null;
+  }
+  const dust = step.dustQuantity === undefined ? "" : ` / dust ${step.dustQuantity}`;
+  if (locale === "zh-Hant") {
+    return `out ${step.expectedOutputQuantity}${dust}`;
+  }
+  return `out ${step.expectedOutputQuantity}${dust}`;
+}
+
+function routeDustValue(step: Strategy["steps"][number], locale: Locale): string | null {
+  if (!step.dustEx || step.dustEx <= 0) {
+    return null;
+  }
+  return locale === "zh-Hant" ? `dust value ${ex(step.dustEx)}` : `dust value ${ex(step.dustEx)}`;
+}
+
 export function StrategyDetail({ strategy, locale }: { strategy: Strategy; locale: Locale }) {
   const t = uiText[locale];
   return (
@@ -47,8 +65,14 @@ export function StrategyDetail({ strategy, locale }: { strategy: Strategy; local
                 <tr key={`${step.action}-${step.assetName}-${index}`}>
                   <td>{actionLabel(step.action, locale)}</td>
                   <td>{assetNameLabel(step.assetName, locale)}</td>
-                  <td>{step.quantity}</td>
-                  <td>{step.priceEx ? ex(step.priceEx) : "n/a"}</td>
+                  <td>
+                    {step.quantity}
+                    {routeQuantityLabel(step, locale) ? <small>{routeQuantityLabel(step, locale)}</small> : null}
+                  </td>
+                  <td>
+                    {step.priceEx ? ex(step.priceEx) : "n/a"}
+                    {routeDustValue(step, locale) ? <small>{routeDustValue(step, locale)}</small> : null}
+                  </td>
                   <td>{localizePhrase(step.notes, locale)}</td>
                 </tr>
               ))}
