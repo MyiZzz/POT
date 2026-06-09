@@ -93,6 +93,52 @@ export default async function AssetDetailPage({
         <article className="panel">
           <div className="panelHeader">
             <div>
+              <p className="eyebrow">Daily close</p>
+              <h2>{detail.dailyOhlcHistory.length} OHLC bars</h2>
+            </div>
+          </div>
+          <PriceChart
+            data={detail.dailyOhlcHistory.map((point) => ({ time: point.day, equityEx: point.closeEx }))}
+            label={`${detail.assetName} daily close history`}
+          />
+        </article>
+
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Daily OHLC</p>
+              <h2>Price and volume</h2>
+            </div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Day</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr>
+              </thead>
+              <tbody>
+                {detail.dailyOhlcHistory.map((point) => (
+                  <tr key={point.day}>
+                    <td>{point.day}</td>
+                    <td>{ex(point.openEx)}</td>
+                    <td>{ex(point.highEx)}</td>
+                    <td>{ex(point.lowEx)}</td>
+                    <td>{ex(point.closeEx)}</td>
+                    <td>{point.volume.toLocaleString("en-US", { maximumFractionDigits: 1 })}</td>
+                  </tr>
+                ))}
+                {detail.dailyOhlcHistory.length === 0 ? (
+                  <tr><td colSpan={6}>No daily OHLC points are available for this asset.</td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section className="twoColumn">
+        <article className="panel">
+          <div className="panelHeader">
+            <div>
               <p className="eyebrow">Source comparison</p>
               <h2>{detail.sourceComparisons.length} estimates</h2>
             </div>

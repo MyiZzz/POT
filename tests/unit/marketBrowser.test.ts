@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { buildAssetResearch } from "@/lib/market/assetResearch";
+import { buildAssetResearch, dailyOhlcFromHistory } from "@/lib/market/assetResearch";
 import {
   filterMarketAssets,
   findMarketAssetDetail,
@@ -46,8 +46,25 @@ describe("market browser", () => {
     expect(research!.quantSignals.length).toBe(7);
     expect(research!.volumeHistory.length).toBeGreaterThan(0);
     expect(research!.volumeHistory.every((point) => point.volume > 0)).toBe(true);
+    expect(research!.dailyOhlcHistory.length).toBeGreaterThan(0);
+    expect(research!.dailyOhlcHistory.every((point) => point.highEx >= point.lowEx)).toBe(true);
+    expect(research!.dailyOhlcHistory.every((point) => point.openEx > 0 && point.closeEx > 0)).toBe(true);
     expect(research!.rawSourceRefs.length).toBeGreaterThan(0);
     expect(research!.rawSourceRefs.every((ref) => ref.sourceId === "poe2scout")).toBe(true);
+  });
+
+  it("aggregates hourly asset history into daily OHLC bars", () => {
+    const bars = dailyOhlcFromHistory([
+      { time: "2026-06-01T01:00:00Z", priceEx: 10, quantity: 2 },
+      { time: "2026-06-01T03:00:00Z", priceEx: 12, quantity: 3 },
+      { time: "2026-06-01T04:00:00Z", priceEx: 8, quantity: 4 },
+      { time: "2026-06-02T01:00:00Z", priceEx: 9, quantity: 5 },
+    ]);
+
+    expect(bars).toEqual([
+      { day: "2026-06-01", openEx: 10, highEx: 12, lowEx: 8, closeEx: 8, volume: 9 },
+      { day: "2026-06-02", openEx: 9, highEx: 9, lowEx: 9, closeEx: 9, volume: 5 },
+    ]);
   });
 
   it("switches market price units safely", () => {
