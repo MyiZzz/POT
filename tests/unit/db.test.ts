@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
+import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
 import {
   assetRowsFromMarketState,
   canonicalAssetId,
@@ -265,6 +266,39 @@ describe("Postgres warehouse foundation", () => {
     expect(state.recipes.length).toBeGreaterThan(0);
     expect(stormRune?.history?.length).toBeGreaterThan(0);
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
+  });
+
+  it("builds warehouse backfill states from cached asset history", () => {
+    const historyPoint = fixtureMarketState.snapshots.find((snapshot) => snapshot.history?.length)?.history?.[0];
+    expect(historyPoint).toBeDefined();
+
+    const result = buildHistoryBackfillFromState(fixtureMarketState, {
+      from: historyPoint!.time,
+      to: historyPoint!.time,
+      sourceId: "poe2scout",
+    });
+    const backfillState = result.states[0];
+    const rows = marketSnapshotRowsFromState(backfillState);
+
+    expect(result.candidateHistoryPoints).toBeGreaterThan(0);
+    expect(result.hours).toHaveLength(1);
+    expect(result.totalSnapshots).toBe(backfillState.snapshots.length);
+    expect(backfillState.exchangeEdges).toHaveLength(0);
+    expect(backfillState.rawSamples).toHaveLength(0);
+    expect(backfillState.snapshots.every((snapshot) => snapshot.history?.length === 1)).toBe(true);
+    expect(rows.every((row) => row.snapshotHour === backfillState.refreshedAt)).toBe(true);
+    expect(result.notes.join(" ")).toContain("Exchange pair history is not reconstructed");
+  });
+
+  it("rejects unsafe or invalid history backfill windows", () => {
+    expect(() => buildHistoryBackfillFromState(fixtureMarketState, {
+      from: "not-a-date",
+      to: "2026-06-08T00:00:00Z",
+    })).toThrow("Invalid --from");
+    expect(() => buildHistoryBackfillFromState(fixtureMarketState, {
+      from: "2026-06-09T00:00:00Z",
+      to: "2026-06-08T00:00:00Z",
+    })).toThrow("--from must be before or equal to --to");
   });
 
   it("persists quant signal runs into research warehouse tables", async () => {

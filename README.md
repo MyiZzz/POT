@@ -35,6 +35,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres. This requires `DATABASE_URL`.
+- `data backfill --from ISO --to ISO`: reconstructs hourly asset snapshot windows from cached POE2Scout history points. Add `--persist-postgres` to upsert those reconstructed `market_snapshots_hourly` rows when `DATABASE_URL` is configured. It does not fabricate historical exchange pairs.
 - `data audit`: reports local cache counts, source status, snapshot hours, and optional local/remote warehouse comparison with `--remote`.
 - `sync status`: runs the same read-only local/remote warehouse comparison without modifying local cache files.
 - `sync pull --from remote`: reads the latest warehouse snapshot into a local `MarketState` summary. Add `--write` to overwrite the local cache after review.

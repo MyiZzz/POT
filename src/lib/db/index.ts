@@ -1,5 +1,6 @@
 export * from "./audit";
 export * from "./client";
+export * from "./historyBackfill";
 export * from "./marketRows";
 export * from "./migrations";
 export * from "./postgresPull";

@@ -8,6 +8,7 @@ import {
   applyMigrations,
   auditLocalMarketState,
   auditMarketState,
+  buildHistoryBackfillFromState,
   getDatabaseStatus,
   hasDatabaseUrl,
   pullMarketStateFromPostgres,
@@ -16,6 +17,7 @@ import {
   persistMarketStateToPostgres,
   type DataAuditResult,
   type DatabaseStatus,
+  type HistoryBackfillBuildResult,
   type MigrationApplyResult,
   type PersistMarketStateResult,
   type PersistQuantBacktestResult,
@@ -54,6 +56,16 @@ type PersistAttempt<T> = T | {
   skipped: true;
   reason: string;
 };
+
+type BackfillPersistResult = PersistAttempt<{
+  skipped: false;
+  runs: number;
+  assets: number;
+  marketSnapshots: number;
+  exchangePairs: number;
+  rawSamples: number;
+  sourceHealth: number;
+}>;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
@@ -215,6 +227,63 @@ function syncPullMarkdown(result: SyncPullResult): string {
     .join("\n");
 }
 
+function historyBackfillSummary(result: HistoryBackfillBuildResult): Omit<HistoryBackfillBuildResult, "states"> {
+  return {
+    generatedAt: result.generatedAt,
+    from: result.from,
+    to: result.to,
+    league: result.league,
+    realm: result.realm,
+    sourceStateRefreshedAt: result.sourceStateRefreshedAt,
+    candidateHistoryPoints: result.candidateHistoryPoints,
+    totalSnapshots: result.totalSnapshots,
+    hours: result.hours,
+    notes: result.notes,
+  };
+}
+
+function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResult: BackfillPersistResult | null): string {
+  const hourRows = result.hours.map((hour) =>
+    `| ${hour.snapshotHour} | ${hour.snapshotCount} | ${hour.assetCount} | ${hour.sourceIds.join(", ")} | ${hour.volumeProxyEx.toFixed(2)} |`,
+  );
+  const persistLines = persistResult
+    ? persistResult.skipped
+      ? ["", "## Postgres Persist", "", "- skipped: yes", `- reason: ${persistResult.reason}`]
+      : [
+          "",
+          "## Postgres Persist",
+          "",
+          "- skipped: no",
+          `- runs: ${persistResult.runs}`,
+          `- assets: ${persistResult.assets}`,
+          `- market snapshots: ${persistResult.marketSnapshots}`,
+          `- exchange pairs: ${persistResult.exchangePairs}`,
+          `- raw samples: ${persistResult.rawSamples}`,
+          `- source health rows: ${persistResult.sourceHealth}`,
+        ]
+    : [];
+  return [
+    "# Data Backfill",
+    "",
+    `- generated at: ${result.generatedAt}`,
+    `- source state refreshed at: ${result.sourceStateRefreshedAt}`,
+    `- window: ${result.from} -> ${result.to}`,
+    `- league: ${result.league}`,
+    `- realm: ${result.realm}`,
+    `- history points considered: ${result.candidateHistoryPoints}`,
+    `- backfill hours: ${result.hours.length}`,
+    `- reconstructed market snapshots: ${result.totalSnapshots}`,
+    "",
+    "| snapshot hour | snapshots | assets | sources | volume proxy Ex |",
+    "|---|---:|---:|---|---:|",
+    ...(hourRows.length ? hourRows : ["| none | 0 | 0 | none | 0.00 |"]),
+    "",
+    "## Notes",
+    ...result.notes.map((note) => `- ${note}`),
+    ...persistLines,
+  ].join("\n");
+}
+
 function shouldPersistPostgres(args: string[]): boolean {
   return hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres";
 }
@@ -224,6 +293,31 @@ function skippedPersist(): PersistAttempt<never> {
     skipped: true,
     reason: "DATABASE_URL is not configured.",
   };
+}
+
+async function persistBackfillStates(result: HistoryBackfillBuildResult): Promise<BackfillPersistResult> {
+  if (!hasDatabaseUrl()) {
+    return skippedPersist();
+  }
+  const totals = {
+    skipped: false as const,
+    runs: 0,
+    assets: 0,
+    marketSnapshots: 0,
+    exchangePairs: 0,
+    rawSamples: 0,
+    sourceHealth: 0,
+  };
+  for (const state of result.states) {
+    const persisted = await persistMarketStateToPostgres(state, "backfill");
+    totals.runs += 1;
+    totals.assets += persisted.assets;
+    totals.marketSnapshots += persisted.marketSnapshots;
+    totals.exchangePairs += persisted.exchangePairs;
+    totals.rawSamples += persisted.rawSamples;
+    totals.sourceHealth += persisted.sourceHealth;
+  }
+  return totals;
 }
 
 function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQuantSignalReportResult | PersistQuantBacktestResult>): string {
@@ -296,6 +390,32 @@ async function run(): Promise<void> {
     const state = await loadMarketState(true);
     const result = await auditMarketState(state, hasFlag(args, "--remote") || hasFlag(args, "--db"));
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
+    return;
+  }
+
+  if (group === "data" && action === "backfill") {
+    const from = argValue(args, "--from");
+    const to = argValue(args, "--to");
+    if (!from || !to) {
+      print("data backfill requires --from and --to.");
+      process.exitCode = 1;
+      return;
+    }
+    const state = await loadMarketState(true);
+    const result = buildHistoryBackfillFromState(state, {
+      from,
+      to,
+      league,
+      realm,
+      sourceId: argValue(args, "--source"),
+      maxHours: numberArg(args, "--max-hours", 744),
+    });
+    const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result) : null;
+    if (format === "json") {
+      print(toJson({ ...historyBackfillSummary(result), persistResult }));
+    } else {
+      print(historyBackfillMarkdown(result, persistResult));
+    }
     return;
   }
 
@@ -474,6 +594,7 @@ Usage:
   npm run cli -- sources validate [--format markdown|json]
   npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
   npm run cli -- data refresh --persist-postgres
+  npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
   npm run cli -- data audit [--remote] [--format markdown|json]
   npm run cli -- sync status [--format markdown|json]
   npm run cli -- sync pull --from remote [--write] [--since ISO] [--until ISO] [--format markdown|json]
