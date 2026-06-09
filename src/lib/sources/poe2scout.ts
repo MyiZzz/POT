@@ -72,13 +72,13 @@ type ScoutUniqueItem = {
 };
 
 type ScoutItemMetadata = {
-  name?: string;
-  base_type?: string;
-  icon?: string;
-  stack_size?: number;
-  max_stack_size?: number;
-  description?: string;
-  effect?: string[];
+  name?: unknown;
+  base_type?: unknown;
+  icon?: unknown;
+  stack_size?: unknown;
+  max_stack_size?: unknown;
+  description?: unknown;
+  effect?: unknown;
 };
 
 type ScoutSnapshotPair = {
@@ -143,11 +143,46 @@ function cleanRecord(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null));
 }
 
-function itemIconUrl(item: { IconUrl?: string | null; ItemMetadata?: ScoutItemMetadata | null }): string | undefined {
-  return cleanString(item.IconUrl) ?? cleanString(item.ItemMetadata?.icon);
+function cleanOptionalString(value: unknown): { skipped: number; value?: string } {
+  if (value === undefined || value === null) {
+    return { skipped: 0 };
+  }
+  const normalized = cleanString(value);
+  if (typeof value === "string") {
+    return normalized ? { skipped: 0, value: normalized } : { skipped: 0 };
+  }
+  return { skipped: 1 };
 }
 
-function itemMetadata(
+function cleanOptionalNumber(value: unknown): { skipped: number; value?: number } {
+  if (value === undefined || value === null) {
+    return { skipped: 0 };
+  }
+  const normalized = Number(value);
+  return Number.isFinite(normalized) && normalized >= 0 ? { skipped: 0, value: normalized } : { skipped: 1 };
+}
+
+function cleanOptionalStringArray(value: unknown): { skipped: number; value?: string[] } {
+  if (value === undefined || value === null) {
+    return { skipped: 0 };
+  }
+  if (!Array.isArray(value)) {
+    return { skipped: 1 };
+  }
+  let skipped = 0;
+  const values: string[] = [];
+  for (const entry of value) {
+    const normalized = cleanString(entry);
+    if (normalized) {
+      values.push(normalized);
+    } else {
+      skipped += 1;
+    }
+  }
+  return { skipped, value: values.length ? values : undefined };
+}
+
+function normalizeItemMetadata(
   item: {
     CurrencyItemId?: number;
     UniqueItemId?: number;
@@ -163,28 +198,57 @@ function itemMetadata(
     IsChanceable?: boolean | null;
   },
   kind: "currency" | "unique",
-): Record<string, unknown> {
-  return cleanRecord({
-    kind,
-    currencyItemId: item.CurrencyItemId,
-    uniqueItemId: item.UniqueItemId,
-    itemId: item.ItemId,
-    currencyCategoryId: item.CurrencyCategoryId,
-    apiId: item.ApiId,
-    categoryApiId: item.CategoryApiId,
-    displayText: item.Text,
-    itemName: item.Name,
-    itemType: item.Type,
-    isChanceable: item.IsChanceable,
-    metadataName: item.ItemMetadata?.name,
-    baseType: item.ItemMetadata?.base_type,
-    stackSize: item.ItemMetadata?.stack_size,
-    maxStackSize: item.ItemMetadata?.max_stack_size,
-    description: item.ItemMetadata?.description,
-    effects: item.ItemMetadata?.effect,
-    sourceIconUrl: item.IconUrl,
-    metadataIconUrl: item.ItemMetadata?.icon,
-  });
+): { baseType?: string; iconUrl?: string; metadata: Record<string, unknown>; skippedFields: number } {
+  let skippedFields = 0;
+  const rawMetadata = item.ItemMetadata && typeof item.ItemMetadata === "object" && !Array.isArray(item.ItemMetadata)
+    ? item.ItemMetadata
+    : undefined;
+  if (item.ItemMetadata !== undefined && item.ItemMetadata !== null && !rawMetadata) {
+    skippedFields += 1;
+  }
+  const sourceIcon = cleanOptionalString(item.IconUrl);
+  const metadataIcon = cleanOptionalString(rawMetadata?.icon);
+  const metadataName = cleanOptionalString(rawMetadata?.name);
+  const baseType = cleanOptionalString(rawMetadata?.base_type);
+  const stackSize = cleanOptionalNumber(rawMetadata?.stack_size);
+  const maxStackSize = cleanOptionalNumber(rawMetadata?.max_stack_size);
+  const description = cleanOptionalString(rawMetadata?.description);
+  const effects = cleanOptionalStringArray(rawMetadata?.effect);
+  skippedFields += sourceIcon.skipped
+    + metadataIcon.skipped
+    + metadataName.skipped
+    + baseType.skipped
+    + stackSize.skipped
+    + maxStackSize.skipped
+    + description.skipped
+    + effects.skipped;
+
+  return {
+    baseType: baseType.value,
+    iconUrl: sourceIcon.value ?? metadataIcon.value,
+    metadata: cleanRecord({
+      kind,
+      currencyItemId: item.CurrencyItemId,
+      uniqueItemId: item.UniqueItemId,
+      itemId: item.ItemId,
+      currencyCategoryId: item.CurrencyCategoryId,
+      apiId: item.ApiId,
+      categoryApiId: item.CategoryApiId,
+      displayText: item.Text,
+      itemName: item.Name,
+      itemType: item.Type,
+      isChanceable: item.IsChanceable,
+      metadataName: metadataName.value,
+      baseType: baseType.value,
+      stackSize: stackSize.value,
+      maxStackSize: maxStackSize.value,
+      description: description.value,
+      effects: effects.value,
+      sourceIconUrl: sourceIcon.value,
+      metadataIconUrl: metadataIcon.value,
+    }),
+    skippedFields,
+  };
 }
 
 function categoryApiIds(categories?: ScoutCategoryRef[]): { ignored: number; duplicates: number; values: string[] } {
@@ -244,13 +308,13 @@ function toSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): { snapshot: MarketSnapshot; skippedHistoryPoints: number } | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
   const quantity = Number(item.CurrentQuantity ?? 0);
-  const iconUrl = itemIconUrl(item);
+  const metadata = normalizeItemMetadata(item, "currency");
   const history = normalizePriceHistory(item.PriceLogs);
   return {
     snapshot: {
@@ -261,9 +325,9 @@ function toSnapshot(
       assetId: item.ApiId,
       assetName: item.Text,
       category: item.CategoryApiId,
-      subcategory: cleanString(item.ItemMetadata?.base_type),
-      iconUrl,
-      metadata: itemMetadata(item, "currency"),
+      subcategory: metadata.baseType,
+      iconUrl: metadata.iconUrl,
+      metadata: metadata.metadata,
       priceEx,
       priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
       priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
@@ -283,13 +347,14 @@ function toSnapshot(
         Text: item.Text,
         CategoryApiId: item.CategoryApiId,
         CurrencyCategoryId: item.CurrencyCategoryId,
-        IconUrl: iconUrl,
+        IconUrl: metadata.iconUrl,
         CurrentPrice: item.CurrentPrice,
         CurrentQuantity: item.CurrentQuantity,
       }),
       history: history.history,
     },
     skippedHistoryPoints: history.skipped,
+    skippedMetadataFields: metadata.skippedFields,
   };
 }
 
@@ -299,13 +364,13 @@ function toUniqueSnapshot(
   capturedAt: string,
   divinePrice?: number,
   chaosDivinePrice?: number,
-): { snapshot: MarketSnapshot; skippedHistoryPoints: number } | null {
+): { snapshot: MarketSnapshot; skippedHistoryPoints: number; skippedMetadataFields: number } | null {
   const priceEx = Number(item.CurrentPrice);
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
   const quantity = Number(item.CurrentQuantity ?? 0);
-  const iconUrl = itemIconUrl(item);
+  const metadata = normalizeItemMetadata(item, "unique");
   const history = normalizePriceHistory(item.PriceLogs);
   return {
     snapshot: {
@@ -316,9 +381,9 @@ function toUniqueSnapshot(
       assetId: `unique-${item.ItemId}`,
       assetName: item.Text,
       category: item.CategoryApiId,
-      subcategory: cleanString(item.Type) ?? cleanString(item.ItemMetadata?.base_type),
-      iconUrl,
-      metadata: itemMetadata(item, "unique"),
+      subcategory: cleanString(item.Type) ?? metadata.baseType,
+      iconUrl: metadata.iconUrl,
+      metadata: metadata.metadata,
       priceEx,
       priceDiv: divinePrice && divinePrice > 0 ? priceEx / divinePrice : undefined,
       priceChaos: divinePrice && chaosDivinePrice && chaosDivinePrice > 0 ? (priceEx / divinePrice) * chaosDivinePrice : undefined,
@@ -340,13 +405,14 @@ function toUniqueSnapshot(
         Name: item.Name,
         Type: item.Type,
         CategoryApiId: item.CategoryApiId,
-        IconUrl: iconUrl,
+        IconUrl: metadata.iconUrl,
         CurrentPrice: item.CurrentPrice,
         CurrentQuantity: item.CurrentQuantity,
       }),
       history: history.history,
     },
     skippedHistoryPoints: history.skipped,
+    skippedMetadataFields: metadata.skippedFields,
   };
 }
 
@@ -365,6 +431,8 @@ function edgeFromPair(
   if (!from || !to || !Number.isFinite(fromPriceEx) || !Number.isFinite(toPriceEx) || fromPriceEx <= 0 || toPriceEx <= 0) {
     return null;
   }
+  const fromMetadata = normalizeItemMetadata(from, "currency");
+  const toMetadata = normalizeItemMetadata(to, "currency");
   const rate = (fromPriceEx / toPriceEx) * 0.995;
   const volumeEx = Number(pair.Volume ?? 0);
   return {
@@ -375,15 +443,15 @@ function edgeFromPair(
     fromAssetId: from.ApiId,
     fromAssetName: from.Text,
     fromCategory: from.CategoryApiId,
-    fromSubcategory: cleanString(from.ItemMetadata?.base_type),
-    fromIconUrl: itemIconUrl(from),
-    fromMetadata: itemMetadata(from, "currency"),
+    fromSubcategory: fromMetadata.baseType,
+    fromIconUrl: fromMetadata.iconUrl,
+    fromMetadata: fromMetadata.metadata,
     toAssetId: to.ApiId,
     toAssetName: to.Text,
     toCategory: to.CategoryApiId,
-    toSubcategory: cleanString(to.ItemMetadata?.base_type),
-    toIconUrl: itemIconUrl(to),
-    toMetadata: itemMetadata(to, "currency"),
+    toSubcategory: toMetadata.baseType,
+    toIconUrl: toMetadata.iconUrl,
+    toMetadata: toMetadata.metadata,
     rate,
     fromPriceEx,
     toPriceEx,
@@ -480,6 +548,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     let skippedCurrencyItems = 0;
     let skippedUniqueItems = 0;
     let skippedHistoryPoints = 0;
+    let skippedMetadataFields = 0;
     let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
     if (leagueInfo.sample) {
@@ -529,6 +598,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
           if (normalized) {
             snapshots.push(normalized.snapshot);
             skippedHistoryPoints += normalized.skippedHistoryPoints;
+            skippedMetadataFields += normalized.skippedMetadataFields;
           } else {
             skippedCurrencyItems += 1;
           }
@@ -560,6 +630,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
           if (normalized) {
             snapshots.push(normalized.snapshot);
             skippedHistoryPoints += normalized.skippedHistoryPoints;
+            skippedMetadataFields += normalized.skippedMetadataFields;
           } else {
             skippedUniqueItems += 1;
           }
@@ -600,6 +671,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     }
     if (skippedHistoryPoints > 0) {
       notes.push(`POE2 Scout skipped ${skippedHistoryPoints} history points with missing times, invalid times, or non-positive prices.`);
+    }
+    if (skippedMetadataFields > 0) {
+      notes.push(`POE2 Scout ignored ${skippedMetadataFields} item metadata fields with unusable icon, text, stack size, or effect values.`);
     }
     if (skippedSnapshotPairs > 0) {
       notes.push(`POE2 Scout skipped ${skippedSnapshotPairs} snapshot pairs with missing currencies or invalid relative prices.`);

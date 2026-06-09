@@ -743,6 +743,141 @@ describe("source registry", () => {
     expect(result.notes).toContain("POE2 Scout skipped 6 history points with missing times, invalid times, or non-positive prices.");
   });
 
+  it("reports POE2Scout metadata field drift without dropping usable metadata", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              IconUrl: 123,
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+              ItemMetadata: {
+                name: "",
+                base_type: " ",
+                icon: 42,
+                stack_size: "5",
+                max_stack_size: "bad",
+                description: 99,
+                effect: ["Valid effect", "", 42],
+              },
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              IconUrl: " ",
+              Text: "Fixture Staff",
+              Name: "Fixture Staff",
+              CategoryApiId: "weapon",
+              Type: " ",
+              CurrentPrice: 18,
+              CurrentQuantity: 3,
+              ItemMetadata: {
+                name: "Fixture Metadata Staff",
+                base_type: "Staff",
+                icon: "https://cdn.example/fixture-staff.png",
+                stack_size: -1,
+                max_stack_size: "10",
+                description: "Kept description",
+                effect: "not-an-array",
+              },
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([]);
+      }
+
+      throw new Error(`Unexpected POE2Scout metadata drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T08:00:00.000Z",
+    });
+    const currency = result.snapshots.find((snapshot) => snapshot.assetId === "exalted-orb");
+    const unique = result.snapshots.find((snapshot) => snapshot.assetId === "unique-3000");
+
+    expect(result.health.status).toBe("degraded");
+    expect(currency).toMatchObject({
+      assetName: "Exalted Orb",
+      iconUrl: undefined,
+      subcategory: undefined,
+    });
+    expect(currency?.metadata).toMatchObject({
+      kind: "currency",
+      stackSize: 5,
+      effects: ["Valid effect"],
+    });
+    expect(currency?.metadata).not.toHaveProperty("metadataName");
+    expect(currency?.metadata).not.toHaveProperty("baseType");
+    expect(currency?.metadata).not.toHaveProperty("metadataIconUrl");
+    expect(currency?.metadata).not.toHaveProperty("maxStackSize");
+    expect(unique).toMatchObject({
+      assetName: "Fixture Staff",
+      iconUrl: "https://cdn.example/fixture-staff.png",
+      subcategory: "Staff",
+    });
+    expect(unique?.metadata).toMatchObject({
+      kind: "unique",
+      metadataName: "Fixture Metadata Staff",
+      baseType: "Staff",
+      maxStackSize: 10,
+      description: "Kept description",
+      metadataIconUrl: "https://cdn.example/fixture-staff.png",
+    });
+    expect(unique?.metadata).not.toHaveProperty("stackSize");
+    expect(unique?.metadata).not.toHaveProperty("effects");
+    expect(result.notes).toContain("POE2 Scout ignored 8 item metadata fields with unusable icon, text, stack size, or effect values.");
+  });
+
   it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);
