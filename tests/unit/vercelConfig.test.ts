@@ -4,6 +4,8 @@ import {
   CRON_REFRESH_PATH,
   CRON_REFRESH_SCHEDULE,
   CRON_REFRESH_TARGET_SCHEDULE,
+  GITHUB_ACTIONS_REFRESH_SCHEDULE,
+  GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH,
   buildCronReadiness,
 } from "@/lib/ingestion/status";
 import { buildMigrationPlan, type DatabaseStatus } from "@/lib/db/migrations";
@@ -50,5 +52,24 @@ describe("Vercel production cron configuration", () => {
       productionReady: false,
     });
     expect(readiness.missingRequirements).toContain("Vercel Pro plan for hourly cron");
+  });
+
+  it("keeps the GitHub Actions hourly fallback aligned with the protected cron endpoint", () => {
+    const workflow = readFileSync(new URL(`../../${GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH}`, import.meta.url), "utf8");
+    const readiness = buildCronReadiness(databaseStatus());
+
+    expect(workflow).toContain(`- cron: "${GITHUB_ACTIONS_REFRESH_SCHEDULE}"`);
+    expect(workflow).toContain(`"\${REFRESH_URL}${CRON_REFRESH_PATH}?force=1&persist=required"`);
+    expect(workflow).toContain('--header "Authorization: Bearer ${CRON_SECRET}"');
+    expect(workflow).toContain("REFRESH_URL: ${{ secrets.REFRESH_URL }}");
+    expect(readiness.fallbackScheduler).toMatchObject({
+      provider: "github_actions",
+      workflowPath: GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH,
+      schedule: GITHUB_ACTIONS_REFRESH_SCHEDULE,
+      hourly: true,
+      route: CRON_REFRESH_PATH,
+      persistRequired: true,
+      requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
+    });
   });
 });

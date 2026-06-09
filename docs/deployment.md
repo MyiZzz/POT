@@ -36,6 +36,8 @@ REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 
 The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persist=required`, so the hourly production job is expected to fail until the Vercel project has a working `DATABASE_URL`. This is intentional: Phase 1 production ingestion should not report success unless the cloud warehouse write path works.
 
+`GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.
+
 If the Vercel project is upgraded to Pro, the same endpoint can be moved back to Vercel Cron with an hourly `0 * * * *` schedule.
 
 ## Persistence
@@ -62,7 +64,7 @@ The public operational status endpoint is:
 GET /api/ingestion
 ```
 
-It reports cache counts, latest strategies, backtest cache availability, migration counts, warehouse table counts, cron readiness action items, and sync action items without exposing database URLs.
+It reports cache counts, latest strategies, backtest cache availability, migration counts, warehouse table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and sync action items without exposing database URLs.
 
 ## Build
 

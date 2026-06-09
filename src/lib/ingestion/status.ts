@@ -7,6 +7,8 @@ import type { BacktestResult, MarketState, Strategy } from "@/lib/types";
 export const CRON_REFRESH_PATH = "/api/cron/refresh" as const;
 export const CRON_REFRESH_TARGET_SCHEDULE: string = "0 * * * *";
 export const CRON_REFRESH_SCHEDULE: string = "0 0 * * *";
+export const GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH: string = ".github/workflows/refresh-market-cache.yml";
+export const GITHUB_ACTIONS_REFRESH_SCHEDULE: string = "7 * * * *";
 
 export type PublicDatabaseStatus = {
   configured: boolean;
@@ -22,6 +24,16 @@ export type PublicCronReadiness = {
   schedule: string;
   targetSchedule: string;
   scheduleMatchesTarget: boolean;
+  fallbackScheduler: {
+    provider: "github_actions";
+    workflowPath: string;
+    schedule: string;
+    hourly: boolean;
+    route: typeof CRON_REFRESH_PATH;
+    persistRequired: boolean;
+    requiredSecrets: ["CRON_SECRET", "REFRESH_URL"];
+    notes: string[];
+  };
   protected: boolean;
   secretConfigured: boolean;
   secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"];
@@ -68,6 +80,10 @@ export function toPublicDatabaseStatus(status: DatabaseStatus): PublicDatabaseSt
 
 export function cronSecretConfigured(): boolean {
   return Boolean(process.env.CRON_SECRET || process.env.POE2ARB_REFRESH_SECRET);
+}
+
+function scheduleIsHourly(schedule: string): boolean {
+  return /^\S+\s+\*\s+\*\s+\*\s+\*$/.test(schedule);
 }
 
 function buildCronActionItems(options: {
@@ -130,6 +146,19 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
     schedule: CRON_REFRESH_SCHEDULE,
     targetSchedule: CRON_REFRESH_TARGET_SCHEDULE,
     scheduleMatchesTarget,
+    fallbackScheduler: {
+      provider: "github_actions",
+      workflowPath: GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH,
+      schedule: GITHUB_ACTIONS_REFRESH_SCHEDULE,
+      hourly: scheduleIsHourly(GITHUB_ACTIONS_REFRESH_SCHEDULE),
+      route: CRON_REFRESH_PATH,
+      persistRequired: true,
+      requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      notes: [
+        "GitHub Actions is the hourly refresh fallback while Vercel Hobby cron remains daily.",
+        "The fallback calls the protected cron route with persist=required, so it still requires a working production DATABASE_URL.",
+      ],
+    },
     protected: secretConfigured,
     secretConfigured,
     secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],
