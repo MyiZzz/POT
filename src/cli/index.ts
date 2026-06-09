@@ -336,6 +336,9 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
 }
 
 function syncPullMarkdown(result: SyncPullResult): string {
+  const snapshotHours = result.audit?.snapshotHours ?? [];
+  const firstSnapshotHour = snapshotHours[0] ?? "none";
+  const latestSnapshotHour = snapshotHours[snapshotHours.length - 1] ?? "none";
   return [
     "# Sync Pull",
     "",
@@ -353,6 +356,9 @@ function syncPullMarkdown(result: SyncPullResult): string {
     result.audit ? `- daily market stats: ${result.audit.dailyMarketStats}` : null,
     result.audit ? `- raw samples: ${result.audit.rawSamples}` : null,
     result.audit ? `- source health rows: ${result.audit.sourceHealth}` : null,
+    result.audit ? `- snapshot hours: ${snapshotHours.length}` : null,
+    result.audit ? `- first snapshot hour: ${firstSnapshotHour}` : null,
+    result.audit ? `- latest snapshot hour: ${latestSnapshotHour}` : null,
     result.audit ? `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}` : null,
   ]
     .filter((line): line is string => line !== null)

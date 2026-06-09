@@ -551,6 +551,66 @@ describe("Postgres warehouse foundation", () => {
     });
   });
 
+  it("classifies unreachable, empty, stale, ahead, and unknown warehouse audit states", () => {
+    const local = auditLocalMarketState(fixtureMarketState);
+    const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
+    const olderThanLocal = new Date(Date.parse(localLatest) - 60 * 60 * 1000).toISOString();
+    const newerThanLocal = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
+
+    expect(compareLocalToDatabase(local, databaseStatus({
+      connected: false,
+      overview: null,
+    })).status).toBe("unreachable");
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: 0,
+        exchangePairRows: 0,
+        itemHistoryRows: 0,
+        dailyMarketStatRows: 0,
+        rawSampleRows: 0,
+        latestSnapshotHour: null,
+        latestSnapshotHash: null,
+      },
+    })).status).toBe("empty_remote");
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: olderThanLocal,
+        latestSnapshotHash: local.latestSnapshotHash,
+      },
+    }))).toMatchObject({
+      status: "stale_remote",
+      latestSnapshotDeltaMinutes: -60,
+    });
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples,
+        latestSnapshotHour: newerThanLocal,
+        latestSnapshotHash: local.latestSnapshotHash,
+      },
+    }))).toMatchObject({
+      status: "remote_ahead",
+      latestSnapshotDeltaMinutes: 60,
+    });
+    expect(compareLocalToDatabase(local, databaseStatus({
+      overview: null,
+    })).status).toBe("unknown");
+  });
+
   it("builds independent local and remote audit comparisons for one CLI audit result", () => {
     const local = auditLocalMarketState(fixtureMarketState);
     const localLatest = local.snapshotHours[local.snapshotHours.length - 1];
