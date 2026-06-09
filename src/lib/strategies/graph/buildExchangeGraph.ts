@@ -5,6 +5,31 @@ export function edgeKey(edge: Pick<ExchangeRateEdge, "fromAssetId" | "toAssetId"
   return `${edge.fromAssetId}->${edge.toAssetId}`;
 }
 
+function edgeCapacity(edge: ExchangeRateEdge): number {
+  return edge.volumeEx ?? edge.stock ?? 0;
+}
+
+function isPreferredEdge(candidate: ExchangeRateEdge, current: ExchangeRateEdge): boolean {
+  const candidateCapacity = edgeCapacity(candidate);
+  const currentCapacity = edgeCapacity(current);
+  if (candidateCapacity !== currentCapacity) {
+    return candidateCapacity > currentCapacity;
+  }
+  return candidate.confidence > current.confidence;
+}
+
+function dedupeDirectedEdges(edges: ExchangeRateEdge[]): ExchangeRateEdge[] {
+  const deduped = new Map<string, ExchangeRateEdge>();
+  for (const edge of edges) {
+    const key = edgeKey(edge);
+    const current = deduped.get(key);
+    if (!current || isPreferredEdge(edge, current)) {
+      deduped.set(key, edge);
+    }
+  }
+  return [...deduped.values()];
+}
+
 export function buildExchangeGraph(
   exchangeEdges: ExchangeRateEdge[],
   options: BuildExchangeGraphOptions = {},
@@ -12,9 +37,9 @@ export function buildExchangeGraph(
   const minConfidence = options.minConfidence ?? 0.25;
   const maxEdges = options.maxEdges ?? 180;
   const maxOutgoing = options.maxOutgoing ?? 8;
-  const edges = [...exchangeEdges]
+  const edges = dedupeDirectedEdges(exchangeEdges)
     .filter((edge) => edge.rate > 0 && edge.confidence >= minConfidence)
-    .sort((a, b) => (b.volumeEx ?? 0) - (a.volumeEx ?? 0))
+    .sort((a, b) => edgeCapacity(b) - edgeCapacity(a))
     .slice(0, maxEdges);
   const adjacency = new Map<string, ExchangeRateEdge[]>();
 
@@ -23,7 +48,7 @@ export function buildExchangeGraph(
     if (!existing.some((candidate) => edgeKey(candidate) === edgeKey(edge))) {
       adjacency.set(
         edge.fromAssetId,
-        [...existing, edge].sort((a, b) => (b.volumeEx ?? 0) - (a.volumeEx ?? 0)).slice(0, maxOutgoing),
+        [...existing, edge].sort((a, b) => edgeCapacity(b) - edgeCapacity(a)).slice(0, maxOutgoing),
       );
     }
   }

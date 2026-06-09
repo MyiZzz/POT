@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { runDryRun } from "@/lib/simulation/dryRun";
-import { buildExchangeGraph } from "@/lib/strategies/graph/buildExchangeGraph";
+import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
@@ -75,6 +75,18 @@ describe("dry-run strategy scanner", () => {
     expect(triangles.every((cycle) => isSimpleCycle(cycle, 3))).toBe(true);
     expect(quadrilaterals.every((cycle) => isSimpleCycle(cycle, 4))).toBe(true);
     expect(new Set(quadrilaterals.map(cycleKey)).size).toBe(quadrilaterals.length);
+  });
+
+  it("deduplicates directed graph edges before max-edge truncation", () => {
+    const graph = buildExchangeGraph([
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 100, stock: 10 }),
+      exchangeEdge({ fromAssetId: "a", toAssetId: "b", volumeEx: 90, stock: 200 }),
+      exchangeEdge({ fromAssetId: "b", toAssetId: "c", volumeEx: 1, stock: 1 }),
+    ], { maxEdges: 2, maxOutgoing: 4 });
+
+    expect(graph.edges.map(edgeKey).sort()).toEqual(["a->b", "b->c"]);
+    expect(graph.edges.find((edge) => edgeKey(edge) === "a->b")?.volumeEx).toBe(100);
+    expect(graph.adjacency.get("a")?.map(edgeKey)).toEqual(["a->b"]);
   });
 
   it("builds integer graph route execution plans with explicit dust", () => {

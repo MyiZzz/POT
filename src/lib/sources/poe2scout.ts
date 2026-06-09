@@ -211,6 +211,36 @@ function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: numb
   };
 }
 
+function exchangeEdgeKey(edge: ExchangeRateEdge): string {
+  return `${edge.sourceId}:${edge.league}:${edge.realm}:${edge.capturedAt}:${edge.fromAssetId}->${edge.toAssetId}`;
+}
+
+function exchangeEdgeCapacity(edge: ExchangeRateEdge): number {
+  return edge.volumeEx ?? edge.stock ?? 0;
+}
+
+function isPreferredExchangeEdge(candidate: ExchangeRateEdge, current: ExchangeRateEdge): boolean {
+  if (candidate.confidence !== current.confidence) {
+    return candidate.confidence > current.confidence;
+  }
+  return exchangeEdgeCapacity(candidate) > exchangeEdgeCapacity(current);
+}
+
+function dedupeExchangeEdges(edges: ExchangeRateEdge[]): { collapsed: number; edges: ExchangeRateEdge[] } {
+  const deduped = new Map<string, ExchangeRateEdge>();
+  for (const edge of edges) {
+    const key = exchangeEdgeKey(edge);
+    const current = deduped.get(key);
+    if (!current || isPreferredExchangeEdge(edge, current)) {
+      deduped.set(key, edge);
+    }
+  }
+  return {
+    collapsed: edges.length - deduped.size,
+    edges: [...deduped.values()].sort((a, b) => exchangeEdgeCapacity(b) - exchangeEdgeCapacity(a)),
+  };
+}
+
 function cleanOptionalStringArray(value: unknown): { skipped: number; value?: string[] } {
   if (value === undefined || value === null) {
     return { skipped: 0 };
@@ -608,6 +638,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     let skippedQuantityFields = 0;
     let skippedExchangeRateFields = 0;
     let skippedExchangeLiquidityFields = 0;
+    let collapsedDuplicateExchangeEdges = 0;
     let skippedSnapshotPairs = 0;
     const leagueInfo = await fetchLeagueInfo(context);
     if (leagueInfo.sample) {
@@ -725,6 +756,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
           skippedSnapshotPairs += 1;
         }
       }
+      const deduped = dedupeExchangeEdges(exchangeEdges);
+      collapsedDuplicateExchangeEdges = deduped.collapsed;
+      exchangeEdges.splice(0, exchangeEdges.length, ...deduped.edges);
     } else {
       notes.push(`POE2 Scout snapshot pairs failed: ${pairResult.errorMessage || "unknown error"}`);
     }
@@ -749,6 +783,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     }
     if (skippedExchangeLiquidityFields > 0) {
       notes.push(`POE2 Scout ignored ${skippedExchangeLiquidityFields} exchange liquidity fields with invalid or negative volume or stock values.`);
+    }
+    if (collapsedDuplicateExchangeEdges > 0) {
+      notes.push(`POE2 Scout collapsed ${collapsedDuplicateExchangeEdges} duplicate directed exchange edges after selecting the strongest liquidity candidate.`);
     }
     if (skippedSnapshotPairs > 0) {
       notes.push(`POE2 Scout skipped ${skippedSnapshotPairs} snapshot pairs with missing currencies or invalid relative prices.`);

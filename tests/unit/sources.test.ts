@@ -1238,6 +1238,33 @@ describe("source registry", () => {
             },
           },
           {
+            Volume: "125",
+            CurrencyOne: {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+            },
+            CurrencyTwo: {
+              CurrencyItemId: 4,
+              ItemId: 40,
+              ApiId: "storm-rune",
+              Text: "Storm Rune",
+              CategoryApiId: "runes",
+              CurrentPrice: 2.5,
+            },
+            CurrencyOneData: {
+              RelativePrice: "1",
+              HighestStock: 50,
+            },
+            CurrencyTwoData: {
+              RelativePrice: "2.5",
+              HighestStock: 30,
+            },
+          },
+          {
             Volume: "10",
             CurrencyOne: {
               CurrencyItemId: 1,
@@ -1285,10 +1312,12 @@ describe("source registry", () => {
       "storm-rune->exalted-orb",
     ]);
     expect(result.exchangeEdges.reduce((product, edge) => product * edge.rate, 1)).toBeCloseTo(0.995 ** 2, 10);
+    expect(result.exchangeEdges.every((edge) => edge.volumeEx === 250)).toBe(true);
     expect(result.rawSamples).toHaveLength(5);
     expect(result.notes).toContain("POE2 Scout skipped 2 currency items with missing or non-positive prices.");
     expect(result.notes).toContain("POE2 Scout skipped 1 unique items with missing or non-positive prices.");
     expect(result.notes).toContain("POE2 Scout skipped 1 snapshot pair rate fields with missing, blank, invalid, or non-positive relative prices.");
+    expect(result.notes).toContain("POE2 Scout collapsed 2 duplicate directed exchange edges after selecting the strongest liquidity candidate.");
     expect(result.notes).toContain("POE2 Scout skipped 1 snapshot pairs with missing currencies or invalid relative prices.");
   });
 });
