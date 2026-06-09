@@ -80,6 +80,10 @@ type BackfillPersistResult = PersistAttempt<{
   rowsSkipped: number;
 }>;
 
+const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
+const PHASE_VERIFY_FETCH_RETRIES = 0;
+const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 45_000;
+
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
   if (index === -1) {
@@ -100,6 +104,26 @@ function numberArg(args: string[], name: string, fallback: number): number {
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
   const value = argValue(args, "--format", fallback);
   return value === "json" || value === "csv" || value === "markdown" ? value : fallback;
+}
+
+async function withTemporaryEnv<T>(values: Record<string, string>, action: () => Promise<T>): Promise<T> {
+  const previous = new Map<string, string | undefined>();
+  Object.entries(values).forEach(([key, value]) => {
+    previous.set(key, process.env[key]);
+    process.env[key] = value;
+  });
+
+  try {
+    return await action();
+  } finally {
+    previous.forEach((value, key) => {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    });
+  }
 }
 
 function databaseTargetArg(args: string[]): DatabaseTarget {
@@ -550,17 +574,29 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
         cwd: process.cwd(),
         encoding: "utf8",
         shell: false,
+        timeout: PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS,
+        windowsHide: true,
       })
     : spawnSync(npmRunner, args, {
         cwd: process.cwd(),
         encoding: "utf8",
         shell: false,
+        timeout: PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS,
       });
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   const summary = output
     .split(/\r?\n/)
     .filter((line) => /Test Files|Tests|failed|passed/i.test(line))
     .slice(-8);
+  if (result.error) {
+    summary.push(`process error: ${result.error.message}`);
+  }
+  if (result.signal) {
+    summary.push(`signal: ${result.signal}`);
+  }
+  if (result.status === null) {
+    summary.push(`timeout: ${PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS}ms`);
+  }
   return {
     command,
     exitCode: result.status,
@@ -833,23 +869,28 @@ async function run(): Promise<void> {
 
   if (group === "phase" && action === "verify") {
     const unitTestEvidence = hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
-    const [sourceHealth, dryRunState, cachedState, remoteDatabase] = await Promise.all([
-      validateSources(league, realm),
-      refreshMarketData({ league, realm, allowFixtureFallback: true }),
-      loadMarketState(true),
-      getDatabaseStatus("remote"),
-    ]);
-    const report = buildPhase1VerificationReport({
-      generatedAt: new Date().toISOString(),
-      sourceHealth,
-      ingestionDryRun: buildIngestionDryRunSummary(dryRunState),
-      migrationDryRuns: {
-        remote: buildMigrationDryRun("remote"),
-        local: buildMigrationDryRun("local"),
-      },
-      unitTestEvidence,
-      audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
-      cron: buildCronReadiness(remoteDatabase),
+    const report = await withTemporaryEnv({
+      POE2ARB_FETCH_TIMEOUT_MS: String(PHASE_VERIFY_FETCH_TIMEOUT_MS),
+      POE2ARB_FETCH_RETRIES: String(PHASE_VERIFY_FETCH_RETRIES),
+    }, async () => {
+      const [sourceHealth, dryRunState, cachedState, remoteDatabase] = await Promise.all([
+        validateSources(league, realm),
+        refreshMarketData({ league, realm, allowFixtureFallback: true }),
+        loadMarketState(true),
+        getDatabaseStatus("remote"),
+      ]);
+      return buildPhase1VerificationReport({
+        generatedAt: new Date().toISOString(),
+        sourceHealth,
+        ingestionDryRun: buildIngestionDryRunSummary(dryRunState),
+        migrationDryRuns: {
+          remote: buildMigrationDryRun("remote"),
+          local: buildMigrationDryRun("local"),
+        },
+        unitTestEvidence,
+        audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
+        cron: buildCronReadiness(remoteDatabase),
+      });
     });
     print(format === "json" ? toJson(report) : phase1VerificationMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {

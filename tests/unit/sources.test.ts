@@ -5,6 +5,7 @@ import {
   poe2ScoutCurrencyCategoriesFromResponse,
   poe2ScoutUniqueCategoriesFromResponse,
 } from "@/lib/sources/poe2scout";
+import { getFetchRetries, getFetchTimeoutMs } from "@/lib/sources/http";
 import { sourceRegistry } from "@/lib/sources/sourceRegistry";
 import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 
@@ -21,6 +22,41 @@ function textResponse(value: string, status: number): Response {
     headers: { "content-type": "text/plain" },
   });
 }
+
+function restoreEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}
+
+describe("source HTTP configuration", () => {
+  it("bounds fetch timeout and retry overrides from env", () => {
+    const previousTimeout = process.env.POE2ARB_FETCH_TIMEOUT_MS;
+    const previousRetries = process.env.POE2ARB_FETCH_RETRIES;
+
+    try {
+      process.env.POE2ARB_FETCH_TIMEOUT_MS = "8000";
+      process.env.POE2ARB_FETCH_RETRIES = "0";
+      expect(getFetchTimeoutMs()).toBe(8000);
+      expect(getFetchRetries(2)).toBe(0);
+
+      process.env.POE2ARB_FETCH_TIMEOUT_MS = "10";
+      process.env.POE2ARB_FETCH_RETRIES = "99";
+      expect(getFetchTimeoutMs()).toBe(1000);
+      expect(getFetchRetries(2)).toBe(5);
+
+      process.env.POE2ARB_FETCH_TIMEOUT_MS = "not-a-number";
+      process.env.POE2ARB_FETCH_RETRIES = "not-a-number";
+      expect(getFetchTimeoutMs()).toBe(20000);
+      expect(getFetchRetries(2)).toBe(2);
+    } finally {
+      restoreEnv("POE2ARB_FETCH_TIMEOUT_MS", previousTimeout);
+      restoreEnv("POE2ARB_FETCH_RETRIES", previousRetries);
+    }
+  });
+});
 
 describe("source registry", () => {
   afterEach(() => {
