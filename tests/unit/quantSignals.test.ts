@@ -3,7 +3,8 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildQuantBacktestStatesFromMarketState, runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown, quantSignalMarkdown } from "@/lib/reports/markdown";
-import { buildQuantSignalReport, type QuantSignalFamily, type QuantSignalLabel } from "@/lib/quant/signals";
+import { buildQuantSignalReport, buildQuantSignalsForAsset, type QuantSignalFamily, type QuantSignalLabel } from "@/lib/quant/signals";
+import type { MarketSnapshot } from "@/lib/types";
 
 describe("quant signal report", () => {
   it("generates every required signal family from fixture history", () => {
@@ -49,6 +50,47 @@ describe("quant signal report", () => {
 
     expect(report.signals).toHaveLength(7);
     expect(families.size).toBe(7);
+  });
+
+  it("treats ritual omens as season-phase demand assets", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyPrices = [70, 72, 75, 78, 80];
+    const omenSnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "omen-of-abyssal-echoes",
+      assetName: "Omen of Abyssal Echoes",
+      category: "ritual",
+      subcategory: "ritual",
+      priceEx: 80,
+      volume24h: 55,
+      supply: 22,
+      demand: 68,
+      confidence: 0.74,
+      sourcePriceFields: {
+        priceEx: 80,
+        unit: "exalted",
+      },
+      history: historyPrices.map((price, index) => ({
+        time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+        priceEx: price,
+        quantity: 15 + index * 2,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, omenSnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:omen-of-abyssal-echoes")
+      .find((candidate) => candidate.family === "season_phase");
+
+    expect(signal?.metrics.seasonSensitive).toBe(1);
+    expect(signal?.metrics.demandDriver).toBe("omen_ritual");
+    expect(signal?.label).toBe("Watch");
+    expect(signal?.reasons.join(" ")).toContain("omen ritual");
   });
 
   it("renders quant reports as markdown and csv", () => {

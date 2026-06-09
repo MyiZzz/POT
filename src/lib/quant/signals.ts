@@ -90,6 +90,39 @@ function quantities(asset: MarketAssetSummary): number[] {
     .filter((value) => Number.isFinite(value) && value > 0);
 }
 
+function normalizedText(...values: string[]): string {
+  return values.join(" ").toLowerCase();
+}
+
+function seasonDemandDriver(asset: MarketAssetSummary): string | null {
+  const text = normalizedText(asset.category, asset.assetId, asset.assetName);
+  if (/\b(omen|omens|ritual)\b/.test(text)) {
+    return "omen_ritual";
+  }
+  if (/\b(rune|runes)\b/.test(text)) {
+    return "rune";
+  }
+  if (/\b(essence|essences|perfect)\b/.test(text)) {
+    return "essence_or_perfect_currency";
+  }
+  if (/\b(currency|exalted|divine|chaos|vaal)\b/.test(text)) {
+    return "base_currency";
+  }
+  if (/\b(fragment|fragments|breach)\b/.test(text)) {
+    return "fragment_or_breach";
+  }
+  if (/\b(catalyst|catalysts|delirium)\b/.test(text)) {
+    return "catalyst_or_delirium";
+  }
+  if (/\b(gem|gems|uncut|lineage)\b/.test(text)) {
+    return "gem_demand";
+  }
+  if (/\b(unique|accessory|weapon|armou?r|flask|jewel)\b/.test(text) && asset.priceEx >= 100) {
+    return "high_end_unique";
+  }
+  return null;
+}
+
 function signalId(asset: MarketAssetSummary, family: QuantSignalFamily): string {
   return `${family}:${asset.assetKey}`.toLowerCase().replace(/[^a-z0-9:]+/g, "-");
 }
@@ -222,17 +255,19 @@ function volatilitySignal(asset: MarketAssetSummary, generatedAt: string): Quant
 
 function seasonPhaseSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
   const category = asset.category.toLowerCase();
-  const isSeasonSensitive = ["runes", "essences", "currency", "omen", "fragments", "catalyst"].some((token) => category.includes(token));
+  const demandDriver = seasonDemandDriver(asset);
+  const isSeasonSensitive = demandDriver !== null;
   const series = prices(asset);
   const momentum = pctChange(series[series.length - 1], series[0]);
   const score = isSeasonSensitive ? 58 + momentum * 90 : 46 + momentum * 40;
   const label: QuantSignalLabel = isSeasonSensitive && momentum > 0.04 ? "Watch" : momentum < -0.18 ? "Avoid / Distribution Risk" : "Experimental";
   return baseSignal(asset, "season_phase", label, score, asset.confidence, generatedAt, "season", {
     category,
+    demandDriver: demandDriver ?? "none",
     seasonSensitive: isSeasonSensitive ? 1 : 0,
     momentum,
   }, [
-    isSeasonSensitive ? "Category is season-phase sensitive for crafting or league demand." : "Category has no strong season-phase rule yet.",
+    demandDriver ? `Season demand driver: ${demandDriver.replace(/_/g, " ")}.` : "Category has no strong season-phase rule yet.",
     "Season-phase logic is conservative until full league history is in Postgres.",
   ]);
 }
