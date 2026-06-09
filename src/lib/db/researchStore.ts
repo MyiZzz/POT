@@ -1,4 +1,4 @@
-import { withPgClient } from "@/lib/db/client";
+import { withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { canonicalAssetId, normalizeAssetName } from "@/lib/db/marketRows";
 import { applyMigrationsWithClient, type Queryable } from "@/lib/db/migrations";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
@@ -19,6 +19,7 @@ export type PersistQuantBacktestResult = {
 export type PersistStrategyScanOptions = {
   league?: string;
   realm?: Realm;
+  databaseTarget?: DatabaseTarget;
 };
 
 export type PersistStrategyScanResult = {
@@ -333,13 +334,14 @@ export async function persistStrategyScanToPostgres(
   result: DryRunResult,
   options: PersistStrategyScanOptions = {},
 ): Promise<PersistStrategyScanResult> {
-  return withPgClient((client) => persistStrategyScanWithClient(client, result, options));
+  return withPgClient((client) => persistStrategyScanWithClient(client, result, options), options.databaseTarget ?? "remote");
 }
 
 export async function persistQuantSignalReportToPostgres(
   report: QuantSignalReport,
+  target: DatabaseTarget = "remote",
 ): Promise<PersistQuantSignalReportResult> {
-  return withPgClient((client) => persistQuantSignalReportWithClient(client, report));
+  return withPgClient((client) => persistQuantSignalReportWithClient(client, report), target);
 }
 
 export async function persistQuantBacktestWithClient(
@@ -396,6 +398,7 @@ ON CONFLICT (run_id, trade_index) DO UPDATE SET
 
 export async function persistQuantBacktestToPostgres(
   report: QuantSignalBacktestReport,
+  target: DatabaseTarget = "remote",
 ): Promise<PersistQuantBacktestResult> {
-  return withPgClient((client) => persistQuantBacktestWithClient(client, report));
+  return withPgClient((client) => persistQuantBacktestWithClient(client, report), target);
 }

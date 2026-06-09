@@ -1,17 +1,45 @@
 import { Pool, type PoolClient } from "pg";
 
-let pool: Pool | null = null;
+export type DatabaseTarget = "remote" | "local";
 
-export function getDatabaseUrl(): string | null {
-  const value = process.env.DATABASE_URL?.trim();
+export type DatabaseUrlSelection = {
+  target: DatabaseTarget;
+  envVar: "DATABASE_URL" | "POT_LOCAL_DATABASE_URL";
+  url: string | null;
+  maskedUrl: string | null;
+};
+
+const DATABASE_ENV_BY_TARGET = {
+  remote: "DATABASE_URL",
+  local: "POT_LOCAL_DATABASE_URL",
+} as const satisfies Record<DatabaseTarget, DatabaseUrlSelection["envVar"]>;
+
+const pools = new Map<string, Pool>();
+
+export function databaseTargetFrom(value: string | undefined): DatabaseTarget {
+  if (!value || value === "remote") {
+    return "remote";
+  }
+  if (value === "local") {
+    return "local";
+  }
+  throw new Error(`Unknown database target: ${value}. Use "remote" or "local".`);
+}
+
+export function databaseEnvVarForTarget(target: DatabaseTarget = "remote"): DatabaseUrlSelection["envVar"] {
+  return DATABASE_ENV_BY_TARGET[target];
+}
+
+export function getDatabaseUrl(target: DatabaseTarget = "remote"): string | null {
+  const value = process.env[databaseEnvVarForTarget(target)]?.trim();
   return value ? value : null;
 }
 
-export function hasDatabaseUrl(): boolean {
-  return getDatabaseUrl() !== null;
+export function hasDatabaseUrl(target: DatabaseTarget = "remote"): boolean {
+  return getDatabaseUrl(target) !== null;
 }
 
-export function maskDatabaseUrl(url: string | null = getDatabaseUrl()): string | null {
+export function maskDatabaseUrl(url: string | null = getDatabaseUrl("remote")): string | null {
   if (!url) {
     return null;
   }
@@ -29,22 +57,42 @@ export function maskDatabaseUrl(url: string | null = getDatabaseUrl()): string |
   }
 }
 
-export function getPool(): Pool {
-  const connectionString = getDatabaseUrl();
+export function getDatabaseUrlSelection(target: DatabaseTarget = "remote"): DatabaseUrlSelection {
+  const url = getDatabaseUrl(target);
+  return {
+    target,
+    envVar: databaseEnvVarForTarget(target),
+    url,
+    maskedUrl: maskDatabaseUrl(url),
+  };
+}
+
+export function getPool(target: DatabaseTarget = "remote"): Pool {
+  const selection = getDatabaseUrlSelection(target);
+  const connectionString = selection.url;
   if (!connectionString) {
-    throw new Error("DATABASE_URL is not configured.");
+    throw new Error(`${selection.envVar} is not configured.`);
   }
-  pool ??= new Pool({
+  const poolKey = `${target}:${connectionString}`;
+  const existing = pools.get(poolKey);
+  if (existing) {
+    return existing;
+  }
+  const pool = new Pool({
     connectionString,
     max: Number(process.env.POT_PG_POOL_MAX ?? 3),
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
   });
+  pools.set(poolKey, pool);
   return pool;
 }
 
-export async function withPgClient<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPool().connect();
+export async function withPgClient<T>(
+  operation: (client: PoolClient) => Promise<T>,
+  target: DatabaseTarget = "remote",
+): Promise<T> {
+  const client = await getPool(target).connect();
   try {
     return await operation(client);
   } finally {

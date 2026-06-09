@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
+import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl } from "@/lib/db/client";
 import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
 import {
   assetRowsFromMarketState,
@@ -177,6 +178,8 @@ class WarehouseReadClient implements Queryable {
 
 function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
   return {
+    target: "remote",
+    envVar: "DATABASE_URL",
     configured: true,
     maskedUrl: "masked-db-url",
     connected: true,
@@ -196,6 +199,50 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
 }
 
 describe("Postgres warehouse foundation", () => {
+  it("selects remote and local Postgres URLs explicitly without exposing credentials", () => {
+    const originalRemote = process.env.DATABASE_URL;
+    const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
+    try {
+      const remoteUrl = new URL("postgresql://remote.example.test:5432/pot");
+      remoteUrl.username = "remote_user";
+      remoteUrl.password = "remote_password";
+      const localUrl = new URL("postgresql://localhost:5432/pot_local");
+      localUrl.username = "local_user";
+      localUrl.password = "local_password";
+      process.env.DATABASE_URL = remoteUrl.toString();
+      process.env.POT_LOCAL_DATABASE_URL = localUrl.toString();
+
+      expect(databaseTargetFrom(undefined)).toBe("remote");
+      expect(databaseTargetFrom("remote")).toBe("remote");
+      expect(databaseTargetFrom("local")).toBe("local");
+      expect(() => databaseTargetFrom("prod")).toThrow("Unknown database target");
+      expect(hasDatabaseUrl("remote")).toBe(true);
+      expect(hasDatabaseUrl("local")).toBe(true);
+      expect(getDatabaseUrlSelection("remote")).toMatchObject({
+        target: "remote",
+        envVar: "DATABASE_URL",
+        maskedUrl: "postgresql://****:****@remote.example.test:5432/pot",
+      });
+      expect(getDatabaseUrlSelection("local")).toMatchObject({
+        target: "local",
+        envVar: "POT_LOCAL_DATABASE_URL",
+        maskedUrl: "postgresql://****:****@localhost:5432/pot_local",
+      });
+      expect(maskDatabaseUrl("not-a-url://user:secret@example")).not.toContain("secret");
+    } finally {
+      if (originalRemote === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = originalRemote;
+      }
+      if (originalLocal === undefined) {
+        delete process.env.POT_LOCAL_DATABASE_URL;
+      } else {
+        process.env.POT_LOCAL_DATABASE_URL = originalLocal;
+      }
+    }
+  });
+
   it("defines the required Phase 1 warehouse tables in migrations", () => {
     const sql = MIGRATIONS.map((migration) => migration.sql).join("\n");
 
@@ -476,6 +523,8 @@ describe("Postgres warehouse foundation", () => {
 
   it("redacts database details from public ingestion status", () => {
     const status = toPublicDatabaseStatus({
+      target: "remote",
+      envVar: "DATABASE_URL",
       configured: true,
       maskedUrl: "masked-db-url",
       connected: false,

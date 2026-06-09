@@ -1,4 +1,4 @@
-import { withPgClient } from "@/lib/db/client";
+import { withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { type Queryable } from "@/lib/db/migrations";
 import { buildRecipeRulesFromSnapshots } from "@/lib/strategies/recipeRules";
 import { DEFAULT_LEAGUE, DEFAULT_REALM, type ExchangeRateEdge, type MarketSnapshot, type MarketState, type PricePoint, type RawSample, type Realm, type SourceHealth } from "@/lib/types";
@@ -9,6 +9,7 @@ export type PullMarketStateOptions = {
   since?: string;
   until?: string;
   rawSampleLimit?: number;
+  databaseTarget?: DatabaseTarget;
 };
 
 type TimeWindow = {
@@ -334,5 +335,5 @@ LIMIT $3
 }
 
 export async function pullMarketStateFromPostgres(options: PullMarketStateOptions = {}): Promise<MarketState> {
-  return withPgClient((client) => pullMarketStateWithClient(client, options));
+  return withPgClient((client) => pullMarketStateWithClient(client, options), options.databaseTarget ?? "remote");
 }

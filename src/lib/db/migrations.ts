@@ -1,4 +1,4 @@
-import { maskDatabaseUrl, withPgClient } from "@/lib/db/client";
+import { getDatabaseUrlSelection, withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { MIGRATIONS, REQUIRED_TABLES, type Migration } from "@/lib/db/schema";
 
 export type Queryable = {
@@ -28,6 +28,8 @@ export type DatabaseOverview = {
 };
 
 export type DatabaseStatus = {
+  target: DatabaseTarget;
+  envVar: string;
   configured: boolean;
   maskedUrl: string | null;
   connected: boolean;
@@ -90,8 +92,8 @@ export async function applyMigrationsWithClient(client: Queryable): Promise<Migr
   return { applied, skipped };
 }
 
-export async function applyMigrations(): Promise<MigrationApplyResult> {
-  return withPgClient((client) => applyMigrationsWithClient(client));
+export async function applyMigrations(target: DatabaseTarget = "remote"): Promise<MigrationApplyResult> {
+  return withPgClient((client) => applyMigrationsWithClient(client), target);
 }
 
 export async function readDatabaseOverview(client: Queryable): Promise<DatabaseOverview> {
@@ -144,10 +146,12 @@ SELECT
   };
 }
 
-export async function getDatabaseStatus(): Promise<DatabaseStatus> {
-  const maskedUrl = maskDatabaseUrl();
-  if (!maskedUrl) {
+export async function getDatabaseStatus(target: DatabaseTarget = "remote"): Promise<DatabaseStatus> {
+  const selection = getDatabaseUrlSelection(target);
+  if (!selection.url) {
     return {
+      target,
+      envVar: selection.envVar,
       configured: false,
       maskedUrl: null,
       connected: false,
@@ -161,17 +165,21 @@ export async function getDatabaseStatus(): Promise<DatabaseStatus> {
       const appliedIds = await getAppliedMigrationIds(client);
       const overview = await readDatabaseOverview(client);
       return {
+        target,
+        envVar: selection.envVar,
         configured: true,
-        maskedUrl,
+        maskedUrl: selection.maskedUrl,
         connected: true,
         migrations: buildMigrationPlan(appliedIds),
         overview,
       };
-    });
+    }, target);
   } catch (error) {
     return {
+      target,
+      envVar: selection.envVar,
       configured: true,
-      maskedUrl,
+      maskedUrl: selection.maskedUrl,
       connected: false,
       migrations: buildMigrationPlan(new Set()),
       overview: null,

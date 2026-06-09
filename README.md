@@ -14,6 +14,7 @@ npm test
 npm run build
 
 npm run cli -- db status
+npm run cli -- db status --local
 npm run cli -- sources validate
 npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
@@ -31,16 +32,16 @@ npm run cli -- report --refresh --top 20 --format markdown
 
 ## CLI
 
-- `db status`: checks whether `DATABASE_URL` is configured, whether Postgres is reachable, which warehouse migrations are applied, and the remote row-count overview when tables exist.
-- `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests.
+- `db status`: checks whether the selected Postgres target is configured, whether it is reachable, which warehouse migrations are applied, and the row-count overview when tables exist. It defaults to cloud/remote `DATABASE_URL`; add `--local` or `--db-target local` to check `POT_LOCAL_DATABASE_URL`.
+- `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests. It defaults to cloud/remote `DATABASE_URL`; add `--local` for a local research replica.
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
 - `data refresh --dry-run`: fetches and normalizes live market data, then reports the row counts and source status that would be ingested without writing local cache files or Postgres.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
-- `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres, including hourly market snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. This requires `DATABASE_URL`.
+- `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres, including hourly market snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. This requires `DATABASE_URL` by default; add `--local` to use `POT_LOCAL_DATABASE_URL`.
 - `data backfill --from ISO --to ISO`: reconstructs hourly asset snapshot windows from cached POE2Scout history points. Add `--persist-postgres` to upsert those reconstructed `market_snapshots_hourly` rows when `DATABASE_URL` is configured. It does not fabricate historical exchange pairs.
-- `data audit`: reports local cache counts, source status, snapshot hours, and optional local/remote warehouse comparison with `--remote`.
-- `sync status`: runs the same read-only local/remote warehouse comparison without modifying local cache files.
-- `sync pull --from remote`: reads the latest warehouse snapshot into a local `MarketState` summary. Add `--write` to overwrite the local cache after review.
+- `data audit`: reports local cache counts, source status, snapshot hours, and optional warehouse comparison with `--remote` or `--local`.
+- `sync status`: runs the same read-only cache/warehouse comparison without modifying local cache files. Add `--local` to compare against `POT_LOCAL_DATABASE_URL`.
+- `sync pull --from remote`: reads the latest cloud warehouse snapshot into a local `MarketState` summary. Use `sync pull --from local` for the local research replica. Add `--write` to overwrite the local cache after review.
 - `scan --dry-run`: generates strategy candidates from the latest state or fixture fallback. Add `--persist-postgres` to upsert strategy runs, strategies, strategy edges, and playbooks when `DATABASE_URL` is configured.
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history; `--persist-postgres` upserts signal runs when `DATABASE_URL` is configured.
@@ -60,6 +61,22 @@ Phase 1 now includes a Postgres-compatible warehouse foundation. Run `npm run cl
 
 The production refresh path also supports Postgres automatically: `/api/cron/refresh` persists to Postgres when `DATABASE_URL` is configured, and skips Postgres cleanly when it is absent. Use `/api/cron/refresh?persist=required` only when you want the refresh to fail if the database is not reachable.
 
+Cloud/remote Postgres and local research Postgres are intentionally separate:
+
+```bash
+# Cloud or Neon authority, used by Vercel and default CLI commands.
+DATABASE_URL=postgresql://...
+npm run cli -- db status
+npm run cli -- db migrate
+
+# Local research replica, only used when explicitly selected.
+POT_LOCAL_DATABASE_URL=postgresql://...
+npm run cli -- db status --local
+npm run cli -- db migrate --local
+npm run cli -- data refresh --persist-postgres --local
+npm run cli -- sync pull --from local
+```
+
 Runtime env:
 
 ```text
@@ -67,6 +84,7 @@ POE2ARB_STORAGE=file
 POE2ARB_USER_AGENT=POT-MVP/0.1 contact:you@example.com
 POE2ARB_REFRESH_SECRET=
 DATABASE_URL=
+POT_LOCAL_DATABASE_URL=
 POT_PG_POOL_MAX=3
 ```
 

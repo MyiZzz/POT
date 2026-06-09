@@ -1,4 +1,5 @@
 import { getDatabaseStatus, type DatabaseStatus } from "@/lib/db/migrations";
+import type { DatabaseTarget } from "@/lib/db/client";
 import {
   assetRowsFromMarketState,
   dailyMarketStatRowsFromState,
@@ -101,8 +102,13 @@ function hasPositiveDelta(deltas: RemoteRowDeltas): boolean {
   return Object.values(deltas).some((delta) => typeof delta === "number" && delta > 0);
 }
 
+function warehouseLabel(database: DatabaseStatus): string {
+  return database.target === "local" ? "local warehouse" : "remote warehouse";
+}
+
 export function compareLocalToDatabase(local: LocalMarketAudit, database: DatabaseStatus): RemoteDataComparison {
   const localLatestSnapshotHour = latestHour(local);
+  const warehouse = warehouseLabel(database);
   const emptyDeltas = {
     marketSnapshots: null,
     exchangePairs: null,
@@ -119,7 +125,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes: null,
       rowDeltas: emptyDeltas,
       missingTables: [],
-      notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
+      notes: [`${database.envVar} is not configured, so ${warehouse} audit cannot run.`],
     };
   }
 
@@ -131,7 +137,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes: null,
       rowDeltas: emptyDeltas,
       missingTables: [],
-      notes: ["DATABASE_URL is configured, but the remote warehouse is not reachable."],
+      notes: [`${database.envVar} is configured, but the ${warehouse} is not reachable.`],
     };
   }
 
@@ -143,7 +149,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes: null,
       rowDeltas: emptyDeltas,
       missingTables: [],
-      notes: ["Remote warehouse overview is unavailable."],
+      notes: [`${warehouse} overview is unavailable.`],
     };
   }
 
@@ -166,7 +172,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes,
       rowDeltas,
       missingTables: overview.missingTables,
-      notes: ["Remote warehouse is reachable but required POT tables are missing."],
+      notes: [`${warehouse} is reachable but required POT tables are missing.`],
     };
   }
 
@@ -178,7 +184,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes,
       rowDeltas,
       missingTables: [],
-      notes: ["Remote warehouse has schema but no market snapshots yet."],
+      notes: [`${warehouse} has schema but no market snapshots yet.`],
     };
   }
 
@@ -190,7 +196,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes,
       rowDeltas,
       missingTables: [],
-      notes: ["Remote latest snapshot hour is older than the local cache."],
+      notes: [`${warehouse} latest snapshot hour is older than the local cache.`],
     };
   }
 
@@ -202,7 +208,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes,
       rowDeltas,
       missingTables: [],
-      notes: ["Remote warehouse has fewer rows than the local cache for at least one audited table."],
+      notes: [`${warehouse} has fewer rows than the local cache for at least one audited table.`],
     };
   }
 
@@ -214,7 +220,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       latestSnapshotDeltaMinutes,
       rowDeltas,
       missingTables: [],
-      notes: ["Remote warehouse has newer or more historical data than the local cache."],
+      notes: [`${warehouse} has newer or more historical data than the local cache.`],
     };
   }
 
@@ -225,13 +231,17 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     latestSnapshotDeltaMinutes,
     rowDeltas,
     missingTables: [],
-    notes: ["Remote warehouse row counts and latest snapshot hour match the local cache audit."],
+    notes: [`${warehouse} row counts and latest snapshot hour match the local cache audit.`],
   };
 }
 
-export async function auditMarketState(state: MarketState, includeDatabase: boolean): Promise<DataAuditResult> {
+export async function auditMarketState(
+  state: MarketState,
+  includeDatabase: boolean,
+  target: DatabaseTarget = "remote",
+): Promise<DataAuditResult> {
   const local = auditLocalMarketState(state);
-  const database = includeDatabase ? await getDatabaseStatus() : undefined;
+  const database = includeDatabase ? await getDatabaseStatus(target) : undefined;
   return {
     local,
     database,

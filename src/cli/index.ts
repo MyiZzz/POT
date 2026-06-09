@@ -9,6 +9,8 @@ import {
   auditLocalMarketState,
   auditMarketState,
   buildHistoryBackfillFromState,
+  databaseEnvVarForTarget,
+  databaseTargetFrom,
   getDatabaseStatus,
   hasDatabaseUrl,
   pullMarketStateFromPostgres,
@@ -17,6 +19,7 @@ import {
   persistStrategyScanToPostgres,
   persistMarketStateToPostgres,
   type DataAuditResult,
+  type DatabaseTarget,
   type DatabaseStatus,
   type HistoryBackfillBuildResult,
   type MigrationApplyResult,
@@ -49,7 +52,7 @@ type Format = "markdown" | "json" | "csv";
 
 type SyncPullResult = {
   ok: boolean;
-  source: "remote";
+  source: DatabaseTarget;
   wrote: boolean;
   audit?: ReturnType<typeof auditLocalMarketState>;
   errorMessage?: string;
@@ -97,6 +100,17 @@ function formatArg(args: string[], fallback: Format = "markdown"): Format {
   return value === "json" || value === "csv" || value === "markdown" ? value : fallback;
 }
 
+function databaseTargetArg(args: string[]): DatabaseTarget {
+  if (hasFlag(args, "--local")) {
+    return "local";
+  }
+  return databaseTargetFrom(argValue(args, "--db-target", "remote"));
+}
+
+function databaseComparisonRequested(args: string[]): boolean {
+  return hasFlag(args, "--remote") || hasFlag(args, "--db") || hasFlag(args, "--local") || argValue(args, "--db-target") !== undefined;
+}
+
 function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
@@ -133,9 +147,11 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
   return [
     "# Database Status",
     "",
+    `- target: ${status.target}`,
+    `- env var: ${status.envVar}`,
     `- configured: ${status.configured ? "yes" : "no"}`,
     `- connected: ${status.connected ? "yes" : "no"}`,
-    `- database: ${status.maskedUrl ?? "DATABASE_URL not set"}`,
+    `- database: ${status.maskedUrl ?? `${status.envVar} not set`}`,
     status.errorMessage ? `- error: ${status.errorMessage}` : null,
     "",
     "## Migrations",
@@ -168,10 +184,10 @@ function dataAuditMarkdown(result: DataAuditResult): string {
   const comparisonLines = comparison
     ? [
         "",
-        "## Local / Remote Comparison",
+        "## Cache / Warehouse Comparison",
         `- status: ${comparison.status}`,
         `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}`,
-        `- remote latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
+        `- warehouse latest snapshot hour: ${comparison.remoteLatestSnapshotHour ?? "none"}`,
         `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}`,
         `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
         `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
@@ -342,16 +358,16 @@ function shouldPersistPostgres(args: string[]): boolean {
   return hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres";
 }
 
-function skippedPersist(): PersistAttempt<never> {
+function skippedPersist(target: DatabaseTarget = "remote"): PersistAttempt<never> {
   return {
     skipped: true,
-    reason: "DATABASE_URL is not configured.",
+    reason: `${databaseEnvVarForTarget(target)} is not configured.`,
   };
 }
 
-async function persistBackfillStates(result: HistoryBackfillBuildResult): Promise<BackfillPersistResult> {
-  if (!hasDatabaseUrl()) {
-    return skippedPersist();
+async function persistBackfillStates(result: HistoryBackfillBuildResult, target: DatabaseTarget): Promise<BackfillPersistResult> {
+  if (!hasDatabaseUrl(target)) {
+    return skippedPersist(target);
   }
   const totals = {
     skipped: false as const,
@@ -368,7 +384,7 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult): Promis
     rowsSkipped: 0,
   };
   for (const state of result.states) {
-    const persisted = await persistMarketStateToPostgres(state, "backfill");
+    const persisted = await persistMarketStateToPostgres(state, "backfill", target);
     totals.runs += 1;
     totals.assets += persisted.assets;
     totals.marketSnapshots += persisted.marketSnapshots;
@@ -431,15 +447,16 @@ async function run(): Promise<void> {
   const league = argValue(args, "--league", DEFAULT_LEAGUE) ?? DEFAULT_LEAGUE;
   const realm = (argValue(args, "--realm", DEFAULT_REALM) ?? DEFAULT_REALM) as Realm;
   const format = formatArg(args);
+  const databaseTarget = databaseTargetArg(args);
 
   if (group === "db" && action === "status") {
-    const status = await getDatabaseStatus();
+    const status = await getDatabaseStatus(databaseTarget);
     print(format === "json" ? toJson(status) : dbStatusMarkdown(status));
     return;
   }
 
   if (group === "db" && action === "migrate") {
-    const result = await applyMigrations();
+    const result = await applyMigrations(databaseTarget);
     print(format === "json" ? toJson(result) : migrationResultMarkdown(result));
     return;
   }
@@ -460,7 +477,7 @@ async function run(): Promise<void> {
     await saveMarketState(state);
     let persistResult: PersistMarketStateResult | null = null;
     if (shouldPersistPostgres(args)) {
-      persistResult = await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual");
+      persistResult = await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget);
     }
     if (format === "json") {
       print(toJson({ state, persistResult }));
@@ -477,7 +494,7 @@ async function run(): Promise<void> {
 
   if (group === "data" && action === "audit") {
     const state = await loadMarketState(true);
-    const result = await auditMarketState(state, hasFlag(args, "--remote") || hasFlag(args, "--db"));
+    const result = await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
@@ -499,7 +516,7 @@ async function run(): Promise<void> {
       sourceId: argValue(args, "--source"),
       maxHours: numberArg(args, "--max-hours", 744),
     });
-    const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result) : null;
+    const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
     if (format === "json") {
       print(toJson({ ...historyBackfillSummary(result), persistResult }));
     } else {
@@ -510,25 +527,26 @@ async function run(): Promise<void> {
 
   if (group === "sync" && action === "status") {
     const state = await loadMarketState(true);
-    const result = await auditMarketState(state, true);
+    const result = await auditMarketState(state, true, databaseTarget);
     print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
     return;
   }
 
   if (group === "sync" && action === "pull") {
     const source = argValue(args, "--from");
+    const sourceTarget = databaseTargetFrom(source);
     const write = hasFlag(args, "--write");
-    if (source !== "remote") {
-      print("sync pull requires --from remote.");
+    if (!source) {
+      print("sync pull requires --from remote or --from local.");
       process.exitCode = 1;
       return;
     }
-    if (!hasDatabaseUrl()) {
+    if (!hasDatabaseUrl(sourceTarget)) {
       const result: SyncPullResult = {
         ok: false,
-        source: "remote",
+        source: sourceTarget,
         wrote: false,
-        errorMessage: "DATABASE_URL is not configured.",
+        errorMessage: `${databaseEnvVarForTarget(sourceTarget)} is not configured.`,
       };
       print(format === "json" ? toJson(result) : syncPullMarkdown(result));
       return;
@@ -538,13 +556,14 @@ async function run(): Promise<void> {
       realm,
       since: argValue(args, "--since"),
       until: argValue(args, "--until"),
+      databaseTarget: sourceTarget,
     });
     if (write) {
       await saveMarketState(state);
     }
     const result: SyncPullResult = {
       ok: true,
-      source: "remote",
+      source: sourceTarget,
       wrote: write,
       audit: auditLocalMarketState(state),
     };
@@ -563,7 +582,7 @@ async function run(): Promise<void> {
     });
     await saveLatestStrategies(result.strategies);
     const persistResult: PersistAttempt<PersistStrategyScanResult> | null = shouldPersistPostgres(args)
-      ? hasDatabaseUrl() ? await persistStrategyScanToPostgres(result, { league, realm }) : skippedPersist()
+      ? hasDatabaseUrl(databaseTarget) ? await persistStrategyScanToPostgres(result, { league, realm, databaseTarget }) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(toJson(persistResult ? { ...result, persistResult } : result));
@@ -618,7 +637,7 @@ async function run(): Promise<void> {
       category: argValue(args, "--category"),
     });
     const persistResult: PersistAttempt<PersistQuantSignalReportResult> | null = shouldPersistPostgres(args)
-      ? hasDatabaseUrl() ? await persistQuantSignalReportToPostgres(report) : skippedPersist()
+      ? hasDatabaseUrl(databaseTarget) ? await persistQuantSignalReportToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(toJson(persistResult ? { report, persistResult } : report));
@@ -644,7 +663,7 @@ async function run(): Promise<void> {
       category: argValue(args, "--category"),
     });
     const persistResult: PersistAttempt<PersistQuantBacktestResult> | null = shouldPersistPostgres(args)
-      ? hasDatabaseUrl() ? await persistQuantBacktestToPostgres(report) : skippedPersist()
+      ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(toJson(persistResult ? { report, persistResult } : report));
@@ -685,15 +704,15 @@ async function run(): Promise<void> {
   print(`Unknown command.
 
 Usage:
-  npm run cli -- db status [--format markdown|json]
-  npm run cli -- db migrate [--format markdown|json]
+  npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- db migrate [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
   npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2
-  npm run cli -- data refresh --persist-postgres
+  npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local]
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
-  npm run cli -- data audit [--remote] [--format markdown|json]
-  npm run cli -- sync status [--format markdown|json]
-  npm run cli -- sync pull --from remote [--write] [--since ISO] [--until ISO] [--format markdown|json]
+  npm run cli -- data audit [--remote|--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- sync status [--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- sync pull --from remote|local [--write] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv

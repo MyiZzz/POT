@@ -8,7 +8,7 @@ import {
   rawSampleRowsFromState,
   sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
-import { withPgClient } from "@/lib/db/client";
+import { withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import type { MarketState } from "@/lib/types";
 
 export type PersistMode = "cron" | "manual" | "backfill" | "sync" | "audit";
@@ -451,6 +451,7 @@ WHERE run_id = $1
 export async function persistMarketStateToPostgres(
   state: MarketState,
   mode: PersistMode = "manual",
+  target: DatabaseTarget = "remote",
 ): Promise<PersistMarketStateResult> {
-  return withPgClient((client) => persistMarketStateWithClient(client, state, mode));
+  return withPgClient((client) => persistMarketStateWithClient(client, state, mode), target);
 }
