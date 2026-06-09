@@ -12,6 +12,7 @@ import {
   freshnessMinutes,
   strategySourceIds,
 } from "@/lib/strategies/strategyFilters";
+import { lookupStrategy, recipeStrategyId } from "@/lib/strategies/strategyLookup";
 
 describe("dry-run strategy scanner", () => {
   it("generates recipe, cross-source, triangular, and quadrilateral opportunities from fixture data", () => {
@@ -92,5 +93,30 @@ describe("dry-run strategy scanner", () => {
     expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
     expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
     expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
+  });
+
+  it("looks up strategy details and recipe fallback ids for APIs and pages", () => {
+    const strategies = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 }).strategies;
+    const found = lookupStrategy(strategies, fixtureMarketState, strategies[0].id);
+    const fallbackRecipe = {
+      id: "fixture-filtered-recipe",
+      inputAssetName: "Filtered Input",
+      outputAssetName: "Filtered Output",
+      inputQuantity: 3,
+      outputQuantity: 1,
+      sourceId: "poe2db",
+      confidence: 0.9,
+      notes: "Fixture recipe used to verify unavailable strategy detail context.",
+    };
+    const stateWithFallback = {
+      ...fixtureMarketState,
+      recipes: [...fixtureMarketState.recipes, fallbackRecipe],
+    };
+    const missing = lookupStrategy(strategies, stateWithFallback, recipeStrategyId(fallbackRecipe));
+
+    expect(found.found).toBe(true);
+    expect(found.strategy?.id).toBe(strategies[0].id);
+    expect(missing.found).toBe(false);
+    expect(missing.recipe?.outputAssetName).toBe("Filtered Output");
   });
 });

@@ -85,6 +85,8 @@ Operational status is available at `/api/ingestion`. It returns local/Blob cache
 
 Market APIs:
 
+- `GET /api/strategies`
+- `GET /api/strategies/:id`
 - `GET /api/market`
 - `GET /api/market/:assetId`
 - `GET /api/quant`

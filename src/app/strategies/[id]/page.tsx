@@ -4,15 +4,8 @@ import { StrategyDetail } from "@/components/StrategyDetail";
 import { getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, oppositeLocale, relativeTimeLabel, resolveLocale, strategyTitle, uiText } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
+import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 import type { MarketState, RecipeRule } from "@/lib/types";
-
-function recipeStrategyId(recipe: RecipeRule): string {
-  return `recipe-${recipe.inputAssetName}-${recipe.outputAssetName}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-}
-
-function findRecipeForStrategyId(state: MarketState, id: string): RecipeRule | undefined {
-  return state.recipes.find((recipe) => recipeStrategyId(recipe) === id);
-}
 
 function missingReason(state: MarketState, recipe: RecipeRule | undefined, locale: Locale): string {
   if (!recipe) {
@@ -49,9 +42,9 @@ export default async function StrategyPage({
   const locale = resolveLocale(await searchParams);
   const t = uiText[locale];
   const { state, strategies } = await getDashboardData();
-  const strategy = strategies.find((item) => item.id === id);
-  if (!strategy) {
-    const recipe = findRecipeForStrategyId(state, id);
+  const lookup = lookupStrategy(strategies, state, id);
+  if (!lookup.found) {
+    const recipe = lookup.recipe;
     return (
       <AppChrome
         locale={locale}
@@ -90,6 +83,7 @@ export default async function StrategyPage({
       </AppChrome>
     );
   }
+  const { strategy } = lookup;
   return (
     <AppChrome
       locale={locale}
