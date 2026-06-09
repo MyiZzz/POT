@@ -181,18 +181,24 @@ function itemMetadata(
   });
 }
 
+function categoryApiIds(categories?: ScoutCategoryRef[]): { ignored: number; duplicates: number; values: string[] } {
+  const ids = categories?.map((category) => cleanString(category.ApiId)) ?? [];
+  const values = ids.filter((category): category is string => Boolean(category));
+  const uniqueValues = [...new Set(values)].sort();
+  return {
+    ignored: ids.length - values.length,
+    duplicates: values.length - uniqueValues.length,
+    values: uniqueValues,
+  };
+}
+
 export function poe2ScoutCurrencyCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
-  const categories = response?.CurrencyCategories
-    ?.map((category) => cleanString(category.ApiId))
-    .filter((category): category is string => Boolean(category));
-  return categories?.length ? [...new Set(categories)].sort() : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES];
+  const categories = categoryApiIds(response?.CurrencyCategories).values;
+  return categories.length ? categories : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES];
 }
 
 export function poe2ScoutUniqueCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
-  const categories = response?.UniqueCategories
-    ?.map((category) => cleanString(category.ApiId))
-    .filter((category): category is string => Boolean(category));
-  return categories?.length ? [...new Set(categories)].sort() : [];
+  return categoryApiIds(response?.UniqueCategories).values;
 }
 
 function toSnapshot(
@@ -365,6 +371,7 @@ async function fetchLeagueInfo(context: SourceContext): Promise<{ league?: Scout
 async function fetchMarketCategories(context: SourceContext): Promise<{
   currencyCategories: string[];
   uniqueCategories: string[];
+  notes: string[];
   sample?: RawSample;
   error?: string;
 }> {
@@ -374,13 +381,36 @@ async function fetchMarketCategories(context: SourceContext): Promise<{
     return {
       currencyCategories: [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES],
       uniqueCategories: [],
+      notes: [],
       sample,
       error: result.errorMessage || "Items categories endpoint failed",
     };
   }
+  const notes: string[] = [];
+  const currencyDiscovery = categoryApiIds(result.data.CurrencyCategories);
+  const uniqueDiscovery = categoryApiIds(result.data.UniqueCategories);
+  if (currencyDiscovery.ignored > 0) {
+    notes.push(`POE2 Scout ignored ${currencyDiscovery.ignored} currency category rows without usable ApiId values.`);
+  }
+  if (currencyDiscovery.duplicates > 0) {
+    notes.push(`POE2 Scout collapsed ${currencyDiscovery.duplicates} duplicate currency category ApiId values.`);
+  }
+  if (uniqueDiscovery.ignored > 0) {
+    notes.push(`POE2 Scout ignored ${uniqueDiscovery.ignored} unique category rows without usable ApiId values.`);
+  }
+  if (uniqueDiscovery.duplicates > 0) {
+    notes.push(`POE2 Scout collapsed ${uniqueDiscovery.duplicates} duplicate unique category ApiId values.`);
+  }
+  if (!currencyDiscovery.values.length) {
+    notes.push(`POE2 Scout categories response had no usable currency category ApiId values; falling back to ${FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES.length} built-in currency categories.`);
+  }
+  if (!uniqueDiscovery.values.length) {
+    notes.push("POE2 Scout categories response had no usable unique category ApiId values; unique item ingestion skipped.");
+  }
   return {
-    currencyCategories: poe2ScoutCurrencyCategoriesFromResponse(result.data),
-    uniqueCategories: poe2ScoutUniqueCategoriesFromResponse(result.data),
+    currencyCategories: currencyDiscovery.values.length ? currencyDiscovery.values : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES],
+    uniqueCategories: uniqueDiscovery.values,
+    notes,
     sample,
   };
 }
@@ -436,6 +466,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
     if (marketCategories.error) {
       notes.push(`POE2 Scout categories failed: ${marketCategories.error}; falling back to ${marketCategories.currencyCategories.length} built-in currency categories.`);
     }
+    notes.push(...marketCategories.notes);
 
     for (const category of marketCategories.currencyCategories) {
       let page = 1;

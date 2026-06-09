@@ -496,6 +496,147 @@ describe("source registry", () => {
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 500"))).toBe(true);
   });
 
+  it("reports POE2Scout category discovery drift without dropping usable categories", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+            { ApiId: "currency", Label: "Currency duplicate", Icon: "" },
+            { ApiId: " ", Label: "Blank category", Icon: "" },
+            { ApiId: "lineagesupportgems", Label: "Lineage Support Gems", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+            { ApiId: "weapon", Label: "Weapons duplicate", Icon: "" },
+            { ApiId: "", Label: "Blank unique", Icon: "" },
+            { ApiId: "accessory", Label: "Accessories", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=lineagesupportgems")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 9,
+              ItemId: 90,
+              CurrencyCategoryId: 900,
+              ApiId: "uncut-skill-gem",
+              Text: "Uncut Skill Gem",
+              CategoryApiId: "lineagesupportgems",
+              CurrentPrice: 4,
+              CurrentQuantity: 20,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory") && href.includes("Category=accessory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 0,
+          Items: [],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory") && href.includes("Category=weapon")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              UniqueItemId: 300,
+              ItemId: 3000,
+              Text: "Fixture Fang",
+              Name: "Fixture Fang",
+              CategoryApiId: "weapon",
+              Type: "Claw",
+              CurrentPrice: 18,
+              CurrentQuantity: 3,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse([]);
+      }
+
+      throw new Error(`Unexpected POE2Scout category drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T06:00:00.000Z",
+    });
+    const fetchedCurrencyCategories = new Set(
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes("/Currencies/ByCategory"))
+        .map((url) => new URL(url).searchParams.get("Category")),
+    );
+    const fetchedUniqueCategories = new Set(
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes("/Uniques/ByCategory"))
+        .map((url) => new URL(url).searchParams.get("Category")),
+    );
+
+    expect(result.health.status).toBe("degraded");
+    expect(result.snapshots.map((snapshot) => snapshot.assetId).sort()).toEqual([
+      "exalted-orb",
+      "uncut-skill-gem",
+      "unique-3000",
+    ]);
+    expect(fetchedCurrencyCategories).toEqual(new Set(["currency", "lineagesupportgems"]));
+    expect(fetchedUniqueCategories).toEqual(new Set(["accessory", "weapon"]));
+    expect(result.notes).toContain("POE2 Scout ignored 1 currency category rows without usable ApiId values.");
+    expect(result.notes).toContain("POE2 Scout collapsed 1 duplicate currency category ApiId values.");
+    expect(result.notes).toContain("POE2 Scout ignored 1 unique category rows without usable ApiId values.");
+    expect(result.notes).toContain("POE2 Scout collapsed 1 duplicate unique category ApiId values.");
+  });
+
   it("reports invalid POE2Scout price rows and malformed snapshot pairs without dropping valid rows", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);
