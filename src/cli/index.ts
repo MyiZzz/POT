@@ -504,6 +504,7 @@ function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResul
     `- strategies: ${result.strategies}`,
     `- edges: ${result.edges}`,
     `- playbooks: ${result.playbooks}`,
+    `- pruned strategies: ${result.prunedStrategies}`,
   ].join("\n");
 }
 

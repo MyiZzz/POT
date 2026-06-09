@@ -27,6 +27,7 @@ export type PersistStrategyScanResult = {
   strategies: number;
   edges: number;
   playbooks: number;
+  prunedStrategies: number;
 };
 
 const EXPERIMENTAL_STRATEGIES = new Set<StrategyType>(["quadrilateral", "multi_hop"]);
@@ -224,6 +225,7 @@ export async function persistStrategyScanWithClient(
   const context = strategyScanContext(result, options);
   const baselineCount = result.strategies.filter((strategy) => strategyLabel(strategy.type) === "baseline").length;
   const experimentalCount = result.strategies.length - baselineCount;
+  const persistedStrategyIds = result.strategies.map((strategy) => `${runId}:${strategy.id}`);
   let edgeCount = 0;
 
   await applyMigrationsWithClient(client);
@@ -251,14 +253,25 @@ ON CONFLICT (run_id) DO UPDATE SET
       ],
     );
 
+    const pruneResult = await client.query(
+      `
+DELETE FROM strategies
+WHERE (run_id = $1 OR (run_id IS NULL AND strategy_id LIKE $2))
+  AND strategy_id <> ALL($3::text[])
+`,
+      [runId, `${runId}:%`, persistedStrategyIds],
+    );
+    const prunedStrategies = pruneResult.rowCount ?? 0;
+
     for (const strategy of result.strategies) {
       const persistedStrategyId = `${runId}:${strategy.id}`;
       await client.query(
         `
 INSERT INTO strategies (
-  strategy_id, strategy_type, label, league, realm, generated_at, net_roi, risk_level, payload
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+  strategy_id, run_id, strategy_type, label, league, realm, generated_at, net_roi, risk_level, payload
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
 ON CONFLICT (strategy_id) DO UPDATE SET
+  run_id = EXCLUDED.run_id,
   strategy_type = EXCLUDED.strategy_type,
   label = EXCLUDED.label,
   generated_at = EXCLUDED.generated_at,
@@ -268,6 +281,7 @@ ON CONFLICT (strategy_id) DO UPDATE SET
 `,
         [
           persistedStrategyId,
+          runId,
           strategy.type,
           strategyLabel(strategy.type),
           strategy.league,
@@ -323,7 +337,13 @@ ON CONFLICT (strategy_id) DO UPDATE SET
     }
 
     await client.query("COMMIT");
-    return { runId, strategies: result.strategies.length, edges: edgeCount, playbooks: result.strategies.length };
+    return {
+      runId,
+      strategies: result.strategies.length,
+      edges: edgeCount,
+      playbooks: result.strategies.length,
+      prunedStrategies,
+    };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

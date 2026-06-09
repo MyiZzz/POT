@@ -240,6 +240,22 @@ CREATE INDEX IF NOT EXISTS idx_source_health_latest
   ON source_health (source_id, checked_at DESC);
 `,
   },
+  {
+    id: "0002_strategy_run_membership",
+    title: "Strategy research run membership",
+    sql: `
+ALTER TABLE strategies
+  ADD COLUMN IF NOT EXISTS run_id text;
+
+UPDATE strategies
+SET run_id = regexp_replace(strategy_id, ':[^:]+$', '')
+WHERE run_id IS NULL
+  AND strategy_id LIKE 'strategy-scan:%';
+
+CREATE INDEX IF NOT EXISTS idx_strategies_run_id
+  ON strategies (run_id);
+`,
+  },
 ];
 
 export const REQUIRED_TABLES = [

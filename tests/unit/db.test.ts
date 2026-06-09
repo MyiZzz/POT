@@ -187,6 +187,66 @@ class WarehouseReadClient implements Queryable {
   }
 }
 
+class StatefulStrategyScanClient implements Queryable {
+  queries: string[] = [];
+  strategies = new Set<string>();
+  strategyRunIds = new Map<string, string>();
+  edges = new Set<string>();
+  playbooks = new Set<string>();
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: MIGRATIONS.map((migration) => ({ id: migration.id })) as T[], rowCount: MIGRATIONS.length };
+    }
+    if (sql.includes("DELETE FROM strategies")) {
+      const runId = String(params[0]);
+      const keep = new Set((params[2] as string[] | undefined) ?? []);
+      let deleted = 0;
+      for (const strategyId of [...this.strategies]) {
+        const inRun = this.strategyRunIds.get(strategyId) === runId || strategyId.startsWith(`${runId}:`);
+        if (inRun && !keep.has(strategyId)) {
+          this.strategies.delete(strategyId);
+          this.strategyRunIds.delete(strategyId);
+          this.playbooks.delete(strategyId);
+          for (const edgeId of [...this.edges]) {
+            if (edgeId.startsWith(`${strategyId}:`)) {
+              this.edges.delete(edgeId);
+            }
+          }
+          deleted += 1;
+        }
+      }
+      return { rows: [], rowCount: deleted };
+    }
+    if (sql.includes("INSERT INTO strategies")) {
+      this.strategies.add(String(params[0]));
+      this.strategyRunIds.set(String(params[0]), String(params[1]));
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("DELETE FROM strategy_edges WHERE strategy_id")) {
+      const strategyId = String(params[0]);
+      let deleted = 0;
+      for (const edgeId of [...this.edges]) {
+        if (edgeId.startsWith(`${strategyId}:`)) {
+          this.edges.delete(edgeId);
+          deleted += 1;
+        }
+      }
+      return { rows: [], rowCount: deleted };
+    }
+    if (sql.includes("INSERT INTO strategy_edges")) {
+      this.edges.add(`${String(params[0])}:${String(params[1])}`);
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("INSERT INTO strategy_playbooks")) {
+      this.playbooks.add(String(params[0]));
+      return { rows: [], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  }
+}
+
 function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
   const localAudit = auditLocalMarketState(fixtureMarketState);
   return {
@@ -295,6 +355,8 @@ describe("Postgres warehouse foundation", () => {
     }
     expect(sql).toContain("PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)");
     expect(sql).toContain("PRIMARY KEY (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+    expect(sql).toContain("ALTER TABLE strategies");
+    expect(sql).toContain("ADD COLUMN IF NOT EXISTS run_id text");
   });
 
   it("marks unapplied and applied migrations deterministically", () => {
@@ -644,10 +706,32 @@ describe("Postgres warehouse foundation", () => {
     expect(result.playbooks).toBe(scan.strategies.length);
     expect(sql).toContain("INSERT INTO strategy_runs");
     expect(sql).toContain("INSERT INTO strategies");
+    expect(sql).toContain("run_id");
+    expect(sql).toContain("DELETE FROM strategies");
     expect(sql).toContain("INSERT INTO strategy_edges");
     expect(sql).toContain("INSERT INTO strategy_playbooks");
     expect(sql).toContain("DELETE FROM strategy_edges WHERE strategy_id = $1");
     expect(sql).toContain("ON CONFLICT (strategy_id, edge_index) DO UPDATE");
+  });
+
+  it("prunes stale strategy rows when a scan run is rewritten with fewer candidates", async () => {
+    const client = new StatefulStrategyScanClient();
+    const fullScan = runDryRun(fixtureMarketState, { top: 12, minRoi: 0.03, minLiquidity: 10 });
+    const reducedScan = {
+      ...fullScan,
+      strategies: fullScan.strategies.slice(0, 3),
+    };
+
+    const first = await persistStrategyScanWithClient(client, fullScan);
+    const second = await persistStrategyScanWithClient(client, reducedScan);
+    const third = await persistStrategyScanWithClient(client, reducedScan);
+
+    expect(first.prunedStrategies).toBe(0);
+    expect(second.prunedStrategies).toBe(fullScan.strategies.length - reducedScan.strategies.length);
+    expect(third.prunedStrategies).toBe(0);
+    expect(client.strategies.size).toBe(reducedScan.strategies.length);
+    expect(client.playbooks.size).toBe(reducedScan.strategies.length);
+    expect(client.edges.size).toBe(reducedScan.strategies.reduce((sum, strategy) => sum + strategy.steps.length, 0));
   });
 
   it("persists quant backtest runs and trades into research warehouse tables", async () => {
