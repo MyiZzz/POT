@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import { buildMigrationPlan, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
+import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
@@ -27,9 +28,7 @@ function migrationDryRun(target: "remote" | "local"): MigrationDryRunResult {
     maskedUrl: null,
     connectionRequired: false,
     appliedStateKnown: false,
-    migrations: [
-      { id: "0001_postgres_foundation", title: "Postgres market warehouse foundation", sql: "create table assets();" },
-    ],
+    migrations: MIGRATIONS.map((migration) => ({ ...migration })),
   };
 }
 
@@ -64,6 +63,7 @@ describe("Phase 1 verification report", () => {
 
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
     expect(report.checks.find((check) => check.id === "row_count_audit")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "latest_snapshot_audit")).toMatchObject({ status: "pass" });
@@ -75,7 +75,53 @@ describe("Phase 1 verification report", () => {
       "Set DATABASE_URL in the Vercel production environment.",
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
+    expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
+  });
+
+  it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const brokenMigration = {
+      ...migrationDryRun("remote"),
+      migrations: [
+        {
+          id: "0001_broken",
+          title: "Broken warehouse schema",
+          sql: "CREATE TABLE IF NOT EXISTS assets (canonical_asset_id text PRIMARY KEY);",
+        },
+      ],
+    };
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: brokenMigration,
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "migration_schema_contract");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence.join(" ")).toContain("market_snapshots_hourly");
+    expect(check?.evidence).toContain("hourly snapshot unique key: no");
+    expect(check?.actionItems).toContain("Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.");
   });
 
   it("accepts bounded unit-test evidence for the idempotent upsert gate", () => {

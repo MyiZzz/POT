@@ -1,4 +1,5 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
+import { REQUIRED_TABLES } from "@/lib/db/schema";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
@@ -119,6 +120,32 @@ function migrationDryRunCheck(target: DatabaseTarget, result: MigrationDryRunRes
       `migrations: ${result.migrations.map((migration) => migration.id).join(", ") || "none"}`,
     ],
     actionItems: ok ? [] : [`Run npm run cli -- db migrate --dry-run${target === "local" ? " --local" : ""}.`],
+  });
+}
+
+function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const missingTables = REQUIRED_TABLES.filter((table) => !sql.includes(`CREATE TABLE IF NOT EXISTS ${table}`));
+  const hasHourlySnapshotKey = sql.includes("PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)");
+  const hasHourlyPairKey = sql.includes("PRIMARY KEY (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+  const ok = result.dryRun && missingTables.length === 0 && hasHourlySnapshotKey && hasHourlyPairKey;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "migration_schema_contract",
+    label: "Migration schema contract",
+    summary: ok
+      ? "Migration dry run covers the required Phase 1 warehouse tables and hourly idempotency keys."
+      : "Migration dry run is missing required Phase 1 schema coverage.",
+    evidence: [
+      `required tables: ${REQUIRED_TABLES.length}`,
+      `missing tables: ${missingTables.join(", ") || "none"}`,
+      `hourly snapshot unique key: ${hasHourlySnapshotKey ? "yes" : "no"}`,
+      `hourly exchange pair unique key: ${hasHourlyPairKey ? "yes" : "no"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.",
+      "Preserve hourly snapshot and exchange-pair primary keys before enabling Postgres writes.",
+    ],
   });
 }
 
@@ -307,6 +334,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
+    migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
