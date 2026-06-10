@@ -754,10 +754,9 @@ export const poe2ScoutAdapter: SourceAdapter = {
     const pairResult = await fetchJson<ScoutSnapshotPair[]>(pairUrl);
     rawSamples.push(rawSampleFromFetch("poe2scout", pairResult, context.capturedAt));
     if (pairResult.ok && pairResult.data) {
-      const topPairs = [...pairResult.data]
-        .sort((a, b) => (normalizedPairLiquidity(b).volume ?? 0) - (normalizedPairLiquidity(a).volume ?? 0))
-        .slice(0, 700);
-      for (const pair of topPairs) {
+      const pairs = [...pairResult.data]
+        .sort((a, b) => (normalizedPairLiquidity(b).volume ?? 0) - (normalizedPairLiquidity(a).volume ?? 0));
+      for (const pair of pairs) {
         const rates = normalizedPairRates(pair);
         skippedExchangeRateFields += rates.skippedFields;
         const forward = edgeFromPair(pair, rates, context, context.capturedAt, "one-to-two");

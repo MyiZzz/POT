@@ -436,6 +436,109 @@ describe("source registry", () => {
     expect(result.exchangeEdges.every((edge) => edge.volumeEx === 250 && edge.stock === 300)).toBe(true);
   });
 
+  it("keeps all POE2Scout snapshot pairs instead of truncating to the highest-liquidity subset", async () => {
+    const currencyItem = (index: number, side: "from" | "to") => ({
+      CurrencyItemId: index * 10 + (side === "from" ? 1 : 2),
+      ItemId: index * 10 + (side === "from" ? 1 : 2),
+      CurrencyCategoryId: 100,
+      ApiId: `${side}-${index}`,
+      Text: `${side} ${index}`,
+      CategoryApiId: "currency",
+      CurrentPrice: side === "from" ? 1 : 2,
+      CurrentQuantity: 10,
+    });
+    const pairs = [
+      ...Array.from({ length: 700 }, (_, index) => ({
+        Volume: String(1000 - index),
+        CurrencyOne: currencyItem(index, "from"),
+        CurrencyTwo: currencyItem(index, "to"),
+        CurrencyOneData: { RelativePrice: "1", VolumeTraded: 10, HighestStock: 20 },
+        CurrencyTwoData: { RelativePrice: "2", VolumeTraded: 10, HighestStock: 20 },
+      })),
+      {
+        Volume: "1",
+        CurrencyOne: currencyItem(700, "from"),
+        CurrencyTwo: currencyItem(700, "to"),
+        CurrencyOneData: { RelativePrice: "1", VolumeTraded: 1, HighestStock: 1 },
+        CurrencyTwoData: { RelativePrice: "2", VolumeTraded: 1, HighestStock: 1 },
+      },
+    ];
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 1,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+              PriceLogs: [
+                { Time: "2026-06-09T00:00:00.000Z", Price: 1, Quantity: 120 },
+              ],
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 0,
+          Items: [],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse(pairs);
+      }
+
+      throw new Error(`Unexpected POE2Scout full pair fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T02:30:00.000Z",
+    });
+
+    expect(result.exchangeEdges).toHaveLength(pairs.length * 2);
+    expect(result.exchangeEdges.map((edge) => `${edge.fromAssetId}->${edge.toAssetId}`)).toEqual(expect.arrayContaining([
+      "from-700->to-700",
+      "to-700->from-700",
+    ]));
+  });
+
   it("keeps POE2Scout refresh degraded but usable when discovery and pair endpoints fail", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);
