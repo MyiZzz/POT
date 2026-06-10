@@ -1,6 +1,7 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
-import type { PublicCronReadiness } from "@/lib/ingestion/status";
+import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
+import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import type { SourceHealth } from "@/lib/types";
 
 export type Phase1VerificationStatus = "pass" | "warning" | "blocked";
@@ -30,6 +31,7 @@ export type Phase1VerificationReport = {
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
   audit: DataAuditResult;
+  cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
   notes: string[];
 };
@@ -154,6 +156,31 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
   ];
 }
 
+function cacheFreshnessFromAudit(audit: DataAuditResult, generatedAt: string): PublicCacheFreshness {
+  const generatedTime = new Date(generatedAt);
+  const ageMinutes = marketStateAgeMinutes(
+    { refreshedAt: audit.local.refreshedAt },
+    Number.isNaN(generatedTime.getTime()) ? new Date() : generatedTime,
+  );
+  return buildCacheFreshness(true, ageMinutes);
+}
+
+function localCacheFreshnessCheck(freshness: PublicCacheFreshness): Phase1VerificationCheck {
+  const status = freshness.status === "fresh" ? "pass" : freshness.status === "missing" ? "blocked" : "warning";
+  return check(status, {
+    id: "local_cache_freshness",
+    label: "Local cache freshness",
+    summary: freshness.summary,
+    evidence: [
+      `status: ${freshness.status}`,
+      `age minutes: ${freshness.ageMinutes ?? "unknown"}`,
+      `target max age minutes: ${freshness.targetMaxAgeMinutes}`,
+      `stale by minutes: ${freshness.staleByMinutes ?? "none"}`,
+    ],
+    actionItems: freshness.actionItems,
+  });
+}
+
 function comparisonFor(audit: DataAuditResult, target: DatabaseTarget): RemoteDataComparison | null {
   return audit.databaseTargets?.[target]?.comparison ?? null;
 }
@@ -242,12 +269,14 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
 }
 
 export function buildPhase1VerificationReport(input: Phase1VerificationInput): Phase1VerificationReport {
+  const cacheFreshness = cacheFreshnessFromAudit(input.audit, input.generatedAt);
   const checks = [
     sourceValidationCheck(input.sourceHealth),
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     ...localAuditChecks(input.ingestionDryRun),
+    localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
@@ -272,6 +301,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRuns: input.migrationDryRuns,
     unitTestEvidence: input.unitTestEvidence,
     audit: input.audit,
+    cacheFreshness,
     cron: input.cron,
     notes: [
       "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",

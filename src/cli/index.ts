@@ -964,8 +964,8 @@ Usage:
   npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
-  npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2
-  npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local]
+  npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]
+  npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
   npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
