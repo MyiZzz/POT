@@ -70,10 +70,12 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "local_cache_freshness")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "remote_sync_audit")).toMatchObject({ status: "blocked" });
     expect(report.checks.find((check) => check.id === "local_sync_audit")).toMatchObject({ status: "blocked" });
+    expect(report.checks.find((check) => check.id === "refresh_endpoint_protection")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "cron_readiness")?.actionItems).toContain(
       "Set DATABASE_URL in the Vercel production environment.",
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
+    expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
   });
 
   it("accepts bounded unit-test evidence for the idempotent upsert gate", () => {

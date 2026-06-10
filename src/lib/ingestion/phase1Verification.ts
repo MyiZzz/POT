@@ -1,6 +1,7 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
+import { validateRefreshSecret } from "@/lib/refresh/auth";
 import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import type { SourceHealth } from "@/lib/types";
 
@@ -227,6 +228,37 @@ function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1Veri
   });
 }
 
+function refreshEndpointProtectionCheck(): Phase1VerificationCheck {
+  const missingSecret = validateRefreshSecret({ configuredSecret: "phase1-secret" });
+  const bearerSecret = validateRefreshSecret({ configuredSecret: "phase1-secret", authorization: "Bearer phase1-secret" });
+  const headerSecret = validateRefreshSecret({ configuredSecret: "phase1-secret", headerSecret: "phase1-secret" });
+  const querySecret = validateRefreshSecret({ configuredSecret: "phase1-secret", querySecret: "phase1-secret" });
+  const productionWithoutSecret = validateRefreshSecret({ vercelEnv: "production" });
+  const ok =
+    !missingSecret.ok &&
+    missingSecret.status === 401 &&
+    bearerSecret.ok &&
+    headerSecret.ok &&
+    querySecret.ok &&
+    !productionWithoutSecret.ok &&
+    productionWithoutSecret.status === 503;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "refresh_endpoint_protection",
+    label: "Refresh endpoint protection",
+    summary: ok ? "Refresh secret policy protects cron and manual refresh entrypoints." : "Refresh secret policy is incomplete.",
+    evidence: [
+      "protected routes: /api/cron/refresh, /api/refresh",
+      `configured secret without credential: ${missingSecret.ok ? "allowed" : missingSecret.status}`,
+      `Bearer credential accepted: ${bearerSecret.ok ? "yes" : "no"}`,
+      `x-refresh-secret credential accepted: ${headerSecret.ok ? "yes" : "no"}`,
+      `query secret credential accepted: ${querySecret.ok ? "yes" : "no"}`,
+      `production without configured secret: ${productionWithoutSecret.ok ? "allowed" : productionWithoutSecret.status}`,
+    ],
+    actionItems: ok ? [] : ["Fix refresh secret validation before deploying refresh endpoints."],
+  });
+}
+
 function cronReadinessCheck(cron: PublicCronReadiness): Phase1VerificationCheck {
   return check(cron.productionReady ? "pass" : "blocked", {
     id: "cron_readiness",
@@ -280,6 +312,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
+    refreshEndpointProtectionCheck(),
     cronReadinessCheck(input.cron),
     unitTestEvidenceCheck(input.unitTestEvidence),
   ];
