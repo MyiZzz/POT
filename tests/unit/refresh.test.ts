@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { NextRequest } from "next/server";
+import { POST as postRefresh } from "@/app/api/refresh/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import { validateRefreshSecret } from "@/lib/refresh/auth";
 import { isMarketStateFresh, marketStateAgeMinutes, shouldPersistMarketStateToPostgres } from "@/lib/refresh/marketCache";
 
 function stateAt(refreshedAt: string) {
@@ -59,5 +62,44 @@ describe("market refresh cache", () => {
 
     expect(workflow).toContain("--header \"Authorization: Bearer ${CRON_SECRET}\"");
     expect(workflow).toContain("/api/cron/refresh?force=1&persist=required");
+  });
+
+  it("requires the configured refresh secret for refresh endpoints", () => {
+    expect(validateRefreshSecret({ configuredSecret: "secret", authorization: null })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(validateRefreshSecret({ configuredSecret: "secret", authorization: "Bearer secret" })).toEqual({ ok: true });
+    expect(validateRefreshSecret({ configuredSecret: "secret", headerSecret: "secret" })).toEqual({ ok: true });
+    expect(validateRefreshSecret({ configuredSecret: "secret", querySecret: "secret" })).toEqual({ ok: true });
+  });
+
+  it("blocks production refreshes when no refresh secret is configured", () => {
+    expect(validateRefreshSecret({ vercelEnv: "production" })).toMatchObject({
+      ok: false,
+      status: 503,
+    });
+    expect(validateRefreshSecret({ vercelEnv: "development" })).toEqual({ ok: true });
+  });
+
+  it("blocks the manual refresh route when a configured secret is missing", async () => {
+    const originalSecret = process.env.CRON_SECRET;
+    process.env.CRON_SECRET = "secret";
+
+    try {
+      const response = await postRefresh(new NextRequest("https://pot.test/api/refresh", { method: "POST" }));
+
+      expect(response.status).toBe(401);
+      await expect(response.json()).resolves.toMatchObject({
+        ok: false,
+        error: "Unauthorized refresh secret.",
+      });
+    } finally {
+      if (originalSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalSecret;
+      }
+    }
   });
 });
