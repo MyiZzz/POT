@@ -118,16 +118,35 @@ export function routeGraphAuditMarkdown(audit: ExchangeGraphAudit, guide: Exchan
 }
 
 export function backtestMarkdown(result: BacktestResult): string {
+  const typeRows = Object.entries(result.byType).map(([type, stats]) =>
+    `| ${type} | ${stats.count} | ${percent(stats.netRoi)} | ${percent(stats.winRate)} |`,
+  );
+  const failureRows = Object.entries(result.failureReasons).map(([reason, count]) => `| ${reason} | ${count} |`);
   return [
     `Backtest ${result.from} -> ${result.to}`,
     "",
     `- total net ROI: ${percent(result.totalNetRoi)}`,
+    `- average net ROI: ${percent(result.averageNetRoi)}`,
+    `- median net ROI: ${percent(result.medianNetRoi)}`,
     `- win rate: ${percent(result.winRate)}`,
+    `- false-positive proxy: ${percent(result.falsePositiveRateProxy)}`,
     `- max drawdown: ${percent(result.maxDrawdown)}`,
     `- capital utilization: ${percent(result.capitalUtilization)}`,
     `- gold consumed: ${result.goldConsumed}`,
     `- strategies generated: ${result.strategiesGenerated}`,
     `- strategies rejected by filters: ${result.strategiesRejected}`,
+    "",
+    "## By Strategy Type",
+    "",
+    "| type | trades | net ROI | win rate |",
+    "|---|---:|---:|---:|",
+    ...typeRows,
+    "",
+    "## Failure Reasons",
+    "",
+    "| reason | count |",
+    "|---|---:|",
+    ...(failureRows.length ? failureRows : ["| none | 0 |"]),
   ].join("\n");
 }
 
