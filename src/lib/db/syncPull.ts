@@ -358,6 +358,18 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
           errorMessage: "sync pull --write requires a local cache writer.",
         };
       }
+      if (comparisonErrorMessage && !options.forceWrite) {
+        return {
+          ok: false,
+          source: options.source,
+          wrote: false,
+          localBeforeAudit,
+          audit,
+          comparison,
+          comparisonErrorMessage,
+          errorMessage: `sync pull --write could not compare pulled data to the local cache: ${comparisonErrorMessage} Re-run without --write to inspect the pull, or use --force only after confirming replacement is intentional.`,
+        };
+      }
       const unsafeReplace = !options.mergeWithLocal && !options.forceWrite
         ? unsafeReplaceMessage(comparison)
         : null;
