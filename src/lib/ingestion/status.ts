@@ -1,6 +1,6 @@
 import { auditLocalMarketState, compareLocalToDatabase, type LocalMarketAudit, type RemoteDataComparison } from "@/lib/db/audit";
 import { getDatabaseStatus, type DatabaseStatus } from "@/lib/db/migrations";
-import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
+import { DEFAULT_REFRESH_COOLDOWN_MINUTES, marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import type { BacktestResult, MarketState, Strategy } from "@/lib/types";
 
@@ -9,6 +9,7 @@ export const CRON_REFRESH_TARGET_SCHEDULE: string = "0 * * * *";
 export const CRON_REFRESH_SCHEDULE: string = "0 0 * * *";
 export const GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH: string = ".github/workflows/refresh-market-cache.yml";
 export const GITHUB_ACTIONS_REFRESH_SCHEDULE: string = "7 * * * *";
+export const INGESTION_CACHE_TARGET_MAX_AGE_MINUTES = DEFAULT_REFRESH_COOLDOWN_MINUTES;
 
 export type PublicDatabaseStatus = {
   configured: boolean;
@@ -47,11 +48,21 @@ export type PublicCronReadiness = {
   notes: string[];
 };
 
+export type PublicCacheFreshness = {
+  status: "fresh" | "stale" | "missing" | "unknown";
+  targetMaxAgeMinutes: number;
+  ageMinutes: number | null;
+  staleByMinutes: number | null;
+  summary: string;
+  actionItems: string[];
+};
+
 export type IngestionStatus = {
   ok: true;
   cache: {
     available: boolean;
     ageMinutes: number | null;
+    freshness: PublicCacheFreshness;
     audit: LocalMarketAudit | null;
   };
   strategies: {
@@ -83,6 +94,60 @@ export function toPublicDatabaseStatus(status: DatabaseStatus): PublicDatabaseSt
     migrationsPending: status.migrations.filter((migration) => !migration.applied).length,
     overview: status.overview,
     errorMessage: status.errorMessage ? "Database status unavailable." : undefined,
+  };
+}
+
+export function buildCacheFreshness(
+  available: boolean,
+  ageMinutes: number | null,
+  targetMaxAgeMinutes = INGESTION_CACHE_TARGET_MAX_AGE_MINUTES,
+): PublicCacheFreshness {
+  if (!available) {
+    return {
+      status: "missing",
+      targetMaxAgeMinutes,
+      ageMinutes: null,
+      staleByMinutes: null,
+      summary: "No local market cache is available.",
+      actionItems: [
+        "Run npm run cli -- data refresh or configure the protected production refresh path.",
+      ],
+    };
+  }
+
+  if (ageMinutes === null) {
+    return {
+      status: "unknown",
+      targetMaxAgeMinutes,
+      ageMinutes: null,
+      staleByMinutes: null,
+      summary: "Market cache age could not be calculated from the stored refreshedAt timestamp.",
+      actionItems: [
+        "Run npm run cli -- data refresh to rebuild the local market cache with a valid timestamp.",
+      ],
+    };
+  }
+
+  if (ageMinutes < targetMaxAgeMinutes) {
+    return {
+      status: "fresh",
+      targetMaxAgeMinutes,
+      ageMinutes,
+      staleByMinutes: null,
+      summary: "Market cache is within the near-hourly freshness target.",
+      actionItems: [],
+    };
+  }
+
+  return {
+    status: "stale",
+    targetMaxAgeMinutes,
+    ageMinutes,
+    staleByMinutes: Math.max(0, ageMinutes - targetMaxAgeMinutes),
+    summary: "Market cache exceeds the near-hourly freshness target.",
+    actionItems: [
+      "Run npm run cli -- data refresh or verify the protected cron/GitHub Actions refresh path.",
+    ],
   };
 }
 
@@ -206,6 +271,7 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
     getDatabaseStatus("local"),
   ]);
   const cacheAudit = state ? auditLocalMarketState(state) : null;
+  const cacheAgeMinutes = state ? marketStateAgeMinutes(state) : null;
   const remoteSync = cacheAudit ? compareLocalToDatabase(cacheAudit, remoteDatabase) : null;
   const localSync = cacheAudit ? compareLocalToDatabase(cacheAudit, localDatabase) : null;
 
@@ -213,7 +279,8 @@ export async function getIngestionStatus(): Promise<IngestionStatus> {
     ok: true,
     cache: {
       available: state !== null,
-      ageMinutes: state ? marketStateAgeMinutes(state) : null,
+      ageMinutes: cacheAgeMinutes,
+      freshness: buildCacheFreshness(state !== null, cacheAgeMinutes),
       audit: cacheAudit,
     },
     strategies: {
