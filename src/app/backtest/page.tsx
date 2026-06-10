@@ -6,6 +6,7 @@ import { getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, uiText } from "@/lib/i18n";
 import { percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
+import { parseQuantSignalLabel, type QuantSignalLabel } from "@/lib/quant/signals";
 import { loadMarketState } from "@/lib/storage";
 
 function firstParam(value: string | string[] | undefined): string | undefined {
@@ -29,11 +30,20 @@ function withBacktestParam(path: string, locale: "en" | "zh-Hant", key: string, 
   return query ? `${path}?${query}` : path;
 }
 
+function labelParam(label: QuantSignalLabel): string {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function labelContext(label: QuantSignalLabel | undefined): string {
+  return label ? `, ${label}` : "";
+}
+
 export default async function BacktestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
   const t = uiText[locale];
   const category = firstParam(params.category);
+  const label = parseQuantSignalLabel(firstParam(params.label));
   const horizonHours = numberParam(params.horizonHours, 1);
   const quantTop = numberParam(params.top, 80);
   const { backtest } = await getDashboardData();
@@ -44,6 +54,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     horizonHours,
     maxWindows: 12,
     category,
+    label,
   });
   const categoryRows = Object.entries(quantBacktest.byCategory)
     .sort(([, a], [, b]) => b.count - a.count)
@@ -74,7 +85,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div>
             <p className="eyebrow">Quant signal replay</p>
             <h2>{quantBacktest.from} {t.to} {quantBacktest.to}</h2>
-            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals</p>
+            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{labelContext(label)}</p>
           </div>
           <Link className="textLink" href={localeHref("/quant", locale)}>Quant signals</Link>
         </div>
@@ -122,13 +133,14 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Research labels</p>
-              <h2>Bucket performance</h2>
+              <h2>{label ?? "Bucket performance"}</h2>
             </div>
+            {label ? <Link className="textLink" href={localeHref("/backtest", locale)}>Clear</Link> : null}
           </div>
           <div className="tableWrap compactTable">
             <table>
               <thead>
-                <tr><th>Label</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>Liquidity</th></tr>
+                <tr><th>Label</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>Liquidity</th><th>Open</th></tr>
               </thead>
               <tbody>
                 {Object.entries(quantBacktest.byLabel).map(([label, stats]) => (
@@ -138,6 +150,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.medianReturn)}</td>
                     <td>{percent(stats.liquidityImpactProxy)}</td>
+                    <td><Link href={withBacktestParam("/backtest", locale, "label", labelParam(label as QuantSignalLabel))}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -179,7 +192,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Recent evaluated trades</p>
-              <h2>{category ?? "All categories"}</h2>
+              <h2>{category ?? label ?? "All categories"}</h2>
             </div>
           </div>
           <div className="tableWrap compactTable">
