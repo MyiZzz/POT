@@ -93,6 +93,47 @@ describe("quant signal report", () => {
     expect(signal?.reasons.join(" ")).toContain("omen ritual");
   });
 
+  it("detects volatility breakouts after a prior compression window", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyPrices = [100, 100.4, 100.1, 100.3, 100.2, 108];
+    const breakoutSnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "compressed-breakout",
+      assetName: "Compressed Breakout",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 108,
+      volume24h: 120,
+      supply: 40,
+      demand: 85,
+      confidence: 0.82,
+      sourcePriceFields: {
+        priceEx: 108,
+        unit: "exalted",
+      },
+      history: historyPrices.map((price, index) => ({
+        time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+        priceEx: price,
+        quantity: 20 + index,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, breakoutSnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:compressed-breakout")
+      .find((candidate) => candidate.family === "volatility_breakout");
+
+    expect(signal?.label).toBe("Watch");
+    expect(signal?.metrics.breakout).toBe(1);
+    expect(signal?.metrics.priorVolatility).toBeLessThan(0.025);
+    expect(signal?.reasons.join(" ")).toContain("Breakout after compression");
+  });
+
   it("renders quant reports as markdown and csv", () => {
     const report = buildQuantSignalReport(fixtureMarketState, { top: 25 });
     const markdown = quantSignalMarkdown(report);

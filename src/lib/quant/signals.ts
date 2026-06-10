@@ -236,14 +236,17 @@ function relativeStrengthSignal(asset: MarketAssetSummary, benchmark: MarketAsse
 function volatilitySignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
   const series = prices(asset);
   const returns = series.slice(1).map((value, index) => pctChange(value, series[index]));
+  const priorReturns = returns.slice(0, -1);
   const volatility = stddev(returns);
+  const priorVolatility = stddev(priorReturns);
   const latestMove = returns[returns.length - 1] ?? 0;
-  const compression = volatility < 0.025 && series.length >= 4 ? 1 : 0;
+  const compression = priorVolatility < 0.025 && priorReturns.length >= 3 ? 1 : 0;
   const breakout = compression && Math.abs(latestMove) > 0.04 ? 1 : 0;
   const score = breakout ? 78 : compression ? 64 : Math.max(20, 70 - volatility * 350);
   const label: QuantSignalLabel = breakout ? "Watch" : volatility > 0.16 ? "Avoid / Distribution Risk" : "Experimental";
   return baseSignal(asset, "volatility_breakout", label, score, asset.confidence, generatedAt, "short", {
     volatility,
+    priorVolatility,
     latestMove,
     compression,
     breakout,
