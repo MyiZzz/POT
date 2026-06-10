@@ -204,6 +204,9 @@ describe("quant signal report", () => {
 
     expect(markdown).toContain("# Quant Signal Backtest");
     expect(markdown).toContain("false-positive proxy");
+    expect(markdown).toContain("## By Label");
+    expect(markdown).toContain("| Watch |");
+    expect(markdown).toContain("| Accumulate Candidate |");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
     expect(csv.split("\n")[0]).toContain("asset_key");
     expect(csv.split("\n")[0]).toContain("direction");

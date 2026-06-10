@@ -207,6 +207,9 @@ export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string
   const familyRows = Object.entries(report.byFamily).map(([family, stats]) =>
     `| ${family} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`,
   );
+  const labelRows = Object.entries(report.byLabel).map(([label, stats]) =>
+    `| ${label} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`,
+  );
   const categoryRows = Object.entries(report.byCategory).map(([category, stats]) =>
     `| ${category} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} |`,
   );
@@ -230,6 +233,12 @@ export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string
     "| family | count | win rate | average return | false-positive proxy | liquidity impact |",
     "|---|---:|---:|---:|---:|---:|",
     ...familyRows,
+    "",
+    "## By Label",
+    "",
+    "| label | count | win rate | average return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|",
+    ...labelRows,
     "",
     "## By Category",
     "",
