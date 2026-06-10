@@ -920,6 +920,86 @@ describe("Postgres warehouse foundation", () => {
     });
   });
 
+  it("refuses unsafe sync pull replacement unless forced", async () => {
+    const localAudit = auditLocalMarketState(fixtureMarketState);
+    const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];
+    const nextHour = new Date(Date.parse(localLatest) + 60 * 60 * 1000).toISOString();
+    const previousHour = new Date(Date.parse(localLatest) - 60 * 60 * 1000).toISOString();
+    const pulledNextWindow = marketStateAt(fixtureMarketState, nextHour);
+    const pulledOlderWindow = marketStateAt(fixtureMarketState, previousHour);
+    let savedState: MarketState | null = null;
+
+    const refusedMerge = await runSyncPull({
+      source: "remote",
+      write: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => pulledNextWindow,
+      loadLocalMarketState: async () => fixtureMarketState,
+      saveMarketState: async (state) => {
+        savedState = state;
+      },
+    });
+
+    expect(savedState).toBeNull();
+    expect(refusedMerge).toMatchObject({
+      ok: false,
+      wrote: false,
+      comparison: {
+        status: "pulled_ahead",
+        recommendedAction: "merge",
+        recommendedWriteMode: "merge",
+      },
+    });
+    expect(refusedMerge.errorMessage).toContain("comparison recommends merge");
+    expect(refusedMerge.errorMessage).toContain("--merge");
+
+    const refused = await runSyncPull({
+      source: "remote",
+      write: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => pulledOlderWindow,
+      loadLocalMarketState: async () => fixtureMarketState,
+      saveMarketState: async (state) => {
+        savedState = state;
+      },
+    });
+
+    expect(savedState).toBeNull();
+    expect(refused).toMatchObject({
+      ok: false,
+      wrote: false,
+      comparison: {
+        status: "local_ahead",
+        recommendedAction: "skip",
+        recommendedWriteMode: null,
+      },
+    });
+    expect(refused.errorMessage).toContain("comparison recommends skip");
+    expect(refused.errorMessage).toContain("--force");
+
+    const forced = await runSyncPull({
+      source: "remote",
+      write: true,
+      forceWrite: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => pulledOlderWindow,
+      loadLocalMarketState: async () => fixtureMarketState,
+      saveMarketState: async (state) => {
+        savedState = state;
+      },
+    });
+
+    expect(forced).toMatchObject({
+      ok: true,
+      wrote: true,
+      writeMode: "replace",
+      comparison: {
+        status: "local_ahead",
+      },
+    });
+    expect(savedState).toBe(pulledOlderWindow);
+  });
+
   it("compares a pulled warehouse audit against the current local cache before writing", async () => {
     const localAudit = auditLocalMarketState(fixtureMarketState);
     const localLatest = localAudit.snapshotHours[localAudit.snapshotHours.length - 1];

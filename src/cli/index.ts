@@ -734,6 +734,7 @@ async function run(): Promise<void> {
     const sourceTarget = databaseTargetFrom(source);
     const write = hasFlag(args, "--write");
     const mergeWithLocal = hasFlag(args, "--merge");
+    const forceWrite = hasFlag(args, "--force");
     if (!source) {
       print("sync pull requires --from remote or --from local.");
       process.exitCode = 1;
@@ -748,6 +749,7 @@ async function run(): Promise<void> {
       until: argValue(args, "--until"),
       loadLocalMarketState: () => loadMarketState(false),
       mergeWithLocal,
+      forceWrite,
       saveMarketState,
     });
     print(format === "json" ? toJson(result) : syncPullMarkdown(result));
@@ -967,7 +969,7 @@ Usage:
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
   npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
-  npm run cli -- sync pull --from remote|local [--write] [--merge] [--since ISO] [--until ISO] [--format markdown|json]
+  npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv

@@ -55,6 +55,7 @@ export type SyncPullComparison = {
 export type RunSyncPullOptions = {
   source: DatabaseTarget;
   write: boolean;
+  forceWrite?: boolean;
   league?: string;
   realm?: Realm;
   since?: string;
@@ -116,6 +117,16 @@ function syncPullRecommendation(status: SyncPullComparisonStatus): Pick<SyncPull
     recommendedWriteMode: null,
     recommendation: "No local cache write is recommended; pulled warehouse audit already matches the local cache.",
   };
+}
+
+function unsafeReplaceMessage(comparison: SyncPullComparison | undefined): string | null {
+  if (!comparison || comparison.recommendedAction === "none") {
+    return null;
+  }
+  if (comparison.recommendedWriteMode === "merge") {
+    return `sync pull --write would replace the local cache while comparison recommends merge. ${comparison.recommendation} Re-run with --merge to preserve local-only rows, or --force to replace intentionally.`;
+  }
+  return `sync pull --write would replace the local cache while comparison recommends ${comparison.recommendedAction}. ${comparison.recommendation} Re-run with --force only after auditing the local and pulled warehouse state.`;
 }
 
 export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMarketAudit): SyncPullComparison {
@@ -345,6 +356,21 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
           source: options.source,
           wrote: false,
           errorMessage: "sync pull --write requires a local cache writer.",
+        };
+      }
+      const unsafeReplace = !options.mergeWithLocal && !options.forceWrite
+        ? unsafeReplaceMessage(comparison)
+        : null;
+      if (unsafeReplace) {
+        return {
+          ok: false,
+          source: options.source,
+          wrote: false,
+          localBeforeAudit,
+          audit,
+          comparison,
+          comparisonErrorMessage,
+          errorMessage: unsafeReplace,
         };
       }
       const stateToSave = options.mergeWithLocal && localBeforeState
