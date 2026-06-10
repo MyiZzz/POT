@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES,
+  FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES,
   poe2ScoutAdapter,
   poe2ScoutCurrencyCategoriesFromResponse,
   poe2ScoutUniqueCategoriesFromResponse,
@@ -220,6 +221,10 @@ describe("source registry", () => {
         { ApiId: "accessory", Label: "Accessories", Icon: "" },
       ],
     })).toEqual(["accessory", "armour", "weapon"]);
+  });
+
+  it("falls back to built-in POE2Scout unique categories when discovery is empty", () => {
+    expect(poe2ScoutUniqueCategoriesFromResponse({ UniqueCategories: [] })).toEqual([...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES]);
   });
 
   it("normalizes POE2Scout refresh fixture shapes into full market state rows", async () => {
@@ -482,6 +487,15 @@ describe("source registry", () => {
         });
       }
 
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 0,
+          Items: [],
+        });
+      }
+
       if (href.includes("/SnapshotPairs")) {
         return textResponse("snapshot pairs unavailable", 400);
       }
@@ -501,6 +515,12 @@ describe("source registry", () => {
         .filter((url) => url.includes("/Currencies/ByCategory"))
         .map((url) => new URL(url).searchParams.get("Category")),
     );
+    const fetchedFallbackUniqueCategories = new Set(
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes("/Uniques/ByCategory"))
+        .map((url) => new URL(url).searchParams.get("Category")),
+    );
 
     expect(result.health).toMatchObject({
       sourceId: "poe2scout",
@@ -514,10 +534,11 @@ describe("source registry", () => {
       priceEx: 1,
     });
     expect(result.exchangeEdges).toHaveLength(0);
-    expect(result.notes.join(" ")).toContain("falling back to 9 built-in currency categories");
+    expect(result.notes.join(" ")).toContain(`falling back to ${FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES.length} built-in currency categories and ${FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES.length} built-in unique categories`);
     expect(result.notes.join(" ")).toContain("snapshot pairs failed");
     expect(fetchedFallbackCategories).toEqual(new Set(FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES));
-    expect(result.rawSamples).toHaveLength(12);
+    expect(fetchedFallbackUniqueCategories).toEqual(new Set(FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES));
+    expect(result.rawSamples).toHaveLength(2 + FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES.length + FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES.length + 1);
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 404"))).toBe(true);
     expect(result.rawSamples.some((sample) => sample.excerpt.includes("HTTP 400"))).toBe(true);
   });

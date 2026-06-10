@@ -105,15 +105,33 @@ type ScoutPairRates = {
 
 const BASE_URL = "https://api.poe2scout.com/api";
 export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
-  "currency",
-  "runes",
-  "essences",
-  "fragments",
-  "delirium",
-  "expedition",
-  "verisium",
+  "abyss",
   "breach",
+  "currency",
+  "delirium",
+  "essences",
+  "expedition",
+  "fragments",
+  "idol",
+  "incursion",
+  "lineagesupportgems",
+  "ritual",
+  "runes",
+  "ultimatum",
+  "uncutgems",
   "vaal",
+  "vaultkeys",
+  "verisium",
+] as const;
+
+export const FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES = [
+  "accessory",
+  "armour",
+  "flask",
+  "jewel",
+  "map",
+  "sanctum",
+  "weapon",
 ] as const;
 
 function apiUrl(context: SourceContext, path: string): string {
@@ -378,7 +396,8 @@ export function poe2ScoutCurrencyCategoriesFromResponse(response?: ScoutCategory
 }
 
 export function poe2ScoutUniqueCategoriesFromResponse(response?: ScoutCategoryListResponse | null): string[] {
-  return categoryApiIds(response?.UniqueCategories).values;
+  const categories = categoryApiIds(response?.UniqueCategories).values;
+  return categories.length ? categories : [...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES];
 }
 
 function toSnapshot(
@@ -571,7 +590,7 @@ async function fetchMarketCategories(context: SourceContext): Promise<{
   if (!result.ok || !result.data) {
     return {
       currencyCategories: [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES],
-      uniqueCategories: [],
+      uniqueCategories: [...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES],
       notes: [],
       sample,
       error: result.errorMessage || "Items categories endpoint failed",
@@ -596,11 +615,11 @@ async function fetchMarketCategories(context: SourceContext): Promise<{
     notes.push(`POE2 Scout categories response had no usable currency category ApiId values; falling back to ${FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES.length} built-in currency categories.`);
   }
   if (!uniqueDiscovery.values.length) {
-    notes.push("POE2 Scout categories response had no usable unique category ApiId values; unique item ingestion skipped.");
+    notes.push(`POE2 Scout categories response had no usable unique category ApiId values; falling back to ${FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES.length} built-in unique categories.`);
   }
   return {
     currencyCategories: currencyDiscovery.values.length ? currencyDiscovery.values : [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES],
-    uniqueCategories: uniqueDiscovery.values,
+    uniqueCategories: uniqueDiscovery.values.length ? uniqueDiscovery.values : [...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES],
     notes,
     sample,
   };
@@ -661,7 +680,7 @@ export const poe2ScoutAdapter: SourceAdapter = {
       rawSamples.push(marketCategories.sample);
     }
     if (marketCategories.error) {
-      notes.push(`POE2 Scout categories failed: ${marketCategories.error}; falling back to ${marketCategories.currencyCategories.length} built-in currency categories.`);
+      notes.push(`POE2 Scout categories failed: ${marketCategories.error}; falling back to ${marketCategories.currencyCategories.length} built-in currency categories and ${marketCategories.uniqueCategories.length} built-in unique categories.`);
     }
     notes.push(...marketCategories.notes);
 
