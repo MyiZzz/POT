@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { calculateWear } from "@/lib/market/wear";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
@@ -65,6 +66,27 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.riskReasons.length).toBeGreaterThan(0);
       expect(strategy.rejectConditions.length).toBeGreaterThan(0);
     }
+  });
+
+  it("charges fee and wear across stale, source disagreement, volatility, and liquidity penalties", () => {
+    const wear = calculateWear({
+      capitalEx: 100,
+      tradeValueEx: 200,
+      steps: 3,
+      freshnessMinutes: 120,
+      sourceDisagreement: 0.2,
+      volatility: 0.1,
+      liquidityScore: 60,
+      riskMultiplier: 0.5,
+    });
+
+    expect(wear.goldCost).toBe(13450);
+    expect(wear.goldCostExEquivalent).toBe(0.0942);
+    expect(wear.slippageWearEx).toBe(1.42);
+    expect(wear.staleDataWearEx).toBe(2.76);
+    expect(wear.sourceDisagreementWearEx).toBe(14);
+    expect(wear.volatilityWearEx).toBe(10);
+    expect(wear.totalWearEx).toBe(28.2742);
   });
 
   it("searches directed simple exchange cycles without duplicate rotations", () => {
@@ -259,6 +281,7 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.label).toBe("experimental");
     expect(byType.multi_hop.label).toBe("experimental");
     expect(byType.quadrilateral.candidateCount).toBeGreaterThan(0);
+    expect(byType.quadrilateral.averageTotalWearEx).toBeGreaterThan(0);
     expect(byType.quadrilateral.recommendation).not.toBe("promote");
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
@@ -270,7 +293,9 @@ describe("dry-run strategy scanner", () => {
 
     expect(markdown).toContain("# Strategy Benchmark");
     expect(markdown).toContain("quadrilateral");
+    expect(markdown).toContain("avg wear");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
+    expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
     expect(csv).toContain("multi_hop");
   });
 

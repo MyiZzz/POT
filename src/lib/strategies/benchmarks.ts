@@ -14,6 +14,7 @@ export type StrategyBenchmarkFamily = {
   netRoiMedian: number;
   netRoiMax: number;
   averageNetRoi: number;
+  averageTotalWearEx: number;
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
@@ -133,6 +134,7 @@ function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMed
     netRoiMedian: round(median(netRois)),
     netRoiMax: round(netRois.length ? Math.max(...netRois) : 0),
     averageNetRoi: round(average(netRois)),
+    averageTotalWearEx: round(average(strategies.map((strategy) => strategy.wear.totalWearEx))),
     averageFillProbability: round(average(strategies.map((strategy) => strategy.fillProbabilityEstimate))),
     averageLiquidityScore: round(average(strategies.map((strategy) => strategy.liquidityScore))),
     averagePredictionScore: round(average(strategies.map((strategy) => strategy.predictionScore))),
