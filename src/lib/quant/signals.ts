@@ -59,6 +59,31 @@ export const QUANT_SIGNAL_LABELS: QuantSignalLabel[] = [
   "Experimental",
 ];
 
+const QUANT_SIGNAL_LABEL_ALIASES: Record<string, QuantSignalLabel> = {
+  watch: "Watch",
+  accumulate: "Accumulate Candidate",
+  accumulate_candidate: "Accumulate Candidate",
+  "accumulate-candidate": "Accumulate Candidate",
+  avoid: "Avoid / Distribution Risk",
+  distribution_risk: "Avoid / Distribution Risk",
+  "distribution-risk": "Avoid / Distribution Risk",
+  avoid_distribution_risk: "Avoid / Distribution Risk",
+  "avoid-distribution-risk": "Avoid / Distribution Risk",
+  experimental: "Experimental",
+};
+
+export function parseQuantSignalLabel(value: string | null | undefined): QuantSignalLabel | undefined {
+  const normalized = value?.trim();
+  if (!normalized) {
+    return undefined;
+  }
+  const exact = QUANT_SIGNAL_LABELS.find((label) => label === normalized);
+  if (exact) {
+    return exact;
+  }
+  return QUANT_SIGNAL_LABEL_ALIASES[normalized.toLowerCase()];
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

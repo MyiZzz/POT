@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { GET as quantBacktestApiGET } from "@/app/api/quant/backtest/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildQuantBacktestStatesFromMarketState, runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown, quantSignalMarkdown } from "@/lib/reports/markdown";
-import { buildQuantSignalReport, buildQuantSignalsForAsset, type QuantSignalFamily, type QuantSignalLabel } from "@/lib/quant/signals";
+import {
+  buildQuantSignalReport,
+  buildQuantSignalsForAsset,
+  parseQuantSignalLabel,
+  type QuantSignalFamily,
+  type QuantSignalLabel,
+} from "@/lib/quant/signals";
 import type { MarketSnapshot } from "@/lib/types";
 
 describe("quant signal report", () => {
@@ -42,6 +50,14 @@ describe("quant signal report", () => {
     expect(report.signals.every((signal) => signal.reasons.length > 0)).toBe(true);
     expect(report.signals.every((signal) => signal.score >= 0 && signal.score <= 100)).toBe(true);
     expect(report.signals.every((signal) => signal.confidence >= 0 && signal.confidence <= 1)).toBe(true);
+  });
+
+  it("parses quant label URL aliases for API drilldowns", () => {
+    expect(parseQuantSignalLabel("Watch")).toBe("Watch");
+    expect(parseQuantSignalLabel("accumulate_candidate")).toBe("Accumulate Candidate");
+    expect(parseQuantSignalLabel("avoid-distribution-risk")).toBe("Avoid / Distribution Risk");
+    expect(parseQuantSignalLabel("experimental")).toBe("Experimental");
+    expect(parseQuantSignalLabel("unknown")).toBeUndefined();
   });
 
   it("keeps family representatives in small top slices", () => {
@@ -195,6 +211,31 @@ describe("quant signal report", () => {
     expect(report.trades.length).toBeGreaterThan(0);
     expect(report.trades.every((trade) => trade.category === category)).toBe(true);
     expect(Object.keys(report.byCategory)).toEqual([category]);
+  });
+
+  it("filters quant backtests by label for research drilldowns", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: 40,
+      label: "Watch",
+    });
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
+    expect(report.byLabel.Watch.count).toBe(report.trades.length);
+    expect(report.byLabel["Accumulate Candidate"].count).toBe(0);
+    expect(report.byLabel["Avoid / Distribution Risk"].count).toBe(0);
+    expect(report.byLabel.Experimental.count).toBe(0);
+  });
+
+  it("accepts quant backtest label filters through the API route", async () => {
+    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10"));
+    const report = await response.json();
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade: { label: string }) => trade.label === "Accumulate Candidate")).toBe(true);
+    expect(report.byLabel["Accumulate Candidate"].count).toBe(report.trades.length);
+    expect(report.byLabel.Watch.count).toBe(0);
   });
 
   it("renders quant backtests as markdown and csv", () => {
