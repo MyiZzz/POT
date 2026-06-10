@@ -567,7 +567,14 @@ function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQua
 
 function runPhase1UnitTests(): Phase1UnitTestEvidence {
   const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
-  const args = ["test", "--", "tests/unit/db.test.ts", "tests/unit/phaseVerification.test.ts", "tests/unit/syncPull.test.ts"];
+  const args = [
+    "test",
+    "--",
+    "tests/unit/db.test.ts",
+    "tests/unit/phaseVerification.test.ts",
+    "tests/unit/syncPull.test.ts",
+    "tests/unit/cli.test.ts",
+  ];
   const command = `${npmRunner} ${args.join(" ")}`;
   const result = process.platform === "win32"
     ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", command], {

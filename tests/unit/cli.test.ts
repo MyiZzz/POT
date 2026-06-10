@@ -1,0 +1,72 @@
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+
+function runCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
+  const commandArgs = ["--silent", "run", "cli", "--", ...args];
+  const result = process.platform === "win32"
+    ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `${npmRunner} ${commandArgs.join(" ")}`], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          DATABASE_URL: "",
+          POT_LOCAL_DATABASE_URL: "",
+          BLOB_READ_WRITE_TOKEN: "",
+          BLOB_STORE_ID: "",
+          POE2ARB_STORAGE: "file",
+        },
+        timeout: 30_000,
+        windowsHide: true,
+      })
+    : spawnSync(npmRunner, commandArgs, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      DATABASE_URL: "",
+      POT_LOCAL_DATABASE_URL: "",
+      BLOB_READ_WRITE_TOKEN: "",
+      BLOB_STORE_ID: "",
+      POE2ARB_STORAGE: "file",
+    },
+    timeout: 30_000,
+    windowsHide: true,
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+  };
+}
+
+describe("CLI Phase 1 audit output", () => {
+  it("renders database status without requiring credentials", () => {
+    const result = runCli(["db", "status", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Database Status");
+    expect(result.stdout).toContain("- target: remote");
+    expect(result.stdout).toContain("- env var: DATABASE_URL");
+    expect(result.stdout).toContain("- configured: no");
+    expect(result.stdout).toContain("- database: DATABASE_URL not set");
+    expect(result.stdout).toContain("- pending 0001_postgres_foundation");
+    expect(result.stdout).toContain("- pending 0002_strategy_run_membership");
+  });
+
+  it("renders remote and local warehouse audit action items in one command", () => {
+    const result = runCli(["data", "audit", "--remote", "--local", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Data Audit");
+    expect(result.stdout).toContain("## Cache / Remote Warehouse Comparison");
+    expect(result.stdout).toContain("## Cache / Local Warehouse Comparison");
+    expect(result.stdout).toContain("Set DATABASE_URL for the remote warehouse.");
+    expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(result.stdout).toContain("Run npm run cli -- db status after configuring the database URL.");
+    expect(result.stdout).toContain("Run npm run cli -- db status --local after configuring the database URL.");
+    expect(result.stdout).not.toContain("postgres://");
+  });
+});
