@@ -9,7 +9,10 @@ const STRATEGIES_FILE = "latest-strategies.json";
 const BACKTEST_FILE = "latest-backtest.json";
 const BLOB_PREFIX = "pot-cache";
 
-function shouldUseBlobStorage(): boolean {
+export function shouldUseBlobStorage(): boolean {
+  if (process.env.POE2ARB_STORAGE === "file") {
+    return false;
+  }
   return process.env.POE2ARB_STORAGE === "blob" || Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 

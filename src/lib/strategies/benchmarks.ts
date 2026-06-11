@@ -358,6 +358,14 @@ export function buildStrategyBenchmarkReport(state: MarketState, options: Strate
     minLiquidity: options.minLiquidity ?? 10,
   };
   const candidates = scanStrategies(state, candidateOptions);
+  return buildStrategyBenchmarkReportFromStrategies(state, candidates, options);
+}
+
+export function buildStrategyBenchmarkReportFromStrategies(
+  state: MarketState,
+  candidates: Strategy[],
+  options: Pick<StrategyBenchmarkBuildOptions, "backtest" | "backtestEvidenceSource"> = {},
+): StrategyBenchmarkReport {
   const triangular = candidates.filter((strategy) => strategy.type === "triangular");
   const baselineMedian = median(triangular.map((strategy) => strategy.netRoi));
   const families = STRATEGY_TYPES.map((type) =>

@@ -3,6 +3,7 @@ import { StrategyGlyph } from "@/components/StrategyGlyph";
 import type { Locale } from "@/lib/i18n";
 import { actionLabel, assetNameLabel, localizePhrase, riskLabel, strategyTitle, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { StrategyBenchmarkFamily } from "@/lib/strategies/benchmarks";
 import type { Strategy } from "@/lib/types";
 
 function routeQuantityLabel(step: Strategy["steps"][number], locale: Locale): string | null {
@@ -23,7 +24,27 @@ function routeDustValue(step: Strategy["steps"][number], locale: Locale): string
   return locale === "zh-Hant" ? `dust value ${ex(step.dustEx)}` : `dust value ${ex(step.dustEx)}`;
 }
 
-export function StrategyDetail({ strategy, locale }: { strategy: Strategy; locale: Locale }) {
+function optionalPercent(value: number | null): string {
+  return value === null ? "n/a" : percent(value);
+}
+
+function drawdownLabel(family: StrategyBenchmarkFamily): string {
+  const evidence = family.drawdownEvidence;
+  if (evidence.status === "backtested") {
+    return `${percent(evidence.maxDrawdown ?? 0)} / ${evidence.tradeCount} trades`;
+  }
+  return evidence.status.replaceAll("_", " ");
+}
+
+export function StrategyDetail({
+  strategy,
+  locale,
+  benchmarkFamily,
+}: {
+  strategy: Strategy;
+  locale: Locale;
+  benchmarkFamily?: StrategyBenchmarkFamily | null;
+}) {
   const t = uiText[locale];
   return (
     <section className="detailGrid">
@@ -89,6 +110,49 @@ export function StrategyDetail({ strategy, locale }: { strategy: Strategy; local
           </div>
         </div>
         <FeeWearBreakdown wear={strategy.wear} locale={locale} />
+        {benchmarkFamily ? (
+          <>
+            <h3>Family benchmark</h3>
+            <div className="benchmarkEvidenceGrid">
+              <span>
+                <small>label</small>
+                <strong>{benchmarkFamily.label}</strong>
+              </span>
+              <span>
+                <small>candidates</small>
+                <strong>{benchmarkFamily.candidateCount}</strong>
+              </span>
+              <span>
+                <small>median ROI</small>
+                <strong>{percent(benchmarkFamily.netRoiMedian)}</strong>
+              </span>
+              <span>
+                <small>drawdown</small>
+                <strong>{drawdownLabel(benchmarkFamily)}</strong>
+              </span>
+              <span>
+                <small>win rate</small>
+                <strong>{optionalPercent(benchmarkFamily.drawdownEvidence.winRate)}</strong>
+              </span>
+              <span>
+                <small>recommendation</small>
+                <strong>{benchmarkFamily.recommendation}</strong>
+              </span>
+            </div>
+            <ul className="plainList">
+              <li>{benchmarkFamily.reason}</li>
+              <li>{benchmarkFamily.expectedEdge}</li>
+              <li>{benchmarkFamily.liquidityProfile}</li>
+              <li>{benchmarkFamily.fillRiskProfile}</li>
+              <li>{benchmarkFamily.drawdownEvidence.reason}</li>
+              {benchmarkFamily.promotionGate.failures.length ? (
+                <li>Promotion gate: {benchmarkFamily.promotionGate.failures.join("; ")}</li>
+              ) : (
+                <li>Promotion gate: clear</li>
+              )}
+            </ul>
+          </>
+        ) : null}
         <h3>{t.predictionExplanation}</h3>
         <ul className="plainList">
           {strategy.predictionExplanation.map((item) => <li key={item}>{localizePhrase(item, locale)}</li>)}

@@ -711,6 +711,41 @@ td a:hover {
   font-size: 22px;
 }
 
+.benchmarkEvidenceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 22px 16px;
+}
+
+.benchmarkEvidenceGrid span {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.benchmarkEvidenceGrid small,
+.benchmarkEvidenceGrid strong {
+  display: block;
+  min-width: 0;
+}
+
+.benchmarkEvidenceGrid small {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.benchmarkEvidenceGrid strong {
+  margin-top: 4px;
+  color: var(--ink-strong);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 15px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .routeGraphDrops {
   padding: 0 22px 20px;
 }
@@ -1012,6 +1047,7 @@ td a:hover {
   .detailGrid,
   .kpiGrid,
   .kpiGrid.wide,
+  .benchmarkEvidenceGrid,
   .routeGraphDropList,
   .routeGraphGuideList,
   .strategyAuditStrip {

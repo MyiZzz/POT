@@ -4,6 +4,7 @@ import { StrategyDetail } from "@/components/StrategyDetail";
 import { getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, oppositeLocale, relativeTimeLabel, resolveLocale, strategyTitle, uiText } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
+import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 import type { MarketState, RecipeRule } from "@/lib/types";
 
@@ -84,6 +85,7 @@ export default async function StrategyPage({
     );
   }
   const { strategy } = lookup;
+  const strategyBenchmark = buildStrategyBenchmarkEvidenceFromStrategies(state, strategies);
   return (
     <AppChrome
       locale={locale}
@@ -99,7 +101,11 @@ export default async function StrategyPage({
         </div>
         <Link className="textLink" href={localeHref("/", locale)}>{t.backToDashboard}</Link>
       </header>
-      <StrategyDetail strategy={strategy} locale={locale} />
+      <StrategyDetail
+        strategy={strategy}
+        locale={locale}
+        benchmarkFamily={strategyBenchmarkFamily(strategyBenchmark, strategy.type)}
+      />
     </AppChrome>
   );
 }

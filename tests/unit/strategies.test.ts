@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { calculateWear } from "@/lib/market/wear";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -9,6 +10,7 @@ import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/grap
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { buildStrategyBenchmarkEvidence, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
@@ -334,6 +336,26 @@ describe("dry-run strategy scanner", () => {
     expect(csv.split("\n")[0]).toContain("drawdown_trade_count");
     expect(csv.split("\n")[0]).toContain("drawdown_evidence_source");
     expect(csv).toContain("multi_hop");
+  });
+
+  it("exposes strategy benchmark evidence through the read-only API", async () => {
+    const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10"));
+    const body = await response.json();
+    const quadrilateral = body.report.families.find((family: { type: string }) => family.type === "quadrilateral");
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.report.benchmarkBaseline).toBe("triangular");
+    expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
+  });
+
+  it("looks up benchmark family evidence for strategy detail panels", () => {
+    const report = buildStrategyBenchmarkEvidence(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const family = strategyBenchmarkFamily(report, "quadrilateral");
+
+    expect(family?.type).toBe("quadrilateral");
+    expect(family?.drawdownEvidence.status).toBe("backtested");
+    expect(strategyBenchmarkFamily(report, "multi_hop")?.drawdownEvidence.status).toBe("no_backtest_trades");
   });
 
   it("filters scanner strategies by liquidity, source, and freshness", () => {

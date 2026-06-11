@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
+import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 
 export async function GET(
@@ -36,10 +37,13 @@ export async function GET(
     }, { status: 404 });
   }
 
+  const benchmark = buildStrategyBenchmarkEvidenceFromStrategies(state, result.strategies);
+
   return NextResponse.json({
     ok: true,
     generatedAt: result.generatedAt,
     nextValidationTarget: result.nextValidationTarget,
     strategy: lookup.strategy,
+    benchmarkFamily: strategyBenchmarkFamily(benchmark, lookup.strategy.type),
   });
 }

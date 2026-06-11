@@ -12,6 +12,7 @@ import {
   refreshMarketCache,
   shouldPersistMarketStateToPostgres,
 } from "@/lib/refresh/marketCache";
+import { shouldUseBlobStorage } from "@/lib/storage/fileStore";
 
 function stateAt(refreshedAt: string) {
   return { ...fixtureMarketState, refreshedAt };
@@ -43,6 +44,41 @@ describe("market refresh cache", () => {
     expect(shouldPersistMarketStateToPostgres("auto", true)).toBe(true);
     expect(shouldPersistMarketStateToPostgres("disabled", true)).toBe(false);
     expect(shouldPersistMarketStateToPostgres("required", false)).toBe(true);
+  });
+
+  it("lets explicit file storage override blob credentials", () => {
+    const originalStorage = process.env.POE2ARB_STORAGE;
+    const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
+    const originalBlobStore = process.env.BLOB_STORE_ID;
+
+    try {
+      process.env.POE2ARB_STORAGE = "file";
+      process.env.BLOB_READ_WRITE_TOKEN = "configured";
+      process.env.BLOB_STORE_ID = "configured";
+      expect(shouldUseBlobStorage()).toBe(false);
+
+      process.env.POE2ARB_STORAGE = "blob";
+      expect(shouldUseBlobStorage()).toBe(true);
+
+      delete process.env.POE2ARB_STORAGE;
+      expect(shouldUseBlobStorage()).toBe(true);
+    } finally {
+      if (originalStorage === undefined) {
+        delete process.env.POE2ARB_STORAGE;
+      } else {
+        process.env.POE2ARB_STORAGE = originalStorage;
+      }
+      if (originalBlobToken === undefined) {
+        delete process.env.BLOB_READ_WRITE_TOKEN;
+      } else {
+        process.env.BLOB_READ_WRITE_TOKEN = originalBlobToken;
+      }
+      if (originalBlobStore === undefined) {
+        delete process.env.BLOB_STORE_ID;
+      } else {
+        process.env.BLOB_STORE_ID = originalBlobStore;
+      }
+    }
   });
 
   it("summarizes ingestion dry runs without enabling writes", () => {

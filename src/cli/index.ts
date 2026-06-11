@@ -48,7 +48,7 @@ import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
-import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import {
@@ -906,25 +906,15 @@ async function run(): Promise<void> {
 
   if (group === "benchmark" && action === "strategies") {
     const state = await loadMarketState(true);
-    const backtest = hasFlag(args, "--no-backtest-evidence")
-      ? null
-      : runBacktest({
-        league,
-        capitalEx: numberArg(args, "--capital-ex", 1000),
-        scanTop: numberArg(args, "--backtest-scan-top", 50),
-        minRoi: numberArg(args, "--min-roi", 0.02),
-        minLiquidity: numberArg(args, "--min-liquidity", 10),
-        maxTradesPerWindow: numberArg(args, "--backtest-max-trades", 5),
-        maxTradesPerType: numberArg(args, "--backtest-max-per-type", 1),
-      });
-    const report = buildStrategyBenchmarkReport(state, {
-      league,
-      realm,
+    const report = buildStrategyBenchmarkEvidence(state, {
       top: numberArg(args, "--top", 250),
       minRoi: numberArg(args, "--min-roi", 0.02),
       minLiquidity: numberArg(args, "--min-liquidity", 10),
-      backtest,
-      backtestEvidenceSource: backtest ? "fixture_family_balanced" : undefined,
+      includeBacktest: !hasFlag(args, "--no-backtest-evidence"),
+      backtestCapitalEx: numberArg(args, "--capital-ex", 1000),
+      backtestScanTop: numberArg(args, "--backtest-scan-top", 50),
+      backtestMaxTradesPerWindow: numberArg(args, "--backtest-max-trades", 5),
+      backtestMaxTradesPerType: numberArg(args, "--backtest-max-per-type", 1),
     });
     if (format === "json") {
       print(toJson(report));
