@@ -35,6 +35,7 @@ export type Phase1VerificationReport = {
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
+  marketScope?: Phase1MarketScopeEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -68,6 +69,19 @@ export type Phase1BackfillPreviewEvidence = {
   errorMessage?: string;
 };
 
+export type Phase1MarketScopeEvidence = {
+  requiredCategories: string[];
+  presentRequiredCategories: string[];
+  missingRequiredCategories: string[];
+  totalCategories: number;
+  categoryCounts: Array<{ category: string; count: number }>;
+  marketSnapshots: number;
+  exchangePairs: number;
+  itemHistoryRows: number;
+  dailyMarketStats: number;
+  rawSamples: number;
+};
+
 export type Phase1VerificationInput = {
   generatedAt: string;
   sourceHealth: SourceHealth[];
@@ -76,6 +90,7 @@ export type Phase1VerificationInput = {
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
+  marketScope?: Phase1MarketScopeEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -206,6 +221,56 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
       summary: "Dry-run audit includes raw source samples.",
       evidence: [`raw samples: ${audit.rawSamples}`],
       actionItems: audit.rawSamples > 0 ? [] : ["Inspect SourceAdapter.refresh rawSamples output."],
+    }),
+  ];
+}
+
+function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1VerificationCheck[] {
+  if (!scope) {
+    return [];
+  }
+  const coreEvidenceOk =
+    scope.marketSnapshots > 0 &&
+    scope.exchangePairs > 0 &&
+    scope.itemHistoryRows > 0 &&
+    scope.dailyMarketStats > 0 &&
+    scope.rawSamples > 0;
+  const status: Phase1VerificationStatus = !coreEvidenceOk
+    ? "blocked"
+    : scope.missingRequiredCategories.length
+      ? "warning"
+      : "pass";
+  const topCategories = scope.categoryCounts
+    .slice(0, 10)
+    .map((entry) => `${entry.category}:${entry.count}`)
+    .join(", ");
+
+  return [
+    check(status, {
+      id: "market_scope_coverage",
+      label: "Market scope coverage",
+      summary: status === "pass"
+        ? "Market ingestion covers the required POE2Scout category baseline plus exchange, history, daily stat, and raw sample evidence."
+        : status === "warning"
+          ? "Market ingestion has broad exchange, history, daily stat, and raw sample evidence, but one or more baseline categories are missing."
+          : "Market ingestion is missing required POE2Scout market coverage evidence.",
+      evidence: [
+        `required categories: ${scope.requiredCategories.length}`,
+        `present required categories: ${scope.presentRequiredCategories.length}`,
+        `missing required categories: ${scope.missingRequiredCategories.join(", ") || "none"}`,
+        `total categories observed: ${scope.totalCategories}`,
+        `top categories: ${topCategories || "none"}`,
+        `market snapshots: ${scope.marketSnapshots}`,
+        `exchange pairs: ${scope.exchangePairs}`,
+        `item history rows: ${scope.itemHistoryRows}`,
+        `daily market stats: ${scope.dailyMarketStats}`,
+        `raw samples: ${scope.rawSamples}`,
+      ],
+      actionItems: status === "pass"
+        ? []
+        : scope.missingRequiredCategories.length
+          ? [`Inspect missing POE2Scout categories: ${scope.missingRequiredCategories.join(", ")}.`]
+          : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout category or history coverage."],
     }),
   ];
 }
@@ -521,6 +586,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
+    ...marketScopeCoverageCheck(input.marketScope),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
@@ -551,6 +617,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     unitTestEvidence: input.unitTestEvidence,
     cacheRefresh: input.cacheRefresh,
     backfillPreview: input.backfillPreview,
+    marketScope: input.marketScope,
     audit: input.audit,
     cacheFreshness,
     cron,

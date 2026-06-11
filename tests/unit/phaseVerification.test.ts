@@ -305,6 +305,151 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("data backfill");
   });
 
+  it("records broad POE2Scout market scope coverage evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      marketScope: {
+        requiredCategories: ["currency", "essences", "runes"],
+        presentRequiredCategories: ["currency", "essences", "runes"],
+        missingRequiredCategories: [],
+        totalCategories: 3,
+        categoryCounts: [
+          { category: "currency", count: 8 },
+          { category: "runes", count: 5 },
+          { category: "essences", count: 4 },
+        ],
+        marketSnapshots: 17,
+        exchangePairs: 10,
+        itemHistoryRows: 20,
+        dailyMarketStats: 20,
+        rawSamples: 5,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "market_scope_coverage");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("missing required categories: none");
+    expect(check?.evidence).toContain("total categories observed: 3");
+    expect(check?.evidence).toContain("exchange pairs: 10");
+    expect(report.marketScope?.presentRequiredCategories).toEqual(["currency", "essences", "runes"]);
+    expect(phase1VerificationMarkdown(report)).toContain("## Market scope coverage");
+  });
+
+  it("warns when required market scope categories are missing but broad market evidence exists", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      marketScope: {
+        requiredCategories: ["currency", "essences", "runes"],
+        presentRequiredCategories: ["currency"],
+        missingRequiredCategories: ["essences", "runes"],
+        totalCategories: 1,
+        categoryCounts: [{ category: "currency", count: 8 }],
+        marketSnapshots: 8,
+        exchangePairs: 10,
+        itemHistoryRows: 20,
+        dailyMarketStats: 20,
+        rawSamples: 5,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "market_scope_coverage");
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("missing required categories: essences, runes");
+    expect(check?.actionItems).toContain("Inspect missing POE2Scout categories: essences, runes.");
+  });
+
+  it("blocks when market scope lacks core exchange or history evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      marketScope: {
+        requiredCategories: ["currency"],
+        presentRequiredCategories: ["currency"],
+        missingRequiredCategories: [],
+        totalCategories: 1,
+        categoryCounts: [{ category: "currency", count: 8 }],
+        marketSnapshots: 8,
+        exchangePairs: 0,
+        itemHistoryRows: 0,
+        dailyMarketStats: 0,
+        rawSamples: 0,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "market_scope_coverage");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("exchange pairs: 0");
+    expect(check?.actionItems.join(" ")).toContain("data refresh --dry-run");
+  });
+
   it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

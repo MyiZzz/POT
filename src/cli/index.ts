@@ -37,6 +37,7 @@ import {
   buildPhase1VerificationReport,
   phase1VerificationMarkdown,
   type Phase1BackfillPreviewEvidence,
+  type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
 import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
@@ -44,6 +45,7 @@ import { buildCronReadiness } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
+import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
@@ -654,6 +656,36 @@ function buildPhaseBackfillPreview(
   }
 }
 
+function buildPhaseMarketScopeEvidence(
+  state: Awaited<ReturnType<typeof loadMarketState>>,
+  audit: DataAuditResult["local"],
+): Phase1MarketScopeEvidence {
+  const categoryCounts = new Map<string, number>();
+  for (const snapshot of state.snapshots) {
+    categoryCounts.set(snapshot.category, (categoryCounts.get(snapshot.category) ?? 0) + 1);
+  }
+  const sortedCategoryCounts = [...categoryCounts.entries()]
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+  const requiredCategories = [
+    ...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES,
+    ...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES,
+  ].sort();
+  const presentRequiredCategories = requiredCategories.filter((category) => categoryCounts.has(category));
+  return {
+    requiredCategories,
+    presentRequiredCategories,
+    missingRequiredCategories: requiredCategories.filter((category) => !categoryCounts.has(category)),
+    totalCategories: categoryCounts.size,
+    categoryCounts: sortedCategoryCounts,
+    marketSnapshots: audit.marketSnapshots,
+    exchangePairs: audit.exchangePairs,
+    itemHistoryRows: audit.itemHistory,
+    dailyMarketStats: audit.dailyMarketStats,
+    rawSamples: audit.rawSamples,
+  };
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -936,10 +968,12 @@ async function run(): Promise<void> {
       }
       const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
       const generatedAt = new Date().toISOString();
+      const ingestionDryRun = buildIngestionDryRunSummary(dryRunState);
+      const audit = await auditMarketStateTargets(cachedState, ["remote", "local"]);
       return buildPhase1VerificationReport({
         generatedAt,
         sourceHealth,
-        ingestionDryRun: buildIngestionDryRunSummary(dryRunState),
+        ingestionDryRun,
         migrationDryRuns: {
           remote: buildMigrationDryRun("remote"),
           local: buildMigrationDryRun("local"),
@@ -954,7 +988,8 @@ async function run(): Promise<void> {
             }
           : undefined,
         backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
-        audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
+        marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
+        audit,
         cron: buildCronReadiness(remoteDatabase),
         productionSmoke: productionUrl
           ? await runProductionSmoke({
