@@ -5,20 +5,31 @@ import { refreshFailureResponse } from "@/lib/refresh/response";
 
 export const dynamic = "force-dynamic";
 
+function postgresPersistenceMode(value: string | null): "auto" | "required" | "disabled" {
+  if (value === "required") {
+    return "required";
+  }
+  if (value === "disabled") {
+    return "disabled";
+  }
+  return "auto";
+}
+
 export async function GET(request: NextRequest) {
   const authorization = authorizeRefreshRequest(request);
   if (!authorization.ok) {
     return NextResponse.json({ ok: false, error: authorization.error }, { status: authorization.status });
   }
 
-  const postgresRequired = request.nextUrl.searchParams.get("persist") === "required";
+  const postgresPersistence = postgresPersistenceMode(request.nextUrl.searchParams.get("persist"));
+  const postgresRequired = postgresPersistence === "required";
   let result: Awaited<ReturnType<typeof refreshMarketCache>>;
   try {
     result = await refreshMarketCache({
       force: request.nextUrl.searchParams.get("force") === "1",
       allowFixtureFallback: true,
       includeBacktest: true,
-      postgresPersistence: postgresRequired ? "required" : "auto",
+      postgresPersistence,
       postgresPersistMode: "cron",
     });
   } catch (error) {

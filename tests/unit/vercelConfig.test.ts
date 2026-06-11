@@ -43,6 +43,7 @@ describe("Vercel production cron configuration", () => {
       "POT_LOCAL_DATABASE_URL",
       "POT_PG_POOL_MAX",
       "REFRESH_URL",
+      "REQUIRE_POSTGRES_REFRESH",
       "POT_PRODUCTION_URL",
     ];
 
@@ -53,6 +54,7 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`DATABASE_URL` is the production/cloud authority");
     expect(deploymentDoc).toContain("`POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local`");
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
+    expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
     expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
   });
 
@@ -85,10 +87,13 @@ describe("Vercel production cron configuration", () => {
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(workflow).toContain(`- cron: "${GITHUB_ACTIONS_REFRESH_SCHEDULE}"`);
+    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=disabled"`);
     expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=required"`);
     expect(workflow).toContain('--header "Authorization: Bearer ${CRON_SECRET}"');
     expect(workflow).toContain('cat "$response_file"');
-    expect(workflow).toContain("Refresh failed with HTTP ${http_status}");
+    expect(workflow).toContain("Cache refresh failed with HTTP ${http_status}");
+    expect(workflow).toContain("REQUIRE_POSTGRES_REFRESH: ${{ vars.REQUIRE_POSTGRES_REFRESH }}");
+    expect(workflow).toContain("Postgres refresh is not yet required; continuing after HTTP ${http_status}.");
     expect(workflow).toContain("REFRESH_URL: ${{ secrets.REFRESH_URL }}");
     expect(readiness.fallbackScheduler).toMatchObject({
       provider: "github_actions",
@@ -96,8 +101,10 @@ describe("Vercel production cron configuration", () => {
       schedule: GITHUB_ACTIONS_REFRESH_SCHEDULE,
       hourly: true,
       route: CRON_REFRESH_PATH,
-      persistRequired: true,
+      persistRequired: false,
       requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
     });
+    expect(readiness.fallbackScheduler.notes.join(" ")).toContain("persist=disabled");
+    expect(readiness.fallbackScheduler.notes.join(" ")).toContain("REQUIRE_POSTGRES_REFRESH=true");
   });
 });

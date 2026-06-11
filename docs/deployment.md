@@ -13,6 +13,8 @@ BLOB_READ_WRITE_TOKEN=<Vercel Blob read/write token>
 DATABASE_URL=<Postgres or Neon connection string for Phase 1 warehouse>
 POT_LOCAL_DATABASE_URL=<optional local Postgres research replica>
 POT_PG_POOL_MAX=3
+REFRESH_URL=<GitHub Actions production URL secret, for example https://pot.vercel.app>
+REQUIRE_POSTGRES_REFRESH=false
 POT_PRODUCTION_URL=<optional production URL for local deploy smoke checks>
 ```
 
@@ -33,6 +35,7 @@ The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market 
 
 `GET /api/cron/refresh?persist=required` can be used for a stricter database verification run. It fails if Postgres persistence cannot run.
 The `persist=required` mode is strict even when the market cache is already fresh; a request must still prove the Postgres write path before it reports success.
+`GET /api/cron/refresh?persist=disabled` refreshes only the file/Blob runtime cache and strategy/backtest cache. Use this for cache freshness while the cloud warehouse is not configured.
 When required persistence cannot run because the database URL is missing, the route returns structured 503 JSON with action items instead of an unhandled server error.
 
 This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
@@ -42,8 +45,10 @@ CRON_SECRET=<same value as the Vercel production CRON_SECRET>
 REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
 
-The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persist=required`, so the hourly production job is expected to fail until the Vercel project has a working `DATABASE_URL`. This is intentional: Phase 1 production ingestion should not report success unless the cloud warehouse write path works.
-The workflow prints the cron response body before failing on non-2xx responses, so structured 503 action items from missing required persistence remain visible in GitHub Actions logs.
+The scheduled GitHub Actions refresh first calls `GET /api/cron/refresh?force=1&persist=disabled`, so the production UI cache can stay fresh even before the warehouse is configured.
+The workflow then calls `GET /api/cron/refresh?force=1&persist=required` as warehouse evidence. By default, a non-2xx required-persistence response is printed but does not fail the job while Phase 1 is still missing `DATABASE_URL`.
+Set the GitHub repository variable `REQUIRE_POSTGRES_REFRESH=true` once `DATABASE_URL` is configured and migrations are applied. With that variable enabled, the workflow fails unless the required Postgres refresh succeeds.
+The workflow prints both cron response bodies, so structured 503 action items from missing required persistence remain visible in GitHub Actions logs.
 `REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable. Set it to the production alias without a trailing slash.
 
 `GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.

@@ -51,6 +51,61 @@ describe("refresh API route failures", () => {
     }
   });
 
+  it("supports cache-only cron refreshes without requiring Postgres persistence", async () => {
+    const originalSecret = process.env.CRON_SECRET;
+    try {
+      process.env.CRON_SECRET = "secret";
+      refreshMarketCacheMock.mockResolvedValueOnce({
+        refreshed: true,
+        cacheStatus: "refreshed",
+        ageMinutes: 0,
+        maxAgeMinutes: 60,
+        state: {
+          refreshedAt: "2026-06-11T20:00:00.000Z",
+          snapshots: [{ assetId: "divine" }],
+          exchangeEdges: [],
+        },
+        strategies: [{ id: "strategy" }],
+        persistence: {
+          postgresEnabled: false,
+          postgresPersisted: false,
+          postgresRequired: false,
+        },
+      });
+
+      const response = await cronRefresh(new NextRequest("https://pot.test/api/cron/refresh?force=1&persist=disabled", {
+        headers: { authorization: "Bearer secret" },
+      }));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body).toMatchObject({
+        ok: true,
+        refreshed: true,
+        cacheStatus: "refreshed",
+        refreshedAt: "2026-06-11T20:00:00.000Z",
+        snapshotCount: 1,
+        strategyCount: 1,
+        persistence: {
+          postgresEnabled: false,
+          postgresPersisted: false,
+          postgresRequired: false,
+        },
+      });
+      expect(refreshMarketCacheMock).toHaveBeenCalledWith(expect.objectContaining({
+        force: true,
+        postgresPersistence: "disabled",
+        postgresPersistMode: "cron",
+      }));
+    } finally {
+      if (originalSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalSecret;
+      }
+    }
+  });
+
   it("redacts credential-shaped refresh failures", async () => {
     const originalSecret = process.env.CRON_SECRET;
     try {

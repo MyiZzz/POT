@@ -44,7 +44,7 @@ function ingestionStatusSlice(value: {
         schedule: "7 * * * *",
         hourly: true,
         route: "/api/cron/refresh",
-        persistRequired: true,
+        persistRequired: false,
         requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
         notes: [],
       },

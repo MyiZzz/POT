@@ -24,10 +24,36 @@ jobs:
               --write-out "%{http_code}" \
               --output "$response_file" \
               --header "Authorization: Bearer ${CRON_SECRET}" \
+              "${REFRESH_URL%/}/api/cron/refresh?force=1&persist=disabled"
+          )"
+          cat "$response_file"
+          if [ "${http_status#2}" = "$http_status" ]; then
+            echo "Cache refresh failed with HTTP ${http_status}" >&2
+            exit 1
+          fi
+
+      - name: Verify production warehouse persistence
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          REFRESH_URL: ${{ secrets.REFRESH_URL }}
+          REQUIRE_POSTGRES_REFRESH: ${{ vars.REQUIRE_POSTGRES_REFRESH }}
+        run: |
+          test -n "$CRON_SECRET"
+          test -n "$REFRESH_URL"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          http_status="$(
+            curl --show-error --silent --location \
+              --write-out "%{http_code}" \
+              --output "$response_file" \
+              --header "Authorization: Bearer ${CRON_SECRET}" \
               "${REFRESH_URL%/}/api/cron/refresh?force=1&persist=required"
           )"
           cat "$response_file"
           if [ "${http_status#2}" = "$http_status" ]; then
-            echo "Refresh failed with HTTP ${http_status}" >&2
-            exit 1
+            if [ "$REQUIRE_POSTGRES_REFRESH" = "true" ]; then
+              echo "Required Postgres refresh failed with HTTP ${http_status}" >&2
+              exit 1
+            fi
+            echo "Postgres refresh is not yet required; continuing after HTTP ${http_status}." >&2
           fi
