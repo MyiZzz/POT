@@ -219,6 +219,47 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   ].join("\n");
 }
 
+export function strategyDetailMarkdown(
+  strategy: Strategy,
+  options: {
+    generatedAt: string;
+    nextValidationTarget: string;
+    benchmarkFamily?: StrategyBenchmarkReport["families"][number] | null;
+  },
+): string {
+  const benchmark = options.benchmarkFamily;
+  return [
+    `# Strategy Detail: ${strategy.title}`,
+    "",
+    `- id: ${strategy.id}`,
+    `- generated at: ${options.generatedAt}`,
+    `- next validation target: ${options.nextValidationTarget}`,
+    `- type: ${strategy.type}`,
+    `- risk: ${strategy.riskLevel}`,
+    `- net ROI: ${percent(strategy.netRoi)}`,
+    `- net profit: ${ex(strategy.netProfitEx)}`,
+    `- max recommended size: ${ex(strategy.maxRecommendedSizeEx)}`,
+    `- fill probability: ${percent(strategy.fillProbabilityEstimate)}`,
+    "",
+    "## Strategy Evidence",
+    "",
+    strategiesMarkdown([strategy]),
+    "",
+    "## Benchmark Family",
+    benchmark
+      ? `- ${benchmark.type}: ${benchmark.recommendation} (${benchmark.label})`
+      : "- unavailable",
+    benchmark ? `- candidates: ${benchmark.candidateCount}` : null,
+    benchmark ? `- median ROI: ${percent(benchmark.netRoiMedian)}` : null,
+    benchmark ? `- false-positive proxy: ${percent(benchmark.falsePositiveProxy)}` : null,
+    benchmark ? `- gate failures: ${benchmark.promotionGate.failures.join(", ") || "none"}` : null,
+    benchmark ? `- drawdown evidence: ${benchmark.drawdownEvidence.status}` : null,
+    benchmark ? `- persistence evidence: ${benchmark.persistenceEvidence.status}` : null,
+    "",
+    "Manual boundary: this strategy detail is research-only. It does not execute trades, clicks, orders, or game input.",
+  ].filter((line): line is string => line !== null).join("\n");
+}
+
 export function assetResearchMarkdown(asset: AssetResearch): string {
   const sourceRows = asset.sourceComparisons.map((source) =>
     `| ${markdownCell(source.sourceId)} | ${markdownCell(source.assetId)} | ${markdownCell(source.capturedAt)} | ${maybeEx(source.priceEx)} | ${maybeCurrency(source.priceDiv, "Div")} | ${maybeCurrency(source.priceChaos, "Chaos")} | ${maybeNumber(source.volume24h)} | ${maybePercent(source.confidence)} |`,

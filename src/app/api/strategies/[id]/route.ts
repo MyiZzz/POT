@@ -1,19 +1,46 @@
 import { NextResponse } from "next/server";
+import { strategyDetailMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 
+function strategyDetailFormat(value: string | null): "json" | "markdown" {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === "markdown" || normalized === "md" ? "markdown" : "json";
+}
+
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const format = strategyDetailFormat(new URL(request.url).searchParams.get("format"));
   const state = await loadMarketState(true);
   const result = runDryRun(state, { top: 50, minRoi: 0.03, minLiquidity: 10 });
   const lookup = lookupStrategy(result.strategies, state, id);
 
   if (!lookup.found) {
+    if (format === "markdown") {
+      return new NextResponse([
+        "# Strategy Detail",
+        "",
+        `- ok: no`,
+        `- error: strategy_not_found`,
+        `- id: ${id}`,
+        lookup.recipe ? `- recipe: ${lookup.recipe.inputAssetName} -> ${lookup.recipe.outputAssetName}` : "- recipe: none",
+        "",
+        "## Notes",
+        "- The strategy id is not present in the current scan.",
+        "- It may have been filtered out by ROI, liquidity, risk, freshness, or top-list cutoff.",
+      ].join("\n"), {
+        status: 404,
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "content-disposition": "attachment; filename=\"strategy-detail.md\"",
+        },
+      });
+    }
     return NextResponse.json({
       ok: false,
       error: "strategy_not_found",
@@ -38,12 +65,26 @@ export async function GET(
   }
 
   const benchmark = buildStrategyBenchmarkEvidenceFromStrategies(state, result.strategies);
+  const benchmarkFamily = strategyBenchmarkFamily(benchmark, lookup.strategy.type);
+
+  if (format === "markdown") {
+    return new NextResponse(strategyDetailMarkdown(lookup.strategy, {
+      generatedAt: result.generatedAt,
+      nextValidationTarget: result.nextValidationTarget,
+      benchmarkFamily,
+    }), {
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "content-disposition": "attachment; filename=\"strategy-detail.md\"",
+      },
+    });
+  }
 
   return NextResponse.json({
     ok: true,
     generatedAt: result.generatedAt,
     nextValidationTarget: result.nextValidationTarget,
     strategy: lookup.strategy,
-    benchmarkFamily: strategyBenchmarkFamily(benchmark, lookup.strategy.type),
+    benchmarkFamily,
   });
 }

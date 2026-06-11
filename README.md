@@ -113,8 +113,8 @@ Operational status is available at `/api/ingestion`. It returns local/Blob cache
 
 Market APIs:
 
-- `GET /api/strategies` with optional `top`, `pool`, `minRoiPct` or decimal `minRoi`, `minLiquidityScore`, `risk`, `type`, `sourceId`, and `freshness` filters
-- `GET /api/strategies/:id`
+- `GET /api/strategies` with optional `top`, `pool`, `minRoiPct` or decimal `minRoi`, `minLiquidityScore`, `risk`, `type`, `sourceId`, `freshness`, and `format=markdown` or `format=csv`
+- `GET /api/strategies/:id` with optional `format=markdown`
 - `GET /api/market`
 - `GET /api/market/:assetId`
 - `GET /api/quant` with optional `format=markdown` or `format=csv`

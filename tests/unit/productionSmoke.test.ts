@@ -111,6 +111,50 @@ function quantSmokeResponse(url: URL, method: string): Response | null {
   return null;
 }
 
+function strategySmokeResponse(url: URL, method: string): Response | null {
+  if (method !== "GET") {
+    return null;
+  }
+  if (url.pathname === "/api/strategies") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Strategy Scan\n\n# Execution Playbooks\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("id,type,title,net_roi\nfixture-strategy,triangular,Fixture Strategy,0.12\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
+    return jsonResponse({
+      strategies: [
+        {
+          id: "fixture-strategy",
+          title: "Fixture Strategy",
+        },
+      ],
+    });
+  }
+  if (url.pathname === "/api/strategies/fixture-strategy") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Strategy Detail: Fixture Strategy\n\n## Strategy Evidence\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    return jsonResponse({
+      ok: true,
+      strategy: {
+        id: "fixture-strategy",
+        title: "Fixture Strategy",
+      },
+    });
+  }
+  return null;
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
@@ -131,6 +175,10 @@ describe("production deployment smoke", () => {
       const quantResponse = quantSmokeResponse(url, method);
       if (quantResponse) {
         return quantResponse;
+      }
+      const strategyResponse = strategySmokeResponse(url, method);
+      if (strategyResponse) {
+        return strategyResponse;
       }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
@@ -230,6 +278,36 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategies")).toMatchObject({
+      path: "/api/strategies?top=5",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategies_markdown")).toMatchObject({
+      path: "/api/strategies?format=markdown&top=5",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategies_csv")).toMatchObject({
+      path: "/api/strategies?format=csv&top=5",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail")).toMatchObject({
+      path: "/api/strategies/fixture-strategy",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail_markdown")).toMatchObject({
+      path: "/api/strategies/fixture-strategy?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark_markdown")).toMatchObject({
       path: "/api/strategies/benchmark?format=markdown&backtest=false&top=50",
       status: 200,
@@ -282,6 +360,8 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
+    expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
+    expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
@@ -305,6 +385,10 @@ describe("production deployment smoke", () => {
       const quantResponse = quantSmokeResponse(url, method);
       if (quantResponse) {
         return quantResponse;
+      }
+      const strategyResponse = strategySmokeResponse(url, method);
+      if (strategyResponse) {
+        return strategyResponse;
       }
       if (url.pathname === "/api/refresh" && method === "POST") {
         return jsonResponse({ ok: true }, 200);
@@ -369,6 +453,10 @@ describe("production deployment smoke", () => {
       if (quantResponse) {
         return quantResponse;
       }
+      const strategyResponse = strategySmokeResponse(url, method);
+      if (strategyResponse) {
+        return strategyResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
           return new Response("# Ingestion Status\n", {
@@ -432,6 +520,10 @@ describe("production deployment smoke", () => {
       if (quantResponse) {
         return quantResponse;
       }
+      const strategyResponse = strategySmokeResponse(url, method);
+      if (strategyResponse) {
+        return strategyResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "markdown") {
         return textResponse("<html>not the report</html>", 200);
       }
@@ -482,6 +574,10 @@ describe("production deployment smoke", () => {
       if (quantResponse) {
         return quantResponse;
       }
+      const strategyResponse = strategySmokeResponse(url, method);
+      if (strategyResponse) {
+        return strategyResponse;
+      }
       if (url.pathname === "/api/market" && method === "GET") {
         return jsonResponse({ assets: [] });
       }
@@ -524,6 +620,83 @@ describe("production deployment smoke", () => {
       status: null,
       ok: false,
       errorMessage: "No assetKey was available in /api/market response.",
+    });
+  });
+
+  it("fails when the strategies list cannot provide a detail id for smoke checks", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const marketResponse = marketSmokeResponse(url, method);
+      if (marketResponse) {
+        return marketResponse;
+      }
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
+      }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
+      }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
+      }
+      if (url.pathname === "/api/strategies" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Strategy Scan\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return new Response("id,type,title,net_roi\n", {
+            status: 200,
+            headers: { "content-type": "text/csv; charset=utf-8" },
+          });
+        }
+        return jsonResponse({ strategies: [] });
+      }
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Ingestion Status\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
+        return jsonResponse({
+          cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      return textResponse("ok");
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No strategy id was available in /api/strategies response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No strategy id was available in /api/strategies response.",
     });
   });
 });

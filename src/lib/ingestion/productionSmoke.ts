@@ -7,6 +7,9 @@ export type ProductionSmokeEndpoint = {
     | "ingestion"
     | "ingestion_markdown"
     | "market"
+    | "strategies"
+    | "strategies_markdown"
+    | "strategies_csv"
     | "backtest_markdown"
     | "quant_signals_markdown"
     | "quant_signals_csv"
@@ -14,6 +17,8 @@ export type ProductionSmokeEndpoint = {
     | "quant_backtest_csv"
     | "strategy_benchmark_markdown"
     | "strategy_benchmark_csv"
+    | "strategy_detail"
+    | "strategy_detail_markdown"
     | "market_asset"
     | "market_asset_markdown"
     | "refresh_unauthorized"
@@ -117,6 +122,30 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "application/json",
     bodyIncludes: "\"assets\"",
+  },
+  {
+    id: "strategies",
+    method: "GET",
+    path: "/api/strategies?top=5",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"strategies\"",
+  },
+  {
+    id: "strategies_markdown",
+    method: "GET",
+    path: "/api/strategies?format=markdown&top=5",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Strategy Scan",
+  },
+  {
+    id: "strategies_csv",
+    method: "GET",
+    path: "/api/strategies?format=csv&top=5",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "net_roi",
   },
   {
     id: "backtest_markdown",
@@ -251,6 +280,21 @@ function firstMarketAssetKey(value: unknown): string | null {
   return null;
 }
 
+function firstStrategyId(value: unknown): string | null {
+  const root = asRecord(value);
+  const strategies = root?.strategies;
+  if (!Array.isArray(strategies)) {
+    return null;
+  }
+  for (const strategy of strategies) {
+    const id = stringProp(asRecord(strategy), "id");
+    if (id) {
+      return id;
+    }
+  }
+  return null;
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -338,6 +382,19 @@ function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown"
   };
 }
 
+function missingStrategyEndpoint(id: "strategy_detail" | "strategy_detail_markdown", path: string): InternalEndpoint {
+  return {
+    id,
+    method: "GET",
+    path,
+    expectedStatus: 200,
+    status: null,
+    ok: false,
+    durationMs: 0,
+    errorMessage: "No strategy id was available in /api/strategies response.",
+  };
+}
+
 async function probeMarketAssetEndpoints(
   baseUrl: string,
   marketEndpoint: InternalEndpoint | undefined,
@@ -371,6 +428,53 @@ async function probeMarketAssetEndpoints(
       expectedStatus: 200,
       expectedContentType: "text/markdown",
       bodyIncludes: "# Asset Research:",
+    },
+  ];
+  return Promise.all(
+    probes.map((endpoint) => probeEndpointWithRetry(
+      baseUrl,
+      endpoint,
+      timeoutMs,
+      fetcher,
+      retryCount,
+      retryDelayMs,
+    )),
+  );
+}
+
+async function probeStrategyDetailEndpoints(
+  baseUrl: string,
+  strategiesEndpoint: InternalEndpoint | undefined,
+  timeoutMs: number,
+  fetcher: FetchLike,
+  retryCount: number,
+  retryDelayMs: number,
+): Promise<InternalEndpoint[]> {
+  const strategyId = strategiesEndpoint?.body ? firstStrategyId(parseJson(strategiesEndpoint.body)) : null;
+  if (!strategyId) {
+    return [
+      missingStrategyEndpoint("strategy_detail", "/api/strategies/{id}"),
+      missingStrategyEndpoint("strategy_detail_markdown", "/api/strategies/{id}?format=markdown"),
+    ];
+  }
+
+  const encodedStrategyId = encodeURIComponent(strategyId);
+  const probes: EndpointProbe[] = [
+    {
+      id: "strategy_detail",
+      method: "GET",
+      path: `/api/strategies/${encodedStrategyId}`,
+      expectedStatus: 200,
+      expectedContentType: "application/json",
+      bodyIncludes: "\"strategy\"",
+    },
+    {
+      id: "strategy_detail_markdown",
+      method: "GET",
+      path: `/api/strategies/${encodedStrategyId}?format=markdown`,
+      expectedStatus: 200,
+      expectedContentType: "text/markdown",
+      bodyIncludes: "# Strategy Detail:",
     },
   ];
   return Promise.all(
@@ -488,6 +592,7 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
     )),
   );
   const marketEndpoint = endpoints.find((endpoint) => endpoint.id === "market");
+  const strategiesEndpoint = endpoints.find((endpoint) => endpoint.id === "strategies");
   const marketAssetEndpoints = await probeMarketAssetEndpoints(
     baseUrl,
     marketEndpoint,
@@ -496,7 +601,15 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
     options.retryCount ?? DEFAULT_RETRY_COUNT,
     options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
   );
-  const allEndpoints = [...endpoints, ...marketAssetEndpoints];
+  const strategyDetailEndpoints = await probeStrategyDetailEndpoints(
+    baseUrl,
+    strategiesEndpoint,
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    fetcher,
+    options.retryCount ?? DEFAULT_RETRY_COUNT,
+    options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+  );
+  const allEndpoints = [...endpoints, ...marketAssetEndpoints, ...strategyDetailEndpoints];
   const ingestionEndpoint = allEndpoints.find((endpoint) => endpoint.id === "ingestion");
   const ingestion = ingestionEndpoint?.body ? extractIngestionEvidence(parseJson(ingestionEndpoint.body)) : null;
   const endpointOk = allEndpoints.every((endpoint) => endpoint.ok);

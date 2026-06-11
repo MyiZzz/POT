@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { strategiesCsv } from "@/lib/reports/csv";
+import { strategiesMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import {
@@ -8,8 +10,17 @@ import {
   scannerStrategyPoolFromParams,
 } from "@/lib/strategies/strategyFilters";
 
+function strategyReportFormat(value: string | null): "json" | "markdown" | "csv" {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  const format = strategyReportFormat(params.get("format"));
   const filters = scannerStrategyFiltersFromParams(params);
   const top = scannerStrategyLimitFromParams(params, 20);
   const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
@@ -18,6 +29,33 @@ export async function GET(request: Request) {
   const minLiquidity = Math.min(10, filters.minLiquidityScore);
   const result = runDryRun(state, { top: pool, minRoi, minLiquidity });
   const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+
+  if (format === "markdown") {
+    return new NextResponse([
+      "# Strategy Scan",
+      "",
+      `- generated at: ${result.generatedAt}`,
+      `- candidate count: ${result.strategies.length}`,
+      `- filtered count: ${filtered.length}`,
+      `- top: ${top}`,
+      "",
+      strategiesMarkdown(filtered),
+    ].join("\n"), {
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "content-disposition": "attachment; filename=\"strategy-scan.md\"",
+      },
+    });
+  }
+
+  if (format === "csv") {
+    return new NextResponse(strategiesCsv(filtered), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=\"strategy-scan.csv\"",
+      },
+    });
+  }
 
   return NextResponse.json({
     ...result,

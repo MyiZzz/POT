@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { GET as strategiesApiGET } from "@/app/api/strategies/route";
+import { GET as strategyDetailApiGET } from "@/app/api/strategies/[id]/route";
 import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { calculateWear } from "@/lib/market/wear";
@@ -373,6 +375,42 @@ describe("dry-run strategy scanner", () => {
     expect(csvResponse.headers.get("content-disposition")).toContain("strategy-benchmark.csv");
     expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
     expect(csv).toContain("quadrilateral");
+  });
+
+  it("exports scanner strategies from the API route as markdown and csv", async () => {
+    const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
+    const csvResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=csv&top=5"));
+    const markdown = await markdownResponse.text();
+    const csv = await csvResponse.text();
+
+    expect(markdownResponse.status).toBe(200);
+    expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
+    expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-scan.md");
+    expect(markdown).toContain("# Strategy Scan");
+    expect(markdown).toContain("# Execution Playbooks");
+    expect(csvResponse.status).toBe(200);
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("strategy-scan.csv");
+    expect(csv.split("\n")[0]).toContain("net_roi");
+  });
+
+  it("exports strategy detail from the API route as markdown", async () => {
+    const listResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=1"));
+    const list = await listResponse.json();
+    const id = list.strategies[0].id as string;
+    const response = await strategyDetailApiGET(
+      new Request(`https://pot.test/api/strategies/${encodeURIComponent(id)}?format=markdown`),
+      { params: Promise.resolve({ id }) },
+    );
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/markdown");
+    expect(response.headers.get("content-disposition")).toContain("strategy-detail.md");
+    expect(markdown).toContain("# Strategy Detail:");
+    expect(markdown).toContain(id);
+    expect(markdown).toContain("## Benchmark Family");
+    expect(markdown).toContain("Manual boundary:");
   });
 
   it("looks up benchmark family evidence for strategy detail panels", () => {
