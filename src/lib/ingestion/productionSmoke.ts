@@ -54,6 +54,8 @@ type ProductionSmokeOptions = {
   timeoutMs?: number;
   generatedAt?: string;
   proxyUrl?: string;
+  retryCount?: number;
+  retryDelayMs?: number;
   fetcher?: FetchLike;
 };
 
@@ -71,6 +73,8 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
 };
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_RETRY_COUNT = 1;
+const DEFAULT_RETRY_DELAY_MS = 750;
 const BODY_PREVIEW_LIMIT = 180;
 
 const ENDPOINTS: Array<Pick<ProductionSmokeEndpoint, "id" | "method" | "path" | "expectedStatus">> = [
@@ -187,6 +191,26 @@ async function probeEndpoint(
   }
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function probeEndpointWithRetry(
+  baseUrl: string,
+  endpoint: Omit<ProductionSmokeEndpoint, "status" | "ok" | "durationMs">,
+  timeoutMs: number,
+  fetcher: FetchLike,
+  retryCount: number,
+  retryDelayMs: number,
+): Promise<InternalEndpoint> {
+  let result = await probeEndpoint(baseUrl, endpoint, timeoutMs, fetcher);
+  for (let attempt = 0; attempt < retryCount && !result.ok; attempt += 1) {
+    await wait(retryDelayMs);
+    result = await probeEndpoint(baseUrl, endpoint, timeoutMs, fetcher);
+  }
+  return result;
+}
+
 function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence | null {
   const root = asRecord(value);
   if (!root) {
@@ -280,7 +304,14 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = smokeFetch(options);
   const endpoints = await Promise.all(
-    ENDPOINTS.map((endpoint) => probeEndpoint(baseUrl, endpoint, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, fetcher)),
+    ENDPOINTS.map((endpoint) => probeEndpointWithRetry(
+      baseUrl,
+      endpoint,
+      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      fetcher,
+      options.retryCount ?? DEFAULT_RETRY_COUNT,
+      options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    )),
   );
   const ingestionEndpoint = endpoints.find((endpoint) => endpoint.id === "ingestion");
   const ingestion = ingestionEndpoint?.body ? extractIngestionEvidence(parseJson(ingestionEndpoint.body)) : null;

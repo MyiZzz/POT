@@ -136,4 +136,46 @@ describe("production deployment smoke", () => {
       ok: false,
     });
   });
+
+  it("retries transient endpoint failures before marking production smoke failed", async () => {
+    let ingestionAttempts = 0;
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        ingestionAttempts += 1;
+        if (ingestionAttempts === 1) {
+          return jsonResponse({ ok: false, error: "warming" }, 503);
+        }
+        return jsonResponse({
+          cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      return textResponse("ok");
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+      retryDelayMs: 0,
+    });
+
+    expect(ingestionAttempts).toBe(2);
+    expect(report.endpointOk).toBe(true);
+    expect(report.phase1Ready).toBe(true);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion")).toMatchObject({
+      status: 200,
+      ok: true,
+    });
+  });
 });

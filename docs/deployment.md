@@ -57,6 +57,7 @@ npm run cli -- deploy smoke --url https://pot.vercel.app --format markdown
 ```
 
 The smoke check verifies `/`, `/api/sources`, and `/api/ingestion` return 200, and verifies unauthenticated `/api/refresh` and `/api/cron/refresh` return 401. Use `--strict` to fail the command on smoke failures. Use `--require-phase-ready` only after `DATABASE_URL`, migrations, sync audit, and scheduler requirements are expected to be complete.
+The smoke probe retries transient endpoint failures once before marking the deployment failed, which reduces false negatives from serverless cold starts or proxy blips without masking persistent failures.
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 
 ## Persistence
@@ -76,6 +77,7 @@ npm run cli -- phase verify --include-unit-tests --format markdown
 
 If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, latest snapshot hash, and repeated idempotent refreshes have been verified against the actual cloud database.
 Use `npm run cli -- phase verify --production-url https://pot.vercel.app --include-unit-tests --format markdown` to include read-only production `/api/ingestion` evidence in the Phase 1 report. This distinguishes local shell environment gaps from the actual Vercel runtime state, including whether the deployed refresh endpoints are secret-protected. The production smoke check passes only when the deployment endpoints respond and Phase 1 has no production blockers; otherwise it records the remaining blockers in the verifier output.
+Add `--refresh-cache` when a checkpoint must first update the active file/Blob cache before auditing it. This mode writes the active market cache but still does not write Postgres rows.
 
 Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 

@@ -880,16 +880,20 @@ async function run(): Promise<void> {
   if (group === "phase" && action === "verify") {
     const unitTestEvidence = hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const productionUrl = argValue(args, "--production-url", process.env.POT_PRODUCTION_URL);
+    const refreshCache = hasFlag(args, "--refresh-cache");
     const report = await withTemporaryEnv({
       POE2ARB_FETCH_TIMEOUT_MS: String(PHASE_VERIFY_FETCH_TIMEOUT_MS),
       POE2ARB_FETCH_RETRIES: String(PHASE_VERIFY_FETCH_RETRIES),
     }, async () => {
-      const [sourceHealth, dryRunState, cachedState, remoteDatabase] = await Promise.all([
+      const [sourceHealth, dryRunState, remoteDatabase] = await Promise.all([
         validateSources(league, realm),
         refreshMarketData({ league, realm, allowFixtureFallback: true }),
-        loadMarketState(true),
         getDatabaseStatus("remote"),
       ]);
+      if (refreshCache) {
+        await saveMarketState(dryRunState);
+      }
+      const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
       return buildPhase1VerificationReport({
         generatedAt: new Date().toISOString(),
         sourceHealth,
@@ -899,6 +903,14 @@ async function run(): Promise<void> {
           local: buildMigrationDryRun("local"),
         },
         unitTestEvidence,
+        cacheRefresh: refreshCache
+          ? {
+              refreshedAt: dryRunState.refreshedAt,
+              marketSnapshots: dryRunState.snapshots.length,
+              exchangePairs: dryRunState.exchangeEdges.length,
+              rawSamples: dryRunState.rawSamples.length,
+            }
+          : undefined,
         audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
         cron: buildCronReadiness(remoteDatabase),
         productionSmoke: productionUrl
@@ -1012,7 +1024,7 @@ Usage:
   npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- phase verify [--strict] [--include-unit-tests] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json
+  npm run cli -- phase verify [--strict] [--include-unit-tests] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--strict] [--require-phase-ready] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv

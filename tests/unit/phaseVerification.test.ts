@@ -165,6 +165,55 @@ describe("Phase 1 verification report", () => {
     }
   });
 
+  it("records when phase verification refreshes the active cache before audit", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      unitTestEvidence: {
+        command: "npm.cmd test -- tests/unit/db.test.ts tests/unit/phaseVerification.test.ts",
+        exitCode: 0,
+        passed: true,
+        summary: ["Test Files 2 passed (2)", "Tests 36 passed (36)"],
+      },
+      cacheRefresh: {
+        refreshedAt: fixtureMarketState.refreshedAt,
+        marketSnapshots: fixtureMarketState.snapshots.length,
+        exchangePairs: fixtureMarketState.exchangeEdges.length,
+        rawSamples: fixtureMarketState.rawSamples.length,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "active_cache_refresh");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain(`refreshed at: ${fixtureMarketState.refreshedAt}`);
+    expect(check?.evidence).toContain("Postgres written: no");
+    expect(report.cacheRefresh?.marketSnapshots).toBe(fixtureMarketState.snapshots.length);
+    expect(report.notes.join(" ")).toContain("refreshed active cache storage");
+    expect(report.notes.join(" ")).not.toContain("This report is read-only");
+  });
+
   it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

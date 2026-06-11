@@ -33,6 +33,7 @@ export type Phase1VerificationReport = {
   ingestionDryRun: IngestionDryRunSummary;
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
+  cacheRefresh?: Phase1CacheRefreshEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -47,12 +48,20 @@ export type Phase1UnitTestEvidence = {
   summary: string[];
 };
 
+export type Phase1CacheRefreshEvidence = {
+  refreshedAt: string;
+  marketSnapshots: number;
+  exchangePairs: number;
+  rawSamples: number;
+};
+
 export type Phase1VerificationInput = {
   generatedAt: string;
   sourceHealth: SourceHealth[];
   ingestionDryRun: IngestionDryRunSummary;
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
+  cacheRefresh?: Phase1CacheRefreshEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -183,6 +192,27 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
       summary: "Dry-run audit includes raw source samples.",
       evidence: [`raw samples: ${audit.rawSamples}`],
       actionItems: audit.rawSamples > 0 ? [] : ["Inspect SourceAdapter.refresh rawSamples output."],
+    }),
+  ];
+}
+
+function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Phase1VerificationCheck[] {
+  if (!cacheRefresh) {
+    return [];
+  }
+  return [
+    check("pass", {
+      id: "active_cache_refresh",
+      label: "Active cache refresh",
+      summary: "Active market cache was refreshed before warehouse audit evidence was collected.",
+      evidence: [
+        `refreshed at: ${cacheRefresh.refreshedAt}`,
+        `market snapshots: ${cacheRefresh.marketSnapshots}`,
+        `exchange pairs: ${cacheRefresh.exchangePairs}`,
+        `raw samples: ${cacheRefresh.rawSamples}`,
+        "Postgres written: no",
+      ],
+      actionItems: [],
     }),
   ];
 }
@@ -442,6 +472,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
+    ...activeCacheRefreshCheck(input.cacheRefresh),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
@@ -468,12 +499,15 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ingestionDryRun: input.ingestionDryRun,
     migrationDryRuns: input.migrationDryRuns,
     unitTestEvidence: input.unitTestEvidence,
+    cacheRefresh: input.cacheRefresh,
     audit: input.audit,
     cacheFreshness,
     cron,
     productionSmoke: input.productionSmoke,
     notes: [
-      "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",
+      input.cacheRefresh
+        ? "This report refreshed active cache storage before audit; it still did not write Postgres rows."
+        : "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",
       input.productionSmoke
         ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
         : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
