@@ -42,6 +42,25 @@ export type SourceComparison = {
   confidence: number;
 };
 
+export type SourcePriceSpread = {
+  unit: MarketPriceUnit;
+  label: string;
+  availableSources: number;
+  totalSources: number;
+  low: { sourceId: string; value: number };
+  high: { sourceId: string; value: number };
+  delta: number;
+  percent: number;
+};
+
+export type SourcePriceDelta = {
+  value: number;
+  delta: number;
+  percent: number;
+  isLow: boolean;
+  isHigh: boolean;
+};
+
 export type MarketAssetDetail = MarketAssetSummary & {
   sourceComparisons: SourceComparison[];
   relatedStrategies: Strategy[];
@@ -196,6 +215,52 @@ export function marketPriceQuotes(asset: Pick<MarketAssetSummary, "priceEx" | "p
     { unit: "div", label: marketPriceUnitLabel("div"), value: asset.priceDiv },
     { unit: "chaos", label: marketPriceUnitLabel("chaos"), value: asset.priceChaos },
   ];
+}
+
+type SourcePriceInput = Pick<SourceComparison, "sourceId" | "priceEx" | "priceDiv" | "priceChaos">;
+
+function sourceQuoteValue(source: SourcePriceInput, unit: MarketPriceUnit): number | null {
+  return priceInUnit(source, unit);
+}
+
+export function sourcePriceSpread(sources: SourcePriceInput[], unit: MarketPriceUnit): SourcePriceSpread | null {
+  const quotes = sources
+    .map((source) => ({ sourceId: source.sourceId, value: sourceQuoteValue(source, unit) }))
+    .filter((quote): quote is { sourceId: string; value: number } => quote.value !== null && Number.isFinite(quote.value) && quote.value > 0)
+    .sort((a, b) => a.value - b.value || a.sourceId.localeCompare(b.sourceId));
+
+  if (quotes.length < 2) {
+    return null;
+  }
+
+  const low = quotes[0];
+  const high = quotes[quotes.length - 1];
+  const delta = high.value - low.value;
+  return {
+    unit,
+    label: marketPriceUnitLabel(unit),
+    availableSources: quotes.length,
+    totalSources: sources.length,
+    low,
+    high,
+    delta,
+    percent: delta / low.value,
+  };
+}
+
+export function sourcePriceDelta(source: SourcePriceInput, spread: SourcePriceSpread): SourcePriceDelta | null {
+  const value = sourceQuoteValue(source, spread.unit);
+  if (value === null || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  const delta = value - spread.low.value;
+  return {
+    value,
+    delta,
+    percent: delta / spread.low.value,
+    isLow: source.sourceId === spread.low.sourceId && value === spread.low.value,
+    isHigh: source.sourceId === spread.high.sourceId && value === spread.high.value,
+  };
 }
 
 export function findMarketAssetDetail(

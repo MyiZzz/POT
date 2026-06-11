@@ -12,6 +12,8 @@ import {
   marketPriceUnitLabel,
   parseMarketPriceUnit,
   priceInUnit,
+  sourcePriceDelta,
+  sourcePriceSpread,
   type MarketPriceUnit,
 } from "@/lib/market/browser";
 import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel, type Locale } from "@/lib/i18n";
@@ -22,6 +24,10 @@ function formatPrice(value: number | null): string {
 
 function formatVolume(value: number | null): string {
   return value === null ? "n/a" : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
+function formatDelta(value: number): string {
+  return value === 0 ? "baseline" : `+${formatPrice(value)}`;
 }
 
 const PRICE_UNITS: MarketPriceUnit[] = ["ex", "div", "chaos"];
@@ -54,6 +60,7 @@ export default async function AssetDetailPage({
   if (!detail) {
     notFound();
   }
+  const spread = sourcePriceSpread(detail.sourceComparisons, unit);
 
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
@@ -88,6 +95,10 @@ export default async function AssetDetailPage({
         <div className="metric">
           <Activity aria-hidden />
           <span><strong>{detail.sourceCount}</strong><small>sources</small></span>
+        </div>
+        <div className="metric">
+          <Activity aria-hidden />
+          <span><strong>{spread ? percent(spread.percent) : "n/a"}</strong><small>{marketPriceUnitLabel(unit)} source spread</small></span>
         </div>
         <div className="metric">
           <Database aria-hidden />
@@ -173,25 +184,39 @@ export default async function AssetDetailPage({
             <div>
               <p className="eyebrow">Source comparison</p>
               <h2>{detail.sourceComparisons.length} estimates</h2>
+              <p className="muted">
+                {spread
+                  ? `${spread.label} low ${spread.low.sourceId} ${formatPrice(spread.low.value)} / high ${spread.high.sourceId} ${formatPrice(spread.high.value)}`
+                  : `Need at least two priced ${marketPriceUnitLabel(unit)} sources for spread evidence.`}
+              </p>
             </div>
           </div>
           <div className="tableWrap compactTable">
             <table>
               <thead>
-                <tr><th>Source</th><th>Price Ex</th><th>Volume</th><th>Confidence</th></tr>
+                <tr><th>Source</th><th>Price Ex</th><th>Delta</th><th>Volume</th><th>Confidence</th></tr>
               </thead>
               <tbody>
-                {detail.sourceComparisons.map((source) => (
-                  <tr key={`${source.sourceId}-${source.assetId}`}>
-                    <td>{source.sourceId}<small>{source.assetId}</small></td>
-                    <td>
-                      {ex(source.priceEx)}
-                      <small>{marketPriceUnitLabel(unit)} {formatPrice(priceInUnit(source, unit))}</small>
-                    </td>
-                    <td>{source.volume24h?.toFixed(1) ?? "n/a"}</td>
-                    <td>{score(source.confidence * 100)}</td>
-                  </tr>
-                ))}
+                {detail.sourceComparisons.map((source) => {
+                  const delta = spread ? sourcePriceDelta(source, spread) : null;
+                  return (
+                    <tr key={`${source.sourceId}-${source.assetId}`}>
+                      <td>{source.sourceId}<small>{source.assetId}</small></td>
+                      <td>
+                        {ex(source.priceEx)}
+                        <small>{marketPriceUnitLabel(unit)} {formatPrice(priceInUnit(source, unit))}</small>
+                      </td>
+                      <td>
+                        {delta ? formatDelta(delta.delta) : "n/a"}
+                        <small>
+                          {delta ? `${percent(delta.percent)} from low${delta.isHigh ? " / high" : ""}` : "no selected-unit quote"}
+                        </small>
+                      </td>
+                      <td>{source.volume24h?.toFixed(1) ?? "n/a"}</td>
+                      <td>{score(source.confidence * 100)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1021,7 +1021,7 @@ td a:hover {
 }
 
 .compactTable table {
-  min-width: 520px;
+  min-width: 620px;
 }
 
 @media (max-width: 1100px) {

@@ -11,6 +11,8 @@ import {
   parseMarketSortKey,
   priceInUnit,
   sortMarketAssets,
+  sourcePriceDelta,
+  sourcePriceSpread,
   summarizeMarketAssets,
 } from "@/lib/market/browser";
 
@@ -93,6 +95,44 @@ describe("market browser", () => {
       { unit: "div", label: "Divine", value: asset.priceDiv },
       { unit: "chaos", label: "Chaos", value: asset.priceChaos },
     ]);
+  });
+
+  it("summarizes selected-unit source spread and per-source deltas", () => {
+    const spread = sourcePriceSpread(
+      [
+        { sourceId: "poe2scout", priceEx: 1, priceDiv: 0.05, priceChaos: 10 },
+        { sourceId: "poe_ninja", priceEx: 1.1, priceDiv: 0.055, priceChaos: 11 },
+        { sourceId: "missing", priceEx: 1.2, priceDiv: null, priceChaos: null },
+      ],
+      "chaos",
+    );
+
+    expect(spread).toEqual({
+      unit: "chaos",
+      label: "Chaos",
+      availableSources: 2,
+      totalSources: 3,
+      low: { sourceId: "poe2scout", value: 10 },
+      high: { sourceId: "poe_ninja", value: 11 },
+      delta: 1,
+      percent: 0.1,
+    });
+    expect(sourcePriceDelta({ sourceId: "poe2scout", priceEx: 1, priceDiv: 0.05, priceChaos: 10 }, spread!)).toEqual({
+      value: 10,
+      delta: 0,
+      percent: 0,
+      isLow: true,
+      isHigh: false,
+    });
+    expect(sourcePriceDelta({ sourceId: "poe_ninja", priceEx: 1.1, priceDiv: 0.055, priceChaos: 11 }, spread!)).toEqual({
+      value: 11,
+      delta: 1,
+      percent: 0.1,
+      isLow: false,
+      isHigh: true,
+    });
+    expect(sourcePriceDelta({ sourceId: "missing", priceEx: 1.2, priceDiv: null, priceChaos: null }, spread!)).toBeNull();
+    expect(sourcePriceSpread([{ sourceId: "one", priceEx: 1, priceDiv: null, priceChaos: null }], "div")).toBeNull();
   });
 
   it("sorts market assets by URL-selectable research dimensions", () => {

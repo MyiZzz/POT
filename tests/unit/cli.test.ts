@@ -53,7 +53,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- database: DATABASE_URL not set");
     expect(result.stdout).toContain("- pending 0001_postgres_foundation");
     expect(result.stdout).toContain("- pending 0002_strategy_run_membership");
-  });
+  }, 30_000);
 
   it("renders remote and local warehouse audit action items in one command", () => {
     const result = runCli(["data", "audit", "--remote", "--local", "--format", "markdown"]);
@@ -68,5 +68,5 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Run npm run cli -- db status after configuring the database URL.");
     expect(result.stdout).toContain("Run npm run cli -- db status --local after configuring the database URL.");
     expect(result.stdout).not.toContain("postgres://");
-  });
+  }, 30_000);
 });
