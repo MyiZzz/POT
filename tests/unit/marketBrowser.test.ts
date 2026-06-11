@@ -5,6 +5,7 @@ import {
   filterMarketAssets,
   findMarketAssetDetail,
   marketCategories,
+  marketMovers,
   marketPriceQuotes,
   marketPriceUnitLabel,
   parseMarketPriceUnit,
@@ -15,7 +16,36 @@ import {
   sourcePriceSpread,
   sourceSpreadInUnit,
   summarizeMarketAssets,
+  type MarketAssetSummary,
 } from "@/lib/market/browser";
+
+function testAsset(name: string, prices: number[], quantities: number[]): MarketAssetSummary {
+  const history = prices.map((priceEx, index) => ({
+    time: `2026-06-01T0${index}:00:00Z`,
+    priceEx,
+    quantity: quantities[index],
+  }));
+  return {
+    assetKey: `test:${name.toLowerCase().replace(/\s+/g, "-")}`,
+    sourceId: "test",
+    assetId: name.toLowerCase().replace(/\s+/g, "-"),
+    assetName: name,
+    category: "test",
+    iconUrl: null,
+    latestCapturedAt: history[history.length - 1].time,
+    priceEx: prices[prices.length - 1],
+    priceDiv: null,
+    priceChaos: null,
+    volume24h: quantities[quantities.length - 1],
+    supply: quantities[quantities.length - 1],
+    demand: null,
+    confidence: 0.8,
+    sourceCount: 1,
+    sourceIds: ["test"],
+    sourceSpreads: { ex: null, div: null, chaos: null },
+    history,
+  };
+}
 
 describe("market browser", () => {
   it("summarizes snapshots into searchable market assets", () => {
@@ -148,6 +178,24 @@ describe("market browser", () => {
     expect(spread!.availableSources).toBeGreaterThan(1);
     expect(spread!.high.value).toBeGreaterThanOrEqual(spread!.low.value);
     expect(spread!.percent).toBeGreaterThanOrEqual(0);
+  });
+
+  it("builds market movers from price history and quantity proxies", () => {
+    const movers = marketMovers(
+      [
+        testAsset("Large Gainer", [1, 1.5], [10, 11]),
+        testAsset("Small Gainer", [1, 1.1], [10, 15]),
+        testAsset("Decliner", [2, 1], [20, 21]),
+        testAsset("Volume Breakout", [1, 1.01], [5, 50]),
+      ],
+      2,
+    );
+
+    expect(movers.gainers.map((mover) => mover.assetName)).toEqual(["Large Gainer", "Small Gainer"]);
+    expect(movers.decliners.map((mover) => mover.assetName)).toEqual(["Decliner"]);
+    expect(movers.volumeExpansion.map((mover) => mover.assetName)).toEqual(["Volume Breakout", "Small Gainer"]);
+    expect(movers.gainers[0].changePercent).toBeCloseTo(0.5);
+    expect(movers.volumeExpansion[0].quantityChangePercent).toBeCloseTo(9);
   });
 
   it("sorts market assets by URL-selectable research dimensions", () => {

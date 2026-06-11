@@ -1024,6 +1024,71 @@ td a:hover {
   min-width: 620px;
 }
 
+.moverGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+
+.moverColumn {
+  min-width: 0;
+  padding: 18px 22px 20px;
+}
+
+.moverColumn + .moverColumn {
+  border-left: 1px solid var(--line);
+}
+
+.moverColumn h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  color: var(--ink-strong);
+  font-size: 14px;
+}
+
+.moverColumn h3 svg {
+  color: var(--gold);
+}
+
+.moverList {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moverList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.moverList a {
+  color: var(--ink-strong);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.moverList a:hover {
+  color: var(--gold);
+}
+
+.moverList small,
+.moverList strong {
+  display: block;
+}
+
+.moverList strong {
+  color: var(--gold);
+  font-family: Consolas, "Courier New", monospace;
+}
+
 @media (max-width: 1100px) {
   .marketShell,
   .sideRail,
@@ -1059,10 +1124,16 @@ td a:hover {
   .kpiGrid,
   .kpiGrid.wide,
   .benchmarkEvidenceGrid,
+  .moverGrid,
   .routeGraphDropList,
   .routeGraphGuideList,
   .strategyAuditStrip {
     grid-template-columns: 1fr;
+  }
+
+  .moverColumn + .moverColumn {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 
   .workspace {

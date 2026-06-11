@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Activity, Database, Search, Tags } from "lucide-react";
 import { AppChrome } from "@/components/AppChrome";
+import { MarketMoversPanel } from "@/components/MarketMoversPanel";
 import { MarketTable } from "@/components/MarketTable";
-import { filterMarketAssets, getMarketBrowserData, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
+import { filterMarketAssets, getMarketBrowserData, marketMovers, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
 import { localeHref, resolveLocale, uiText } from "@/lib/i18n";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
@@ -39,7 +40,9 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const query = valueFromParam(params.q);
   const unit = parseMarketPriceUnit(params.unit);
   const sort = parseMarketSortKey(params.sort);
-  const filtered = sortMarketAssets(filterMarketAssets(assets, { category, query }), sort, unit).slice(0, 160);
+  const matchingAssets = filterMarketAssets(assets, { category, query });
+  const movers = marketMovers(matchingAssets, 5);
+  const filtered = sortMarketAssets(matchingAssets, sort, unit).slice(0, 160);
   const latest = assets.reduce((max, asset) => Math.max(max, Date.parse(asset.latestCapturedAt)), 0);
 
   return (
@@ -78,6 +81,8 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
           <span><strong>{sort}</strong><small>sort</small></span>
         </div>
       </section>
+
+      <MarketMoversPanel category={category} locale={locale} movers={movers} unit={unit} />
 
       <section className="panel">
         <div className="panelHeader marketFilters">

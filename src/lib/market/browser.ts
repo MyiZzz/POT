@@ -18,6 +18,27 @@ export type MarketPriceQuote = {
   value: number | null;
 };
 
+export type MarketMover = {
+  assetKey: string;
+  assetName: string;
+  category: string;
+  iconUrl: string | null;
+  fromTime: string;
+  toTime: string;
+  fromPriceEx: number;
+  toPriceEx: number;
+  changeEx: number;
+  changePercent: number;
+  latestQuantity: number | null;
+  quantityChangePercent: number | null;
+};
+
+export type MarketMovers = {
+  gainers: MarketMover[];
+  decliners: MarketMover[];
+  volumeExpansion: MarketMover[];
+};
+
 export type MarketAssetSummary = {
   assetKey: string;
   sourceId: string;
@@ -220,6 +241,59 @@ export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortK
     }
     return (b.volume24h ?? 0) - (a.volume24h ?? 0) || a.assetName.localeCompare(b.assetName);
   });
+}
+
+function marketMoverForAsset(asset: MarketAssetSummary): MarketMover | null {
+  const pricePoints = asset.history
+    .filter((point) => Number.isFinite(Date.parse(point.time)) && Number.isFinite(point.priceEx) && point.priceEx > 0)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  if (pricePoints.length < 2) {
+    return null;
+  }
+
+  const first = pricePoints[0];
+  const last = pricePoints[pricePoints.length - 1];
+  const quantityPoints = pricePoints.filter((point) => point.quantity !== undefined && Number.isFinite(point.quantity) && point.quantity > 0);
+  const firstQuantity = quantityPoints[0]?.quantity ?? null;
+  const lastQuantity = quantityPoints[quantityPoints.length - 1]?.quantity ?? asset.volume24h ?? asset.supply ?? null;
+  const quantityChangePercent = firstQuantity && lastQuantity !== null ? (lastQuantity - firstQuantity) / firstQuantity : null;
+
+  return {
+    assetKey: asset.assetKey,
+    assetName: asset.assetName,
+    category: asset.category,
+    iconUrl: asset.iconUrl,
+    fromTime: first.time,
+    toTime: last.time,
+    fromPriceEx: first.priceEx,
+    toPriceEx: last.priceEx,
+    changeEx: last.priceEx - first.priceEx,
+    changePercent: (last.priceEx - first.priceEx) / first.priceEx,
+    latestQuantity: lastQuantity,
+    quantityChangePercent,
+  };
+}
+
+export function marketMovers(assets: MarketAssetSummary[], limit = 5): MarketMovers {
+  const movers = assets.flatMap((asset) => {
+    const mover = marketMoverForAsset(asset);
+    return mover ? [mover] : [];
+  });
+  const byName = (a: MarketMover, b: MarketMover) => a.assetName.localeCompare(b.assetName);
+  return {
+    gainers: movers
+      .filter((mover) => mover.changePercent > 0)
+      .sort((a, b) => b.changePercent - a.changePercent || byName(a, b))
+      .slice(0, limit),
+    decliners: movers
+      .filter((mover) => mover.changePercent < 0)
+      .sort((a, b) => a.changePercent - b.changePercent || byName(a, b))
+      .slice(0, limit),
+    volumeExpansion: movers
+      .filter((mover) => mover.quantityChangePercent !== null && mover.quantityChangePercent > 0)
+      .sort((a, b) => (b.quantityChangePercent ?? -1) - (a.quantityChangePercent ?? -1) || byName(a, b))
+      .slice(0, limit),
+  };
 }
 
 export function parseMarketPriceUnit(value: string | string[] | undefined): MarketPriceUnit {
