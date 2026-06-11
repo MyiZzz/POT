@@ -117,8 +117,8 @@ Market APIs:
 - `GET /api/strategies/:id`
 - `GET /api/market`
 - `GET /api/market/:assetId`
-- `GET /api/quant`
-- `GET /api/quant/backtest`
+- `GET /api/quant` with optional `format=markdown` or `format=csv`
+- `GET /api/quant/backtest` with optional `format=markdown` or `format=csv`
 - `GET /api/sources`
 - `GET /api/ingestion`
 

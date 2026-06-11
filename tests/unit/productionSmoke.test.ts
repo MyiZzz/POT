@@ -76,6 +76,41 @@ function backtestSmokeResponse(url: URL, method: string): Response | null {
   });
 }
 
+function quantSmokeResponse(url: URL, method: string): Response | null {
+  if (method !== "GET") {
+    return null;
+  }
+  if (url.pathname === "/api/quant") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Quant Signals\n\n| rank | asset | family | label |\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("id,asset_key,asset_name,family\nsignal-1,poe2scout:divine,Divine Orb,trend_momentum\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
+  }
+  if (url.pathname === "/api/quant/backtest") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Quant Signal Backtest\n\n## By Family\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("signal_id,asset_key,direction_adjusted_return\nsignal-1,poe2scout:divine,0.12\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
+  }
+  return null;
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
@@ -92,6 +127,10 @@ describe("production deployment smoke", () => {
       const backtestResponse = backtestSmokeResponse(url, method);
       if (backtestResponse) {
         return backtestResponse;
+      }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
       }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
@@ -209,6 +248,30 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals_markdown")).toMatchObject({
+      path: "/api/quant?format=markdown&top=50",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals_csv")).toMatchObject({
+      path: "/api/quant?format=csv&top=50",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_backtest_markdown")).toMatchObject({
+      path: "/api/quant/backtest?format=markdown&top=20&maxWindows=4",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_backtest_csv")).toMatchObject({
+      path: "/api/quant/backtest?format=csv&top=20&maxWindows=4",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.phase1Blockers).toEqual(expect.arrayContaining([
       "DATABASE_URL",
       "remote sync not_configured",
@@ -217,6 +280,8 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
+    expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
@@ -236,6 +301,10 @@ describe("production deployment smoke", () => {
       const backtestResponse = backtestSmokeResponse(url, method);
       if (backtestResponse) {
         return backtestResponse;
+      }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
       }
       if (url.pathname === "/api/refresh" && method === "POST") {
         return jsonResponse({ ok: true }, 200);
@@ -296,6 +365,10 @@ describe("production deployment smoke", () => {
       if (backtestResponse) {
         return backtestResponse;
       }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
           return new Response("# Ingestion Status\n", {
@@ -351,6 +424,14 @@ describe("production deployment smoke", () => {
       if (benchmarkResponse) {
         return benchmarkResponse;
       }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
+      }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "markdown") {
         return textResponse("<html>not the report</html>", 200);
       }
@@ -396,6 +477,10 @@ describe("production deployment smoke", () => {
       const backtestResponse = backtestSmokeResponse(url, method);
       if (backtestResponse) {
         return backtestResponse;
+      }
+      const quantResponse = quantSmokeResponse(url, method);
+      if (quantResponse) {
+        return quantResponse;
       }
       if (url.pathname === "/api/market" && method === "GET") {
         return jsonResponse({ assets: [] });

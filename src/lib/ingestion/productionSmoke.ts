@@ -8,6 +8,10 @@ export type ProductionSmokeEndpoint = {
     | "ingestion_markdown"
     | "market"
     | "backtest_markdown"
+    | "quant_signals_markdown"
+    | "quant_signals_csv"
+    | "quant_backtest_markdown"
+    | "quant_backtest_csv"
     | "strategy_benchmark_markdown"
     | "strategy_benchmark_csv"
     | "market_asset"
@@ -121,6 +125,38 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/markdown",
     bodyIncludes: "# Backtest Summary",
+  },
+  {
+    id: "quant_signals_markdown",
+    method: "GET",
+    path: "/api/quant?format=markdown&top=50",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Quant Signals",
+  },
+  {
+    id: "quant_signals_csv",
+    method: "GET",
+    path: "/api/quant?format=csv&top=50",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "asset_key",
+  },
+  {
+    id: "quant_backtest_markdown",
+    method: "GET",
+    path: "/api/quant/backtest?format=markdown&top=20&maxWindows=4",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Quant Signal Backtest",
+  },
+  {
+    id: "quant_backtest_csv",
+    method: "GET",
+    path: "/api/quant/backtest?format=csv&top=20&maxWindows=4",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "direction_adjusted_return",
   },
   {
     id: "strategy_benchmark_markdown",

@@ -599,6 +599,15 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
   if (!productionSmoke) {
     return [];
   }
+  const failedEndpoints = productionSmoke.endpoints.filter((endpoint) => !endpoint.ok);
+  const failedEndpointEvidence = failedEndpoints.slice(0, 6).map((endpoint) => {
+    const detail = endpoint.errorMessage
+      ? `error: ${endpoint.errorMessage}`
+      : endpoint.bodyPreview
+        ? `body: ${endpoint.bodyPreview}`
+        : `content-type: ${endpoint.contentType ?? "n/a"}`;
+    return `failed endpoint: ${endpoint.method} ${endpoint.path} expected ${endpoint.expectedStatus}, actual ${endpoint.status ?? "error"}, ${detail}`;
+  });
   const status: Phase1VerificationStatus = !productionSmoke.endpointOk
     ? "blocked"
     : productionSmoke.phase1Ready
@@ -621,6 +630,7 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
         `database configured: ${yesNoUnknown(productionSmoke.ingestion?.databaseConfigured)}`,
         `remote sync: ${productionSmoke.ingestion?.remoteSyncStatus ?? "unknown"}`,
         `phase 1 blockers: ${productionSmoke.phase1Blockers.join(", ") || "none"}`,
+        ...(failedEndpoints.length ? [`failed endpoint count: ${failedEndpoints.length}`, ...failedEndpointEvidence] : []),
       ],
       actionItems: productionSmoke.endpointOk
         ? productionSmoke.phase1Blockers.map((blocker) => `Resolve production blocker: ${blocker}`)

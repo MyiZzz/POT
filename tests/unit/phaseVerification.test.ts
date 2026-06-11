@@ -168,6 +168,64 @@ describe("Phase 1 verification report", () => {
     }
   });
 
+  it("records failed production smoke endpoints in verification evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      productionSmoke: {
+        generatedAt: "2026-06-07T10:31:00.000Z",
+        baseUrl: "https://pot.example.test",
+        ok: false,
+        endpointOk: false,
+        phase1Ready: false,
+        endpoints: [
+          {
+            id: "quant_backtest_csv",
+            method: "GET",
+            path: "/api/quant/backtest?format=csv&top=20&maxWindows=4",
+            expectedStatus: 200,
+            status: null,
+            ok: false,
+            durationMs: 20_000,
+            errorMessage: "fetch failed",
+          },
+        ],
+        ingestion: null,
+        phase1Blockers: ["production ingestion status unavailable"],
+        notes: ["production evidence fixture"],
+      },
+    });
+
+    const productionCheck = report.checks.find((check) => check.id === "production_deployment_smoke");
+
+    expect(productionCheck).toMatchObject({ status: "blocked" });
+    expect(productionCheck?.evidence).toContain("failed endpoint count: 1");
+    expect(productionCheck?.evidence.join("\n")).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
+    expect(productionCheck?.evidence.join("\n")).toContain("error: fetch failed");
+  });
+
   it("records when phase verification refreshes the active cache before audit", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
