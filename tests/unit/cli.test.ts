@@ -41,6 +41,21 @@ function runCli(args: string[]): { status: number | null; stdout: string; stderr
 }
 
 describe("CLI Phase 1 audit output", () => {
+  it("renders ingestion status as an ops-safe Markdown report", () => {
+    const result = runCli(["ingestion", "status", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Ingestion Status");
+    expect(result.stdout).toContain("## Cache Freshness");
+    expect(result.stdout).toContain("## Cron Readiness");
+    expect(result.stdout).toContain("## Remote Warehouse");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("DATABASE_URL");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders database status without requiring credentials", () => {
     const result = runCli(["db", "status", "--format", "markdown"]);
 

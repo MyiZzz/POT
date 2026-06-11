@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as quantApiGET } from "@/app/api/quant/route";
 import { GET as quantBacktestApiGET } from "@/app/api/quant/backtest/route";
@@ -16,7 +16,21 @@ import {
 import { filterQuantSignalReport, parseQuantSignalFamily, parseQuantSignalFilters } from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
 
+const originalStorage = process.env.POE2ARB_STORAGE;
+
 describe("quant signal report", () => {
+  beforeAll(() => {
+    process.env.POE2ARB_STORAGE = "file";
+  });
+
+  afterAll(() => {
+    if (originalStorage === undefined) {
+      delete process.env.POE2ARB_STORAGE;
+    } else {
+      process.env.POE2ARB_STORAGE = originalStorage;
+    }
+  });
+
   it("generates every required signal family from fixture history", () => {
     const report = buildQuantSignalReport(fixtureMarketState, { top: 300 });
     const families = new Set(report.signals.map((signal) => signal.family));

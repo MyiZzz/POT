@@ -1,6 +1,7 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
+import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
@@ -14,6 +15,111 @@ export function sourceHealthMarkdown(health: SourceHealth[]): string {
     "|---|---:|---|---:|---:|---|",
     ...rows,
   ].join("\n");
+}
+
+function yesNo(value: boolean): string {
+  return value ? "yes" : "no";
+}
+
+function databaseStatusLines(label: string, status: PublicDatabaseStatus): string[] {
+  return [
+    "",
+    `## ${label}`,
+    `- configured: ${yesNo(status.configured)}`,
+    `- connected: ${yesNo(status.connected)}`,
+    `- migrations applied: ${status.migrationsApplied}`,
+    `- migrations pending: ${status.migrationsPending}`,
+    status.errorMessage ? `- status note: ${status.errorMessage}` : null,
+    status.overview ? `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}` : null,
+    status.overview ? `- market snapshots: ${status.overview.marketSnapshotRows ?? "unavailable"}` : null,
+    status.overview ? `- exchange pairs: ${status.overview.exchangePairRows ?? "unavailable"}` : null,
+  ].filter((line): line is string => line !== null);
+}
+
+function syncStatusLines(label: string, sync: IngestionStatus["sync"]): string[] {
+  if (!sync) {
+    return [
+      "",
+      `## ${label}`,
+      "- status: unavailable",
+      "- notes: no local cache audit is available.",
+    ];
+  }
+  return [
+    "",
+    `## ${label}`,
+    `- status: ${sync.status}`,
+    `- local latest snapshot hour: ${sync.localLatestSnapshotHour ?? "none"}`,
+    `- warehouse latest snapshot hour: ${sync.remoteLatestSnapshotHour ?? "none"}`,
+    `- latest snapshot delta minutes: ${sync.latestSnapshotDeltaMinutes ?? "unavailable"}`,
+    `- latest snapshot hash matches: ${sync.latestSnapshotHashMatches === null ? "unavailable" : yesNo(sync.latestSnapshotHashMatches)}`,
+    `- missing tables: ${sync.missingTables.length ? sync.missingTables.join(", ") : "none"}`,
+    "",
+    `### ${label} Action Items`,
+    ...(sync.actionItems.length ? sync.actionItems.map((item) => `- ${item}`) : ["- none"]),
+  ];
+}
+
+export function ingestionStatusMarkdown(status: IngestionStatus): string {
+  const audit = status.cache.audit;
+  const sourceRows = audit
+    ? Object.entries(audit.sourceStatuses).map(([sourceId, sourceStatus]) => `| ${sourceId} | ${sourceStatus} |`)
+    : [];
+  const actionItems = [
+    ...status.cache.freshness.actionItems,
+    ...status.cron.actionItems,
+    ...(status.syncTargets.remote?.actionItems ?? []),
+    ...(status.syncTargets.local?.actionItems ?? []),
+  ];
+  const uniqueActionItems = [...new Set(actionItems)];
+
+  return [
+    "# Ingestion Status",
+    "",
+    `- ok: ${yesNo(status.ok)}`,
+    `- manual only: ${yesNo(status.manualOnly)}`,
+    `- cache available: ${yesNo(status.cache.available)}`,
+    `- cache freshness: ${status.cache.freshness.status}`,
+    `- cache age minutes: ${status.cache.ageMinutes ?? "unavailable"}`,
+    `- freshness target minutes: ${status.cache.freshness.targetMaxAgeMinutes}`,
+    `- stale by minutes: ${status.cache.freshness.staleByMinutes ?? "n/a"}`,
+    audit ? `- refreshed at: ${audit.refreshedAt}` : "- refreshed at: unavailable",
+    audit ? `- league: ${audit.league}` : null,
+    audit ? `- realm: ${audit.realm}` : null,
+    audit ? `- assets: ${audit.assets}` : null,
+    audit ? `- market snapshots: ${audit.marketSnapshots}` : null,
+    audit ? `- exchange pairs: ${audit.exchangePairs}` : null,
+    audit ? `- item history rows: ${audit.itemHistory}` : null,
+    audit ? `- daily market stats: ${audit.dailyMarketStats}` : null,
+    audit ? `- raw samples: ${audit.rawSamples}` : null,
+    `- latest strategies: ${status.strategies.latestCount}`,
+    `- backtest available: ${yesNo(status.backtest.available)}`,
+    `- backtest trades: ${status.backtest.tradeCount}`,
+    "",
+    "## Cache Freshness",
+    status.cache.freshness.summary,
+    "",
+    "## Cron Readiness",
+    `- protected: ${yesNo(status.cron.protected)}`,
+    `- production ready: ${yesNo(status.cron.productionReady)}`,
+    `- schedule: ${status.cron.schedule}`,
+    `- target schedule: ${status.cron.targetSchedule}`,
+    `- schedule matches target: ${yesNo(status.cron.scheduleMatchesTarget)}`,
+    `- missing requirements: ${status.cron.missingRequirements.length ? status.cron.missingRequirements.join(", ") : "none"}`,
+    `- fallback: ${status.cron.fallbackScheduler.provider} ${status.cron.fallbackScheduler.schedule} via ${status.cron.fallbackScheduler.workflowPath}`,
+    ...databaseStatusLines("Remote Warehouse", status.databaseTargets.remote),
+    ...databaseStatusLines("Local Warehouse", status.databaseTargets.local),
+    ...syncStatusLines("Remote Sync", status.syncTargets.remote),
+    ...syncStatusLines("Local Sync", status.syncTargets.local),
+    "",
+    "## Source Status",
+    "| source | status |",
+    "|---|---|",
+    ...(sourceRows.length ? sourceRows : ["| none | unavailable |"]),
+    "",
+    "## Action Items",
+    ...(uniqueActionItems.length ? uniqueActionItems.map((item) => `- ${item}`) : ["- none"]),
+  ].filter((line): line is string => line !== null).join("\n");
 }
 
 export function strategiesMarkdown(strategies: Strategy[]): string {

@@ -1,5 +1,165 @@
 import { describe, expect, it } from "vitest";
-import { buildCacheFreshness } from "@/lib/ingestion/status";
+import { buildCacheFreshness, type IngestionStatus } from "@/lib/ingestion/status";
+import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
+
+function sampleIngestionStatus(): IngestionStatus {
+  return {
+    ok: true,
+    cache: {
+      available: true,
+      ageMinutes: 195,
+      freshness: buildCacheFreshness(true, 195, 60),
+      audit: {
+        refreshedAt: "2026-06-11T15:00:00.000Z",
+        league: "Runes of Aldur",
+        realm: "poe2",
+        assets: 1129,
+        marketSnapshots: 1129,
+        exchangePairs: 3274,
+        itemHistory: 7545,
+        dailyMarketStats: 7545,
+        rawSamples: 29,
+        sourceHealth: 3,
+        snapshotHours: ["2026-06-11T15:00:00.000Z"],
+        latestSnapshotHash: "hash",
+        sourceStatuses: {
+          poe2scout: "degraded",
+          poe_ninja: "ok",
+        },
+      },
+    },
+    strategies: {
+      latestCount: 50,
+    },
+    backtest: {
+      available: true,
+      tradeCount: 24,
+    },
+    database: {
+      configured: false,
+      connected: false,
+      migrationsApplied: 0,
+      migrationsPending: 2,
+      overview: null,
+    },
+    databaseTargets: {
+      remote: {
+        configured: false,
+        connected: false,
+        migrationsApplied: 0,
+        migrationsPending: 2,
+        overview: null,
+      },
+      local: {
+        configured: false,
+        connected: false,
+        migrationsApplied: 0,
+        migrationsPending: 2,
+        overview: null,
+        errorMessage: "Database status unavailable.",
+      },
+    },
+    cron: {
+      route: "/api/cron/refresh",
+      schedule: "0 0 * * *",
+      targetSchedule: "0 * * * *",
+      scheduleMatchesTarget: false,
+      fallbackScheduler: {
+        provider: "github_actions",
+        workflowPath: ".github/workflows/refresh-market-cache.yml",
+        schedule: "7 * * * *",
+        hourly: true,
+        route: "/api/cron/refresh",
+        persistRequired: true,
+        requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
+        notes: ["fallback requires a configured warehouse"],
+      },
+      protected: true,
+      secretConfigured: true,
+      secretEnvVars: ["CRON_SECRET", "POE2ARB_REFRESH_SECRET"],
+      databaseEnvVar: "DATABASE_URL",
+      databaseConfigured: false,
+      databaseConnected: false,
+      migrationsPending: 2,
+      productionReady: false,
+      missingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+      actionItems: [
+        "Set DATABASE_URL in the Vercel production environment.",
+        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      ],
+      notes: ["cron is protected"],
+    },
+    sync: {
+      status: "not_configured",
+      localLatestSnapshotHour: "2026-06-11T15:00:00.000Z",
+      remoteLatestSnapshotHour: null,
+      latestSnapshotDeltaMinutes: null,
+      localLatestSnapshotHash: "hash",
+      remoteLatestSnapshotHash: null,
+      latestSnapshotHashMatches: null,
+      rowDeltas: {
+        marketSnapshots: null,
+        exchangePairs: null,
+        itemHistory: null,
+        dailyMarketStats: null,
+        rawSamples: null,
+      },
+      missingTables: [],
+      notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
+      actionItems: [
+        "Set DATABASE_URL for the remote warehouse.",
+        "Run npm run cli -- db status after configuring the database URL.",
+      ],
+    },
+    syncTargets: {
+      remote: {
+        status: "not_configured",
+        localLatestSnapshotHour: "2026-06-11T15:00:00.000Z",
+        remoteLatestSnapshotHour: null,
+        latestSnapshotDeltaMinutes: null,
+        localLatestSnapshotHash: "hash",
+        remoteLatestSnapshotHash: null,
+        latestSnapshotHashMatches: null,
+        rowDeltas: {
+          marketSnapshots: null,
+          exchangePairs: null,
+          itemHistory: null,
+          dailyMarketStats: null,
+          rawSamples: null,
+        },
+        missingTables: [],
+        notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
+        actionItems: [
+          "Set DATABASE_URL for the remote warehouse.",
+          "Run npm run cli -- db status after configuring the database URL.",
+        ],
+      },
+      local: {
+        status: "not_configured",
+        localLatestSnapshotHour: "2026-06-11T15:00:00.000Z",
+        remoteLatestSnapshotHour: null,
+        latestSnapshotDeltaMinutes: null,
+        localLatestSnapshotHash: "hash",
+        remoteLatestSnapshotHash: null,
+        latestSnapshotHashMatches: null,
+        rowDeltas: {
+          marketSnapshots: null,
+          exchangePairs: null,
+          itemHistory: null,
+          dailyMarketStats: null,
+          rawSamples: null,
+        },
+        missingTables: [],
+        notes: ["POT_LOCAL_DATABASE_URL is not configured, so local warehouse audit cannot run."],
+        actionItems: [
+          "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+          "Run npm run cli -- db status --local after configuring the database URL.",
+        ],
+      },
+    },
+    manualOnly: true,
+  };
+}
 
 describe("ingestion status cache freshness", () => {
   it("marks available cache fresh while it is inside the near-hourly target", () => {
@@ -38,5 +198,21 @@ describe("ingestion status cache freshness", () => {
       ageMinutes: null,
       staleByMinutes: null,
     });
+  });
+
+  it("renders an ops-safe Markdown status report", () => {
+    const markdown = ingestionStatusMarkdown(sampleIngestionStatus());
+
+    expect(markdown).toContain("# Ingestion Status");
+    expect(markdown).toContain("- cache freshness: stale");
+    expect(markdown).toContain("## Cron Readiness");
+    expect(markdown).toContain("- missing requirements: DATABASE_URL, Vercel Pro plan for hourly cron");
+    expect(markdown).toContain("## Remote Warehouse");
+    expect(markdown).toContain("## Local Sync");
+    expect(markdown).toContain("| poe2scout | degraded |");
+    expect(markdown).toContain("Set DATABASE_URL for the remote warehouse.");
+    expect(markdown).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(markdown).not.toContain("postgres://");
+    expect(markdown).not.toContain("password");
   });
 });

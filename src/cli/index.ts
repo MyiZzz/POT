@@ -1,6 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
-import { backtestMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -43,7 +43,7 @@ import {
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
 import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
-import { buildCronReadiness } from "@/lib/ingestion/status";
+import { buildCronReadiness, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
@@ -738,6 +738,12 @@ async function run(): Promise<void> {
   const format = formatArg(args);
   const databaseTarget = databaseTargetArg(args);
 
+  if (group === "ingestion" && action === "status") {
+    const status = await getIngestionStatus();
+    print(format === "json" ? toJson(status) : ingestionStatusMarkdown(status));
+    return;
+  }
+
   if (group === "db" && action === "status") {
     const status = await getDatabaseStatus(databaseTarget);
     print(format === "json" ? toJson(status) : dbStatusMarkdown(status));
@@ -1116,6 +1122,7 @@ async function run(): Promise<void> {
   print(`Unknown command.
 
 Usage:
+  npm run cli -- ingestion status [--format markdown|json]
   npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json]
