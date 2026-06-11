@@ -13,6 +13,7 @@ Treat the configured GitHub Actions hourly cache refresh fallback as satisfying 
 - Updated cron readiness so the scheduler requirement is satisfied when either Vercel Cron matches the hourly target or the GitHub Actions fallback is hourly.
 - Kept `scheduleMatchesTarget: false` visible while Vercel Cron remains daily.
 - Updated cron readiness notes to state that GitHub Actions covers the hourly cadence while Vercel Cron remains plan-limited.
+- Updated Phase 1 verifier notes to report the actual cron missing requirements instead of a fixed Vercel plan message.
 - Removed the Vercel Pro plan item from Phase 1 blockers when the hourly fallback is configured.
 - Preserved the generic scheduler action item for the future case where neither Vercel Cron nor the fallback is hourly.
 - Updated ingestion, phase verification, production smoke, and Vercel config tests for the new readiness contract.
@@ -20,6 +21,7 @@ Treat the configured GitHub Actions hourly cache refresh fallback as satisfying 
 ## Changed Files
 
 - `docs/checkpoints/phase-1-hourly-fallback-readiness.md`
+- `src/lib/ingestion/phase1Verification.ts`
 - `src/lib/ingestion/status.ts`
 - `tests/unit/db.test.ts`
 - `tests/unit/ingestionApi.test.ts`
@@ -42,6 +44,7 @@ This checkpoint only changes readiness reporting and verification expectations.
 
 ```bash
 npm.cmd --silent test -- tests/unit/db.test.ts tests/unit/vercelConfig.test.ts tests/unit/ingestionStatus.test.ts tests/unit/ingestionApi.test.ts tests/unit/phaseVerification.test.ts tests/unit/productionSmoke.test.ts
+npm.cmd --silent test -- tests/unit/phaseVerification.test.ts tests/unit/db.test.ts tests/unit/vercelConfig.test.ts tests/unit/ingestionStatus.test.ts tests/unit/productionSmoke.test.ts
 npm.cmd --silent run typecheck
 npm.cmd --silent run lint
 npm.cmd --silent test
@@ -53,6 +56,7 @@ git diff -- . | Select-String -Pattern 'postgres://|postgresql://|sk-[A-Za-z0-9]
 ## Verification Result
 
 - Targeted readiness/status/production smoke tests passed: 6 files, 66 tests.
+- Retested verifier note coverage after removing the stale plan wording: 5 files, 64 tests.
 - Full unit suite passed: 18 files, 178 tests.
 - Typecheck passed.
 - Lint passed.

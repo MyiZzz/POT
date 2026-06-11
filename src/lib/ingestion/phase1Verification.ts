@@ -537,7 +537,9 @@ function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?:
         : "Run db migrate after the production database is configured and reachable.",
       cron.scheduleMatchesTarget
         ? "Vercel cron schedule matches the hourly ingestion target."
-        : "Current Vercel plan rejected hourly cron; deployed schedule is daily until the project is upgraded.",
+        : cron.fallbackScheduler.hourly
+          ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron remains daily on the current plan."
+          : "No hourly production scheduler is configured.",
     ],
   };
 }
@@ -681,6 +683,9 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     warning: checks.filter((item) => item.status === "warning").length,
     blocked: checks.filter((item) => item.status === "blocked").length,
   };
+  const cronReadinessNote = cron.productionReady
+    ? "Protected hourly cron readiness is satisfied."
+    : `Protected hourly cron readiness is blocked by: ${cron.missingRequirements.join(", ") || "unavailable production evidence"}.`;
 
   return {
     generatedAt: input.generatedAt,
@@ -708,7 +713,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
       input.productionSmoke
         ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
         : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
-      "Database connection and hourly Vercel Cron checks remain blocked until the required environment and plan are available.",
+      cronReadinessNote,
     ],
   };
 }
