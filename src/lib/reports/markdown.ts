@@ -39,6 +39,10 @@ function maybeEx(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? ex(value) : "n/a";
 }
 
+function maybeCurrency(value: number | null | undefined, unit: string): string {
+  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(3)} ${unit}` : "n/a";
+}
+
 function maybePercent(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? percent(value) : "n/a";
 }
@@ -217,7 +221,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
 
 export function assetResearchMarkdown(asset: AssetResearch): string {
   const sourceRows = asset.sourceComparisons.map((source) =>
-    `| ${markdownCell(source.sourceId)} | ${markdownCell(source.assetId)} | ${markdownCell(source.capturedAt)} | ${maybeEx(source.priceEx)} | ${maybeEx(source.priceDiv)} | ${maybeEx(source.priceChaos)} | ${maybeNumber(source.volume24h)} | ${maybePercent(source.confidence)} |`,
+    `| ${markdownCell(source.sourceId)} | ${markdownCell(source.assetId)} | ${markdownCell(source.capturedAt)} | ${maybeEx(source.priceEx)} | ${maybeCurrency(source.priceDiv, "Div")} | ${maybeCurrency(source.priceChaos, "Chaos")} | ${maybeNumber(source.volume24h)} | ${maybePercent(source.confidence)} |`,
   );
   const spreadRows = (["ex", "div", "chaos"] as const).map((unit) => {
     const spread = asset.sourceSpreads[unit];
@@ -250,8 +254,8 @@ export function assetResearchMarkdown(asset: AssetResearch): string {
     `- latest captured: ${asset.latestCapturedAt}`,
     `- source count: ${asset.sourceCount}`,
     `- price Ex: ${ex(asset.priceEx)}`,
-    `- price Div: ${maybeEx(asset.priceDiv)}`,
-    `- price Chaos: ${maybeEx(asset.priceChaos)}`,
+    `- price Div: ${maybeCurrency(asset.priceDiv, "Div")}`,
+    `- price Chaos: ${maybeCurrency(asset.priceChaos, "Chaos")}`,
     `- volume 24h: ${maybeNumber(asset.volume24h)}`,
     `- confidence: ${percent(asset.confidence)}`,
     `- quant signals: ${asset.quantSignals.length}`,

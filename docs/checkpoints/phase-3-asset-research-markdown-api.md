@@ -13,6 +13,7 @@ Make individual asset research portable from the API by adding a Markdown export
 - Added `assetResearchMarkdown` for compact asset-level research reports.
 - Extended `/api/market/[assetId]` to keep JSON as the default response and return a Markdown attachment for `format=markdown` or `format=md`.
 - Added stable per-asset Markdown filenames such as `storm-rune-research.md`.
+- Kept Ex, Divine, and Chaos values labeled with their own units in exported Markdown.
 - Added API coverage for default JSON, Markdown export headers/body, and missing-asset JSON 404 behavior.
 - Added formatter coverage for source comparison, quant signal, raw source reference, and manual-boundary sections.
 
@@ -80,4 +81,4 @@ Recorded by the git commit for this checkpoint.
 
 ## Git Tag
 
-`phase-3-asset-research-markdown-api-prod`
+`phase-3-asset-research-markdown-api-prod-v2`

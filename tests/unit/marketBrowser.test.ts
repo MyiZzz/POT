@@ -96,7 +96,17 @@ describe("market browser", () => {
     const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
 
     expect(stormRune).toBeDefined();
-    const research = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
+    const sourceResearch = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
+    const research = {
+      ...sourceResearch!,
+      priceDiv: 2,
+      priceChaos: 50,
+      sourceComparisons: sourceResearch!.sourceComparisons.map((source) => ({
+        ...source,
+        priceDiv: 2,
+        priceChaos: 50,
+      })),
+    };
     const markdown = assetResearchMarkdown(research!);
 
     expect(markdown).toContain("# Asset Research: Storm Rune");
@@ -104,6 +114,10 @@ describe("market browser", () => {
     expect(markdown).toContain("## Quant Signals");
     expect(markdown).toContain("## Raw Source References");
     expect(markdown).toContain("| poe2scout |");
+    expect(markdown).toContain("- price Div: 2.000 Div");
+    expect(markdown).toContain("- price Chaos: 50.000 Chaos");
+    expect(markdown).not.toContain("- price Div: 2.000 Ex");
+    expect(markdown).not.toContain("- price Chaos: 50.000 Ex");
     expect(markdown).toContain("Manual boundary");
   });
 
