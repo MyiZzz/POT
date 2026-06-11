@@ -229,7 +229,7 @@ describe("quant signal report", () => {
   });
 
   it("accepts quant backtest label filters through the API route", async () => {
-    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10"));
+    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10&maxWindows=2"));
     const report = await response.json();
 
     expect(report.trades.length).toBeGreaterThan(0);

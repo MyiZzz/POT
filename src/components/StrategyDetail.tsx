@@ -36,6 +36,11 @@ function drawdownLabel(family: StrategyBenchmarkFamily): string {
   return evidence.status.replaceAll("_", " ");
 }
 
+function persistenceLabel(family: StrategyBenchmarkFamily): string {
+  const evidence = family.persistenceEvidence;
+  return `${evidence.status.replaceAll("_", " ")} / ${evidence.observedWindows}/${evidence.requiredWindows} windows`;
+}
+
 export function StrategyDetail({
   strategy,
   locale,
@@ -131,6 +136,10 @@ export function StrategyDetail({
                 <strong>{drawdownLabel(benchmarkFamily)}</strong>
               </span>
               <span>
+                <small>persistence</small>
+                <strong>{persistenceLabel(benchmarkFamily)}</strong>
+              </span>
+              <span>
                 <small>win rate</small>
                 <strong>{optionalPercent(benchmarkFamily.drawdownEvidence.winRate)}</strong>
               </span>
@@ -145,6 +154,7 @@ export function StrategyDetail({
               <li>{benchmarkFamily.liquidityProfile}</li>
               <li>{benchmarkFamily.fillRiskProfile}</li>
               <li>{benchmarkFamily.drawdownEvidence.reason}</li>
+              <li>{benchmarkFamily.persistenceEvidence.reason}</li>
               {benchmarkFamily.promotionGate.failures.length ? (
                 <li>Promotion gate: {benchmarkFamily.promotionGate.failures.join("; ")}</li>
               ) : (

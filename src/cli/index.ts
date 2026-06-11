@@ -915,6 +915,7 @@ async function run(): Promise<void> {
       backtestScanTop: numberArg(args, "--backtest-scan-top", 50),
       backtestMaxTradesPerWindow: numberArg(args, "--backtest-max-trades", 5),
       backtestMaxTradesPerType: numberArg(args, "--backtest-max-per-type", 1),
+      minimumPersistenceWindows: numberArg(args, "--min-persistence-windows", 2),
     });
     if (format === "json") {
       print(toJson(report));
@@ -1125,7 +1126,7 @@ Usage:
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- benchmark strategies --top 250 [--no-backtest-evidence] --format markdown|json|csv
+  npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json

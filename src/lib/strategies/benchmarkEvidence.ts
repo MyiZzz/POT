@@ -17,6 +17,7 @@ export type StrategyBenchmarkEvidenceOptions = {
   backtestScanTop?: number;
   backtestMaxTradesPerWindow?: number;
   backtestMaxTradesPerType?: number;
+  minimumPersistenceWindows?: number;
 };
 
 export function buildStrategyBenchmarkEvidence(
@@ -31,6 +32,7 @@ export function buildStrategyBenchmarkEvidence(
     minLiquidity: options.minLiquidity ?? 10,
     backtest,
     backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? "fixture_family_balanced" : undefined,
+    minimumPersistenceWindows: options.minimumPersistenceWindows,
   });
 }
 
@@ -44,6 +46,7 @@ export function buildStrategyBenchmarkEvidenceFromStrategies(
   return buildStrategyBenchmarkReportFromStrategies(state, strategies, {
     backtest,
     backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? "fixture_family_balanced" : undefined,
+    minimumPersistenceWindows: options.minimumPersistenceWindows,
   });
 }
 

@@ -28,6 +28,17 @@ export type StrategyBenchmarkDrawdownEvidence = {
   reason: string;
 };
 
+export type StrategyBenchmarkPersistenceEvidence = {
+  status: "not_required" | "required_not_run" | "persistent" | "insufficient_windows" | "no_backtest_trades";
+  observedWindows: number;
+  requiredWindows: number;
+  tradeCount: number;
+  from: string | null;
+  to: string | null;
+  evidenceSource: string | null;
+  reason: string;
+};
+
 export type StrategyBenchmarkFamily = {
   type: StrategyType;
   label: "baseline" | "experimental";
@@ -53,6 +64,7 @@ export type StrategyBenchmarkFamily = {
   falsePositiveProxy: number;
   freshnessSensitivityMinutes: number;
   drawdownEvidence: StrategyBenchmarkDrawdownEvidence;
+  persistenceEvidence: StrategyBenchmarkPersistenceEvidence;
   promotionGate: StrategyBenchmarkPromotionGate;
   recommendation: "promote" | "watch" | "reject" | "baseline";
   reason: string;
@@ -72,6 +84,7 @@ export type StrategyBenchmarkReport = {
 export type StrategyBenchmarkBuildOptions = ScanOptions & {
   backtest?: BacktestResult | null;
   backtestEvidenceSource?: string;
+  minimumPersistenceWindows?: number;
 };
 
 const EXPERIMENTAL_PROMOTION_GATE = {
@@ -136,6 +149,13 @@ function median(values: number[]): number {
 
 function average(values: number[]): number {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+}
+
+function persistenceWindowTarget(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return 2;
+  }
+  return Math.max(1, Math.floor(value));
 }
 
 function promotionGateFor(strategies: Strategy[], baselineMedian: number): StrategyBenchmarkPromotionGate {
@@ -248,6 +268,65 @@ function drawdownEvidenceFor(
   };
 }
 
+function persistenceEvidenceFor(
+  type: StrategyType,
+  backtest: BacktestResult | null | undefined,
+  evidenceSource: string | undefined,
+  requiredWindows: number,
+): StrategyBenchmarkPersistenceEvidence {
+  if (!backtest) {
+    if (BENCHMARK_META[type].label === "baseline") {
+      return {
+        status: "not_required",
+        observedWindows: 0,
+        requiredWindows,
+        tradeCount: 0,
+        from: null,
+        to: null,
+        evidenceSource: null,
+        reason: "Baseline families are admitted by normal scan filters; persistence evidence is mainly required before experimental promotion.",
+      };
+    }
+    return {
+      status: "required_not_run",
+      observedWindows: 0,
+      requiredWindows,
+      tradeCount: 0,
+      from: null,
+      to: null,
+      evidenceSource: null,
+      reason: "No persistence-window evidence is attached to this benchmark, so experimental promotion remains blocked.",
+    };
+  }
+
+  const typeTrades = backtest.trades.filter((trade) => trade.type === type);
+  if (typeTrades.length === 0) {
+    return {
+      status: "no_backtest_trades",
+      observedWindows: 0,
+      requiredWindows,
+      tradeCount: 0,
+      from: backtest.from,
+      to: backtest.to,
+      evidenceSource: evidenceSource ?? "provided_backtest",
+      reason: `Backtest ${backtest.from} -> ${backtest.to} included no ${type} trades, so persistence remains unproven.`,
+    };
+  }
+
+  const observedWindows = new Set(typeTrades.map((trade) => trade.openedAt)).size;
+  const status = observedWindows >= requiredWindows ? "persistent" : "insufficient_windows";
+  return {
+    status,
+    observedWindows,
+    requiredWindows,
+    tradeCount: typeTrades.length,
+    from: backtest.from,
+    to: backtest.to,
+    evidenceSource: evidenceSource ?? "provided_backtest",
+    reason: `Observed ${typeTrades.length} ${type} trade(s) across ${observedWindows}/${requiredWindows} required backtest window(s) over ${backtest.from} -> ${backtest.to}.`,
+  };
+}
+
 function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: number, volumeMinMedianEx: number): string {
   if (strategies.length === 0) {
     return "No candidates survived filters.";
@@ -269,6 +348,7 @@ function recommendationFor(
   strategies: Strategy[],
   gate: StrategyBenchmarkPromotionGate,
   drawdownEvidence: StrategyBenchmarkDrawdownEvidence,
+  persistenceEvidence: StrategyBenchmarkPersistenceEvidence,
 ): Pick<StrategyBenchmarkFamily, "recommendation" | "reason"> {
   if (BENCHMARK_META[type].label === "baseline") {
     return {
@@ -292,7 +372,9 @@ function recommendationFor(
     }
     return {
       recommendation: "watch",
-      reason: "Candidate quality clears the promotion gate and has backtest coverage, but it still needs persistence checks before promotion.",
+      reason: persistenceEvidence.status === "persistent"
+        ? "Candidate quality clears the promotion gate and has fixture drawdown plus persistence coverage; keep under watch until live fill evidence confirms promotion."
+        : "Candidate quality clears the promotion gate and has backtest coverage, but persistence-window evidence is still insufficient.",
     };
   }
   return {
@@ -307,6 +389,7 @@ function summarizeFamily(
   baselineMedian: number,
   backtest: BacktestResult | null | undefined,
   backtestEvidenceSource: string | undefined,
+  minimumPersistenceWindows: number,
 ): StrategyBenchmarkFamily {
   const meta = BENCHMARK_META[type];
   const netRois = strategies.map((strategy) => strategy.netRoi);
@@ -318,7 +401,8 @@ function summarizeFamily(
   const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
   const promotionGate = promotionGateFor(strategies, baselineMedian);
   const drawdownEvidence = drawdownEvidenceFor(type, backtest, backtestEvidenceSource);
-  const recommendation = recommendationFor(type, strategies, promotionGate, drawdownEvidence);
+  const persistenceEvidence = persistenceEvidenceFor(type, backtest, backtestEvidenceSource, minimumPersistenceWindows);
+  const recommendation = recommendationFor(type, strategies, promotionGate, drawdownEvidence, persistenceEvidence);
   return {
     type,
     label: meta.label,
@@ -344,6 +428,7 @@ function summarizeFamily(
     falsePositiveProxy: round(falsePositiveProxy),
     freshnessSensitivityMinutes: strategies.length ? Math.max(...strategies.map((strategy) => strategy.freshnessMinutes)) : 0,
     drawdownEvidence,
+    persistenceEvidence,
     promotionGate,
     recommendation: recommendation.recommendation,
     reason: recommendation.reason,
@@ -364,10 +449,11 @@ export function buildStrategyBenchmarkReport(state: MarketState, options: Strate
 export function buildStrategyBenchmarkReportFromStrategies(
   state: MarketState,
   candidates: Strategy[],
-  options: Pick<StrategyBenchmarkBuildOptions, "backtest" | "backtestEvidenceSource"> = {},
+  options: Pick<StrategyBenchmarkBuildOptions, "backtest" | "backtestEvidenceSource" | "minimumPersistenceWindows"> = {},
 ): StrategyBenchmarkReport {
   const triangular = candidates.filter((strategy) => strategy.type === "triangular");
   const baselineMedian = median(triangular.map((strategy) => strategy.netRoi));
+  const minimumPersistenceWindows = persistenceWindowTarget(options.minimumPersistenceWindows);
   const families = STRATEGY_TYPES.map((type) =>
     summarizeFamily(
       type,
@@ -375,6 +461,7 @@ export function buildStrategyBenchmarkReportFromStrategies(
       baselineMedian,
       options.backtest,
       options.backtestEvidenceSource,
+      minimumPersistenceWindows,
     ),
   );
 
@@ -392,6 +479,7 @@ export function buildStrategyBenchmarkReportFromStrategies(
       options.backtest
         ? `Backtest evidence attached from ${options.backtestEvidenceSource ?? "provided_backtest"} covering ${options.backtest.from} -> ${options.backtest.to}.`
         : "No backtest evidence was attached to this benchmark run.",
+      `Persistence evidence requires at least ${minimumPersistenceWindows} observed backtest window(s) per family.`,
     ],
   };
 }

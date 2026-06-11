@@ -7,7 +7,11 @@ import {
 } from "@/lib/strategies/strategyFilters";
 
 function numberParam(params: URLSearchParams, key: string, fallback: number): number {
-  const parsed = Number(params.get(key));
+  const raw = params.get(key);
+  if (raw === null || raw.trim() === "") {
+    return fallback;
+  }
+  const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
@@ -25,6 +29,7 @@ export async function GET(request: Request) {
     backtestScanTop: scannerStrategyPoolFromParams(params, 50),
     backtestMaxTradesPerWindow: numberParam(params, "backtestMaxTrades", 5),
     backtestMaxTradesPerType: numberParam(params, "backtestMaxPerType", 1),
+    minimumPersistenceWindows: numberParam(params, "minPersistenceWindows", 2),
   });
 
   return NextResponse.json({

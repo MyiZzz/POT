@@ -304,10 +304,14 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.drawdownEvidence.tradeCount).toBeGreaterThan(0);
     expect(byType.quadrilateral.drawdownEvidence.evidenceSource).toBe("unit_fixture");
     expect(byType.quadrilateral.drawdownEvidence.maxDrawdown).toBeGreaterThanOrEqual(0);
+    expect(byType.quadrilateral.persistenceEvidence.status).toBe("insufficient_windows");
+    expect(byType.quadrilateral.persistenceEvidence.observedWindows).toBe(1);
+    expect(byType.quadrilateral.persistenceEvidence.requiredWindows).toBe(2);
     expect(byType.quadrilateral.promotionGate.minimumAverageLiquidityScore).toBe(60);
     expect(byType.quadrilateral.promotionGate.baselineMedianNetRoi).toBe(byType.triangular.netRoiMedian);
     expect(Array.isArray(byType.quadrilateral.promotionGate.failures)).toBe(true);
     expect(byType.multi_hop.drawdownEvidence.status).toBe("no_backtest_trades");
+    expect(byType.multi_hop.persistenceEvidence.status).toBe("no_backtest_trades");
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
 
@@ -328,6 +332,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("gate failures");
     expect(markdown).toContain("Expected edge:");
     expect(markdown).toContain("backtested");
+    expect(markdown).toContain("persistence");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
     expect(csv.split("\n")[0]).toContain("expected_edge");
@@ -335,11 +340,13 @@ describe("dry-run strategy scanner", () => {
     expect(csv.split("\n")[0]).toContain("drawdown_status");
     expect(csv.split("\n")[0]).toContain("drawdown_trade_count");
     expect(csv.split("\n")[0]).toContain("drawdown_evidence_source");
+    expect(csv.split("\n")[0]).toContain("persistence_status");
+    expect(csv.split("\n")[0]).toContain("persistence_observed_windows");
     expect(csv).toContain("multi_hop");
   });
 
   it("exposes strategy benchmark evidence through the read-only API", async () => {
-    const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10"));
+    const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10&minPersistenceWindows=1"));
     const body = await response.json();
     const quadrilateral = body.report.families.find((family: { type: string }) => family.type === "quadrilateral");
 
@@ -347,6 +354,7 @@ describe("dry-run strategy scanner", () => {
     expect(body.ok).toBe(true);
     expect(body.report.benchmarkBaseline).toBe("triangular");
     expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
+    expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
   });
 
   it("looks up benchmark family evidence for strategy detail panels", () => {
@@ -355,7 +363,9 @@ describe("dry-run strategy scanner", () => {
 
     expect(family?.type).toBe("quadrilateral");
     expect(family?.drawdownEvidence.status).toBe("backtested");
+    expect(family?.persistenceEvidence.status).toBe("insufficient_windows");
     expect(strategyBenchmarkFamily(report, "multi_hop")?.drawdownEvidence.status).toBe("no_backtest_trades");
+    expect(strategyBenchmarkFamily(report, "multi_hop")?.persistenceEvidence.status).toBe("no_backtest_trades");
   });
 
   it("filters scanner strategies by liquidity, source, and freshness", () => {
