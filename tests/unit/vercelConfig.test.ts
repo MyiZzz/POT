@@ -30,6 +30,30 @@ function databaseStatus(): DatabaseStatus {
 }
 
 describe("Vercel production cron configuration", () => {
+  it("documents every Phase 1 deployment variable needed for cache, warehouse, and scheduler readiness", () => {
+    const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
+    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
+    const expectedKeys = [
+      "POE2ARB_STORAGE",
+      "POE2ARB_USER_AGENT",
+      "CRON_SECRET",
+      "POE2ARB_REFRESH_SECRET",
+      "BLOB_READ_WRITE_TOKEN",
+      "DATABASE_URL",
+      "POT_LOCAL_DATABASE_URL",
+      "POT_PG_POOL_MAX",
+      "REFRESH_URL",
+    ];
+
+    for (const key of expectedKeys) {
+      expect(envExample).toContain(`${key}=`);
+      expect(deploymentDoc).toContain(key);
+    }
+    expect(deploymentDoc).toContain("`DATABASE_URL` is the production/cloud authority");
+    expect(deploymentDoc).toContain("`POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local`");
+    expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
+  });
+
   it("registers the protected market refresh endpoint on the deployable schedule advertised by ingestion status", () => {
     const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as VercelConfig;
 

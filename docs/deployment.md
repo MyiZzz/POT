@@ -8,12 +8,16 @@ The Web app is Vercel-buildable with local file fallback and Vercel Blob persist
 POE2ARB_STORAGE=blob
 POE2ARB_USER_AGENT=POT-Scanner/0.1 contact:https://github.com/MyiZzz/POT
 CRON_SECRET=<random secret for Vercel Cron>
+POE2ARB_REFRESH_SECRET=<optional alternate refresh secret>
 BLOB_READ_WRITE_TOKEN=<Vercel Blob read/write token>
 DATABASE_URL=<Postgres or Neon connection string for Phase 1 warehouse>
+POT_LOCAL_DATABASE_URL=<optional local Postgres research replica>
 POT_PG_POOL_MAX=3
 ```
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
+`DATABASE_URL` is the production/cloud authority. `POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local` or `--db-target local`.
+Use either `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` for the protected refresh endpoints; keep the same value in any external scheduler that calls `/api/cron/refresh`.
 
 ## Hourly Refresh
 
@@ -35,6 +39,7 @@ REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
 
 The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persist=required`, so the hourly production job is expected to fail until the Vercel project has a working `DATABASE_URL`. This is intentional: Phase 1 production ingestion should not report success unless the cloud warehouse write path works.
+`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable. Set it to the production alias without a trailing slash.
 
 `GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.
 
