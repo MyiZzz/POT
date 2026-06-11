@@ -32,6 +32,7 @@ GET /api/cron/refresh
 The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market data, recomputes dry-run strategies, updates the backtest cache, persists to Postgres when `DATABASE_URL` is configured, and never executes trades.
 
 `GET /api/cron/refresh?persist=required` can be used for a stricter database verification run. It fails if Postgres persistence cannot run.
+The `persist=required` mode is strict even when the market cache is already fresh; a request must still prove the Postgres write path before it reports success.
 
 This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
 

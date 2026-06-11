@@ -6,7 +6,12 @@ import { POST as postRefresh } from "@/app/api/refresh/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
-import { isMarketStateFresh, marketStateAgeMinutes, shouldPersistMarketStateToPostgres } from "@/lib/refresh/marketCache";
+import {
+  isMarketStateFresh,
+  marketStateAgeMinutes,
+  refreshMarketCache,
+  shouldPersistMarketStateToPostgres,
+} from "@/lib/refresh/marketCache";
 
 function stateAt(refreshedAt: string) {
   return { ...fixtureMarketState, refreshedAt };
@@ -62,6 +67,47 @@ describe("market refresh cache", () => {
 
     expect(workflow).toContain("--header \"Authorization: Bearer ${CRON_SECRET}\"");
     expect(workflow).toContain("/api/cron/refresh?force=1&persist=required");
+  });
+
+  it("does not skip required Postgres persistence when the cache is already fresh", async () => {
+    const originalRemote = process.env.DATABASE_URL;
+    const originalStorage = process.env.POE2ARB_STORAGE;
+    const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
+    const originalBlobStore = process.env.BLOB_STORE_ID;
+
+    try {
+      delete process.env.DATABASE_URL;
+      process.env.POE2ARB_STORAGE = "file";
+      delete process.env.BLOB_READ_WRITE_TOKEN;
+      delete process.env.BLOB_STORE_ID;
+
+      await expect(refreshMarketCache({
+        maxAgeMinutes: 10_000_000,
+        postgresPersistence: "required",
+        postgresPersistMode: "cron",
+      })).rejects.toThrow("DATABASE_URL is not configured.");
+    } finally {
+      if (originalRemote === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = originalRemote;
+      }
+      if (originalStorage === undefined) {
+        delete process.env.POE2ARB_STORAGE;
+      } else {
+        process.env.POE2ARB_STORAGE = originalStorage;
+      }
+      if (originalBlobToken === undefined) {
+        delete process.env.BLOB_READ_WRITE_TOKEN;
+      } else {
+        process.env.BLOB_READ_WRITE_TOKEN = originalBlobToken;
+      }
+      if (originalBlobStore === undefined) {
+        delete process.env.BLOB_STORE_ID;
+      } else {
+        process.env.BLOB_STORE_ID = originalBlobStore;
+      }
+    }
   });
 
   it("requires the configured refresh secret for refresh endpoints", () => {

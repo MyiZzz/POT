@@ -142,6 +142,7 @@ export async function refreshMarketCache(options: RefreshMarketCacheOptions = {}
     isMarketStateFresh(existingState, maxAgeMinutes)
   ) {
     const strategies = (await loadLatestStrategies()) ?? runDryRun(existingState, { top: 20, minRoi: 0.03, minLiquidity: 10 }).strategies;
+    const persistence = await persistIfConfigured(existingState, options);
     return {
       state: existingState,
       strategies,
@@ -149,7 +150,7 @@ export async function refreshMarketCache(options: RefreshMarketCacheOptions = {}
       cacheStatus: "fresh",
       ageMinutes: marketStateAgeMinutes(existingState),
       maxAgeMinutes,
-      persistence: skippedPersistenceResult(options.postgresPersistence),
+      persistence,
     };
   }
 
