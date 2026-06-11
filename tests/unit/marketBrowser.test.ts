@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildAssetResearch, dailyOhlcFromHistory } from "@/lib/market/assetResearch";
+import { assetResearchMarkdown } from "@/lib/reports/markdown";
 import {
   filterMarketAssets,
   findMarketAssetDetail,
@@ -88,6 +89,22 @@ describe("market browser", () => {
     expect(research!.dailyOhlcHistory.every((point) => point.openEx > 0 && point.closeEx > 0)).toBe(true);
     expect(research!.rawSourceRefs.length).toBeGreaterThan(0);
     expect(research!.rawSourceRefs.every((ref) => ref.sourceId === "poe2scout")).toBe(true);
+  });
+
+  it("renders asset research as a portable markdown report", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
+
+    expect(stormRune).toBeDefined();
+    const research = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
+    const markdown = assetResearchMarkdown(research!);
+
+    expect(markdown).toContain("# Asset Research: Storm Rune");
+    expect(markdown).toContain("## Source Comparison");
+    expect(markdown).toContain("## Quant Signals");
+    expect(markdown).toContain("## Raw Source References");
+    expect(markdown).toContain("| poe2scout |");
+    expect(markdown).toContain("Manual boundary");
   });
 
   it("aggregates hourly asset history into daily OHLC bars", () => {

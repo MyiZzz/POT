@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
@@ -19,6 +20,31 @@ export function sourceHealthMarkdown(health: SourceHealth[]): string {
 
 function yesNo(value: boolean): string {
   return value ? "yes" : "no";
+}
+
+function markdownCell(value: string | number | null | undefined): string {
+  const text = value === null || value === undefined || value === "" ? "n/a" : String(value);
+  return text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+}
+
+function truncateCell(value: string | null | undefined, maxLength = 160): string {
+  if (!value) {
+    return "n/a";
+  }
+  const compact = value.replace(/\s+/g, " ").trim();
+  return compact.length > maxLength ? `${compact.slice(0, maxLength - 3)}...` : compact;
+}
+
+function maybeEx(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? ex(value) : "n/a";
+}
+
+function maybePercent(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? percent(value) : "n/a";
+}
+
+function maybeNumber(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "n/a";
 }
 
 function databaseStatusLines(label: string, status: PublicDatabaseStatus): string[] {
@@ -186,6 +212,95 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     ...detailLines,
     "",
     "Manual boundary: these are dry-run suggestions only. They do not execute trades, clicks, orders, or game input.",
+  ].join("\n");
+}
+
+export function assetResearchMarkdown(asset: AssetResearch): string {
+  const sourceRows = asset.sourceComparisons.map((source) =>
+    `| ${markdownCell(source.sourceId)} | ${markdownCell(source.assetId)} | ${markdownCell(source.capturedAt)} | ${maybeEx(source.priceEx)} | ${maybeEx(source.priceDiv)} | ${maybeEx(source.priceChaos)} | ${maybeNumber(source.volume24h)} | ${maybePercent(source.confidence)} |`,
+  );
+  const spreadRows = (["ex", "div", "chaos"] as const).map((unit) => {
+    const spread = asset.sourceSpreads[unit];
+    if (!spread) {
+      return `| ${unit} | n/a | 0/${asset.sourceCount} | n/a | n/a | n/a | n/a |`;
+    }
+    return `| ${unit} | ${markdownCell(spread.label)} | ${spread.availableSources}/${spread.totalSources} | ${markdownCell(spread.low.sourceId)} ${spread.low.value} | ${markdownCell(spread.high.sourceId)} ${spread.high.value} | ${spread.delta} | ${percent(spread.percent)} |`;
+  });
+  const signalRows = asset.quantSignals.map((signal, index) =>
+    `| ${index + 1} | ${markdownCell(signal.family)} | ${markdownCell(signal.label)} | ${score(signal.score)} | ${percent(signal.confidence)} | ${markdownCell(signal.horizon)} | ${markdownCell(signal.reasons[0] ?? "")} |`,
+  );
+  const ohlcRows = asset.dailyOhlcHistory.map((point) =>
+    `| ${point.day} | ${ex(point.openEx)} | ${ex(point.highEx)} | ${ex(point.lowEx)} | ${ex(point.closeEx)} | ${point.volume} |`,
+  );
+  const volumeRows = asset.volumeHistory.slice(-12).map((point) =>
+    `| ${markdownCell(point.time)} | ${point.volume} |`,
+  );
+  const strategyRows = asset.relatedStrategies.map((strategy, index) =>
+    `| ${index + 1} | ${markdownCell(strategy.type)} | ${markdownCell(strategy.title)} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${markdownCell(strategy.riskLevel)} | ${score(strategy.predictionScore)} |`,
+  );
+  const rawRows = asset.rawSourceRefs.map((ref) =>
+    `| ${markdownCell(ref.sourceId)} | ${markdownCell(ref.capturedAt)} | ${markdownCell(ref.statusCode)} | ${markdownCell(ref.endpoint)} | ${markdownCell(truncateCell(ref.excerpt))} |`,
+  );
+
+  return [
+    `# Asset Research: ${asset.assetName}`,
+    "",
+    `- asset key: ${asset.assetKey}`,
+    `- category: ${asset.category}`,
+    `- latest captured: ${asset.latestCapturedAt}`,
+    `- source count: ${asset.sourceCount}`,
+    `- price Ex: ${ex(asset.priceEx)}`,
+    `- price Div: ${maybeEx(asset.priceDiv)}`,
+    `- price Chaos: ${maybeEx(asset.priceChaos)}`,
+    `- volume 24h: ${maybeNumber(asset.volume24h)}`,
+    `- confidence: ${percent(asset.confidence)}`,
+    `- quant signals: ${asset.quantSignals.length}`,
+    `- related strategies: ${asset.relatedStrategies.length}`,
+    `- raw source refs: ${asset.rawSourceRefs.length}`,
+    "",
+    "## Source Comparison",
+    "",
+    "| source | asset_id | captured_at | price_ex | price_div | price_chaos | volume_24h | confidence |",
+    "|---|---|---|---:|---:|---:|---:|---:|",
+    ...(sourceRows.length ? sourceRows : ["| none | n/a | n/a | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "## Source Spreads",
+    "",
+    "| unit | label | sources | low | high | delta | spread_pct |",
+    "|---|---|---:|---|---|---:|---:|",
+    ...spreadRows,
+    "",
+    "## Quant Signals",
+    "",
+    "| rank | family | label | score | confidence | horizon | primary reason |",
+    "|---:|---|---|---:|---:|---|---|",
+    ...(signalRows.length ? signalRows : ["| 0 | none | n/a | 0.0 | 0.0% | n/a | n/a |"]),
+    "",
+    "## Daily OHLC",
+    "",
+    "| day | open | high | low | close | volume |",
+    "|---|---:|---:|---:|---:|---:|",
+    ...(ohlcRows.length ? ohlcRows : ["| none | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "## Recent Volume Points",
+    "",
+    "| time | volume |",
+    "|---|---:|",
+    ...(volumeRows.length ? volumeRows : ["| none | n/a |"]),
+    "",
+    "## Related Strategies",
+    "",
+    "| rank | type | title | net_roi | net_profit | risk | prediction |",
+    "|---:|---|---|---:|---:|---|---:|",
+    ...(strategyRows.length ? strategyRows : ["| 0 | none | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "## Raw Source References",
+    "",
+    "| source | captured_at | status | endpoint | excerpt |",
+    "|---|---|---:|---|---|",
+    ...(rawRows.length ? rawRows : ["| none | n/a | n/a | n/a | n/a |"]),
+    "",
+    "Manual boundary: this report is research-only. It does not execute trades, clicks, orders, or game input.",
   ].join("\n");
 }
 
