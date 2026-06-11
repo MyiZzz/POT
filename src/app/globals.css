@@ -1001,6 +1001,17 @@ td a:hover {
   font-family: Consolas, "Courier New", monospace;
 }
 
+.assetUnitStrip {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.assetStatusStrip {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
 .marketFilters {
   min-height: 74px;
 }

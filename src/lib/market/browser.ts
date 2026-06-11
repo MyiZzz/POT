@@ -5,6 +5,12 @@ import type { MarketSnapshot, MarketState, PricePoint, Strategy } from "@/lib/ty
 export type MarketPriceUnit = "ex" | "div" | "chaos";
 export type MarketSortKey = "volume" | "price" | "updated" | "confidence" | "name";
 
+export type MarketPriceQuote = {
+  unit: MarketPriceUnit;
+  label: string;
+  value: number | null;
+};
+
 export type MarketAssetSummary = {
   assetKey: string;
   sourceId: string;
@@ -178,6 +184,18 @@ export function priceInUnit(asset: Pick<MarketAssetSummary, "priceEx" | "priceDi
     return asset.priceChaos;
   }
   return asset.priceEx;
+}
+
+export function marketPriceUnitLabel(unit: MarketPriceUnit): string {
+  return unit === "div" ? "Divine" : unit === "chaos" ? "Chaos" : "Exalted";
+}
+
+export function marketPriceQuotes(asset: Pick<MarketAssetSummary, "priceEx" | "priceDiv" | "priceChaos">): MarketPriceQuote[] {
+  return [
+    { unit: "ex", label: marketPriceUnitLabel("ex"), value: asset.priceEx },
+    { unit: "div", label: marketPriceUnitLabel("div"), value: asset.priceDiv },
+    { unit: "chaos", label: marketPriceUnitLabel("chaos"), value: asset.priceChaos },
+  ];
 }
 
 export function findMarketAssetDetail(

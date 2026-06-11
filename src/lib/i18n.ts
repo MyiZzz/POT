@@ -13,7 +13,10 @@ export function resolveLocale(searchParams?: SearchParamsLike): Locale {
 }
 
 export function localeHref(path: string, locale: Locale): string {
-  return locale === "zh-Hant" ? `${path}?lang=zh-Hant` : path;
+  if (locale !== "zh-Hant" || path.includes("lang=zh-Hant")) {
+    return path;
+  }
+  return `${path}${path.includes("?") ? "&" : "?"}lang=zh-Hant`;
 }
 
 export function oppositeLocale(locale: Locale): Locale {

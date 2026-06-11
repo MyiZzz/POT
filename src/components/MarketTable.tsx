@@ -2,11 +2,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { assetNameLabel, localeHref, relativeTimeLabel, type Locale } from "@/lib/i18n";
 import { ex, score } from "@/lib/market/currencyUnits";
-import { priceInUnit, type MarketAssetSummary, type MarketPriceUnit } from "@/lib/market/browser";
-
-function unitLabel(unit: MarketPriceUnit): string {
-  return unit === "div" ? "Div" : unit === "chaos" ? "Chaos" : "Ex";
-}
+import { marketPriceUnitLabel, priceInUnit, type MarketAssetSummary, type MarketPriceUnit } from "@/lib/market/browser";
 
 function formatNumber(value: number | null, digits = 3): string {
   return value === null ? "n/a" : value.toFixed(digits);
@@ -41,7 +37,7 @@ export function MarketTable({
           <tr>
             <th>Asset</th>
             <th>Category</th>
-            <th>Price ({unitLabel(unit)})</th>
+            <th>Price ({marketPriceUnitLabel(unit)})</th>
             <th>Price Ex</th>
             <th>Volume</th>
             <th>Sources</th>

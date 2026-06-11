@@ -6,8 +6,15 @@ import { PriceChart } from "@/components/PriceChart";
 import { StrategyGlyph } from "@/components/StrategyGlyph";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
-import { getMarketBrowserData, parseMarketPriceUnit, priceInUnit } from "@/lib/market/browser";
-import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
+import {
+  getMarketBrowserData,
+  marketPriceQuotes,
+  marketPriceUnitLabel,
+  parseMarketPriceUnit,
+  priceInUnit,
+  type MarketPriceUnit,
+} from "@/lib/market/browser";
+import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel, type Locale } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(4);
@@ -15,6 +22,20 @@ function formatPrice(value: number | null): string {
 
 function formatVolume(value: number | null): string {
   return value === null ? "n/a" : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
+const PRICE_UNITS: MarketPriceUnit[] = ["ex", "div", "chaos"];
+
+function assetUnitHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): string {
+  const search = new URLSearchParams();
+  if (unit !== "ex") {
+    search.set("unit", unit);
+  }
+  if (locale === "zh-Hant") {
+    search.set("lang", "zh-Hant");
+  }
+  const query = search.toString();
+  return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
 }
 
 export default async function AssetDetailPage({
@@ -44,15 +65,26 @@ export default async function AssetDetailPage({
         <Link className="textLink" href={localeHref(`/market?category=${encodeURIComponent(detail.category)}`, locale)}>Market</Link>
       </header>
 
-      <section className="statusStrip">
-        <div className="metric">
-          <ShieldCheck aria-hidden />
-          <span><strong>{formatPrice(priceInUnit(detail, unit))}</strong><small>{unit.toUpperCase()} price</small></span>
-        </div>
-        <div className="metric">
-          <Database aria-hidden />
-          <span><strong>{ex(detail.priceEx)}</strong><small>normalized Ex</small></span>
-        </div>
+      <nav className="categoryStrip assetUnitStrip" aria-label="Price unit">
+        {PRICE_UNITS.map((candidate) => (
+          <Link
+            className={unit === candidate ? "active" : ""}
+            href={assetUnitHref(detail.assetKey, locale, candidate)}
+            key={candidate}
+          >
+            {marketPriceUnitLabel(candidate)}
+            <small>{candidate.toUpperCase()}</small>
+          </Link>
+        ))}
+      </nav>
+
+      <section className="statusStrip assetStatusStrip">
+        {marketPriceQuotes(detail).map((quote) => (
+          <div className="metric" key={quote.unit}>
+            <ShieldCheck aria-hidden />
+            <span><strong>{formatPrice(quote.value)}</strong><small>{quote.label} price</small></span>
+          </div>
+        ))}
         <div className="metric">
           <Activity aria-hidden />
           <span><strong>{detail.sourceCount}</strong><small>sources</small></span>
@@ -152,7 +184,10 @@ export default async function AssetDetailPage({
                 {detail.sourceComparisons.map((source) => (
                   <tr key={`${source.sourceId}-${source.assetId}`}>
                     <td>{source.sourceId}<small>{source.assetId}</small></td>
-                    <td>{ex(source.priceEx)}</td>
+                    <td>
+                      {ex(source.priceEx)}
+                      <small>{marketPriceUnitLabel(unit)} {formatPrice(priceInUnit(source, unit))}</small>
+                    </td>
                     <td>{source.volume24h?.toFixed(1) ?? "n/a"}</td>
                     <td>{score(source.confidence * 100)}</td>
                   </tr>

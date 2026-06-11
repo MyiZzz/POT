@@ -5,6 +5,8 @@ import {
   filterMarketAssets,
   findMarketAssetDetail,
   marketCategories,
+  marketPriceQuotes,
+  marketPriceUnitLabel,
   parseMarketPriceUnit,
   parseMarketSortKey,
   priceInUnit,
@@ -78,6 +80,19 @@ describe("market browser", () => {
     expect(priceInUnit(asset, "ex")).toBe(asset.priceEx);
     expect(priceInUnit(asset, "div")).toBe(asset.priceDiv);
     expect(priceInUnit(asset, "chaos")).toBe(asset.priceChaos);
+  });
+
+  it("exposes stable labels and quotes for asset price unit controls", () => {
+    const asset = summarizeMarketAssets(fixtureMarketState)[0];
+
+    expect(marketPriceUnitLabel("ex")).toBe("Exalted");
+    expect(marketPriceUnitLabel("div")).toBe("Divine");
+    expect(marketPriceUnitLabel("chaos")).toBe("Chaos");
+    expect(marketPriceQuotes(asset)).toEqual([
+      { unit: "ex", label: "Exalted", value: asset.priceEx },
+      { unit: "div", label: "Divine", value: asset.priceDiv },
+      { unit: "chaos", label: "Chaos", value: asset.priceChaos },
+    ]);
   });
 
   it("sorts market assets by URL-selectable research dimensions", () => {
