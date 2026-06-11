@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeRefreshRequest } from "@/lib/refresh/auth";
 import { refreshMarketCache } from "@/lib/refresh/marketCache";
+import { refreshFailureResponse } from "@/lib/refresh/response";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: authorization.error }, { status: authorization.status });
   }
 
-  const result = await refreshMarketCache({ allowFixtureFallback: true, includeBacktest: true });
+  let result: Awaited<ReturnType<typeof refreshMarketCache>>;
+  try {
+    result = await refreshMarketCache({ allowFixtureFallback: true, includeBacktest: true });
+  } catch (error) {
+    return refreshFailureResponse(error, { postgresRequired: false });
+  }
   return NextResponse.json({
     ok: true,
     refreshed: result.refreshed,

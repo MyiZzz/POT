@@ -33,6 +33,7 @@ The endpoint requires `Authorization: Bearer $CRON_SECRET`. It refreshes market 
 
 `GET /api/cron/refresh?persist=required` can be used for a stricter database verification run. It fails if Postgres persistence cannot run.
 The `persist=required` mode is strict even when the market cache is already fresh; a request must still prove the Postgres write path before it reports success.
+When required persistence cannot run because the database URL is missing, the route returns structured 503 JSON with action items instead of an unhandled server error.
 
 This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
 
