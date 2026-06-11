@@ -85,8 +85,10 @@ describe("Vercel production cron configuration", () => {
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(workflow).toContain(`- cron: "${GITHUB_ACTIONS_REFRESH_SCHEDULE}"`);
-    expect(workflow).toContain(`"\${REFRESH_URL}${CRON_REFRESH_PATH}?force=1&persist=required"`);
+    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=required"`);
     expect(workflow).toContain('--header "Authorization: Bearer ${CRON_SECRET}"');
+    expect(workflow).toContain('cat "$response_file"');
+    expect(workflow).toContain("Refresh failed with HTTP ${http_status}");
     expect(workflow).toContain("REFRESH_URL: ${{ secrets.REFRESH_URL }}");
     expect(readiness.fallbackScheduler).toMatchObject({
       provider: "github_actions",

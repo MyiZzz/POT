@@ -17,6 +17,17 @@ jobs:
         run: |
           test -n "$CRON_SECRET"
           test -n "$REFRESH_URL"
-          curl --fail --show-error --silent \
-            --header "Authorization: Bearer ${CRON_SECRET}" \
-            "${REFRESH_URL}/api/cron/refresh?force=1&persist=required"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          http_status="$(
+            curl --show-error --silent --location \
+              --write-out "%{http_code}" \
+              --output "$response_file" \
+              --header "Authorization: Bearer ${CRON_SECRET}" \
+              "${REFRESH_URL%/}/api/cron/refresh?force=1&persist=required"
+          )"
+          cat "$response_file"
+          if [ "${http_status#2}" = "$http_status" ]; then
+            echo "Refresh failed with HTTP ${http_status}" >&2
+            exit 1
+          fi

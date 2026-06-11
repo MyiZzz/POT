@@ -43,6 +43,7 @@ REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
 
 The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persist=required`, so the hourly production job is expected to fail until the Vercel project has a working `DATABASE_URL`. This is intentional: Phase 1 production ingestion should not report success unless the cloud warehouse write path works.
+The workflow prints the cron response body before failing on non-2xx responses, so structured 503 action items from missing required persistence remain visible in GitHub Actions logs.
 `REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable. Set it to the production alias without a trailing slash.
 
 `GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.

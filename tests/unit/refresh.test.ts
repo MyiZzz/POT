@@ -67,6 +67,8 @@ describe("market refresh cache", () => {
 
     expect(workflow).toContain("--header \"Authorization: Bearer ${CRON_SECRET}\"");
     expect(workflow).toContain("/api/cron/refresh?force=1&persist=required");
+    expect(workflow).toContain('cat "$response_file"');
+    expect(workflow).toContain("Refresh failed with HTTP ${http_status}");
   });
 
   it("does not skip required Postgres persistence when the cache is already fresh", async () => {
