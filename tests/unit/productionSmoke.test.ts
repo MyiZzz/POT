@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function textResponse(value: string, status = 200): Response {
+  return new Response(value, {
+    status,
+    headers: { "content-type": "text/plain" },
+  });
+}
+
+describe("production deployment smoke", () => {
+  it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/" && method === "GET") {
+        return textResponse("<html>POT</html>");
+      }
+      if (url.pathname === "/api/sources" && method === "GET") {
+        return jsonResponse([{ sourceId: "poe2scout", status: "ok" }]);
+      }
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        return jsonResponse({
+          ok: true,
+          cache: {
+            ageMinutes: 7,
+            freshness: { status: "fresh" },
+            audit: {
+              refreshedAt: "2026-06-11T07:00:00.000Z",
+              marketSnapshots: 1129,
+              exchangePairs: 3016,
+              rawSamples: 29,
+              sourceStatuses: {
+                poe2scout: "degraded",
+                poe_ninja: "ok",
+                poe2db: "ok",
+              },
+            },
+          },
+          strategies: { latestCount: 20 },
+          backtest: { available: true },
+          database: {
+            configured: false,
+            connected: false,
+            migrationsPending: 2,
+          },
+          cron: {
+            protected: true,
+            productionReady: false,
+            missingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+          },
+          sync: { status: "not_configured" },
+          syncTargets: {
+            local: { status: "not_configured" },
+          },
+        });
+      }
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: false, error: "Unauthorized refresh secret." }, 401);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: false, error: "Unauthorized refresh secret." }, 401);
+      }
+      return jsonResponse({ ok: false }, 404);
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "pot.example.com/",
+      generatedAt: "2026-06-11T07:15:00.000Z",
+      fetcher,
+    });
+
+    expect(report.baseUrl).toBe("https://pot.example.com");
+    expect(report.ok).toBe(true);
+    expect(report.endpointOk).toBe(true);
+    expect(report.phase1Ready).toBe(false);
+    expect(report.ingestion).toMatchObject({
+      cacheStatus: "fresh",
+      marketSnapshots: 1129,
+      exchangePairs: 3016,
+      rawSamples: 29,
+      cronProtected: true,
+    });
+    expect(report.phase1Blockers).toEqual(expect.arrayContaining([
+      "DATABASE_URL",
+      "remote sync not_configured",
+      "local sync not_configured",
+      "Vercel Pro plan for hourly cron",
+    ]));
+    expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
+  });
+
+  it("fails when protected refresh endpoints are accidentally public", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: true }, 200);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: true }, 200);
+      }
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        return jsonResponse({
+          cache: { freshness: { status: "fresh" }, audit: {} },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      return textResponse("ok");
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "refresh_unauthorized")).toMatchObject({
+      expectedStatus: 401,
+      status: 200,
+      ok: false,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "cron_unauthorized")).toMatchObject({
+      expectedStatus: 401,
+      status: 200,
+      ok: false,
+    });
+  });
+});

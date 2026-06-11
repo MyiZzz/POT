@@ -43,6 +43,7 @@ describe("Vercel production cron configuration", () => {
       "POT_LOCAL_DATABASE_URL",
       "POT_PG_POOL_MAX",
       "REFRESH_URL",
+      "POT_PRODUCTION_URL",
     ];
 
     for (const key of expectedKeys) {
@@ -52,6 +53,7 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`DATABASE_URL` is the production/cloud authority");
     expect(deploymentDoc).toContain("`POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local`");
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
+    expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
   });
 
   it("registers the protected market refresh endpoint on the deployable schedule advertised by ingestion status", () => {

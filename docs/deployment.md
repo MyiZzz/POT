@@ -13,10 +13,12 @@ BLOB_READ_WRITE_TOKEN=<Vercel Blob read/write token>
 DATABASE_URL=<Postgres or Neon connection string for Phase 1 warehouse>
 POT_LOCAL_DATABASE_URL=<optional local Postgres research replica>
 POT_PG_POOL_MAX=3
+POT_PRODUCTION_URL=<optional production URL for local deploy smoke checks>
 ```
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
 `DATABASE_URL` is the production/cloud authority. `POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local` or `--db-target local`.
+`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`; it is not a required Vercel runtime variable and should not contain credentials.
 Use either `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` for the protected refresh endpoints; keep the same value in any external scheduler that calls `/api/cron/refresh`.
 
 ## Hourly Refresh
@@ -44,6 +46,15 @@ The scheduled GitHub Actions refresh calls `GET /api/cron/refresh?force=1&persis
 `GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.
 
 If the Vercel project is upgraded to Pro, the same endpoint can be moved back to Vercel Cron with an hourly `0 * * * *` schedule.
+
+After each production deployment, run a read-only deployment smoke check:
+
+```bash
+npm run cli -- deploy smoke --url https://pot.vercel.app --format markdown
+```
+
+The smoke check verifies `/`, `/api/sources`, and `/api/ingestion` return 200, and verifies unauthenticated `/api/refresh` and `/api/cron/refresh` return 401. Use `--strict` to fail the command on smoke failures. Use `--require-phase-ready` only after `DATABASE_URL`, migrations, sync audit, and scheduler requirements are expected to be complete.
+If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 
 ## Persistence
 

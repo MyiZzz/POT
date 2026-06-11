@@ -38,6 +38,7 @@ import {
   phase1VerificationMarkdown,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
+import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -908,6 +909,28 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "deploy" && action === "smoke") {
+    const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
+    if (!baseUrl) {
+      print("deploy smoke requires --url or POT_PRODUCTION_URL.");
+      process.exitCode = 1;
+      return;
+    }
+    const report = await runProductionSmoke({
+      baseUrl,
+      timeoutMs: numberArg(args, "--timeout-ms", 20_000),
+      proxyUrl: argValue(args, "--proxy"),
+    });
+    print(format === "json" ? toJson(report) : productionSmokeMarkdown(report));
+    if (hasFlag(args, "--strict") && !report.ok) {
+      process.exitCode = 1;
+    }
+    if (hasFlag(args, "--require-phase-ready") && !report.phase1Ready) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (group === "report" && action === "graph-audit") {
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
@@ -982,6 +1005,7 @@ Usage:
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] --format markdown|json
+  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--strict] [--require-phase-ready] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json
