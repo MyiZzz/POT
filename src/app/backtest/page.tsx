@@ -7,6 +7,7 @@ import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, uiText } fro
 import { percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { parseQuantSignalLabel, type QuantSignalLabel } from "@/lib/quant/signals";
+import { parseQuantSignalFamily, type QuantSignalFilterState } from "@/lib/quant/view";
 import { loadMarketState } from "@/lib/storage";
 
 function firstParam(value: string | string[] | undefined): string | undefined {
@@ -34,8 +35,9 @@ function labelParam(label: QuantSignalLabel): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
-function labelContext(label: QuantSignalLabel | undefined): string {
-  return label ? `, ${label}` : "";
+function quantReplayContext(filters: Pick<QuantSignalFilterState, "category" | "family" | "label">): string {
+  const parts = [filters.label, filters.family, filters.category].filter(Boolean);
+  return parts.length ? `, ${parts.join(" / ")}` : "";
 }
 
 export default async function BacktestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -43,6 +45,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const locale = resolveLocale(params);
   const t = uiText[locale];
   const category = firstParam(params.category);
+  const family = parseQuantSignalFamily(firstParam(params.family));
   const label = parseQuantSignalLabel(firstParam(params.label));
   const horizonHours = numberParam(params.horizonHours, 1);
   const quantTop = numberParam(params.top, 80);
@@ -54,6 +57,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     horizonHours,
     maxWindows: 12,
     category,
+    family,
     label,
   });
   const categoryRows = Object.entries(quantBacktest.byCategory)
@@ -85,7 +89,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div>
             <p className="eyebrow">Quant signal replay</p>
             <h2>{quantBacktest.from} {t.to} {quantBacktest.to}</h2>
-            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{labelContext(label)}</p>
+            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{quantReplayContext({ category, family, label })}</p>
           </div>
           <Link className="textLink" href={localeHref("/quant", locale)}>Quant signals</Link>
         </div>
@@ -112,7 +116,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div className="tableWrap compactTable">
             <table>
               <thead>
-                <tr><th>Family</th><th>{t.count}</th><th>{t.winRate}</th><th>Avg</th><th>False+</th></tr>
+                <tr><th>Family</th><th>{t.count}</th><th>{t.winRate}</th><th>Avg</th><th>False+</th><th>Open</th></tr>
               </thead>
               <tbody>
                 {Object.entries(quantBacktest.byFamily).map(([family, stats]) => (
@@ -122,6 +126,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
                     <td>{percent(stats.falsePositiveRateProxy)}</td>
+                    <td><Link href={withBacktestParam("/backtest", locale, "family", family)}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -192,7 +197,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Recent evaluated trades</p>
-              <h2>{category ?? label ?? "All categories"}</h2>
+              <h2>{category ?? label ?? family ?? "All categories"}</h2>
             </div>
           </div>
           <div className="tableWrap compactTable">

@@ -349,6 +349,13 @@ td small,
   max-width: 100%;
 }
 
+.panelActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .panel h2 {
   margin: 0;
   color: var(--ink-strong);

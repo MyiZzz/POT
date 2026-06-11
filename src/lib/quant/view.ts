@@ -12,6 +12,8 @@ export const DEFAULT_QUANT_VIEW_TOP = 120;
 export const MAX_QUANT_VIEW_TOP = 300;
 export const MAX_QUANT_VIEW_SOURCE_SIGNALS = 840;
 
+export type QuantReportFormat = "json" | "csv" | "markdown";
+
 export type QuantSignalFilterState = {
   category?: string;
   family?: QuantSignalFamily;
@@ -42,6 +44,17 @@ export function parseQuantSignalFamily(value: string | null | undefined): QuantS
   }
   const underscored = normalized.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   return QUANT_SIGNAL_FAMILIES.find((family) => family === underscored);
+}
+
+export function parseQuantReportFormat(value: string | null | undefined): QuantReportFormat {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "csv") {
+    return "csv";
+  }
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return "json";
 }
 
 export function parseQuantSignalFilters(params: Record<string, string | string[] | undefined>): QuantSignalFilterState {

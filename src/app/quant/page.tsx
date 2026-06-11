@@ -53,6 +53,32 @@ function quantFilterHref(
   return query ? `/quant?${query}` : "/quant";
 }
 
+function quantStateHref(
+  locale: "en" | "zh-Hant",
+  current: QuantSignalFilterState,
+  path: string,
+  extra: Record<string, string> = {},
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (current.category) {
+    params.set("category", current.category);
+  }
+  if (current.family) {
+    params.set("family", current.family);
+  }
+  if (current.label) {
+    params.set("label", quantSignalLabelParam(current.label));
+  }
+  params.set("top", String(current.top));
+  for (const [key, value] of Object.entries(extra)) {
+    params.set(key, value);
+  }
+  return `${path}?${params.toString()}`;
+}
+
 export default async function QuantPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
@@ -120,7 +146,12 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
             <p className="eyebrow">Research filters</p>
             <h2>{filterSummary}</h2>
           </div>
-          {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
+          <div className="panelActions">
+            <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant", { format: "csv" })}>Signals CSV</Link>
+            <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant/backtest", { format: "csv" })}>Backtest CSV</Link>
+            <Link className="textLink" href={quantStateHref(locale, filters, "/backtest")}>Open backtest</Link>
+            {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
+          </div>
         </div>
         <div className="categoryStrip quantFilterStrip">
           <Link className={!filters.label ? "active" : undefined} href={localeHref(quantFilterHref(locale, filters, { label: null }), locale)}>

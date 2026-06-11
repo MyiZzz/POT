@@ -293,6 +293,24 @@ describe("quant signal report", () => {
     expect(report.byFamily.trend_momentum).toBe(report.signals.length);
   });
 
+  it("exports filtered quant signals from the API route as csv and markdown", async () => {
+    const csvResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?family=trend_momentum&top=5&format=csv"));
+    const csv = await csvResponse.text();
+    const rows = csv.split("\n");
+
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("quant-signals.csv");
+    expect(rows[0]).toContain("asset_key");
+    expect(rows.slice(1).filter(Boolean).every((row) => row.includes("trend_momentum"))).toBe(true);
+
+    const markdownResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?label=watch&format=markdown"));
+    const markdown = await markdownResponse.text();
+
+    expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
+    expect(markdown).toContain("# Quant Signals");
+    expect(markdown).toContain("| rank | asset | family | label |");
+  });
+
   it("accepts quant backtest label filters through the API route", async () => {
     const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10&maxWindows=2"));
     const report = await response.json();
@@ -304,12 +322,30 @@ describe("quant signal report", () => {
   });
 
   it("accepts quant backtest family filters through the API route", async () => {
-    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=10&maxWindows=2"));
+    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=10&maxWindows=6"));
     const report = await response.json();
 
+    expect(report.trades.length).toBeGreaterThan(0);
     expect(report.trades.every((trade: { family: string }) => trade.family === "trend_momentum")).toBe(true);
     expect(report.byFamily.mean_reversion.count).toBe(0);
     expect(report.byFamily.volume_expansion.count).toBe(0);
+  });
+
+  it("exports filtered quant backtests from the API route as csv and markdown", async () => {
+    const csvResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=8&maxWindows=6&format=csv"));
+    const csv = await csvResponse.text();
+
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("quant-backtest.csv");
+    expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv).toContain("trend_momentum");
+
+    const markdownResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=watch&maxWindows=3&format=md"));
+    const markdown = await markdownResponse.text();
+
+    expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
+    expect(markdown).toContain("# Quant Signal Backtest");
+    expect(markdown).toContain("## By Label");
   });
 
   it("renders quant backtests as markdown and csv", () => {
