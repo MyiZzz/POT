@@ -906,12 +906,25 @@ async function run(): Promise<void> {
 
   if (group === "benchmark" && action === "strategies") {
     const state = await loadMarketState(true);
+    const backtest = hasFlag(args, "--no-backtest-evidence")
+      ? null
+      : runBacktest({
+        league,
+        capitalEx: numberArg(args, "--capital-ex", 1000),
+        scanTop: numberArg(args, "--backtest-scan-top", 50),
+        minRoi: numberArg(args, "--min-roi", 0.02),
+        minLiquidity: numberArg(args, "--min-liquidity", 10),
+        maxTradesPerWindow: numberArg(args, "--backtest-max-trades", 5),
+        maxTradesPerType: numberArg(args, "--backtest-max-per-type", 1),
+      });
     const report = buildStrategyBenchmarkReport(state, {
       league,
       realm,
       top: numberArg(args, "--top", 250),
       minRoi: numberArg(args, "--min-roi", 0.02),
       minLiquidity: numberArg(args, "--min-liquidity", 10),
+      backtest,
+      backtestEvidenceSource: backtest ? "fixture_family_balanced" : undefined,
     });
     if (format === "json") {
       print(toJson(report));
@@ -1122,7 +1135,7 @@ Usage:
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- benchmark strategies --top 250 --format markdown|json|csv
+  npm run cli -- benchmark strategies --top 250 [--no-backtest-evidence] --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json

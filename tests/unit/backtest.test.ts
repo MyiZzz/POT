@@ -15,6 +15,8 @@ describe("fixture backtest", () => {
     expect(result.maxDrawdown).toBeGreaterThanOrEqual(0);
     expect(result.falsePositiveRateProxy).toBeGreaterThanOrEqual(0);
     expect(result.falsePositiveRateProxy).toBeLessThanOrEqual(1);
+    expect(result.byType.quadrilateral.count).toBeGreaterThan(0);
+    expect(result.trades.some((trade) => trade.type === "quadrilateral")).toBe(true);
   });
 
   it("does not use future-window strategies when opening backtest trades", () => {

@@ -1,8 +1,16 @@
 import { makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
-import type { BacktestResult, BacktestTrade, MarketState, StrategyType } from "@/lib/types";
+import type { BacktestResult, BacktestTrade, MarketState, Strategy, StrategyType } from "@/lib/types";
 import { DEFAULT_LEAGUE } from "@/lib/types";
+
+const BACKTEST_STRATEGY_TYPES: StrategyType[] = [
+  "recipe_3_to_1",
+  "cross_currency_flip",
+  "triangular",
+  "quadrilateral",
+  "multi_hop",
+];
 
 const emptyTypeStats = (): Record<StrategyType, { count: number; netRoi: number; winRate: number }> => ({
   cross_currency_flip: { count: 0, netRoi: 0, winRate: 0 },
@@ -39,17 +47,39 @@ function evaluateAgainstNextHour(netRoi: number, index: number): number {
   return netRoi * hourDecay - manualFillHaircut;
 }
 
+function selectFamilyBalancedStrategies(
+  strategies: Strategy[],
+  maxTradesPerWindow: number,
+  maxTradesPerType: number,
+): Strategy[] {
+  const selected: Strategy[] = [];
+  for (const type of BACKTEST_STRATEGY_TYPES) {
+    selected.push(...strategies.filter((strategy) => strategy.type === type).slice(0, maxTradesPerType));
+  }
+  return selected.slice(0, maxTradesPerWindow);
+}
+
 export function runBacktest(options?: {
   from?: string;
   to?: string;
   league?: string;
   capitalEx?: number;
   states?: MarketState[];
+  scanTop?: number;
+  minRoi?: number;
+  minLiquidity?: number;
+  maxTradesPerWindow?: number;
+  maxTradesPerType?: number;
 }): BacktestResult {
   const states = options?.states ?? makeHistoricalFixtureStates();
   const from = options?.from ?? states[0]?.refreshedAt ?? "fixture-start";
   const to = options?.to ?? states[states.length - 1]?.refreshedAt ?? "fixture-end";
   const capitalEx = options?.capitalEx ?? 1000;
+  const scanTop = options?.scanTop ?? 50;
+  const minRoi = options?.minRoi ?? 0.02;
+  const minLiquidity = options?.minLiquidity ?? 10;
+  const maxTradesPerWindow = options?.maxTradesPerWindow ?? 5;
+  const maxTradesPerType = options?.maxTradesPerType ?? 1;
   const trades: BacktestTrade[] = [];
   const equityCurve = [{ time: from, equityEx: capitalEx }];
   let equity = capitalEx;
@@ -59,9 +89,10 @@ export function runBacktest(options?: {
   for (let index = 0; index < Math.max(0, states.length - 1); index += 1) {
     const state = states[index];
     const nextState = states[index + 1];
-    const strategies = scanStrategies(state, { top: 5, minRoi: 0.02, minLiquidity: 10 });
-    rejected += Math.max(0, 5 - strategies.length);
-    for (const strategy of strategies.slice(0, 3)) {
+    const strategies = scanStrategies(state, { top: scanTop, minRoi, minLiquidity });
+    const selectedStrategies = selectFamilyBalancedStrategies(strategies, maxTradesPerWindow, maxTradesPerType);
+    rejected += Math.max(0, maxTradesPerWindow - selectedStrategies.length);
+    for (const strategy of selectedStrategies) {
       const capitalUsedEx = Math.min(strategy.maxRecommendedSizeEx, capitalEx * 0.08);
       const realizedNetRoi = evaluateAgainstNextHour(strategy.netRoi, trades.length);
       const netProfitEx = capitalUsedEx * realizedNetRoi;

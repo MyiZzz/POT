@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { calculateWear } from "@/lib/market/wear";
+import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
@@ -277,7 +278,14 @@ describe("dry-run strategy scanner", () => {
   });
 
   it("benchmarks baseline and experimental strategy families separately", () => {
-    const report = buildStrategyBenchmarkReport(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const backtest = runBacktest({ capitalEx: 1000 });
+    const report = buildStrategyBenchmarkReport(fixtureMarketState, {
+      top: 50,
+      minRoi: 0.02,
+      minLiquidity: 10,
+      backtest,
+      backtestEvidenceSource: "unit_fixture",
+    });
     const byType = Object.fromEntries(report.families.map((family) => [family.type, family]));
 
     expect(report.benchmarkBaseline).toBe("triangular");
@@ -290,15 +298,25 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.expectedEdge).toContain("fourth exchange leg");
     expect(byType.quadrilateral.liquidityProfile).toContain("liquidity");
     expect(byType.quadrilateral.fillRiskProfile).toContain("fill risk");
-    expect(byType.quadrilateral.drawdownEvidence.status).toBe("required_not_run");
+    expect(byType.quadrilateral.drawdownEvidence.status).toBe("backtested");
+    expect(byType.quadrilateral.drawdownEvidence.tradeCount).toBeGreaterThan(0);
+    expect(byType.quadrilateral.drawdownEvidence.evidenceSource).toBe("unit_fixture");
+    expect(byType.quadrilateral.drawdownEvidence.maxDrawdown).toBeGreaterThanOrEqual(0);
     expect(byType.quadrilateral.promotionGate.minimumAverageLiquidityScore).toBe(60);
     expect(byType.quadrilateral.promotionGate.baselineMedianNetRoi).toBe(byType.triangular.netRoiMedian);
     expect(Array.isArray(byType.quadrilateral.promotionGate.failures)).toBe(true);
+    expect(byType.multi_hop.drawdownEvidence.status).toBe("no_backtest_trades");
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
 
   it("renders benchmark reports as markdown and csv", () => {
-    const report = buildStrategyBenchmarkReport(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const report = buildStrategyBenchmarkReport(fixtureMarketState, {
+      top: 50,
+      minRoi: 0.02,
+      minLiquidity: 10,
+      backtest: runBacktest({ capitalEx: 1000 }),
+      backtestEvidenceSource: "unit_fixture",
+    });
     const markdown = strategyBenchmarkMarkdown(report);
     const csv = strategyBenchmarkCsv(report);
 
@@ -307,11 +325,14 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("avg wear");
     expect(markdown).toContain("gate failures");
     expect(markdown).toContain("Expected edge:");
+    expect(markdown).toContain("backtested");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
     expect(csv.split("\n")[0]).toContain("expected_edge");
     expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
     expect(csv.split("\n")[0]).toContain("drawdown_status");
+    expect(csv.split("\n")[0]).toContain("drawdown_trade_count");
+    expect(csv.split("\n")[0]).toContain("drawdown_evidence_source");
     expect(csv).toContain("multi_hop");
   });
 

@@ -151,6 +151,13 @@ export function backtestMarkdown(result: BacktestResult): string {
 }
 
 export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): string {
+  const drawdownCell = (family: StrategyBenchmarkReport["families"][number]) => {
+    const evidence = family.drawdownEvidence;
+    if (evidence.status === "backtested") {
+      return `${evidence.status} ${percent(evidence.maxDrawdown ?? 0)} (${evidence.tradeCount} trades)`;
+    }
+    return evidence.status;
+  };
   const rows = report.families.map((family) =>
     [
       family.type,
@@ -163,7 +170,7 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
       percent(family.averageFillProbability),
       percent(family.falsePositiveProxy),
       family.promotionGate.failures.join("; ") || "none",
-      family.drawdownEvidence.status,
+      drawdownCell(family),
       family.recommendation,
     ].join(" | "),
   );

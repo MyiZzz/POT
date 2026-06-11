@@ -1,6 +1,6 @@
 import { round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
-import type { MarketState, ScanOptions, Strategy, StrategyType } from "@/lib/types";
+import type { BacktestResult, BacktestTrade, MarketState, ScanOptions, Strategy, StrategyType } from "@/lib/types";
 
 export type StrategyBenchmarkPromotionGate = {
   baselineMedianNetRoi: number;
@@ -17,8 +17,14 @@ export type StrategyBenchmarkPromotionGate = {
 };
 
 export type StrategyBenchmarkDrawdownEvidence = {
-  status: "not_required" | "required_not_run";
+  status: "not_required" | "required_not_run" | "backtested" | "no_backtest_trades";
   maxDrawdown: number | null;
+  tradeCount: number;
+  winRate: number | null;
+  netRoi: number | null;
+  from: string | null;
+  to: string | null;
+  evidenceSource: string | null;
   reason: string;
 };
 
@@ -61,6 +67,11 @@ export type StrategyBenchmarkReport = {
   promotedCandidates: number;
   families: StrategyBenchmarkFamily[];
   notes: string[];
+};
+
+export type StrategyBenchmarkBuildOptions = ScanOptions & {
+  backtest?: BacktestResult | null;
+  backtestEvidenceSource?: string;
 };
 
 const EXPERIMENTAL_PROMOTION_GATE = {
@@ -162,17 +173,77 @@ function promotionGateFor(strategies: Strategy[], baselineMedian: number): Strat
   };
 }
 
-function drawdownEvidenceFor(type: StrategyType): StrategyBenchmarkDrawdownEvidence {
+function drawdownForTrades(trades: BacktestTrade[], capitalEx: number): number {
+  let equity = capitalEx;
+  let peak = capitalEx;
+  let maxDrawdown = 0;
+  for (const trade of trades) {
+    equity += trade.netProfitEx;
+    peak = Math.max(peak, equity);
+    if (peak > 0) {
+      maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
+    }
+  }
+  return round(maxDrawdown);
+}
+
+function drawdownEvidenceFor(
+  type: StrategyType,
+  backtest: BacktestResult | null | undefined,
+  evidenceSource: string | undefined,
+): StrategyBenchmarkDrawdownEvidence {
+  if (backtest) {
+    const typeTrades = backtest.trades.filter((trade) => trade.type === type);
+    const typeStats = backtest.byType[type];
+    if (typeTrades.length === 0) {
+      return {
+        status: "no_backtest_trades",
+        maxDrawdown: null,
+        tradeCount: 0,
+        winRate: null,
+        netRoi: null,
+        from: backtest.from,
+        to: backtest.to,
+        evidenceSource: evidenceSource ?? "provided_backtest",
+        reason: `Backtest ${backtest.from} -> ${backtest.to} included no ${type} trades, so family drawdown remains unproven.`,
+      };
+    }
+    const maxDrawdown = drawdownForTrades(typeTrades, backtest.capitalEx);
+    return {
+      status: "backtested",
+      maxDrawdown,
+      tradeCount: typeTrades.length,
+      winRate: round(typeStats.winRate),
+      netRoi: round(typeStats.netRoi),
+      from: backtest.from,
+      to: backtest.to,
+      evidenceSource: evidenceSource ?? "provided_backtest",
+      reason: `Backtested ${typeTrades.length} ${type} trade(s) over ${backtest.from} -> ${backtest.to}; family max drawdown ${round(maxDrawdown * 100)}%, win rate ${round(typeStats.winRate * 100)}%.`,
+    };
+  }
+
   if (BENCHMARK_META[type].label === "baseline") {
     return {
       status: "not_required",
       maxDrawdown: null,
+      tradeCount: 0,
+      winRate: null,
+      netRoi: null,
+      from: null,
+      to: null,
+      evidenceSource: null,
       reason: "Baseline families are admitted by normal scan filters; run the backtest command when drawdown evidence is needed.",
     };
   }
   return {
     status: "required_not_run",
     maxDrawdown: null,
+    tradeCount: 0,
+    winRate: null,
+    netRoi: null,
+    from: null,
+    to: null,
+    evidenceSource: null,
     reason: "No family-level backtest evidence is attached to this benchmark, so experimental promotion is capped at watch.",
   };
 }
@@ -197,6 +268,7 @@ function recommendationFor(
   type: StrategyType,
   strategies: Strategy[],
   gate: StrategyBenchmarkPromotionGate,
+  drawdownEvidence: StrategyBenchmarkDrawdownEvidence,
 ): Pick<StrategyBenchmarkFamily, "recommendation" | "reason"> {
   if (BENCHMARK_META[type].label === "baseline") {
     return {
@@ -212,9 +284,15 @@ function recommendationFor(
   }
 
   if (gate.failures.length === 0) {
+    if (drawdownEvidence.status !== "backtested") {
+      return {
+        recommendation: "watch",
+        reason: "Candidate quality clears the promotion gate, but family backtest drawdown coverage is still missing.",
+      };
+    }
     return {
       recommendation: "watch",
-      reason: "Candidate quality clears the promotion gate, but it still needs persistence and drawdown checks before promotion.",
+      reason: "Candidate quality clears the promotion gate and has backtest coverage, but it still needs persistence checks before promotion.",
     };
   }
   return {
@@ -223,7 +301,13 @@ function recommendationFor(
   };
 }
 
-function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMedian: number): StrategyBenchmarkFamily {
+function summarizeFamily(
+  type: StrategyType,
+  strategies: Strategy[],
+  baselineMedian: number,
+  backtest: BacktestResult | null | undefined,
+  backtestEvidenceSource: string | undefined,
+): StrategyBenchmarkFamily {
   const meta = BENCHMARK_META[type];
   const netRois = strategies.map((strategy) => strategy.netRoi);
   const highRiskCount = strategies.filter((strategy) => strategy.riskLevel === "high").length;
@@ -233,7 +317,8 @@ function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMed
   const volumeMinMedianEx = median(strategies.map((strategy) => strategy.volumeMinEx));
   const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
   const promotionGate = promotionGateFor(strategies, baselineMedian);
-  const recommendation = recommendationFor(type, strategies, promotionGate);
+  const drawdownEvidence = drawdownEvidenceFor(type, backtest, backtestEvidenceSource);
+  const recommendation = recommendationFor(type, strategies, promotionGate, drawdownEvidence);
   return {
     type,
     label: meta.label,
@@ -258,14 +343,14 @@ function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMed
     highRiskCount,
     falsePositiveProxy: round(falsePositiveProxy),
     freshnessSensitivityMinutes: strategies.length ? Math.max(...strategies.map((strategy) => strategy.freshnessMinutes)) : 0,
-    drawdownEvidence: drawdownEvidenceFor(type),
+    drawdownEvidence,
     promotionGate,
     recommendation: recommendation.recommendation,
     reason: recommendation.reason,
   };
 }
 
-export function buildStrategyBenchmarkReport(state: MarketState, options: ScanOptions = {}): StrategyBenchmarkReport {
+export function buildStrategyBenchmarkReport(state: MarketState, options: StrategyBenchmarkBuildOptions = {}): StrategyBenchmarkReport {
   const candidateOptions = {
     ...options,
     top: options.top ?? 250,
@@ -276,7 +361,13 @@ export function buildStrategyBenchmarkReport(state: MarketState, options: ScanOp
   const triangular = candidates.filter((strategy) => strategy.type === "triangular");
   const baselineMedian = median(triangular.map((strategy) => strategy.netRoi));
   const families = STRATEGY_TYPES.map((type) =>
-    summarizeFamily(type, candidates.filter((strategy) => strategy.type === type), baselineMedian),
+    summarizeFamily(
+      type,
+      candidates.filter((strategy) => strategy.type === type),
+      baselineMedian,
+      options.backtest,
+      options.backtestEvidenceSource,
+    ),
   );
 
   return {
@@ -290,6 +381,9 @@ export function buildStrategyBenchmarkReport(state: MarketState, options: ScanOp
     notes: [
       "Benchmark is research-only and never executes trades.",
       "Experimental families remain separate from baseline promotion until persistence and fill-risk are verified.",
+      options.backtest
+        ? `Backtest evidence attached from ${options.backtestEvidenceSource ?? "provided_backtest"} covering ${options.backtest.from} -> ${options.backtest.to}.`
+        : "No backtest evidence was attached to this benchmark run.",
     ],
   };
 }
