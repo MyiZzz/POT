@@ -27,6 +27,12 @@ describe("production deployment smoke", () => {
         return jsonResponse([{ sourceId: "poe2scout", status: "ok" }]);
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Ingestion Status\n\n## Cron Readiness\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
         return jsonResponse({
           ok: true,
           cache: {
@@ -88,6 +94,12 @@ describe("production deployment smoke", () => {
       rawSamples: 29,
       cronProtected: true,
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
+      path: "/api/ingestion?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
     expect(report.phase1Blockers).toEqual(expect.arrayContaining([
       "DATABASE_URL",
       "remote sync not_configured",
@@ -95,6 +107,7 @@ describe("production deployment smoke", () => {
       "Vercel Pro plan for hourly cron",
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
+    expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
   });
 
   it("fails when protected refresh endpoints are accidentally public", async () => {
@@ -108,6 +121,12 @@ describe("production deployment smoke", () => {
         return jsonResponse({ ok: true }, 200);
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Ingestion Status\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
         return jsonResponse({
           cache: { freshness: { status: "fresh" }, audit: {} },
           database: { configured: true, connected: true, migrationsPending: 0 },
@@ -143,6 +162,12 @@ describe("production deployment smoke", () => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
       if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Ingestion Status\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
         ingestionAttempts += 1;
         if (ingestionAttempts === 1) {
           return jsonResponse({ ok: false, error: "warming" }, 503);
@@ -176,6 +201,44 @@ describe("production deployment smoke", () => {
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion")).toMatchObject({
       status: 200,
       ok: true,
+    });
+  });
+
+  it("fails when the ingestion Markdown report is missing its report marker", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "markdown") {
+        return textResponse("<html>not the report</html>", 200);
+      }
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        return jsonResponse({
+          cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      return textResponse("ok");
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
+      status: 200,
+      ok: false,
+      contentType: "text/plain",
     });
   });
 });

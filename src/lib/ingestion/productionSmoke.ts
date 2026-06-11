@@ -1,7 +1,7 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 
 export type ProductionSmokeEndpoint = {
-  id: "home" | "sources" | "ingestion" | "refresh_unauthorized" | "cron_unauthorized";
+  id: "home" | "sources" | "ingestion" | "ingestion_markdown" | "refresh_unauthorized" | "cron_unauthorized";
   method: "GET" | "POST";
   path: string;
   expectedStatus: number;
@@ -11,6 +11,11 @@ export type ProductionSmokeEndpoint = {
   contentType?: string;
   errorMessage?: string;
   bodyPreview?: string;
+};
+
+type EndpointProbe = Pick<ProductionSmokeEndpoint, "id" | "method" | "path" | "expectedStatus"> & {
+  expectedContentType?: string;
+  bodyIncludes?: string;
 };
 
 export type ProductionIngestionEvidence = {
@@ -77,10 +82,18 @@ const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 750;
 const BODY_PREVIEW_LIMIT = 180;
 
-const ENDPOINTS: Array<Pick<ProductionSmokeEndpoint, "id" | "method" | "path" | "expectedStatus">> = [
+const ENDPOINTS: EndpointProbe[] = [
   { id: "home", method: "GET", path: "/", expectedStatus: 200 },
   { id: "sources", method: "GET", path: "/api/sources", expectedStatus: 200 },
   { id: "ingestion", method: "GET", path: "/api/ingestion", expectedStatus: 200 },
+  {
+    id: "ingestion_markdown",
+    method: "GET",
+    path: "/api/ingestion?format=markdown",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Ingestion Status",
+  },
   { id: "refresh_unauthorized", method: "POST", path: "/api/refresh", expectedStatus: 401 },
   { id: "cron_unauthorized", method: "GET", path: "/api/cron/refresh", expectedStatus: 401 },
 ];
@@ -160,7 +173,7 @@ async function fetchWithTimeout(
 
 async function probeEndpoint(
   baseUrl: string,
-  endpoint: Pick<ProductionSmokeEndpoint, "id" | "method" | "path" | "expectedStatus">,
+  endpoint: EndpointProbe,
   timeoutMs: number,
   fetcher: FetchLike,
 ): Promise<InternalEndpoint> {
@@ -170,13 +183,19 @@ async function probeEndpoint(
     const response = await fetchWithTimeout(url, { method: endpoint.method }, timeoutMs, fetcher);
     const body = await response.text();
     const status = response.status;
-    const ok = status === endpoint.expectedStatus;
+    const contentType = response.headers.get("content-type") ?? undefined;
+    const contentTypeOk = endpoint.expectedContentType ? contentType?.includes(endpoint.expectedContentType) === true : true;
+    const bodyOk = endpoint.bodyIncludes ? body.includes(endpoint.bodyIncludes) : true;
+    const ok = status === endpoint.expectedStatus && contentTypeOk && bodyOk;
     return {
-      ...endpoint,
+      id: endpoint.id,
+      method: endpoint.method,
+      path: endpoint.path,
+      expectedStatus: endpoint.expectedStatus,
       status,
       ok,
       durationMs: Date.now() - startedAt,
-      contentType: response.headers.get("content-type") ?? undefined,
+      contentType,
       bodyPreview: !ok || status >= 400 ? bodyPreview(body) : undefined,
       body,
     };
@@ -197,7 +216,7 @@ function wait(ms: number): Promise<void> {
 
 async function probeEndpointWithRetry(
   baseUrl: string,
-  endpoint: Omit<ProductionSmokeEndpoint, "status" | "ok" | "durationMs">,
+  endpoint: EndpointProbe,
   timeoutMs: number,
   fetcher: FetchLike,
   retryCount: number,
@@ -342,7 +361,7 @@ function yesNo(value: boolean | null): string {
 
 export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
   const endpointRows = report.endpoints.map((endpoint) =>
-    `| ${endpoint.method} | ${endpoint.path} | ${endpoint.expectedStatus} | ${endpoint.status ?? "error"} | ${endpoint.ok ? "pass" : "fail"} | ${endpoint.durationMs} |`,
+    `| ${endpoint.method} | ${endpoint.path} | ${endpoint.expectedStatus} | ${endpoint.status ?? "error"} | ${endpoint.ok ? "pass" : "fail"} | ${endpoint.contentType ?? "n/a"} | ${endpoint.durationMs} |`,
   );
   const sourceLines = report.ingestion
     ? Object.entries(report.ingestion.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`)
@@ -357,8 +376,8 @@ export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
     "",
     "## Endpoint Checks",
     "",
-    "| method | path | expected | actual | result | ms |",
-    "|---|---|---:|---:|---|---:|",
+    "| method | path | expected | actual | result | content type | ms |",
+    "|---|---|---:|---:|---|---|---:|",
     ...endpointRows,
     "",
     "## Ingestion Evidence",
