@@ -75,6 +75,7 @@ npm run cli -- phase verify --include-unit-tests --format markdown
 ```
 
 If `DATABASE_URL` is absent, `db status` reports the database as unconfigured and the app continues using file/Blob cache. Do not mark Phase 1 cloud storage complete until `db migrate`, remote row counts, latest snapshot hour, latest snapshot hash, and repeated idempotent refreshes have been verified against the actual cloud database.
+Use `npm run cli -- phase verify --production-url https://pot.vercel.app --include-unit-tests --format markdown` to include read-only production `/api/ingestion` evidence in the Phase 1 report. This distinguishes local shell environment gaps from the actual Vercel runtime state, including whether the deployed refresh endpoints are secret-protected.
 
 Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 

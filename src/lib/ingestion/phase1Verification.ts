@@ -1,6 +1,7 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import { REQUIRED_TABLES } from "@/lib/db/schema";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
 import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
@@ -35,6 +36,7 @@ export type Phase1VerificationReport = {
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
+  productionSmoke?: ProductionSmokeReport;
   notes: string[];
 };
 
@@ -53,6 +55,7 @@ export type Phase1VerificationInput = {
   unitTestEvidence?: Phase1UnitTestEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
+  productionSmoke?: ProductionSmokeReport;
 };
 
 function check(status: Phase1VerificationStatus, value: Omit<Phase1VerificationCheck, "status">): Phase1VerificationCheck {
@@ -255,6 +258,70 @@ function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1Veri
   });
 }
 
+function cronActionItemsFromRequirements(cron: PublicCronReadiness, missingRequirements: string[]): string[] {
+  const items = [
+    missingRequirements.includes("CRON_SECRET or POE2ARB_REFRESH_SECRET")
+      ? "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment."
+      : null,
+    missingRequirements.includes(cron.databaseEnvVar)
+      ? `Set ${cron.databaseEnvVar} in the Vercel production environment.`
+      : null,
+    missingRequirements.includes("reachable database connection")
+      ? `Fix ${cron.databaseEnvVar} connectivity, credentials, or database allow-listing.`
+      : null,
+    missingRequirements.includes("applied database migrations")
+      ? "Run npm run cli -- db migrate after verifying the production database connection."
+      : null,
+    missingRequirements.includes("Vercel Pro plan for hourly cron")
+      ? "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured."
+      : null,
+  ].filter((item): item is string => item !== null);
+
+  return items.length ? items : ["No cron readiness action is required."];
+}
+
+function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?: ProductionSmokeReport): PublicCronReadiness {
+  const ingestion = productionSmoke?.ingestion;
+  if (!ingestion) {
+    return cron;
+  }
+
+  const missingRequirements = ingestion.cronProductionReady === true || ingestion.cronMissingRequirements.length
+    ? ingestion.cronMissingRequirements
+    : cron.missingRequirements;
+  const protectedByProduction = ingestion.cronProtected ?? cron.protected;
+  const databaseConfigured = ingestion.databaseConfigured ?? cron.databaseConfigured;
+  const databaseConnected = ingestion.databaseConnected ?? cron.databaseConnected;
+  const migrationsPending = ingestion.migrationsPending ?? cron.migrationsPending;
+
+  return {
+    ...cron,
+    protected: protectedByProduction,
+    secretConfigured: protectedByProduction,
+    databaseConfigured,
+    databaseConnected,
+    migrationsPending,
+    productionReady: missingRequirements.length === 0,
+    missingRequirements,
+    actionItems: cronActionItemsFromRequirements(cron, missingRequirements),
+    notes: [
+      `Production cron evidence came from ${productionSmoke.baseUrl}/api/ingestion.`,
+      protectedByProduction
+        ? "Production /api/ingestion reports cron refresh is secret-protected."
+        : "Production /api/ingestion does not report cron refresh protection.",
+      databaseConfigured
+        ? "Production cron refresh can attempt Postgres persistence."
+        : `${cron.databaseEnvVar} is required before production cron can persist authoritative hourly snapshots.`,
+      databaseConnected && migrationsPending === 0
+        ? "Production database schema is ready for hourly ingestion."
+        : "Run db migrate after the production database is configured and reachable.",
+      cron.scheduleMatchesTarget
+        ? "Vercel cron schedule matches the hourly ingestion target."
+        : "Current Vercel plan rejected hourly cron; deployed schedule is daily until the project is upgraded.",
+    ],
+  };
+}
+
 function refreshEndpointProtectionCheck(): Phase1VerificationCheck {
   const missingSecret = validateRefreshSecret({ configuredSecret: "phase1-secret" });
   const bearerSecret = validateRefreshSecret({ configuredSecret: "phase1-secret", authorization: "Bearer phase1-secret" });
@@ -302,6 +369,37 @@ function cronReadinessCheck(cron: PublicCronReadiness): Phase1VerificationCheck 
   });
 }
 
+function yesNoUnknown(value: boolean | null | undefined): string {
+  return value === null || value === undefined ? "unknown" : value ? "yes" : "no";
+}
+
+function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport): Phase1VerificationCheck[] {
+  if (!productionSmoke) {
+    return [];
+  }
+  return [
+    check(productionSmoke.endpointOk ? "pass" : "blocked", {
+      id: "production_deployment_smoke",
+      label: "Production deployment smoke",
+      summary: productionSmoke.endpointOk
+        ? "Production deployment smoke endpoints responded with expected statuses."
+        : "Production deployment smoke endpoints did not all respond with expected statuses.",
+      evidence: [
+        `url: ${productionSmoke.baseUrl}`,
+        `endpoint ok: ${productionSmoke.endpointOk ? "yes" : "no"}`,
+        `phase 1 ready: ${productionSmoke.phase1Ready ? "yes" : "no"}`,
+        `cron protected: ${yesNoUnknown(productionSmoke.ingestion?.cronProtected)}`,
+        `database configured: ${yesNoUnknown(productionSmoke.ingestion?.databaseConfigured)}`,
+        `remote sync: ${productionSmoke.ingestion?.remoteSyncStatus ?? "unknown"}`,
+        `phase 1 blockers: ${productionSmoke.phase1Blockers.join(", ") || "none"}`,
+      ],
+      actionItems: productionSmoke.endpointOk
+        ? productionSmoke.phase1Blockers.map((blocker) => `Resolve production blocker: ${blocker}`)
+        : ["Fix production endpoint smoke failures before relying on production ingestion evidence."],
+    }),
+  ];
+}
+
 function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
     return check(evidence.passed ? "pass" : "blocked", {
@@ -329,6 +427,7 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
 
 export function buildPhase1VerificationReport(input: Phase1VerificationInput): Phase1VerificationReport {
   const cacheFreshness = cacheFreshnessFromAudit(input.audit, input.generatedAt);
+  const cron = cronWithProductionEvidence(input.cron, input.productionSmoke);
   const checks = [
     sourceValidationCheck(input.sourceHealth),
     ingestionDryRunCheck(input.ingestionDryRun),
@@ -341,7 +440,8 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
     refreshEndpointProtectionCheck(),
-    cronReadinessCheck(input.cron),
+    ...productionDeploymentSmokeCheck(input.productionSmoke),
+    cronReadinessCheck(cron),
     unitTestEvidenceCheck(input.unitTestEvidence),
   ];
   const summary = {
@@ -363,9 +463,13 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     unitTestEvidence: input.unitTestEvidence,
     audit: input.audit,
     cacheFreshness,
-    cron: input.cron,
+    cron,
+    productionSmoke: input.productionSmoke,
     notes: [
       "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",
+      input.productionSmoke
+        ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
+        : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
       "Database connection and hourly Vercel Cron checks remain blocked until the required environment and plan are available.",
     ],
   };

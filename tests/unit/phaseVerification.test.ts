@@ -79,6 +79,92 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
   });
 
+  it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {
+    const originalCronSecret = process.env.CRON_SECRET;
+    const originalRefreshSecret = process.env.POE2ARB_REFRESH_SECRET;
+    try {
+      delete process.env.CRON_SECRET;
+      delete process.env.POE2ARB_REFRESH_SECRET;
+
+      const remoteDatabase = databaseStatus("remote");
+      const localDatabase = databaseStatus("local");
+      const local = auditLocalMarketState(fixtureMarketState);
+      const report = buildPhase1VerificationReport({
+        generatedAt: "2026-06-07T10:30:00.000Z",
+        sourceHealth: fixtureMarketState.sourceHealth,
+        ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+        migrationDryRuns: {
+          remote: migrationDryRun("remote"),
+          local: migrationDryRun("local"),
+        },
+        audit: {
+          local,
+          databaseTargets: {
+            remote: {
+              database: remoteDatabase,
+              comparison: compareLocalToDatabase(local, remoteDatabase),
+            },
+            local: {
+              database: localDatabase,
+              comparison: compareLocalToDatabase(local, localDatabase),
+            },
+          },
+        },
+        cron: buildCronReadiness(remoteDatabase),
+        productionSmoke: {
+          generatedAt: "2026-06-07T10:31:00.000Z",
+          baseUrl: "https://pot.example.test",
+          ok: true,
+          endpointOk: true,
+          phase1Ready: false,
+          endpoints: [],
+          ingestion: {
+            cacheStatus: "fresh",
+            cacheAgeMinutes: 5,
+            refreshedAt: fixtureMarketState.refreshedAt,
+            marketSnapshots: fixtureMarketState.snapshots.length,
+            exchangePairs: fixtureMarketState.exchangeEdges.length,
+            rawSamples: fixtureMarketState.rawSamples.length,
+            latestStrategies: 20,
+            backtestAvailable: true,
+            databaseConfigured: false,
+            databaseConnected: false,
+            migrationsPending: 2,
+            cronProtected: true,
+            cronProductionReady: false,
+            cronMissingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+            remoteSyncStatus: "not_configured",
+            localSyncStatus: "not_configured",
+            sourceStatuses: { poe2scout: "ok" },
+          },
+          phase1Blockers: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+          notes: ["production evidence fixture"],
+        },
+      });
+
+      expect(report.productionSmoke?.baseUrl).toBe("https://pot.example.test");
+      expect(report.cron.protected).toBe(true);
+      expect(report.cron.missingRequirements).toEqual(["DATABASE_URL", "Vercel Pro plan for hourly cron"]);
+      expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
+      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "pass" });
+      expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
+        "missing requirements: DATABASE_URL, Vercel Pro plan for hourly cron",
+      );
+      expect(phase1VerificationMarkdown(report)).toContain("Production deployment smoke");
+    } finally {
+      if (originalCronSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalCronSecret;
+      }
+      if (originalRefreshSecret === undefined) {
+        delete process.env.POE2ARB_REFRESH_SECRET;
+      } else {
+        process.env.POE2ARB_REFRESH_SECRET = originalRefreshSecret;
+      }
+    }
+  });
+
   it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
