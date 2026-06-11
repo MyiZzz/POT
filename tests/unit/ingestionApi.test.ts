@@ -90,7 +90,7 @@ function statusFixture(): IngestionStatus {
       databaseConnected: false,
       migrationsPending: 2,
       productionReady: false,
-      missingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+      missingRequirements: ["DATABASE_URL"],
       actionItems: ["Set DATABASE_URL in the Vercel production environment."],
       notes: [],
     },

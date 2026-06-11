@@ -1264,7 +1264,6 @@ describe("Postgres warehouse foundation", () => {
       expect(readiness.actionItems).toEqual(expect.arrayContaining([
         "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
         "Set DATABASE_URL in the Vercel production environment.",
-        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
       ]));
       expect(readiness.notes.join(" ")).toContain("Set CRON_SECRET");
     } finally {
@@ -1281,7 +1280,7 @@ describe("Postgres warehouse foundation", () => {
     }
   });
 
-  it("separates database readiness from the current Vercel hourly cron plan limit", () => {
+  it("treats the GitHub Actions hourly fallback as scheduler readiness", () => {
     const originalCronSecret = process.env.CRON_SECRET;
     try {
       process.env.CRON_SECRET = "test-refresh-value";
@@ -1299,19 +1298,16 @@ describe("Postgres warehouse foundation", () => {
         databaseConnected: true,
         migrationsPending: 0,
         scheduleMatchesTarget: false,
-        productionReady: false,
+        productionReady: true,
       });
-      expect(ready.missingRequirements).toEqual(["Vercel Pro plan for hourly cron"]);
-      expect(ready.actionItems).toEqual([
-        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
-      ]);
+      expect(ready.missingRequirements).toEqual([]);
+      expect(ready.actionItems).toEqual(["No cron readiness action is required."]);
+      expect(ready.notes.join(" ")).toContain("GitHub Actions hourly fallback covers refresh cadence");
       expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
       expect(pending.productionReady).toBe(false);
       expect(pending.missingRequirements).toContain("applied database migrations");
-      expect(pending.missingRequirements).toContain("Vercel Pro plan for hourly cron");
       expect(pending.actionItems).toEqual(expect.arrayContaining([
         "Run npm run cli -- db migrate after verifying the production database connection.",
-        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
       ]));
     } finally {
       if (originalCronSecret === undefined) {

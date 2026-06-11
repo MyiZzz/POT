@@ -69,7 +69,7 @@ describe("Vercel production cron configuration", () => {
     ]);
   });
 
-  it("keeps the hourly target visible while the deployed schedule is plan-limited", () => {
+  it("keeps the hourly target visible while the GitHub Actions fallback covers the plan-limited schedule", () => {
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(CRON_REFRESH_TARGET_SCHEDULE).toBe("0 * * * *");
@@ -79,7 +79,8 @@ describe("Vercel production cron configuration", () => {
       scheduleMatchesTarget: false,
       productionReady: false,
     });
-    expect(readiness.missingRequirements).toContain("Vercel Pro plan for hourly cron");
+    expect(readiness.missingRequirements).toEqual(["CRON_SECRET or POE2ARB_REFRESH_SECRET", "DATABASE_URL"]);
+    expect(readiness.notes.join(" ")).toContain("GitHub Actions hourly fallback covers refresh cadence");
   });
 
   it("keeps the GitHub Actions hourly fallback aligned with the protected cron endpoint", () => {

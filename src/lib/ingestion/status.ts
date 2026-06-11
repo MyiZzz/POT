@@ -163,7 +163,7 @@ function buildCronActionItems(options: {
   secretConfigured: boolean;
   database: DatabaseStatus;
   migrationsPending: number;
-  scheduleMatchesTarget: boolean;
+  hourlySchedulerReady: boolean;
 }): string[] {
   const items = [
     options.secretConfigured ? null : "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
@@ -174,7 +174,7 @@ function buildCronActionItems(options: {
     options.database.connected && options.migrationsPending > 0
       ? "Run npm run cli -- db migrate after verifying the production database connection."
       : null,
-    options.scheduleMatchesTarget
+    options.hourlySchedulerReady
       ? null
       : "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
   ].filter((item): item is string => item !== null);
@@ -186,12 +186,14 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
   const secretConfigured = cronSecretConfigured();
   const migrationsPending = database.migrations.filter((migration) => !migration.applied).length;
   const scheduleMatchesTarget = CRON_REFRESH_SCHEDULE === CRON_REFRESH_TARGET_SCHEDULE;
+  const fallbackHourly = scheduleIsHourly(GITHUB_ACTIONS_REFRESH_SCHEDULE);
+  const hourlySchedulerReady = scheduleMatchesTarget || fallbackHourly;
   const missingRequirements = [
     secretConfigured ? null : "CRON_SECRET or POE2ARB_REFRESH_SECRET",
     database.configured ? null : database.envVar,
     database.configured && !database.connected ? "reachable database connection" : null,
     database.connected && migrationsPending > 0 ? "applied database migrations" : null,
-    scheduleMatchesTarget ? null : "Vercel Pro plan for hourly cron",
+    hourlySchedulerReady ? null : "hourly production scheduler",
   ].filter((item): item is string => item !== null);
   const notes = [
     secretConfigured
@@ -205,13 +207,15 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
       : "Run db migrate after the database is configured and reachable.",
     scheduleMatchesTarget
       ? "Vercel cron schedule matches the hourly ingestion target."
-      : "Current Vercel plan rejected hourly cron; deployed schedule is daily until the project is upgraded.",
+      : fallbackHourly
+        ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron remains daily on the current plan."
+        : "No hourly production scheduler is configured.",
   ];
   const actionItems = buildCronActionItems({
     secretConfigured,
     database,
     migrationsPending,
-    scheduleMatchesTarget,
+    hourlySchedulerReady,
   });
 
   return {

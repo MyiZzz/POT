@@ -96,7 +96,7 @@ describe("production deployment smoke", () => {
           cron: {
             protected: true,
             productionReady: false,
-            missingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+            missingRequirements: ["DATABASE_URL"],
           },
           sync: { status: "not_configured" },
           syncTargets: {
@@ -158,7 +158,6 @@ describe("production deployment smoke", () => {
       "DATABASE_URL",
       "remote sync not_configured",
       "local sync not_configured",
-      "Vercel Pro plan for hourly cron",
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");

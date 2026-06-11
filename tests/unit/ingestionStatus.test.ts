@@ -82,10 +82,9 @@ function sampleIngestionStatus(): IngestionStatus {
       databaseConnected: false,
       migrationsPending: 2,
       productionReady: false,
-      missingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+      missingRequirements: ["DATABASE_URL"],
       actionItems: [
         "Set DATABASE_URL in the Vercel production environment.",
-        "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
       ],
       notes: ["cron is protected"],
     },
@@ -206,7 +205,7 @@ describe("ingestion status cache freshness", () => {
     expect(markdown).toContain("# Ingestion Status");
     expect(markdown).toContain("- cache freshness: stale");
     expect(markdown).toContain("## Cron Readiness");
-    expect(markdown).toContain("- missing requirements: DATABASE_URL, Vercel Pro plan for hourly cron");
+    expect(markdown).toContain("- missing requirements: DATABASE_URL");
     expect(markdown).toContain("## Remote Warehouse");
     expect(markdown).toContain("## Local Sync");
     expect(markdown).toContain("| poe2scout | degraded |");

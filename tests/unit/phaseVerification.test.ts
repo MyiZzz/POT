@@ -132,23 +132,23 @@ describe("Phase 1 verification report", () => {
             migrationsPending: 2,
             cronProtected: true,
             cronProductionReady: false,
-            cronMissingRequirements: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+            cronMissingRequirements: ["DATABASE_URL"],
             remoteSyncStatus: "not_configured",
             localSyncStatus: "not_configured",
             sourceStatuses: { poe2scout: "ok" },
           },
-          phase1Blockers: ["DATABASE_URL", "Vercel Pro plan for hourly cron"],
+          phase1Blockers: ["DATABASE_URL"],
           notes: ["production evidence fixture"],
         },
       });
 
       expect(report.productionSmoke?.baseUrl).toBe("https://pot.example.test");
       expect(report.cron.protected).toBe(true);
-      expect(report.cron.missingRequirements).toEqual(["DATABASE_URL", "Vercel Pro plan for hourly cron"]);
+      expect(report.cron.missingRequirements).toEqual(["DATABASE_URL"]);
       expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
       expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "warning" });
       expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
-        "missing requirements: DATABASE_URL, Vercel Pro plan for hourly cron",
+        "missing requirements: DATABASE_URL",
       );
       expect(phase1VerificationMarkdown(report)).toContain("Production deployment smoke");
     } finally {
