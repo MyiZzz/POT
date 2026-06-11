@@ -1,4 +1,4 @@
-import { Activity, BadgeDollarSign, Database, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, BadgeDollarSign, Database, Eye, ShieldCheck, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { AppChrome } from "@/components/AppChrome";
 import { BacktestSummary } from "@/components/BacktestSummary";
@@ -7,11 +7,18 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
 import { StrategyTable } from "@/components/StrategyTable";
-import { dashboardSignalAlerts, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
 import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+
+const signalLeaderMeta = {
+  "Accumulate Candidate": { title: "Accumulate leaders", Icon: TrendingUp },
+  Watch: { title: "Watch movers", Icon: Eye },
+  "Avoid / Distribution Risk": { title: "Avoid risks", Icon: AlertTriangle },
+  Experimental: { title: "Experimental", Icon: Activity },
+} as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -34,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const bestRoi = strategies[0]?.netRoi ?? 0;
   const syncStatus = dashboardSyncStatus(ingestion).replaceAll("_", " ");
   const signalAlerts = dashboardSignalAlerts(quantReport);
+  const signalLeaderGroups = dashboardSignalLeaders(quantReport);
 
   return (
     <AppChrome
@@ -130,9 +138,39 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Momentum / reversion / volume</p>
-              <h2>Current quant alerts</h2>
+              <h2>Long-term quant leaders</h2>
             </div>
             <Link className="textLink" href={localeHref("/backtest", locale)}>Backtest</Link>
+          </div>
+          <div className="moverGrid quantLeaderGrid">
+            {signalLeaderGroups.map((group) => {
+              const { title, Icon } = signalLeaderMeta[group.label];
+              return (
+                <div className="moverColumn" key={group.label}>
+                  <h3><Icon aria-hidden /> {title} <small>{group.total}</small></h3>
+                  <ul className="moverList">
+                    {group.signals.map((signal) => (
+                      <li key={signal.id}>
+                        <span>
+                          <Link href={localeHref(`/market/${encodeURIComponent(signal.assetKey)}`, locale)}>
+                            {assetNameLabel(signal.assetName, locale)}
+                          </Link>
+                          <small>{signal.family} / {signal.category}</small>
+                          <small className="moverReason">{signal.reasons[0]}</small>
+                        </span>
+                        <strong>{score(signal.score)}</strong>
+                      </li>
+                    ))}
+                    {!group.signals.length ? (
+                      <li>
+                        <span><small>No current signals</small></span>
+                        <strong>0</strong>
+                      </li>
+                    ) : null}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
           <div className="tableWrap compactTable">
             <table>

@@ -4,6 +4,7 @@ import {
   buildQuantSignalReport,
   type QuantSignal,
   type QuantSignalFamily,
+  type QuantSignalLabel,
   type QuantSignalReport,
 } from "@/lib/quant/signals";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -16,6 +17,45 @@ export const DASHBOARD_SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "mean_reversion",
   "volume_expansion",
 ];
+
+export const DASHBOARD_LEADER_LABELS: QuantSignalLabel[] = [
+  "Accumulate Candidate",
+  "Watch",
+  "Avoid / Distribution Risk",
+];
+
+export type DashboardSignalLeaderGroup = {
+  label: QuantSignalLabel;
+  total: number;
+  signals: QuantSignal[];
+};
+
+function dashboardLeaderScoreDelta(a: QuantSignal, b: QuantSignal): number {
+  if (a.label === "Avoid / Distribution Risk" && b.label === "Avoid / Distribution Risk") {
+    return a.score - b.score;
+  }
+  return b.score - a.score;
+}
+
+export function dashboardSignalLeaders(
+  report: QuantSignalReport,
+  labels: QuantSignalLabel[] = DASHBOARD_LEADER_LABELS,
+  perLabel = 3,
+): DashboardSignalLeaderGroup[] {
+  const limit = Math.max(0, Math.floor(Number.isFinite(perLabel) ? perLabel : 3));
+  return labels.map((label) => ({
+    label,
+    total: report.byLabel[label] ?? 0,
+    signals: report.signals
+      .filter((signal) => signal.label === label)
+      .sort((a, b) => (
+        dashboardLeaderScoreDelta(a, b) ||
+        b.confidence - a.confidence ||
+        a.assetName.localeCompare(b.assetName)
+      ))
+      .slice(0, limit),
+  }));
+}
 
 export function dashboardSignalAlerts(
   report: QuantSignalReport,

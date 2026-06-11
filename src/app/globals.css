@@ -1030,6 +1030,10 @@ td a:hover {
   gap: 0;
 }
 
+.quantLeaderGrid {
+  grid-template-columns: 1fr;
+}
+
 .moverColumn {
   min-width: 0;
   padding: 18px 22px 20px;
@@ -1037,6 +1041,11 @@ td a:hover {
 
 .moverColumn + .moverColumn {
   border-left: 1px solid var(--line);
+}
+
+.quantLeaderGrid .moverColumn + .moverColumn {
+  border-left: 0;
+  border-top: 1px solid var(--line);
 }
 
 .moverColumn h3 {
@@ -1050,6 +1059,13 @@ td a:hover {
 
 .moverColumn h3 svg {
   color: var(--gold);
+}
+
+.moverColumn h3 small {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
 }
 
 .moverList {
@@ -1087,6 +1103,12 @@ td a:hover {
 .moverList strong {
   color: var(--gold);
   font-family: Consolas, "Courier New", monospace;
+}
+
+.moverReason {
+  margin-top: 5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1100px) {
