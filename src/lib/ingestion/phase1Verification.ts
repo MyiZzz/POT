@@ -377,13 +377,20 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
   if (!productionSmoke) {
     return [];
   }
+  const status: Phase1VerificationStatus = !productionSmoke.endpointOk
+    ? "blocked"
+    : productionSmoke.phase1Ready
+      ? "pass"
+      : "warning";
   return [
-    check(productionSmoke.endpointOk ? "pass" : "blocked", {
+    check(status, {
       id: "production_deployment_smoke",
       label: "Production deployment smoke",
-      summary: productionSmoke.endpointOk
-        ? "Production deployment smoke endpoints responded with expected statuses."
-        : "Production deployment smoke endpoints did not all respond with expected statuses.",
+      summary: !productionSmoke.endpointOk
+        ? "Production deployment smoke endpoints did not all respond with expected statuses."
+        : productionSmoke.phase1Ready
+          ? "Production deployment smoke endpoints responded with expected statuses and Phase 1 is production ready."
+          : "Production deployment smoke endpoints responded with expected statuses, but Phase 1 still has production blockers.",
       evidence: [
         `url: ${productionSmoke.baseUrl}`,
         `endpoint ok: ${productionSmoke.endpointOk ? "yes" : "no"}`,

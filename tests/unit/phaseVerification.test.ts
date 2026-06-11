@@ -146,7 +146,7 @@ describe("Phase 1 verification report", () => {
       expect(report.cron.protected).toBe(true);
       expect(report.cron.missingRequirements).toEqual(["DATABASE_URL", "Vercel Pro plan for hourly cron"]);
       expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
-      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "pass" });
+      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "warning" });
       expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
         "missing requirements: DATABASE_URL, Vercel Pro plan for hourly cron",
       );
