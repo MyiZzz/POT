@@ -3,7 +3,14 @@ import { loadMarketState } from "@/lib/storage";
 import type { MarketSnapshot, MarketState, PricePoint, Strategy } from "@/lib/types";
 
 export type MarketPriceUnit = "ex" | "div" | "chaos";
-export type MarketSortKey = "volume" | "price" | "updated" | "confidence" | "name";
+export type MarketSortKey = "volume" | "price" | "updated" | "confidence" | "name" | "spread";
+
+export type SourcePriceInput = {
+  sourceId: string;
+  priceEx: number;
+  priceDiv?: number | null;
+  priceChaos?: number | null;
+};
 
 export type MarketPriceQuote = {
   unit: MarketPriceUnit;
@@ -28,6 +35,7 @@ export type MarketAssetSummary = {
   confidence: number;
   sourceCount: number;
   sourceIds: string[];
+  sourceSpreads: Record<MarketPriceUnit, SourcePriceSpread | null>;
   history: PricePoint[];
 };
 
@@ -88,6 +96,26 @@ function latestSnapshot(snapshots: MarketSnapshot[]): MarketSnapshot {
   return [...snapshots].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0];
 }
 
+function latestSnapshotsBySource(snapshots: MarketSnapshot[]): MarketSnapshot[] {
+  const bySource = new Map<string, MarketSnapshot>();
+  for (const snapshot of snapshots) {
+    const current = bySource.get(snapshot.sourceId);
+    if (!current || Date.parse(snapshot.capturedAt) > Date.parse(current.capturedAt)) {
+      bySource.set(snapshot.sourceId, snapshot);
+    }
+  }
+  return [...bySource.values()].sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+}
+
+function sourceSpreadsFromSnapshots(snapshots: MarketSnapshot[]): Record<MarketPriceUnit, SourcePriceSpread | null> {
+  const latestBySource = latestSnapshotsBySource(snapshots);
+  return {
+    ex: sourcePriceSpread(latestBySource, "ex"),
+    div: sourcePriceSpread(latestBySource, "div"),
+    chaos: sourcePriceSpread(latestBySource, "chaos"),
+  };
+}
+
 function historyFromSnapshots(snapshots: MarketSnapshot[]): PricePoint[] {
   const points = snapshots.flatMap((snapshot) =>
     snapshot.history?.length
@@ -129,6 +157,7 @@ export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] 
         confidence: latest.confidence,
         sourceCount: sourceIds.length,
         sourceIds,
+        sourceSpreads: sourceSpreadsFromSnapshots(snapshots),
         history: historyFromSnapshots(snapshots),
       };
     })
@@ -169,10 +198,10 @@ export function filterMarketAssets(
 
 export function parseMarketSortKey(value: string | string[] | undefined): MarketSortKey {
   const raw = Array.isArray(value) ? value[0] : value;
-  return raw === "price" || raw === "updated" || raw === "confidence" || raw === "name" ? raw : "volume";
+  return raw === "price" || raw === "updated" || raw === "confidence" || raw === "name" || raw === "spread" ? raw : "volume";
 }
 
-export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortKey): MarketAssetSummary[] {
+export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortKey, unit: MarketPriceUnit = "ex"): MarketAssetSummary[] {
   return [...assets].sort((a, b) => {
     if (sort === "name") {
       return a.assetName.localeCompare(b.assetName);
@@ -185,6 +214,9 @@ export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortK
     }
     if (sort === "confidence") {
       return b.confidence - a.confidence || a.assetName.localeCompare(b.assetName);
+    }
+    if (sort === "spread") {
+      return (sourceSpreadInUnit(b, unit)?.percent ?? -1) - (sourceSpreadInUnit(a, unit)?.percent ?? -1) || a.assetName.localeCompare(b.assetName);
     }
     return (b.volume24h ?? 0) - (a.volume24h ?? 0) || a.assetName.localeCompare(b.assetName);
   });
@@ -217,10 +249,18 @@ export function marketPriceQuotes(asset: Pick<MarketAssetSummary, "priceEx" | "p
   ];
 }
 
-type SourcePriceInput = Pick<SourceComparison, "sourceId" | "priceEx" | "priceDiv" | "priceChaos">;
-
 function sourceQuoteValue(source: SourcePriceInput, unit: MarketPriceUnit): number | null {
-  return priceInUnit(source, unit);
+  if (unit === "div") {
+    return source.priceDiv ?? null;
+  }
+  if (unit === "chaos") {
+    return source.priceChaos ?? null;
+  }
+  return source.priceEx;
+}
+
+export function sourceSpreadInUnit(asset: Pick<MarketAssetSummary, "sourceSpreads">, unit: MarketPriceUnit): SourcePriceSpread | null {
+  return asset.sourceSpreads[unit];
 }
 
 export function sourcePriceSpread(sources: SourcePriceInput[], unit: MarketPriceUnit): SourcePriceSpread | null {

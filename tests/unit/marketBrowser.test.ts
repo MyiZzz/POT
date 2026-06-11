@@ -13,6 +13,7 @@ import {
   sortMarketAssets,
   sourcePriceDelta,
   sourcePriceSpread,
+  sourceSpreadInUnit,
   summarizeMarketAssets,
 } from "@/lib/market/browser";
 
@@ -135,17 +136,34 @@ describe("market browser", () => {
     expect(sourcePriceSpread([{ sourceId: "one", priceEx: 1, priceDiv: null, priceChaos: null }], "div")).toBeNull();
   });
 
+  it("adds source spread summaries to market assets", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
+
+    expect(stormRune).toBeDefined();
+    const spread = sourceSpreadInUnit(stormRune!, "ex");
+
+    expect(spread).not.toBeNull();
+    expect(spread!.unit).toBe("ex");
+    expect(spread!.availableSources).toBeGreaterThan(1);
+    expect(spread!.high.value).toBeGreaterThanOrEqual(spread!.low.value);
+    expect(spread!.percent).toBeGreaterThanOrEqual(0);
+  });
+
   it("sorts market assets by URL-selectable research dimensions", () => {
     const assets = summarizeMarketAssets(fixtureMarketState);
     const byPrice = sortMarketAssets(assets, "price");
     const byName = sortMarketAssets(assets, "name");
     const byConfidence = sortMarketAssets(assets, "confidence");
+    const bySpread = sortMarketAssets(assets, "spread", "ex");
 
     expect(parseMarketSortKey("price")).toBe("price");
+    expect(parseMarketSortKey("spread")).toBe("spread");
     expect(parseMarketSortKey("unknown")).toBe("volume");
     expect(byPrice[0].priceEx).toBeGreaterThanOrEqual(byPrice[1].priceEx);
     expect(byName[0].assetName.localeCompare(byName[1].assetName)).toBeLessThanOrEqual(0);
     expect(byConfidence[0].confidence).toBeGreaterThanOrEqual(byConfidence[1].confidence);
+    expect(sourceSpreadInUnit(bySpread[0], "ex")?.percent ?? -1).toBeGreaterThanOrEqual(sourceSpreadInUnit(bySpread[1], "ex")?.percent ?? -1);
     expect(sortMarketAssets(assets, "updated")[0].latestCapturedAt).toBe(assets[0].latestCapturedAt);
   });
 });

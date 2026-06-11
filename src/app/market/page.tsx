@@ -39,7 +39,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const query = valueFromParam(params.q);
   const unit = parseMarketPriceUnit(params.unit);
   const sort = parseMarketSortKey(params.sort);
-  const filtered = sortMarketAssets(filterMarketAssets(assets, { category, query }), sort).slice(0, 160);
+  const filtered = sortMarketAssets(filterMarketAssets(assets, { category, query }), sort, unit).slice(0, 160);
   const latest = assets.reduce((max, asset) => Math.max(max, Date.parse(asset.latestCapturedAt)), 0);
 
   return (
@@ -103,6 +103,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
                 <option value="price">Price</option>
                 <option value="updated">Updated</option>
                 <option value="confidence">Confidence</option>
+                <option value="spread">Source spread</option>
                 <option value="name">Name</option>
               </select>
             </label>
