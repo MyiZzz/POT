@@ -88,7 +88,7 @@ type BackfillPersistResult = PersistAttempt<{
 
 const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
 const PHASE_VERIFY_FETCH_RETRIES = 0;
-const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 45_000;
+const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 60_000;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
@@ -576,6 +576,8 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
   const args = [
     "test",
     "--",
+    "tests/unit/sources.test.ts",
+    "tests/unit/refresh.test.ts",
     "tests/unit/db.test.ts",
     "tests/unit/strategies.test.ts",
     "tests/unit/phaseVerification.test.ts",

@@ -631,7 +631,7 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
   if (evidence) {
     return check(evidence.passed ? "pass" : "blocked", {
       id: "idempotent_upsert_test",
-      label: "Idempotent upsert test",
+      label: "Bounded Phase 1 unit suite",
       summary: evidence.passed ? "Bounded Phase 1 unit tests passed." : "Bounded Phase 1 unit tests failed.",
       evidence: [
         `command: ${evidence.command}`,
@@ -643,10 +643,11 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
   }
   return check("warning", {
     id: "idempotent_upsert_test",
-    label: "Idempotent upsert test",
-    summary: "This report did not execute the unit suite; run with --include-unit-tests to prove idempotent upsert coverage.",
+    label: "Bounded Phase 1 unit suite",
+    summary: "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.",
     evidence: [
-      "tests/unit/db.test.ts covers idempotent mutation clients, repeated persistence, raw sample conflict handling, and sync pull merge behavior.",
+      "tests/unit/sources.test.ts covers POE2Scout and poe.ninja response-shape drift with fixtures.",
+      "tests/unit/refresh.test.ts and tests/unit/db.test.ts cover refresh persistence, idempotent mutation clients, repeated persistence, raw sample conflict handling, and sync pull merge behavior.",
     ],
     actionItems: ["Run npm.cmd run cli -- phase verify --include-unit-tests before checkpointing Phase 1 changes."],
   });

@@ -681,6 +681,7 @@ describe("Phase 1 verification report", () => {
 
     const check = report.checks.find((item) => item.id === "idempotent_upsert_test");
     expect(check).toMatchObject({ status: "pass" });
+    expect(check).toMatchObject({ label: "Bounded Phase 1 unit suite" });
     expect(check?.evidence.join(" ")).toContain("Test Files 2 passed");
     expect(report.summary.warning).toBe(0);
   });
