@@ -9,6 +9,8 @@ Rules:
 - T+1 is used only for validation-style haircut and outcome simulation.
 - The result reports gross ROI, net ROI, win rate, max drawdown, capital utilization, gold consumed, rejected candidates, and false-positive proxy.
 
+The read-only `/api/backtest` endpoint returns the same summary as JSON by default and as a Markdown attachment with `format=markdown` or `format=md`.
+
 Fixture data is intentionally small so tests work offline. Production-grade backtesting should import more historical snapshots before using the metrics for capital decisions.
 
 ## Quant signal replay

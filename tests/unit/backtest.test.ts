@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GET as backtestApiGET } from "@/app/api/backtest/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { backtestMarkdown } from "@/lib/reports/markdown";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -52,11 +53,28 @@ describe("fixture backtest", () => {
     const result = runBacktest({ capitalEx: 1000 });
     const markdown = backtestMarkdown(result);
 
+    expect(markdown).toContain("# Backtest Summary");
     expect(markdown).toContain("- average net ROI:");
     expect(markdown).toContain("- median net ROI:");
     expect(markdown).toContain("- false-positive proxy:");
     expect(markdown).toContain("## By Strategy Type");
     expect(markdown).toContain("| type | trades | net ROI | win rate |");
     expect(markdown).toContain("## Failure Reasons");
+  });
+
+  it("exposes backtest summaries through the read-only API as JSON and markdown", async () => {
+    const jsonResponse = await backtestApiGET(new Request("https://pot.test/api/backtest"));
+    const json = await jsonResponse.json();
+    const markdownResponse = await backtestApiGET(new Request("https://pot.test/api/backtest?format=markdown"));
+    const markdown = await markdownResponse.text();
+
+    expect(jsonResponse.status).toBe(200);
+    expect(json.trades.length).toBeGreaterThan(0);
+    expect(json.byType.triangular).toBeDefined();
+    expect(markdownResponse.status).toBe(200);
+    expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
+    expect(markdownResponse.headers.get("content-disposition")).toContain("backtest-summary.md");
+    expect(markdown).toContain("# Backtest Summary");
+    expect(markdown).toContain("## By Strategy Type");
   });
 });

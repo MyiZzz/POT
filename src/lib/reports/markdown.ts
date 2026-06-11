@@ -348,6 +348,8 @@ export function backtestMarkdown(result: BacktestResult): string {
   );
   const failureRows = Object.entries(result.failureReasons).map(([reason, count]) => `| ${reason} | ${count} |`);
   return [
+    "# Backtest Summary",
+    "",
     `Backtest ${result.from} -> ${result.to}`,
     "",
     `- total net ROI: ${percent(result.totalNetRoi)}`,

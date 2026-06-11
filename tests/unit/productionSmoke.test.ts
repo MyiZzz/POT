@@ -66,6 +66,16 @@ function benchmarkSmokeResponse(url: URL, method: string): Response | null {
   return null;
 }
 
+function backtestSmokeResponse(url: URL, method: string): Response | null {
+  if (url.pathname !== "/api/backtest" || method !== "GET" || url.searchParams.get("format") !== "markdown") {
+    return null;
+  }
+  return new Response("# Backtest Summary\n\n## By Strategy Type\n", {
+    status: 200,
+    headers: { "content-type": "text/markdown; charset=utf-8" },
+  });
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
@@ -78,6 +88,10 @@ describe("production deployment smoke", () => {
       const benchmarkResponse = benchmarkSmokeResponse(url, method);
       if (benchmarkResponse) {
         return benchmarkResponse;
+      }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
       }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
@@ -189,6 +203,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/csv; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_markdown")).toMatchObject({
+      path: "/api/backtest?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
     expect(report.phase1Blockers).toEqual(expect.arrayContaining([
       "DATABASE_URL",
       "remote sync not_configured",
@@ -196,6 +216,7 @@ describe("production deployment smoke", () => {
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
@@ -211,6 +232,10 @@ describe("production deployment smoke", () => {
       const benchmarkResponse = benchmarkSmokeResponse(url, method);
       if (benchmarkResponse) {
         return benchmarkResponse;
+      }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
       }
       if (url.pathname === "/api/refresh" && method === "POST") {
         return jsonResponse({ ok: true }, 200);
@@ -266,6 +291,10 @@ describe("production deployment smoke", () => {
       const benchmarkResponse = benchmarkSmokeResponse(url, method);
       if (benchmarkResponse) {
         return benchmarkResponse;
+      }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
@@ -363,6 +392,10 @@ describe("production deployment smoke", () => {
       const benchmarkResponse = benchmarkSmokeResponse(url, method);
       if (benchmarkResponse) {
         return benchmarkResponse;
+      }
+      const backtestResponse = backtestSmokeResponse(url, method);
+      if (backtestResponse) {
+        return backtestResponse;
       }
       if (url.pathname === "/api/market" && method === "GET") {
         return jsonResponse({ assets: [] });

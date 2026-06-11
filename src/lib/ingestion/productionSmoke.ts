@@ -7,6 +7,7 @@ export type ProductionSmokeEndpoint = {
     | "ingestion"
     | "ingestion_markdown"
     | "market"
+    | "backtest_markdown"
     | "strategy_benchmark_markdown"
     | "strategy_benchmark_csv"
     | "market_asset"
@@ -112,6 +113,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "application/json",
     bodyIncludes: "\"assets\"",
+  },
+  {
+    id: "backtest_markdown",
+    method: "GET",
+    path: "/api/backtest?format=markdown",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Backtest Summary",
   },
   {
     id: "strategy_benchmark_markdown",
