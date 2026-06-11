@@ -214,6 +214,97 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).not.toContain("This report is read-only");
   });
 
+  it("records bounded history backfill preview evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      backfillPreview: {
+        from: "2026-06-06T00:00:00.000Z",
+        to: "2026-06-07T00:00:00.000Z",
+        maxHours: 25,
+        sourceStateRefreshedAt: fixtureMarketState.refreshedAt,
+        candidateHistoryPoints: 12,
+        hours: 2,
+        totalSnapshots: 12,
+        postgresWritten: false,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "backfill_preview");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("candidate history points: 12");
+    expect(check?.evidence).toContain("backfill hours: 2");
+    expect(check?.evidence).toContain("reconstructed market snapshots: 12");
+    expect(check?.evidence).toContain("Postgres written: no");
+    expect(report.backfillPreview?.maxHours).toBe(25);
+    expect(phase1VerificationMarkdown(report)).toContain("## Backfill preview");
+  });
+
+  it("blocks when bounded history backfill preview has no historical snapshots", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      backfillPreview: {
+        from: "2026-06-06T00:00:00.000Z",
+        to: "2026-06-07T00:00:00.000Z",
+        maxHours: 25,
+        candidateHistoryPoints: 0,
+        hours: 0,
+        totalSnapshots: 0,
+        postgresWritten: false,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "backfill_preview");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("candidate history points: 0");
+    expect(check?.actionItems.join(" ")).toContain("data backfill");
+  });
+
   it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

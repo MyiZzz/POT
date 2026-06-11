@@ -36,6 +36,7 @@ import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/
 import {
   buildPhase1VerificationReport,
   phase1VerificationMarkdown,
+  type Phase1BackfillPreviewEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
 import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
@@ -613,6 +614,46 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
   };
 }
 
+function phaseBackfillWindow(generatedAt: string): { from: string; to: string; maxHours: number } {
+  const generatedDate = new Date(generatedAt);
+  const anchor = Number.isNaN(generatedDate.getTime()) ? new Date() : generatedDate;
+  const to = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), anchor.getUTCDate()));
+  const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
+  return { from: from.toISOString(), to: to.toISOString(), maxHours: 25 };
+}
+
+function buildPhaseBackfillPreview(
+  state: Awaited<ReturnType<typeof loadMarketState>>,
+  generatedAt: string,
+): Phase1BackfillPreviewEvidence {
+  const window = phaseBackfillWindow(generatedAt);
+  try {
+    const result = buildHistoryBackfillFromState(state, {
+      from: window.from,
+      to: window.to,
+      league: state.league,
+      realm: state.realm,
+      maxHours: window.maxHours,
+    });
+    return {
+      from: result.from,
+      to: result.to,
+      maxHours: window.maxHours,
+      sourceStateRefreshedAt: result.sourceStateRefreshedAt,
+      candidateHistoryPoints: result.candidateHistoryPoints,
+      hours: result.hours.length,
+      totalSnapshots: result.totalSnapshots,
+      postgresWritten: false,
+    };
+  } catch (error) {
+    return {
+      ...window,
+      postgresWritten: false,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -894,8 +935,9 @@ async function run(): Promise<void> {
         await saveMarketState(dryRunState);
       }
       const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
+      const generatedAt = new Date().toISOString();
       return buildPhase1VerificationReport({
-        generatedAt: new Date().toISOString(),
+        generatedAt,
         sourceHealth,
         ingestionDryRun: buildIngestionDryRunSummary(dryRunState),
         migrationDryRuns: {
@@ -911,6 +953,7 @@ async function run(): Promise<void> {
               rawSamples: dryRunState.rawSamples.length,
             }
           : undefined,
+        backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
         audit: await auditMarketStateTargets(cachedState, ["remote", "local"]),
         cron: buildCronReadiness(remoteDatabase),
         productionSmoke: productionUrl

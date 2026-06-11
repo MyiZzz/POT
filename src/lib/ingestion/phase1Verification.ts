@@ -34,6 +34,7 @@ export type Phase1VerificationReport = {
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
+  backfillPreview?: Phase1BackfillPreviewEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -55,6 +56,18 @@ export type Phase1CacheRefreshEvidence = {
   rawSamples: number;
 };
 
+export type Phase1BackfillPreviewEvidence = {
+  from: string;
+  to: string;
+  maxHours: number;
+  sourceStateRefreshedAt?: string;
+  candidateHistoryPoints?: number;
+  hours?: number;
+  totalSnapshots?: number;
+  postgresWritten: boolean;
+  errorMessage?: string;
+};
+
 export type Phase1VerificationInput = {
   generatedAt: string;
   sourceHealth: SourceHealth[];
@@ -62,6 +75,7 @@ export type Phase1VerificationInput = {
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
+  backfillPreview?: Phase1BackfillPreviewEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -213,6 +227,41 @@ function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Pha
         "Postgres written: no",
       ],
       actionItems: [],
+    }),
+  ];
+}
+
+function backfillPreviewCheck(backfill?: Phase1BackfillPreviewEvidence): Phase1VerificationCheck[] {
+  if (!backfill) {
+    return [];
+  }
+  const ok =
+    !backfill.errorMessage &&
+    (backfill.candidateHistoryPoints ?? 0) > 0 &&
+    (backfill.hours ?? 0) > 0 &&
+    (backfill.totalSnapshots ?? 0) > 0 &&
+    !backfill.postgresWritten;
+
+  return [
+    check(ok ? "pass" : "blocked", {
+      id: "backfill_preview",
+      label: "Backfill preview",
+      summary: ok
+        ? "Bounded history backfill preview reconstructed hourly market snapshots without writing Postgres rows."
+        : "Bounded history backfill preview did not produce usable historical snapshot evidence.",
+      evidence: [
+        `window: ${backfill.from} -> ${backfill.to}`,
+        `max hours: ${backfill.maxHours}`,
+        `source state refreshed at: ${backfill.sourceStateRefreshedAt ?? "unavailable"}`,
+        `candidate history points: ${backfill.candidateHistoryPoints ?? "unavailable"}`,
+        `backfill hours: ${backfill.hours ?? "unavailable"}`,
+        `reconstructed market snapshots: ${backfill.totalSnapshots ?? "unavailable"}`,
+        `Postgres written: ${backfill.postgresWritten ? "yes" : "no"}`,
+        ...(backfill.errorMessage ? [`error: ${backfill.errorMessage}`] : []),
+      ],
+      actionItems: ok ? [] : [
+        "Run npm run cli -- data backfill --from <UTC> --to <UTC> --max-hours 25 --format json and inspect cached history coverage.",
+      ],
     }),
   ];
 }
@@ -473,6 +522,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
     ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
@@ -500,6 +550,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRuns: input.migrationDryRuns,
     unitTestEvidence: input.unitTestEvidence,
     cacheRefresh: input.cacheRefresh,
+    backfillPreview: input.backfillPreview,
     audit: input.audit,
     cacheFreshness,
     cron,
