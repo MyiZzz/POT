@@ -237,7 +237,11 @@ describe("dry-run strategy scanner", () => {
     expect(plan.steps.every((step) => typeof step.dustQuantity === "number" && typeof step.dustEx === "number")).toBe(true);
     expect(plan.legs.every((leg) => Number.isInteger(leg.inputQuantity) && Number.isInteger(leg.outputQuantity))).toBe(true);
     expect(plan.roundingLossEx).toBeGreaterThanOrEqual(0);
-    expect(plan.manualExecution.join(" ")).toContain("expected integer loop output");
+    const numberedSteps = plan.manualExecution.filter((item) => /^Step \d+:/.test(item));
+    expect(numberedSteps).toHaveLength(cycle.length);
+    expect(numberedSteps[0]).toContain("verify the visible quote");
+    expect(numberedSteps[numberedSteps.length - 1]).toContain(`close back into ${cycle[0].fromAssetName}`);
+    expect(plan.manualExecution.join(" ")).toContain("Expected integer loop output");
   });
 
   it("charges graph strategies for integer route dust instead of hiding rounding loss", () => {

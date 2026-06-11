@@ -136,6 +136,15 @@ export function buildRouteExecutionPlan(
   const idealFinalQuantity = startingQuantity * idealProduct;
   const realizedProduct = finalQuantity / startingQuantity;
   const roundingLossEx = Math.max(0, legs.reduce((sum, leg) => sum + leg.dustEx, 0));
+  const manualExecution = [
+    ...legs.map((leg, index) => {
+      const closesLoop = index === legs.length - 1;
+      const closeText = closesLoop ? ` to close back into ${edges[0].fromAssetName}` : "";
+      return `Step ${index + 1}: verify the visible quote, then convert ${round(leg.inputQuantity)} ${leg.edge.fromAssetName} into at least ${round(leg.outputQuantity)} ${leg.edge.toAssetName}${closeText}; abort if the visible quote would round lower.`;
+    }),
+    `Expected integer loop output is ${round(finalQuantity)} ${edges[0].fromAssetName} from ${round(startingQuantity)} starting units after ${legs.length} conversion legs.`,
+    "Run one smallest-size conversion loop first.",
+  ];
 
   return {
     feasible: true,
@@ -156,11 +165,6 @@ export function buildRouteExecutionPlan(
       priceEx: leg.edge.fromPriceEx,
       notes: `Step ${index + 1}: manually convert ${round(leg.inputQuantity)} ${leg.edge.fromAssetName}; expected integer output ${round(leg.outputQuantity)} ${leg.edge.toAssetName} at source rate ${leg.edge.rate.toFixed(5)}. Estimated dust ${round(leg.dustQuantity)} ${leg.edge.toAssetName}.`,
     })),
-    manualExecution: [
-      `Step 1: verify the opening ${edges[0].fromAssetName} size and every visible quote before committing ${round(startingQuantity)} units.`,
-      ...legs.map((leg, index) => `Step ${index + 2}: convert ${round(leg.inputQuantity)} ${leg.edge.fromAssetName} into at least ${round(leg.outputQuantity)} ${leg.edge.toAssetName}; abort if the visible quote would round lower.`),
-      `Step ${legs.length + 2}: close back into ${edges[0].fromAssetName}; expected integer loop output is ${round(finalQuantity)} from ${round(startingQuantity)} starting units.`,
-      "Run one smallest-size conversion loop first.",
-    ],
+    manualExecution,
   };
 }

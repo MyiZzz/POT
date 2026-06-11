@@ -577,6 +577,7 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
     "test",
     "--",
     "tests/unit/db.test.ts",
+    "tests/unit/strategies.test.ts",
     "tests/unit/phaseVerification.test.ts",
     "tests/unit/syncPull.test.ts",
     "tests/unit/cli.test.ts",
