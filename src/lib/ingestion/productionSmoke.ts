@@ -4,6 +4,7 @@ export type ProductionSmokeEndpoint = {
   id:
     | "home"
     | "sources"
+    | "sources_markdown"
     | "ingestion"
     | "ingestion_markdown"
     | "market"
@@ -106,6 +107,14 @@ const BODY_PREVIEW_LIMIT = 180;
 const ENDPOINTS: EndpointProbe[] = [
   { id: "home", method: "GET", path: "/", expectedStatus: 200 },
   { id: "sources", method: "GET", path: "/api/sources", expectedStatus: 200 },
+  {
+    id: "sources_markdown",
+    method: "GET",
+    path: "/api/sources?format=markdown",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Source Health",
+  },
   { id: "ingestion", method: "GET", path: "/api/ingestion", expectedStatus: 200 },
   {
     id: "ingestion_markdown",

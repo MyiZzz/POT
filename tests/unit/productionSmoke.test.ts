@@ -15,6 +15,19 @@ function textResponse(value: string, status = 200): Response {
   });
 }
 
+function sourceSmokeResponse(url: URL, method: string): Response | null {
+  if (url.pathname !== "/api/sources" || method !== "GET") {
+    return null;
+  }
+  if (url.searchParams.get("format") === "markdown") {
+    return new Response("# Source Health\n\n| source | status |\n", {
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8" },
+    });
+  }
+  return jsonResponse([{ sourceId: "poe2scout", status: "ok" }]);
+}
+
 function marketSmokeResponse(url: URL, method: string): Response | null {
   if (method !== "GET") {
     return null;
@@ -160,6 +173,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
@@ -182,9 +199,6 @@ describe("production deployment smoke", () => {
       }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
-      }
-      if (url.pathname === "/api/sources" && method === "GET") {
-        return jsonResponse([{ sourceId: "poe2scout", status: "ok" }]);
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
@@ -256,6 +270,12 @@ describe("production deployment smoke", () => {
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
       path: "/api/ingestion?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "sources_markdown")).toMatchObject({
+      path: "/api/sources?format=markdown",
       status: 200,
       ok: true,
       contentType: "text/markdown; charset=utf-8",
@@ -356,6 +376,7 @@ describe("production deployment smoke", () => {
       "local sync not_configured",
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
+    expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
@@ -370,6 +391,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
@@ -437,6 +462,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
@@ -504,6 +533,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
@@ -562,6 +595,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const benchmarkResponse = benchmarkSmokeResponse(url, method);
       if (benchmarkResponse) {
         return benchmarkResponse;
@@ -627,6 +664,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const sourceResponse = sourceSmokeResponse(url, method);
+      if (sourceResponse) {
+        return sourceResponse;
+      }
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
