@@ -8,6 +8,8 @@ export type ProductionSmokeEndpoint = {
     | "ingestion"
     | "ingestion_markdown"
     | "market"
+    | "market_markdown"
+    | "market_csv"
     | "strategies"
     | "strategies_markdown"
     | "strategies_csv"
@@ -131,6 +133,22 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "application/json",
     bodyIncludes: "\"assets\"",
+  },
+  {
+    id: "market_markdown",
+    method: "GET",
+    path: "/api/market?format=markdown",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Market Assets",
+  },
+  {
+    id: "market_csv",
+    method: "GET",
+    path: "/api/market?format=csv",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "asset_key",
   },
   {
     id: "strategies",

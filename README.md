@@ -115,7 +115,7 @@ Market APIs:
 
 - `GET /api/strategies` with optional `top`, `pool`, `minRoiPct` or decimal `minRoi`, `minLiquidityScore`, `risk`, `type`, `sourceId`, `freshness`, and `format=markdown` or `format=csv`
 - `GET /api/strategies/:id` with optional `format=markdown`
-- `GET /api/market`
+- `GET /api/market` with optional `category`, `q`, and `format=markdown` or `format=csv`
 - `GET /api/market/:assetId`
 - `GET /api/quant` with optional `format=markdown` or `format=csv`
 - `GET /api/quant/backtest` with optional `format=markdown` or `format=csv`

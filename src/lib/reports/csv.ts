@@ -1,3 +1,4 @@
+import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { Strategy } from "@/lib/types";
 
@@ -34,6 +35,38 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.liquidityScore,
     strategy.riskLevel,
     strategy.freshnessMinutes,
+  ]);
+  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function marketAssetsCsv(assets: MarketAssetSummary[]): string {
+  const header = [
+    "asset_key",
+    "source_id",
+    "asset_id",
+    "asset_name",
+    "category",
+    "price_ex",
+    "price_div",
+    "price_chaos",
+    "volume_24h",
+    "confidence",
+    "source_count",
+    "latest_captured_at",
+  ];
+  const rows = assets.map((asset) => [
+    asset.assetKey,
+    asset.sourceId,
+    asset.assetId,
+    asset.assetName,
+    asset.category,
+    asset.priceEx,
+    asset.priceDiv,
+    asset.priceChaos,
+    asset.volume24h,
+    asset.confidence,
+    asset.sourceCount,
+    asset.latestCapturedAt,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

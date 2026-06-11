@@ -1,5 +1,6 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import type { AssetResearch } from "@/lib/market/assetResearch";
+import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
@@ -16,6 +17,46 @@ export function sourceHealthMarkdown(health: SourceHealth[]): string {
     "|---|---:|---|---:|---:|---|",
     ...rows,
   ].join("\n");
+}
+
+export function marketAssetsMarkdown(input: {
+  refreshedAt: string;
+  league: string;
+  realm: string;
+  assets: MarketAssetSummary[];
+  categories: { category: string; count: number }[];
+  filters?: { category?: string; query?: string };
+}): string {
+  const assetRows = input.assets.map((asset, index) =>
+    `| ${index + 1} | ${markdownCell(asset.assetName)} | ${markdownCell(asset.category)} | ${ex(asset.priceEx)} | ${maybeCurrency(asset.priceDiv, "Div")} | ${maybeCurrency(asset.priceChaos, "Chaos")} | ${maybeNumber(asset.volume24h)} | ${percent(asset.confidence)} | ${asset.sourceCount} | ${markdownCell(asset.latestCapturedAt)} |`,
+  );
+  const categoryRows = input.categories.map((category) =>
+    `| ${markdownCell(category.category)} | ${category.count} |`,
+  );
+  return [
+    "# Market Assets",
+    "",
+    `- refreshed at: ${input.refreshedAt}`,
+    `- league: ${input.league}`,
+    `- realm: ${input.realm}`,
+    `- assets: ${input.assets.length}`,
+    input.filters?.category ? `- category filter: ${input.filters.category}` : null,
+    input.filters?.query ? `- query filter: ${input.filters.query}` : null,
+    "",
+    "## Categories",
+    "",
+    "| category | count |",
+    "|---|---:|",
+    ...(categoryRows.length ? categoryRows : ["| none | 0 |"]),
+    "",
+    "## Assets",
+    "",
+    "| rank | asset | category | price_ex | price_div | price_chaos | volume_24h | confidence | sources | latest |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|",
+    ...(assetRows.length ? assetRows : ["| 0 | none | n/a | n/a | n/a | n/a | n/a | n/a | 0 | n/a |"]),
+    "",
+    "Manual boundary: this market report is research-only. It does not execute trades, clicks, orders, or game input.",
+  ].filter((line): line is string => line !== null).join("\n");
 }
 
 function yesNo(value: boolean): string {

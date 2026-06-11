@@ -8,7 +8,8 @@ vi.mock("@/lib/storage", async () => {
   };
 });
 
-import { GET } from "@/app/api/market/[assetId]/route";
+import { GET as marketApiGET } from "@/app/api/market/route";
+import { GET as assetApiGET } from "@/app/api/market/[assetId]/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { summarizeMarketAssets } from "@/lib/market/browser";
 
@@ -24,10 +25,49 @@ function assetParams(assetKey: string) {
   };
 }
 
+describe("market API route", () => {
+  it("returns market asset JSON by default", async () => {
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market"));
+    const body = await response.json() as {
+      categories: { category: string; count: number }[];
+      assets: { assetName: string }[];
+    };
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.categories.length).toBeGreaterThan(0);
+    expect(body.assets.some((asset) => asset.assetName === "Storm Rune")).toBe(true);
+  });
+
+  it("exports market assets as markdown when requested", async () => {
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=markdown&q=storm"));
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"market-assets.md\"");
+    expect(body).toContain("# Market Assets");
+    expect(body).toContain("## Assets");
+    expect(body).toContain("Storm Rune");
+    expect(body).not.toMatch(/postgres:\/\//);
+    expect(body).not.toContain("password");
+  });
+
+  it("exports market assets as CSV when requested", async () => {
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=csv&q=storm"));
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"market-assets.csv\"");
+    expect(body).toContain("asset_key,source_id,asset_id,asset_name");
+    expect(body).toContain("Storm Rune");
+    expect(body).not.toMatch(/postgres:\/\//);
+    expect(body).not.toContain("password");
+  });
+});
+
 describe("market asset API route", () => {
   it("returns asset research JSON by default", async () => {
     const asset = firstStormRune();
-    const response = await GET(
+    const response = await assetApiGET(
       new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}`),
       assetParams(asset.assetKey),
     );
@@ -41,7 +81,7 @@ describe("market asset API route", () => {
 
   it("exports asset research as markdown when requested", async () => {
     const asset = firstStormRune();
-    const response = await GET(
+    const response = await assetApiGET(
       new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}?format=md`),
       assetParams(asset.assetKey),
     );
@@ -57,7 +97,7 @@ describe("market asset API route", () => {
   });
 
   it("keeps missing assets as JSON 404 responses", async () => {
-    const response = await GET(
+    const response = await assetApiGET(
       new NextRequest("https://pot.test/api/market/missing?format=markdown"),
       assetParams("missing"),
     );

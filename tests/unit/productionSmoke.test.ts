@@ -33,6 +33,18 @@ function marketSmokeResponse(url: URL, method: string): Response | null {
     return null;
   }
   if (url.pathname === "/api/market") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Market Assets\n\n## Assets\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("asset_key,asset_name\npoe2scout:divine,Divine Orb\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
     return jsonResponse({
       assets: [
         {
@@ -286,6 +298,18 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "application/json",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_markdown")).toMatchObject({
+      path: "/api/market?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_csv")).toMatchObject({
+      path: "/api/market?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
       path: "/api/market/poe2scout%3Adivine",
       status: 200,
@@ -384,6 +408,8 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
+    expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
 
@@ -616,6 +642,18 @@ describe("production deployment smoke", () => {
         return strategyResponse;
       }
       if (url.pathname === "/api/market" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Market Assets\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return new Response("asset_key,asset_name\n", {
+            status: 200,
+            headers: { "content-type": "text/csv; charset=utf-8" },
+          });
+        }
         return jsonResponse({ assets: [] });
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
