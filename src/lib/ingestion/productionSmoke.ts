@@ -1,7 +1,16 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 
 export type ProductionSmokeEndpoint = {
-  id: "home" | "sources" | "ingestion" | "ingestion_markdown" | "refresh_unauthorized" | "cron_unauthorized";
+  id:
+    | "home"
+    | "sources"
+    | "ingestion"
+    | "ingestion_markdown"
+    | "market"
+    | "market_asset"
+    | "market_asset_markdown"
+    | "refresh_unauthorized"
+    | "cron_unauthorized";
   method: "GET" | "POST";
   path: string;
   expectedStatus: number;
@@ -94,6 +103,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedContentType: "text/markdown",
     bodyIncludes: "# Ingestion Status",
   },
+  {
+    id: "market",
+    method: "GET",
+    path: "/api/market",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"assets\"",
+  },
   { id: "refresh_unauthorized", method: "POST", path: "/api/refresh", expectedStatus: 401 },
   { id: "cron_unauthorized", method: "GET", path: "/api/cron/refresh", expectedStatus: 401 },
 ];
@@ -154,6 +171,21 @@ function parseJson(text: string): unknown {
   } catch {
     return null;
   }
+}
+
+function firstMarketAssetKey(value: unknown): string | null {
+  const root = asRecord(value);
+  const assets = root?.assets;
+  if (!Array.isArray(assets)) {
+    return null;
+  }
+  for (const asset of assets) {
+    const key = stringProp(asRecord(asset), "assetKey");
+    if (key) {
+      return key;
+    }
+  }
+  return null;
 }
 
 async function fetchWithTimeout(
@@ -228,6 +260,66 @@ async function probeEndpointWithRetry(
     result = await probeEndpoint(baseUrl, endpoint, timeoutMs, fetcher);
   }
   return result;
+}
+
+function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown", path: string): InternalEndpoint {
+  return {
+    id,
+    method: "GET",
+    path,
+    expectedStatus: 200,
+    status: null,
+    ok: false,
+    durationMs: 0,
+    errorMessage: "No assetKey was available in /api/market response.",
+  };
+}
+
+async function probeMarketAssetEndpoints(
+  baseUrl: string,
+  marketEndpoint: InternalEndpoint | undefined,
+  timeoutMs: number,
+  fetcher: FetchLike,
+  retryCount: number,
+  retryDelayMs: number,
+): Promise<InternalEndpoint[]> {
+  const assetKey = marketEndpoint?.body ? firstMarketAssetKey(parseJson(marketEndpoint.body)) : null;
+  if (!assetKey) {
+    return [
+      missingMarketAssetEndpoint("market_asset", "/api/market/{assetKey}"),
+      missingMarketAssetEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown"),
+    ];
+  }
+
+  const encodedAssetKey = encodeURIComponent(assetKey);
+  const probes: EndpointProbe[] = [
+    {
+      id: "market_asset",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}`,
+      expectedStatus: 200,
+      expectedContentType: "application/json",
+      bodyIncludes: "\"asset\"",
+    },
+    {
+      id: "market_asset_markdown",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}?format=markdown`,
+      expectedStatus: 200,
+      expectedContentType: "text/markdown",
+      bodyIncludes: "# Asset Research:",
+    },
+  ];
+  return Promise.all(
+    probes.map((endpoint) => probeEndpointWithRetry(
+      baseUrl,
+      endpoint,
+      timeoutMs,
+      fetcher,
+      retryCount,
+      retryDelayMs,
+    )),
+  );
 }
 
 function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence | null {
@@ -332,11 +424,21 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
       options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
     )),
   );
-  const ingestionEndpoint = endpoints.find((endpoint) => endpoint.id === "ingestion");
+  const marketEndpoint = endpoints.find((endpoint) => endpoint.id === "market");
+  const marketAssetEndpoints = await probeMarketAssetEndpoints(
+    baseUrl,
+    marketEndpoint,
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    fetcher,
+    options.retryCount ?? DEFAULT_RETRY_COUNT,
+    options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+  );
+  const allEndpoints = [...endpoints, ...marketAssetEndpoints];
+  const ingestionEndpoint = allEndpoints.find((endpoint) => endpoint.id === "ingestion");
   const ingestion = ingestionEndpoint?.body ? extractIngestionEvidence(parseJson(ingestionEndpoint.body)) : null;
-  const endpointOk = endpoints.every((endpoint) => endpoint.ok);
+  const endpointOk = allEndpoints.every((endpoint) => endpoint.ok);
   const blockers = phase1Blockers(ingestion);
-  const publicEndpoints = endpoints.map(toPublicEndpoint);
+  const publicEndpoints = allEndpoints.map(toPublicEndpoint);
 
   return {
     generatedAt: options.generatedAt ?? new Date().toISOString(),

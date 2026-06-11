@@ -15,11 +15,47 @@ function textResponse(value: string, status = 200): Response {
   });
 }
 
+function marketSmokeResponse(url: URL, method: string): Response | null {
+  if (method !== "GET") {
+    return null;
+  }
+  if (url.pathname === "/api/market") {
+    return jsonResponse({
+      assets: [
+        {
+          assetKey: "poe2scout:divine",
+          assetName: "Divine Orb",
+        },
+      ],
+    });
+  }
+  if (decodeURIComponent(url.pathname) === "/api/market/poe2scout:divine") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Asset Research: Divine Orb\n\n## Source Comparison\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    return jsonResponse({
+      ok: true,
+      asset: {
+        assetKey: "poe2scout:divine",
+        assetName: "Divine Orb",
+      },
+    });
+  }
+  return null;
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const marketResponse = marketSmokeResponse(url, method);
+      if (marketResponse) {
+        return marketResponse;
+      }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
       }
@@ -100,6 +136,24 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market")).toMatchObject({
+      path: "/api/market",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_markdown")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
     expect(report.phase1Blockers).toEqual(expect.arrayContaining([
       "DATABASE_URL",
       "remote sync not_configured",
@@ -108,12 +162,17 @@ describe("production deployment smoke", () => {
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
 
   it("fails when protected refresh endpoints are accidentally public", async () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const marketResponse = marketSmokeResponse(url, method);
+      if (marketResponse) {
+        return marketResponse;
+      }
       if (url.pathname === "/api/refresh" && method === "POST") {
         return jsonResponse({ ok: true }, 200);
       }
@@ -161,6 +220,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const marketResponse = marketSmokeResponse(url, method);
+      if (marketResponse) {
+        return marketResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
           return new Response("# Ingestion Status\n", {
@@ -208,6 +271,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const marketResponse = marketSmokeResponse(url, method);
+      if (marketResponse) {
+        return marketResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "markdown") {
         return textResponse("<html>not the report</html>", 200);
       }
@@ -239,6 +306,55 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: false,
       contentType: "text/plain",
+    });
+  });
+
+  it("fails when the market browser cannot provide an asset for detail smoke checks", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/market" && method === "GET") {
+        return jsonResponse({ assets: [] });
+      }
+      if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "markdown") {
+          return new Response("# Ingestion Status\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          });
+        }
+        return jsonResponse({
+          cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      if (url.pathname === "/api/refresh" && method === "POST") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      if (url.pathname === "/api/cron/refresh" && method === "GET") {
+        return jsonResponse({ ok: false }, 401);
+      }
+      return textResponse("ok");
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
     });
   });
 });
