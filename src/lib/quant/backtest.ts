@@ -263,6 +263,7 @@ export function runQuantSignalBacktest(options: {
   horizonHours?: number;
   top?: number;
   category?: string;
+  family?: QuantSignalFamily;
   label?: QuantSignalLabel;
   maxWindows?: number;
 } = {}): QuantSignalBacktestReport {
@@ -285,12 +286,17 @@ export function runQuantSignalBacktest(options: {
     }
     const closeState = states[closeIndex];
     evaluatedWindows += 1;
+    const requestedTop = options.top ?? 80;
     const report = buildQuantSignalReport(openState, {
-      top: options.top ?? 80,
+      top: options.family ? requestedTop * QUANT_SIGNAL_FAMILIES.length : requestedTop,
       category: options.category,
       label: options.label,
     });
-    const currentSignalIds = new Set(report.signals.map((signal) => signal.id));
+    const signals = options.family
+      ? report.signals.filter((signal) => signal.family === options.family)
+      : report.signals.slice(0, requestedTop);
+    const selectedSignals = signals.slice(0, requestedTop);
+    const currentSignalIds = new Set(selectedSignals.map((signal) => signal.id));
     if (previousSignalIds.size > 0 && currentSignalIds.size > 0) {
       const newSignals = [...currentSignalIds].filter((id) => !previousSignalIds.has(id)).length;
       turnoverSamples.push(newSignals / currentSignalIds.size);
@@ -301,7 +307,7 @@ export function runQuantSignalBacktest(options: {
     const closeAssets = summarizeMarketAssets(closeState);
     const windowTrades: QuantSignalBacktestTrade[] = [];
 
-    for (const signal of report.signals) {
+    for (const signal of selectedSignals) {
       const openAsset = fallbackAsset(openAssets, signal);
       const closeAsset = fallbackAsset(closeAssets, signal);
       if (!openAsset || !closeAsset || openAsset.priceEx <= 0 || closeAsset.priceEx <= 0) {

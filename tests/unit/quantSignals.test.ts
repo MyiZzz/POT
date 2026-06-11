@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
+import { GET as quantApiGET } from "@/app/api/quant/route";
 import { GET as quantBacktestApiGET } from "@/app/api/quant/backtest/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildQuantBacktestStatesFromMarketState, runQuantSignalBacktest } from "@/lib/quant/backtest";
@@ -12,6 +13,7 @@ import {
   type QuantSignalFamily,
   type QuantSignalLabel,
 } from "@/lib/quant/signals";
+import { filterQuantSignalReport, parseQuantSignalFamily, parseQuantSignalFilters } from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
 
 describe("quant signal report", () => {
@@ -58,6 +60,45 @@ describe("quant signal report", () => {
     expect(parseQuantSignalLabel("avoid-distribution-risk")).toBe("Avoid / Distribution Risk");
     expect(parseQuantSignalLabel("experimental")).toBe("Experimental");
     expect(parseQuantSignalLabel("unknown")).toBeUndefined();
+  });
+
+  it("parses quant view filters from URL aliases", () => {
+    expect(parseQuantSignalFamily("Trend Momentum")).toBe("trend_momentum");
+    expect(parseQuantSignalFamily("volatility-breakout")).toBe("volatility_breakout");
+    expect(parseQuantSignalFamily("unknown")).toBeUndefined();
+
+    const filters = parseQuantSignalFilters({
+      category: ["currency"],
+      family: "mean-reversion",
+      label: "avoid",
+      top: "999",
+    });
+
+    expect(filters).toEqual({
+      category: "currency",
+      family: "mean_reversion",
+      label: "Avoid / Distribution Risk",
+      top: 300,
+    });
+  });
+
+  it("filters quant signal reports by category, family, and label", () => {
+    const sourceReport = buildQuantSignalReport(fixtureMarketState, { top: 300 });
+    const target = sourceReport.signals.find((signal) => signal.label === "Watch") ?? sourceReport.signals[0];
+    const filtered = filterQuantSignalReport(sourceReport, {
+      category: target.category,
+      family: target.family,
+      label: target.label,
+      top: 25,
+    });
+
+    expect(filtered.signals.length).toBeGreaterThan(0);
+    expect(filtered.signals.length).toBeLessThanOrEqual(25);
+    expect(filtered.signals.every((signal) => signal.category === target.category)).toBe(true);
+    expect(filtered.signals.every((signal) => signal.family === target.family)).toBe(true);
+    expect(filtered.signals.every((signal) => signal.label === target.label)).toBe(true);
+    expect(filtered.byFamily[target.family]).toBe(filtered.signals.length);
+    expect(filtered.byLabel[target.label]).toBe(filtered.signals.length);
   });
 
   it("keeps family representatives in small top slices", () => {
@@ -228,6 +269,30 @@ describe("quant signal report", () => {
     expect(report.byLabel.Experimental.count).toBe(0);
   });
 
+  it("filters quant backtests by family for research drilldowns", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: 20,
+      family: "trend_momentum",
+    });
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => trade.family === "trend_momentum")).toBe(true);
+    expect(report.byFamily.trend_momentum.count).toBe(report.trades.length);
+    expect(report.byFamily.mean_reversion.count).toBe(0);
+    expect(report.byFamily.volume_expansion.count).toBe(0);
+  });
+
+  it("accepts quant signal filters through the API route", async () => {
+    const response = await quantApiGET(new NextRequest("https://pot.test/api/quant?family=trend_momentum&top=12"));
+    const report = await response.json();
+
+    expect(report.signals.length).toBeGreaterThan(0);
+    expect(report.signals.length).toBeLessThanOrEqual(12);
+    expect(report.signals.every((signal: { family: string }) => signal.family === "trend_momentum")).toBe(true);
+    expect(report.byFamily.trend_momentum).toBe(report.signals.length);
+  });
+
   it("accepts quant backtest label filters through the API route", async () => {
     const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10&maxWindows=2"));
     const report = await response.json();
@@ -236,6 +301,15 @@ describe("quant signal report", () => {
     expect(report.trades.every((trade: { label: string }) => trade.label === "Accumulate Candidate")).toBe(true);
     expect(report.byLabel["Accumulate Candidate"].count).toBe(report.trades.length);
     expect(report.byLabel.Watch.count).toBe(0);
+  });
+
+  it("accepts quant backtest family filters through the API route", async () => {
+    const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=10&maxWindows=2"));
+    const report = await response.json();
+
+    expect(report.trades.every((trade: { family: string }) => trade.family === "trend_momentum")).toBe(true);
+    expect(report.byFamily.mean_reversion.count).toBe(0);
+    expect(report.byFamily.volume_expansion.count).toBe(0);
   });
 
   it("renders quant backtests as markdown and csv", () => {

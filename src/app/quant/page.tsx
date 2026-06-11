@@ -3,19 +3,82 @@ import { Activity, BarChart3, Gauge, TrendingUp } from "lucide-react";
 import { AppChrome } from "@/components/AppChrome";
 import { PriceChart } from "@/components/PriceChart";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { buildQuantSignalReport } from "@/lib/quant/signals";
+import { buildQuantSignalReport, QUANT_SIGNAL_FAMILIES, QUANT_SIGNAL_LABELS } from "@/lib/quant/signals";
+import {
+  filterQuantSignalReport,
+  MAX_QUANT_VIEW_SOURCE_SIGNALS,
+  parseQuantSignalFilters,
+  quantSignalCategoryCounts,
+  quantSignalFilterSummary,
+  quantSignalLabelParam,
+  type QuantSignalFilterState,
+} from "@/lib/quant/view";
 import { loadMarketState } from "@/lib/storage";
 import { assetNameLabel, localeHref, resolveLocale } from "@/lib/i18n";
 import { percent, score } from "@/lib/market/currencyUnits";
 
+function quantFilterHref(
+  locale: "en" | "zh-Hant",
+  current: QuantSignalFilterState,
+  patch: Partial<{
+    category: QuantSignalFilterState["category"] | null;
+    family: QuantSignalFilterState["family"] | null;
+    label: QuantSignalFilterState["label"] | null;
+  }>,
+): string {
+  const patchValue = <K extends "category" | "family" | "label">(key: K): QuantSignalFilterState[K] => (
+    Object.prototype.hasOwnProperty.call(patch, key)
+      ? (patch[key] ?? undefined) as QuantSignalFilterState[K]
+      : current[key]
+  );
+  const next: Pick<QuantSignalFilterState, "category" | "family" | "label"> = {
+    category: patchValue("category"),
+    family: patchValue("family"),
+    label: patchValue("label"),
+  };
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (next.category) {
+    params.set("category", next.category);
+  }
+  if (next.family) {
+    params.set("family", next.family);
+  }
+  if (next.label) {
+    params.set("label", quantSignalLabelParam(next.label));
+  }
+  const query = params.toString();
+  return query ? `/quant?${query}` : "/quant";
+}
+
 export default async function QuantPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
+  const filters = parseQuantSignalFilters(params);
   const state = await loadMarketState(true);
-  const report = buildQuantSignalReport(state, { top: 120 });
-  const backtest = runQuantSignalBacktest({ state, top: 80, horizonHours: 1, maxWindows: 12 });
+  const sourceReport = buildQuantSignalReport(state, { top: MAX_QUANT_VIEW_SOURCE_SIGNALS });
+  const report = filterQuantSignalReport(sourceReport, filters);
+  const optionFilterTop = { ...filters, top: MAX_QUANT_VIEW_SOURCE_SIGNALS };
+  const labelOptionReport = filterQuantSignalReport(sourceReport, { ...optionFilterTop, label: undefined });
+  const familyOptionReport = filterQuantSignalReport(sourceReport, { ...optionFilterTop, family: undefined });
+  const categoryOptionReport = filterQuantSignalReport(sourceReport, { ...optionFilterTop, category: undefined });
+  const backtest = runQuantSignalBacktest({
+    state,
+    top: 80,
+    horizonHours: 1,
+    maxWindows: 12,
+    category: filters.category,
+    family: filters.family,
+    label: filters.label,
+  });
   const accumulateCount = report.byLabel["Accumulate Candidate"];
   const avoidCount = report.byLabel["Avoid / Distribution Risk"];
+  const activeFamilyCount = Object.values(report.byFamily).filter((count) => count > 0).length;
+  const categoryCounts = quantSignalCategoryCounts(categoryOptionReport.signals).slice(0, 12);
+  const hasFilters = Boolean(filters.category || filters.family || filters.label);
+  const filterSummary = quantSignalFilterSummary(filters);
 
   return (
     <AppChrome locale={locale} active="quant" league={state.league} updatedAt={report.generatedAt}>
@@ -23,6 +86,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
         <div>
           <p className="eyebrow">Quant signals</p>
           <h1>Quant</h1>
+          <p className="panelSubtle">{filterSummary}</p>
         </div>
         <Link className="textLink" href={localeHref("/market", locale)}>Market</Link>
       </header>
@@ -42,11 +106,63 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="metric">
           <BarChart3 aria-hidden />
-          <span><strong>{Object.keys(report.byFamily).length}</strong><small>families</small></span>
+          <span><strong>{activeFamilyCount}</strong><small>active families</small></span>
         </div>
         <div className="metric">
           <Activity aria-hidden />
           <span><strong>{state.league}</strong><small>league</small></span>
+        </div>
+      </section>
+
+      <section className="panel quantFilterPanel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Research filters</p>
+            <h2>{filterSummary}</h2>
+          </div>
+          {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          <Link className={!filters.label ? "active" : undefined} href={localeHref(quantFilterHref(locale, filters, { label: null }), locale)}>
+            All labels <small>{labelOptionReport.signals.length}</small>
+          </Link>
+          {QUANT_SIGNAL_LABELS.map((label) => (
+            <Link
+              className={filters.label === label ? "active" : undefined}
+              href={localeHref(quantFilterHref(locale, filters, { label }), locale)}
+              key={label}
+            >
+              {label} <small>{labelOptionReport.byLabel[label]}</small>
+            </Link>
+          ))}
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          <Link className={!filters.family ? "active" : undefined} href={localeHref(quantFilterHref(locale, filters, { family: null }), locale)}>
+            All families <small>{familyOptionReport.signals.length}</small>
+          </Link>
+          {QUANT_SIGNAL_FAMILIES.map((family) => (
+            <Link
+              className={filters.family === family ? "active" : undefined}
+              href={localeHref(quantFilterHref(locale, filters, { family }), locale)}
+              key={family}
+            >
+              {family} <small>{familyOptionReport.byFamily[family]}</small>
+            </Link>
+          ))}
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          <Link className={!filters.category ? "active" : undefined} href={localeHref(quantFilterHref(locale, filters, { category: null }), locale)}>
+            All categories <small>{categoryOptionReport.signals.length}</small>
+          </Link>
+          {categoryCounts.map(([category, count]) => (
+            <Link
+              className={filters.category === category ? "active" : undefined}
+              href={localeHref(quantFilterHref(locale, filters, { category }), locale)}
+              key={category}
+            >
+              {category} <small>{count}</small>
+            </Link>
+          ))}
         </div>
       </section>
 
@@ -100,6 +216,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
             <div>
               <p className="eyebrow">Signal replay</p>
               <h2>Historical behavior</h2>
+              <p className="panelSubtle">T+{backtest.horizonHours}h, {backtest.windowCount} windows, {backtest.signalsEvaluated} evaluated signals</p>
             </div>
           </div>
           <div className="kpiGrid wide">
@@ -145,8 +262,9 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
         <div className="panelHeader">
           <div>
             <p className="eyebrow">Explainable signals</p>
-            <h2>Watch / Accumulate / Avoid</h2>
+            <h2>{filterSummary}</h2>
           </div>
+          {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
         </div>
         <div className="tableWrap marketTable">
           <table>
