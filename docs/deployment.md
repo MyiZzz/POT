@@ -80,6 +80,7 @@ Use `npm run cli -- phase verify --production-url https://pot.vercel.app --inclu
 Add `--refresh-cache` when a checkpoint must first update the active file/Blob cache before auditing it. This mode writes the active market cache but still does not write Postgres rows.
 Phase verification also includes a bounded backfill preview over the latest UTC day boundary window. The preview proves cached history can reconstruct hourly market snapshots and does not write Postgres rows.
 The verifier also records POE2Scout market scope coverage: required category coverage, observed category counts, exchange pairs, item history rows, daily stats, and raw samples. Missing baseline categories are warnings when broad market evidence still exists; missing exchange/history/daily/raw evidence is blocked.
+Asset metadata coverage is verified separately from row counts: canonical IDs, source IDs, display/normalized names, categories, metadata JSON, icon URLs, and first/last seen timestamps are recorded before Phase 1 checkpoints.
 
 Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 

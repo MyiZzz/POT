@@ -36,6 +36,7 @@ export type Phase1VerificationReport = {
   cacheRefresh?: Phase1CacheRefreshEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
+  assetCoverage?: Phase1AssetCoverageEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -82,6 +83,21 @@ export type Phase1MarketScopeEvidence = {
   rawSamples: number;
 };
 
+export type Phase1AssetCoverageEvidence = {
+  totalAssetRows: number;
+  uniqueCanonicalAssetIds: number;
+  sourceIds: string[];
+  sourceAssetIdRows: number;
+  displayNameRows: number;
+  normalizedNameRows: number;
+  categoryRows: number;
+  subcategoryRows: number;
+  iconUrlRows: number;
+  metadataRows: number;
+  firstSeenRows: number;
+  lastSeenRows: number;
+};
+
 export type Phase1VerificationInput = {
   generatedAt: string;
   sourceHealth: SourceHealth[];
@@ -91,6 +107,7 @@ export type Phase1VerificationInput = {
   cacheRefresh?: Phase1CacheRefreshEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
+  assetCoverage?: Phase1AssetCoverageEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -271,6 +288,65 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
         : scope.missingRequiredCategories.length
           ? [`Inspect missing POE2Scout categories: ${scope.missingRequiredCategories.join(", ")}.`]
           : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout category or history coverage."],
+    }),
+  ];
+}
+
+function percent(numerator: number, denominator: number): number {
+  if (denominator <= 0) {
+    return 0;
+  }
+  return Math.round((numerator / denominator) * 100);
+}
+
+function assetCoverageCheck(coverage?: Phase1AssetCoverageEvidence): Phase1VerificationCheck[] {
+  if (!coverage) {
+    return [];
+  }
+  const total = coverage.totalAssetRows;
+  const identityComplete =
+    total > 0 &&
+    coverage.uniqueCanonicalAssetIds === total &&
+    coverage.sourceAssetIdRows === total &&
+    coverage.displayNameRows === total &&
+    coverage.normalizedNameRows === total &&
+    coverage.categoryRows === total &&
+    coverage.metadataRows === total &&
+    coverage.firstSeenRows === total &&
+    coverage.lastSeenRows === total;
+  const iconPercent = percent(coverage.iconUrlRows, total);
+  const subcategoryPercent = percent(coverage.subcategoryRows, total);
+  const richMetadataComplete = iconPercent >= 90 && subcategoryPercent >= 75;
+  const status: Phase1VerificationStatus = !identityComplete ? "blocked" : richMetadataComplete ? "pass" : "warning";
+
+  return [
+    check(status, {
+      id: "asset_metadata_coverage",
+      label: "Asset metadata coverage",
+      summary: status === "pass"
+        ? "Asset rows include canonical identity, source identity, icon, metadata, and first/last seen evidence."
+        : status === "warning"
+          ? "Asset identity and metadata are present, but rich icon or subcategory coverage is below target."
+          : "Asset identity or metadata coverage is incomplete.",
+      evidence: [
+        `asset rows: ${total}`,
+        `unique canonical asset ids: ${coverage.uniqueCanonicalAssetIds}`,
+        `source ids: ${coverage.sourceIds.join(", ") || "none"}`,
+        `source asset ids: ${coverage.sourceAssetIdRows}/${total}`,
+        `display names: ${coverage.displayNameRows}/${total}`,
+        `normalized names: ${coverage.normalizedNameRows}/${total}`,
+        `categories: ${coverage.categoryRows}/${total}`,
+        `subcategories: ${coverage.subcategoryRows}/${total} (${subcategoryPercent}%)`,
+        `icon urls: ${coverage.iconUrlRows}/${total} (${iconPercent}%)`,
+        `metadata rows: ${coverage.metadataRows}/${total}`,
+        `first seen rows: ${coverage.firstSeenRows}/${total}`,
+        `last seen rows: ${coverage.lastSeenRows}/${total}`,
+      ],
+      actionItems: status === "pass"
+        ? []
+        : identityComplete
+          ? ["Inspect source adapters that do not provide icon URLs or subcategories and decide whether fallback metadata is acceptable."]
+          : ["Fix asset row normalization so every persisted asset has canonical identity, source identity, category, metadata, and first/last seen timestamps."],
     }),
   ];
 }
@@ -587,6 +663,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
+    ...assetCoverageCheck(input.assetCoverage),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
@@ -618,6 +695,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     cacheRefresh: input.cacheRefresh,
     backfillPreview: input.backfillPreview,
     marketScope: input.marketScope,
+    assetCoverage: input.assetCoverage,
     audit: input.audit,
     cacheFreshness,
     cron,

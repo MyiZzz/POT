@@ -7,6 +7,7 @@ import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
   applyMigrations,
+  assetRowsFromMarketState,
   auditMarketState,
   auditMarketStateTargets,
   buildHistoryBackfillFromState,
@@ -36,6 +37,7 @@ import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/
 import {
   buildPhase1VerificationReport,
   phase1VerificationMarkdown,
+  type Phase1AssetCoverageEvidence,
   type Phase1BackfillPreviewEvidence,
   type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
@@ -686,6 +688,25 @@ function buildPhaseMarketScopeEvidence(
   };
 }
 
+function buildPhaseAssetCoverageEvidence(state: Awaited<ReturnType<typeof loadMarketState>>): Phase1AssetCoverageEvidence {
+  const rows = assetRowsFromMarketState(state);
+  const metadataRows = rows.filter((row) => row.metadata && Object.keys(row.metadata).length > 0).length;
+  return {
+    totalAssetRows: rows.length,
+    uniqueCanonicalAssetIds: new Set(rows.map((row) => row.canonicalAssetId)).size,
+    sourceIds: [...new Set(rows.map((row) => row.sourceId))].sort(),
+    sourceAssetIdRows: rows.filter((row) => Boolean(row.sourceAssetId)).length,
+    displayNameRows: rows.filter((row) => Boolean(row.displayName)).length,
+    normalizedNameRows: rows.filter((row) => Boolean(row.normalizedName)).length,
+    categoryRows: rows.filter((row) => Boolean(row.category)).length,
+    subcategoryRows: rows.filter((row) => Boolean(row.subcategory)).length,
+    iconUrlRows: rows.filter((row) => Boolean(row.iconUrl)).length,
+    metadataRows,
+    firstSeenRows: rows.filter((row) => Boolean(row.firstSeenAt)).length,
+    lastSeenRows: rows.filter((row) => Boolean(row.lastSeenAt)).length,
+  };
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -989,6 +1010,7 @@ async function run(): Promise<void> {
           : undefined,
         backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
         marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
+        assetCoverage: buildPhaseAssetCoverageEvidence(cachedState),
         audit,
         cron: buildCronReadiness(remoteDatabase),
         productionSmoke: productionUrl

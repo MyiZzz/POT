@@ -450,6 +450,156 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("data refresh --dry-run");
   });
 
+  it("records asset metadata coverage evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      assetCoverage: {
+        totalAssetRows: 10,
+        uniqueCanonicalAssetIds: 10,
+        sourceIds: ["poe2scout", "poe_ninja"],
+        sourceAssetIdRows: 10,
+        displayNameRows: 10,
+        normalizedNameRows: 10,
+        categoryRows: 10,
+        subcategoryRows: 8,
+        iconUrlRows: 10,
+        metadataRows: 10,
+        firstSeenRows: 10,
+        lastSeenRows: 10,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "asset_metadata_coverage");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("asset rows: 10");
+    expect(check?.evidence).toContain("source ids: poe2scout, poe_ninja");
+    expect(check?.evidence).toContain("icon urls: 10/10 (100%)");
+    expect(check?.evidence).toContain("metadata rows: 10/10");
+    expect(report.assetCoverage?.uniqueCanonicalAssetIds).toBe(10);
+    expect(phase1VerificationMarkdown(report)).toContain("## Asset metadata coverage");
+  });
+
+  it("warns when asset identity is complete but rich metadata coverage is low", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      assetCoverage: {
+        totalAssetRows: 10,
+        uniqueCanonicalAssetIds: 10,
+        sourceIds: ["poe2scout"],
+        sourceAssetIdRows: 10,
+        displayNameRows: 10,
+        normalizedNameRows: 10,
+        categoryRows: 10,
+        subcategoryRows: 4,
+        iconUrlRows: 8,
+        metadataRows: 10,
+        firstSeenRows: 10,
+        lastSeenRows: 10,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "asset_metadata_coverage");
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("icon urls: 8/10 (80%)");
+    expect(check?.evidence).toContain("subcategories: 4/10 (40%)");
+    expect(check?.actionItems.join(" ")).toContain("fallback metadata");
+  });
+
+  it("blocks when asset identity or metadata coverage is incomplete", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      assetCoverage: {
+        totalAssetRows: 10,
+        uniqueCanonicalAssetIds: 9,
+        sourceIds: ["poe2scout"],
+        sourceAssetIdRows: 10,
+        displayNameRows: 10,
+        normalizedNameRows: 9,
+        categoryRows: 10,
+        subcategoryRows: 8,
+        iconUrlRows: 10,
+        metadataRows: 9,
+        firstSeenRows: 10,
+        lastSeenRows: 10,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "asset_metadata_coverage");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("unique canonical asset ids: 9");
+    expect(check?.evidence).toContain("metadata rows: 9/10");
+    expect(check?.actionItems.join(" ")).toContain("asset row normalization");
+  });
+
   it("blocks when migration dry-run SQL no longer creates the required warehouse schema", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
