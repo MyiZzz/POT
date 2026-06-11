@@ -7,6 +7,8 @@ export type ProductionSmokeEndpoint = {
     | "ingestion"
     | "ingestion_markdown"
     | "market"
+    | "strategy_benchmark_markdown"
+    | "strategy_benchmark_csv"
     | "market_asset"
     | "market_asset_markdown"
     | "refresh_unauthorized"
@@ -110,6 +112,22 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "application/json",
     bodyIncludes: "\"assets\"",
+  },
+  {
+    id: "strategy_benchmark_markdown",
+    method: "GET",
+    path: "/api/strategies/benchmark?format=markdown&backtest=false&top=50",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Strategy Benchmark",
+  },
+  {
+    id: "strategy_benchmark_csv",
+    method: "GET",
+    path: "/api/strategies/benchmark?format=csv&backtest=false&top=50",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "promotion_gate_failures",
   },
   { id: "refresh_unauthorized", method: "POST", path: "/api/refresh", expectedStatus: 401 },
   { id: "cron_unauthorized", method: "GET", path: "/api/cron/refresh", expectedStatus: 401 },

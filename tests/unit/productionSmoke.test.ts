@@ -47,6 +47,25 @@ function marketSmokeResponse(url: URL, method: string): Response | null {
   return null;
 }
 
+function benchmarkSmokeResponse(url: URL, method: string): Response | null {
+  if (url.pathname !== "/api/strategies/benchmark" || method !== "GET") {
+    return null;
+  }
+  if (url.searchParams.get("format") === "markdown") {
+    return new Response("# Strategy Benchmark\n\n## Research Notes\n", {
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8" },
+    });
+  }
+  if (url.searchParams.get("format") === "csv") {
+    return new Response("type,label,promotion_gate_failures\ntriangular,baseline,\n", {
+      status: 200,
+      headers: { "content-type": "text/csv; charset=utf-8" },
+    });
+  }
+  return null;
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
@@ -55,6 +74,10 @@ describe("production deployment smoke", () => {
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
+      }
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
       }
       if (url.pathname === "/" && method === "GET") {
         return textResponse("<html>POT</html>");
@@ -154,6 +177,18 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark_markdown")).toMatchObject({
+      path: "/api/strategies/benchmark?format=markdown&backtest=false&top=50",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark_csv")).toMatchObject({
+      path: "/api/strategies/benchmark?format=csv&backtest=false&top=50",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.phase1Blockers).toEqual(expect.arrayContaining([
       "DATABASE_URL",
       "remote sync not_configured",
@@ -161,6 +196,7 @@ describe("production deployment smoke", () => {
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
   });
 
@@ -171,6 +207,10 @@ describe("production deployment smoke", () => {
       const marketResponse = marketSmokeResponse(url, method);
       if (marketResponse) {
         return marketResponse;
+      }
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
       }
       if (url.pathname === "/api/refresh" && method === "POST") {
         return jsonResponse({ ok: true }, 200);
@@ -223,6 +263,10 @@ describe("production deployment smoke", () => {
       if (marketResponse) {
         return marketResponse;
       }
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET") {
         if (url.searchParams.get("format") === "markdown") {
           return new Response("# Ingestion Status\n", {
@@ -274,6 +318,10 @@ describe("production deployment smoke", () => {
       if (marketResponse) {
         return marketResponse;
       }
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
+      }
       if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "markdown") {
         return textResponse("<html>not the report</html>", 200);
       }
@@ -312,6 +360,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const benchmarkResponse = benchmarkSmokeResponse(url, method);
+      if (benchmarkResponse) {
+        return benchmarkResponse;
+      }
       if (url.pathname === "/api/market" && method === "GET") {
         return jsonResponse({ assets: [] });
       }

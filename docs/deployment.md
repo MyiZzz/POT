@@ -61,7 +61,7 @@ After each production deployment, run a read-only deployment smoke check:
 npm run cli -- deploy smoke --url https://pot.vercel.app --format markdown
 ```
 
-The smoke check verifies `/`, `/api/sources`, `/api/ingestion`, and `/api/ingestion?format=markdown` return 200; the Markdown probe must return `text/markdown` and include the `# Ingestion Status` report marker. It also verifies unauthenticated `/api/refresh` and `/api/cron/refresh` return 401. Use `--strict` to fail the command on smoke failures. Use `--require-phase-ready` only after `DATABASE_URL`, migrations, sync audit, and scheduler requirements are expected to be complete.
+The smoke check verifies `/`, `/api/sources`, `/api/ingestion`, `/api/ingestion?format=markdown`, `/api/market`, per-asset market JSON/Markdown, and `/api/strategies/benchmark` Markdown/CSV report exports return expected statuses and content types. The Markdown probes must return `text/markdown` and include their report markers. It also verifies unauthenticated `/api/refresh` and `/api/cron/refresh` return 401. Use `--strict` to fail the command on smoke failures. Use `--require-phase-ready` only after `DATABASE_URL`, migrations, sync audit, and scheduler requirements are expected to be complete.
 The smoke probe retries transient endpoint failures once before marking the deployment failed, which reduces false negatives from serverless cold starts or proxy blips without masking persistent failures.
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 

@@ -357,6 +357,24 @@ describe("dry-run strategy scanner", () => {
     expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
   });
 
+  it("renders strategy benchmark API evidence as markdown and csv", async () => {
+    const markdownResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=markdown&top=50&minPersistenceWindows=1"));
+    const csvResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=csv&top=50&minPersistenceWindows=1"));
+    const markdown = await markdownResponse.text();
+    const csv = await csvResponse.text();
+
+    expect(markdownResponse.status).toBe(200);
+    expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
+    expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-benchmark.md");
+    expect(markdown).toContain("# Strategy Benchmark");
+    expect(markdown).toContain("## Research Notes");
+    expect(csvResponse.status).toBe(200);
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("strategy-benchmark.csv");
+    expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
+    expect(csv).toContain("quadrilateral");
+  });
+
   it("looks up benchmark family evidence for strategy detail panels", () => {
     const report = buildStrategyBenchmarkEvidence(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
     const family = strategyBenchmarkFamily(report, "quadrilateral");

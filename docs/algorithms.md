@@ -64,7 +64,7 @@ Graph-route playbooks now size each route into whole visible units, floor each e
 
 ## Strategy Benchmarking
 
-`npm run cli -- benchmark strategies` compares the current candidate set across strategy families.
+`npm run cli -- benchmark strategies` compares the current candidate set across strategy families. The read-only `/api/strategies/benchmark` endpoint exposes the same report as JSON by default, Markdown with `format=markdown` or `format=md`, and CSV with `format=csv`.
 
 The benchmark keeps baseline families and experimental families separate:
 
