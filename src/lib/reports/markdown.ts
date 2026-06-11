@@ -162,6 +162,8 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
       score(family.averageLiquidityScore),
       percent(family.averageFillProbability),
       percent(family.falsePositiveProxy),
+      family.promotionGate.failures.join("; ") || "none",
+      family.drawdownEvidence.status,
       family.recommendation,
     ].join(" | "),
   );
@@ -173,12 +175,14 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
     `- baseline: ${report.benchmarkBaseline}`,
     `- total candidates: ${report.totalCandidates}`,
     "",
-    "| type | label | candidates | median ROI | max ROI | avg wear | liquidity | fill | false-positive proxy | recommendation |",
-    "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+    "| type | label | candidates | median ROI | max ROI | avg wear | liquidity | fill | false-positive proxy | gate failures | drawdown | recommendation |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
     ...rows.map((row) => `| ${row} |`),
     "",
     "## Research Notes",
-    ...report.families.map((family) => `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis}`),
+    ...report.families.map((family) =>
+      `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis} Expected edge: ${family.expectedEdge} Liquidity: ${family.liquidityProfile} Fill: ${family.fillRiskProfile} Drawdown: ${family.drawdownEvidence.reason}`,
+    ),
     "",
     ...report.notes.map((note) => `- ${note}`),
   ].join("\n");

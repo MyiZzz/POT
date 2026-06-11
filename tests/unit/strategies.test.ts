@@ -287,6 +287,13 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.candidateCount).toBeGreaterThan(0);
     expect(byType.quadrilateral.averageTotalWearEx).toBeGreaterThan(0);
     expect(byType.quadrilateral.recommendation).not.toBe("promote");
+    expect(byType.quadrilateral.expectedEdge).toContain("fourth exchange leg");
+    expect(byType.quadrilateral.liquidityProfile).toContain("liquidity");
+    expect(byType.quadrilateral.fillRiskProfile).toContain("fill risk");
+    expect(byType.quadrilateral.drawdownEvidence.status).toBe("required_not_run");
+    expect(byType.quadrilateral.promotionGate.minimumAverageLiquidityScore).toBe(60);
+    expect(byType.quadrilateral.promotionGate.baselineMedianNetRoi).toBe(byType.triangular.netRoiMedian);
+    expect(Array.isArray(byType.quadrilateral.promotionGate.failures)).toBe(true);
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
 
@@ -298,8 +305,13 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Strategy Benchmark");
     expect(markdown).toContain("quadrilateral");
     expect(markdown).toContain("avg wear");
+    expect(markdown).toContain("gate failures");
+    expect(markdown).toContain("Expected edge:");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
+    expect(csv.split("\n")[0]).toContain("expected_edge");
+    expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
+    expect(csv.split("\n")[0]).toContain("drawdown_status");
     expect(csv).toContain("multi_hop");
   });
 

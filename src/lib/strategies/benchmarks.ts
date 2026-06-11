@@ -2,10 +2,31 @@ import { round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
 import type { MarketState, ScanOptions, Strategy, StrategyType } from "@/lib/types";
 
+export type StrategyBenchmarkPromotionGate = {
+  baselineMedianNetRoi: number;
+  minimumMedianNetRoi: number;
+  medianNetRoiRatio: number;
+  minimumAverageLiquidityScore: number;
+  minimumAverageFillProbability: number;
+  maximumHighRiskShare: number;
+  medianRoiPass: boolean;
+  liquidityPass: boolean;
+  fillPass: boolean;
+  highRiskPass: boolean;
+  failures: string[];
+};
+
+export type StrategyBenchmarkDrawdownEvidence = {
+  status: "not_required" | "required_not_run";
+  maxDrawdown: number | null;
+  reason: string;
+};
+
 export type StrategyBenchmarkFamily = {
   type: StrategyType;
   label: "baseline" | "experimental";
   hypothesis: string;
+  expectedEdge: string;
   benchmarkBaseline: StrategyType | null;
   candidateCount: number;
   promotedCount: number;
@@ -18,9 +39,15 @@ export type StrategyBenchmarkFamily = {
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
+  volumeMinMedianEx: number;
+  maxRecommendedSizeMedianEx: number;
+  liquidityProfile: string;
+  fillRiskProfile: string;
   highRiskCount: number;
   falsePositiveProxy: number;
   freshnessSensitivityMinutes: number;
+  drawdownEvidence: StrategyBenchmarkDrawdownEvidence;
+  promotionGate: StrategyBenchmarkPromotionGate;
   recommendation: "promote" | "watch" | "reject" | "baseline";
   reason: string;
 };
@@ -36,30 +63,45 @@ export type StrategyBenchmarkReport = {
   notes: string[];
 };
 
-const BENCHMARK_META: Record<StrategyType, Pick<StrategyBenchmarkFamily, "label" | "hypothesis" | "benchmarkBaseline">> = {
+const EXPERIMENTAL_PROMOTION_GATE = {
+  minimumBaselineMedianRatio: 0.85,
+  minimumAverageLiquidityScore: 60,
+  minimumAverageFillProbability: 0.55,
+  maximumHighRiskShare: 0.35,
+};
+
+const BENCHMARK_META: Record<
+  StrategyType,
+  Pick<StrategyBenchmarkFamily, "label" | "hypothesis" | "expectedEdge" | "benchmarkBaseline">
+> = {
   recipe_3_to_1: {
     label: "baseline",
     hypothesis: "Static 3:1 recipe spreads remain actionable when source prices, liquidity, and wear stay conservative.",
+    expectedEdge: "Output market value stays above the input basket after gold, slippage, stale-data, and volatility wear.",
     benchmarkBaseline: null,
   },
   cross_currency_flip: {
     label: "baseline",
     hypothesis: "Cross-source or endpoint disagreement can surface manual spread candidates, but disagreement is also the main risk.",
+    expectedEdge: "Independent source or endpoint prices disagree enough to leave a manually verifiable spread after disagreement wear.",
     benchmarkBaseline: null,
   },
   triangular: {
     label: "baseline",
     hypothesis: "Three-leg exchange cycles are the primary graph baseline because route length is short enough for manual validation.",
+    expectedEdge: "A three-leg exchange cycle closes above the starting asset after integer rounding and route wear.",
     benchmarkBaseline: null,
   },
   quadrilateral: {
     label: "experimental",
     hypothesis: "Four-leg cycles may expand candidate coverage if added leg wear is offset by stronger route-implied pricing.",
+    expectedEdge: "A fourth exchange leg uncovers route-implied mispricing that triangles miss without exceeding fill-risk limits.",
     benchmarkBaseline: "triangular",
   },
   multi_hop: {
     label: "experimental",
     hypothesis: "Five-hop cycles can expose research edges but should stay experimental until fill risk and liquidity survive benchmarking.",
+    expectedEdge: "A longer constrained cycle finds an edge large enough to survive extra wear, stale-data exposure, and manual execution risk.",
     benchmarkBaseline: "triangular",
   },
 };
@@ -85,7 +127,77 @@ function average(values: number[]): number {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
-function recommendationFor(type: StrategyType, strategies: Strategy[], baselineMedian: number): Pick<StrategyBenchmarkFamily, "recommendation" | "reason"> {
+function promotionGateFor(strategies: Strategy[], baselineMedian: number): StrategyBenchmarkPromotionGate {
+  const netRois = strategies.map((strategy) => strategy.netRoi);
+  const medianRoi = median(netRois);
+  const liquidity = average(strategies.map((strategy) => strategy.liquidityScore));
+  const fill = average(strategies.map((strategy) => strategy.fillProbabilityEstimate));
+  const highRiskShare = strategies.length
+    ? strategies.filter((strategy) => strategy.riskLevel === "high").length / strategies.length
+    : 1;
+  const minimumMedianNetRoi = baselineMedian * EXPERIMENTAL_PROMOTION_GATE.minimumBaselineMedianRatio;
+  const medianRoiPass = baselineMedian > 0 && medianRoi >= minimumMedianNetRoi;
+  const liquidityPass = liquidity >= EXPERIMENTAL_PROMOTION_GATE.minimumAverageLiquidityScore;
+  const fillPass = fill >= EXPERIMENTAL_PROMOTION_GATE.minimumAverageFillProbability;
+  const highRiskPass = highRiskShare <= EXPERIMENTAL_PROMOTION_GATE.maximumHighRiskShare;
+  const failures = [
+    ...(medianRoiPass ? [] : ["median ROI below triangular gate"]),
+    ...(liquidityPass ? [] : ["average liquidity below gate"]),
+    ...(fillPass ? [] : ["average fill probability below gate"]),
+    ...(highRiskPass ? [] : ["high-risk share above gate"]),
+  ];
+
+  return {
+    baselineMedianNetRoi: round(baselineMedian),
+    minimumMedianNetRoi: round(minimumMedianNetRoi),
+    medianNetRoiRatio: baselineMedian > 0 ? round(medianRoi / baselineMedian) : 0,
+    minimumAverageLiquidityScore: EXPERIMENTAL_PROMOTION_GATE.minimumAverageLiquidityScore,
+    minimumAverageFillProbability: EXPERIMENTAL_PROMOTION_GATE.minimumAverageFillProbability,
+    maximumHighRiskShare: EXPERIMENTAL_PROMOTION_GATE.maximumHighRiskShare,
+    medianRoiPass,
+    liquidityPass,
+    fillPass,
+    highRiskPass,
+    failures,
+  };
+}
+
+function drawdownEvidenceFor(type: StrategyType): StrategyBenchmarkDrawdownEvidence {
+  if (BENCHMARK_META[type].label === "baseline") {
+    return {
+      status: "not_required",
+      maxDrawdown: null,
+      reason: "Baseline families are admitted by normal scan filters; run the backtest command when drawdown evidence is needed.",
+    };
+  }
+  return {
+    status: "required_not_run",
+    maxDrawdown: null,
+    reason: "No family-level backtest evidence is attached to this benchmark, so experimental promotion is capped at watch.",
+  };
+}
+
+function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: number, volumeMinMedianEx: number): string {
+  if (strategies.length === 0) {
+    return "No candidates survived filters.";
+  }
+  const depth = averageLiquidityScore >= 70 ? "deep" : averageLiquidityScore >= 45 ? "moderate" : "thin";
+  return `${depth} liquidity: average score ${round(averageLiquidityScore)}, median capacity floor ${round(volumeMinMedianEx)} Ex.`;
+}
+
+function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: number, falsePositiveProxy: number): string {
+  if (strategies.length === 0) {
+    return "No fill-risk evidence because no candidates survived filters.";
+  }
+  const profile = averageFillProbability >= 0.65 ? "lower" : averageFillProbability >= 0.5 ? "moderate" : "elevated";
+  return `${profile} fill risk: average fill ${round(averageFillProbability * 100)}%, high-risk proxy ${round(falsePositiveProxy * 100)}%.`;
+}
+
+function recommendationFor(
+  type: StrategyType,
+  strategies: Strategy[],
+  gate: StrategyBenchmarkPromotionGate,
+): Pick<StrategyBenchmarkFamily, "recommendation" | "reason"> {
   if (BENCHMARK_META[type].label === "baseline") {
     return {
       recommendation: "baseline",
@@ -99,21 +211,15 @@ function recommendationFor(type: StrategyType, strategies: Strategy[], baselineM
     };
   }
 
-  const netRois = strategies.map((strategy) => strategy.netRoi);
-  const liquidity = average(strategies.map((strategy) => strategy.liquidityScore));
-  const fill = average(strategies.map((strategy) => strategy.fillProbabilityEstimate));
-  const highRiskShare = strategies.filter((strategy) => strategy.riskLevel === "high").length / strategies.length;
-  const medianRoi = median(netRois);
-
-  if (medianRoi >= baselineMedian * 0.85 && liquidity >= 60 && fill >= 0.55 && highRiskShare <= 0.35) {
+  if (gate.failures.length === 0) {
     return {
       recommendation: "watch",
-      reason: "Candidate quality is close to the triangular baseline, but it still needs persistence checks before promotion.",
+      reason: "Candidate quality clears the promotion gate, but it still needs persistence and drawdown checks before promotion.",
     };
   }
   return {
     recommendation: "reject",
-    reason: "Current ROI, liquidity, fill-risk, or high-risk mix is weaker than the triangular baseline.",
+    reason: `Failed promotion gate: ${gate.failures.join("; ")}.`,
   };
 }
 
@@ -121,11 +227,18 @@ function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMed
   const meta = BENCHMARK_META[type];
   const netRois = strategies.map((strategy) => strategy.netRoi);
   const highRiskCount = strategies.filter((strategy) => strategy.riskLevel === "high").length;
-  const recommendation = recommendationFor(type, strategies, baselineMedian);
+  const averageFillProbability = average(strategies.map((strategy) => strategy.fillProbabilityEstimate));
+  const averageLiquidityScore = average(strategies.map((strategy) => strategy.liquidityScore));
+  const falsePositiveProxy = strategies.length ? highRiskCount / strategies.length : 0;
+  const volumeMinMedianEx = median(strategies.map((strategy) => strategy.volumeMinEx));
+  const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
+  const promotionGate = promotionGateFor(strategies, baselineMedian);
+  const recommendation = recommendationFor(type, strategies, promotionGate);
   return {
     type,
     label: meta.label,
     hypothesis: meta.hypothesis,
+    expectedEdge: meta.expectedEdge,
     benchmarkBaseline: meta.benchmarkBaseline,
     candidateCount: strategies.length,
     promotedCount: recommendation.recommendation === "baseline" || recommendation.recommendation === "promote" ? strategies.length : 0,
@@ -135,12 +248,18 @@ function summarizeFamily(type: StrategyType, strategies: Strategy[], baselineMed
     netRoiMax: round(netRois.length ? Math.max(...netRois) : 0),
     averageNetRoi: round(average(netRois)),
     averageTotalWearEx: round(average(strategies.map((strategy) => strategy.wear.totalWearEx))),
-    averageFillProbability: round(average(strategies.map((strategy) => strategy.fillProbabilityEstimate))),
-    averageLiquidityScore: round(average(strategies.map((strategy) => strategy.liquidityScore))),
+    averageFillProbability: round(averageFillProbability),
+    averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(strategies.map((strategy) => strategy.predictionScore))),
+    volumeMinMedianEx: round(volumeMinMedianEx),
+    maxRecommendedSizeMedianEx: round(maxRecommendedSizeMedianEx),
+    liquidityProfile: liquidityProfileFor(strategies, averageLiquidityScore, volumeMinMedianEx),
+    fillRiskProfile: fillRiskProfileFor(strategies, averageFillProbability, falsePositiveProxy),
     highRiskCount,
-    falsePositiveProxy: strategies.length ? round(highRiskCount / strategies.length) : 0,
+    falsePositiveProxy: round(falsePositiveProxy),
     freshnessSensitivityMinutes: strategies.length ? Math.max(...strategies.map((strategy) => strategy.freshnessMinutes)) : 0,
+    drawdownEvidence: drawdownEvidenceFor(type),
+    promotionGate,
     recommendation: recommendation.recommendation,
     reason: recommendation.reason,
   };
