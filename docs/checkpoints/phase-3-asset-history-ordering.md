@@ -72,7 +72,19 @@ No strategy generation, ranking, persistence, or execution-playbook logic change
 
 ## Production Deployment Verification
 
-Pending commit, tag, push, and manual Vercel production deployment attempt.
+- Implementation commit `45713425050bc462890c9a491164a3fe16f2d7b7` was pushed to `origin/main`.
+- Git tag `phase-3-asset-history-ordering-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -86,7 +98,7 @@ Continue tightening market browser history surfaces or resolve the external Verc
 
 ## Commit Hash
 
-Recorded by the git commit for this checkpoint.
+`45713425050bc462890c9a491164a3fe16f2d7b7`
 
 ## Git Tag
 
