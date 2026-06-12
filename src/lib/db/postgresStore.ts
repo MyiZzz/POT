@@ -28,7 +28,12 @@ export type PersistMarketStateResult = {
 };
 
 function runIdFor(state: MarketState, mode: PersistMode): string {
-  return `${mode}:${state.sourceHealth.map((health) => health.sourceId).sort().join("+")}:${state.league}:${state.realm}:${state.refreshedAt}`;
+  return `${mode}:${sourceIdFor(state) ?? "unknown"}:${state.league}:${state.realm}:${state.refreshedAt}`;
+}
+
+function sourceIdFor(state: MarketState): string | null {
+  const sourceIds = state.sourceHealth.map((health) => health.sourceId).sort();
+  return sourceIds.length ? sourceIds.join("+") : null;
 }
 
 type MutationRow = {
@@ -90,6 +95,55 @@ function mutationSummaryFromResult(result: { rows: MutationRow[]; rowCount: numb
     }
   }
   return summary;
+}
+
+function ingestionRunError(error: unknown): { name: string; message: string } {
+  const name = error instanceof Error ? error.name : "Error";
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const redactedMessage = rawMessage.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  const message = /password|authentication|credential|secret|token/i.test(redactedMessage)
+    ? "Postgres persistence failed. Check database credentials and permissions."
+    : redactedMessage;
+  return { name, message };
+}
+
+async function recordIngestionRunFailure(
+  client: Queryable,
+  state: MarketState,
+  mode: PersistMode,
+  runId: string,
+  error: unknown,
+): Promise<void> {
+  try {
+    await client.query(
+      `
+INSERT INTO ingestion_runs (
+  run_id, mode, source_id, league, realm, started_at, finished_at, status, errors, notes
+) VALUES ($1, $2, $3, $4, $5, $6, now(), 'failed', $7::jsonb, $8)
+ON CONFLICT (run_id) DO UPDATE SET
+  mode = EXCLUDED.mode,
+  source_id = EXCLUDED.source_id,
+  league = EXCLUDED.league,
+  realm = EXCLUDED.realm,
+  finished_at = now(),
+  status = 'failed',
+  errors = EXCLUDED.errors,
+  notes = EXCLUDED.notes
+`,
+      [
+        runId,
+        mode,
+        sourceIdFor(state),
+        state.league,
+        state.realm,
+        state.refreshedAt,
+        JSON.stringify([ingestionRunError(error)]),
+        state.notes.join("; ") || null,
+      ],
+    );
+  } catch {
+    // Preserve the original ingestion failure if the failure audit row cannot be written.
+  }
 }
 
 async function upsertAssets(client: Queryable, state: MarketState): Promise<MutationSummary> {
@@ -398,15 +452,20 @@ export async function persistMarketStateWithClient(
   try {
     await client.query(
       `
-INSERT INTO ingestion_runs (run_id, mode, league, realm, started_at, status, notes)
-VALUES ($1, $2, $3, $4, $5, 'running', $6)
+INSERT INTO ingestion_runs (run_id, mode, source_id, league, realm, started_at, status, errors, notes)
+VALUES ($1, $2, $3, $4, $5, $6, 'running', '[]'::jsonb, $7)
 ON CONFLICT (run_id) DO UPDATE SET
+  mode = EXCLUDED.mode,
+  source_id = EXCLUDED.source_id,
+  league = EXCLUDED.league,
+  realm = EXCLUDED.realm,
   started_at = EXCLUDED.started_at,
   finished_at = NULL,
   status = 'running',
+  errors = '[]'::jsonb,
   notes = EXCLUDED.notes
 `,
-      [runId, mode, state.league, state.realm, state.refreshedAt, state.notes.join("; ") || null],
+      [runId, mode, sourceIdFor(state), state.league, state.realm, state.refreshedAt, state.notes.join("; ") || null],
     );
 
     const assets = await upsertAssets(client, state);
@@ -429,7 +488,8 @@ UPDATE ingestion_runs
 SET finished_at = now(),
     status = 'ok',
     rows_inserted = $2,
-    rows_updated = $3
+    rows_updated = $3,
+    errors = '[]'::jsonb
 WHERE run_id = $1
 `,
       [runId, rowsInserted, rowsUpdated],
@@ -450,7 +510,12 @@ WHERE run_id = $1
       rowsSkipped,
     };
   } catch (error) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Keep the original persistence error as the thrown failure.
+    }
+    await recordIngestionRunFailure(client, state, mode, runId, error);
     throw error;
   }
 }

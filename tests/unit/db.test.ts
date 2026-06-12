@@ -73,6 +73,29 @@ class StatefulMutationClient implements Queryable {
   }
 }
 
+class FailingPersistenceClient implements Queryable {
+  queries: Array<{ sql: string; params: unknown[] }> = [];
+  failedIngestionRunParams: unknown[][] = [];
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push({ sql, params });
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: MIGRATIONS.map((migration) => ({ id: migration.id })) as T[], rowCount: MIGRATIONS.length };
+    }
+    if (sql.includes("INSERT INTO ingestion_runs") && sql.includes("'failed'")) {
+      this.failedIngestionRunParams.push(params);
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("INSERT INTO market_snapshots_hourly")) {
+      throw new Error("market snapshot upsert failed for postgresql://user:secret@example.test/pot");
+    }
+    if (sql.includes("RETURNING")) {
+      return { rows: [{ inserted: true }] as T[], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  }
+}
+
 function mutationKey(sql: string, params: unknown[]): string {
   if (sql.includes("INSERT INTO assets")) {
     return `assets:${params[0]}`;
@@ -757,6 +780,35 @@ describe("Postgres warehouse foundation", () => {
       rowsInserted: second.rowsInserted,
       rowsUpdated: second.rowsUpdated,
     });
+  });
+
+  it("records failed ingestion runs after rolling back failed persistence", async () => {
+    const client = new FailingPersistenceClient();
+
+    await expect(persistMarketStateWithClient(client, fixtureMarketState, "manual")).rejects.toThrow(
+      "market snapshot upsert failed",
+    );
+
+    const rollbackIndex = client.queries.findIndex((query) => query.sql === "ROLLBACK");
+    const failedRunIndex = client.queries.findIndex((query) =>
+      query.sql.includes("INSERT INTO ingestion_runs") && query.sql.includes("'failed'"),
+    );
+    const failedRunParams = client.failedIngestionRunParams[0];
+    const errors = JSON.parse(String(failedRunParams[6])) as Array<{ name: string; message: string }>;
+
+    expect(rollbackIndex).toBeGreaterThan(-1);
+    expect(failedRunIndex).toBeGreaterThan(rollbackIndex);
+    expect(failedRunParams[0]).toContain(fixtureMarketState.refreshedAt);
+    expect(failedRunParams[1]).toBe("manual");
+    expect(failedRunParams[2]).toContain("poe2scout");
+    expect(errors).toEqual([
+      {
+        name: "Error",
+        message: "market snapshot upsert failed for [redacted database url]",
+      },
+    ]);
+    expect(JSON.stringify(errors)).not.toContain("secret");
+    expect(JSON.stringify(errors)).not.toContain("postgresql://");
   });
 
   it("pulls a rebuildable market state from Postgres warehouse rows", async () => {
