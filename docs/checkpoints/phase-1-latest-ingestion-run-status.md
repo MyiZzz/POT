@@ -72,7 +72,18 @@ No browser session was run. The Sources page changed server-rendered table rows 
 
 ## Production Deployment Verification
 
-Pending commit, tag, push, and manual Vercel production deployment attempt.
+- Implementation commit `b6f42c2e1f418bd33c93914e3a097d57733bd607` was pushed to `origin/main`.
+- Git tag `phase-1-latest-ingestion-run-status-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -85,7 +96,7 @@ Continue Phase 1 by adding more live warehouse readiness evidence or resolving e
 
 ## Commit Hash
 
-Recorded by the git commit for this checkpoint.
+`b6f42c2e1f418bd33c93914e3a097d57733bd607`
 
 ## Git Tag
 
