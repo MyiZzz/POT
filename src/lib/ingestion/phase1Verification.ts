@@ -448,6 +448,10 @@ function comparisonFor(audit: DataAuditResult, target: DatabaseTarget): RemoteDa
   return audit.databaseTargets?.[target]?.comparison ?? null;
 }
 
+function rowDeltaEvidence(label: string, value: number | null): string {
+  return `${label}: ${value ?? "unavailable"}`;
+}
+
 function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison | null): Phase1VerificationCheck {
   if (!comparison) {
     return check("blocked", {
@@ -470,6 +474,12 @@ function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison
       `latest snapshot hash matches: ${
         comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"
       }`,
+      rowDeltaEvidence("market snapshot row delta", comparison.rowDeltas.marketSnapshots),
+      rowDeltaEvidence("exchange pair row delta", comparison.rowDeltas.exchangePairs),
+      rowDeltaEvidence("item history row delta", comparison.rowDeltas.itemHistory),
+      rowDeltaEvidence("daily market stats row delta", comparison.rowDeltas.dailyMarketStats),
+      rowDeltaEvidence("raw sample row delta", comparison.rowDeltas.rawSamples),
+      rowDeltaEvidence("source health row delta", comparison.rowDeltas.sourceHealth),
     ],
     actionItems: comparison.actionItems,
   });

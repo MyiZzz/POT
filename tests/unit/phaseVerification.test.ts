@@ -80,6 +80,7 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
     expect(phase1VerificationMarkdown(report)).toContain(`source health rows: ${local.sourceHealth}`);
+    expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable");
   });
 
   it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {
