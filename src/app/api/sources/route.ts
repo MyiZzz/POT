@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sourceHealthCsv } from "@/lib/reports/csv";
 import { sourceHealthMarkdown } from "@/lib/reports/markdown";
 import { validateSources } from "@/lib/sources";
 import { loadMarketState } from "@/lib/storage";
 
-function sourceFormat(value: string | null): "json" | "markdown" {
+function sourceFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
-  return normalized === "markdown" || normalized === "md" ? "markdown" : "json";
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
 }
 
 export async function GET(request: NextRequest) {
@@ -20,6 +24,14 @@ export async function GET(request: NextRequest) {
         },
       });
     }
+    if (format === "csv") {
+      return new NextResponse(sourceHealthCsv(health), {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=\"source-health.csv\"",
+        },
+      });
+    }
     return NextResponse.json(health);
   }
   const state = await loadMarketState(true);
@@ -28,6 +40,14 @@ export async function GET(request: NextRequest) {
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"source-health.md\"",
+      },
+    });
+  }
+  if (format === "csv") {
+    return new NextResponse(sourceHealthCsv(state.sourceHealth), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=\"source-health.csv\"",
       },
     });
   }

@@ -8,6 +8,18 @@ vi.mock("@/lib/storage", async () => {
   };
 });
 
+vi.mock("@/lib/sources", () => ({
+  validateSources: vi.fn(async () => [
+    {
+      sourceId: "poe2scout-live",
+      status: "ok",
+      lastCheckedAt: "2026-06-12T00:00:00.000Z",
+      freshnessMinutes: 5,
+      sampleItemCount: 10,
+    },
+  ]),
+}));
+
 import { GET as sourcesApiGET } from "@/app/api/sources/route";
 
 describe("sources API report", () => {
@@ -21,5 +33,28 @@ describe("sources API report", () => {
     expect(markdown).toContain("# Source Health");
     expect(markdown).toContain("| source | status |");
     expect(markdown).toContain("poe2scout");
+  });
+
+  it("exports cached source health as CSV", async () => {
+    const response = await sourcesApiGET(new NextRequest("https://pot.test/api/sources?format=csv"));
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain("source-health.csv");
+    expect(csv.split("\n")[0]).toBe("source_id,status,last_checked_at,freshness_minutes,sample_item_count,error_message");
+    expect(csv).toContain("poe2scout");
+    expect(csv).not.toMatch(/postgres:\/\//);
+    expect(csv).not.toContain("password");
+  });
+
+  it("exports live source health as CSV when requested", async () => {
+    const response = await sourcesApiGET(new NextRequest("https://pot.test/api/sources?live=1&format=csv"));
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain("source-health.csv");
+    expect(csv).toContain("poe2scout-live");
   });
 });

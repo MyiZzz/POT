@@ -5,6 +5,7 @@ export type ProductionSmokeEndpoint = {
     | "home"
     | "sources"
     | "sources_markdown"
+    | "sources_csv"
     | "ingestion"
     | "ingestion_markdown"
     | "market"
@@ -121,6 +122,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/markdown",
     bodyIncludes: "# Source Health",
+  },
+  {
+    id: "sources_csv",
+    method: "GET",
+    path: "/api/sources?format=csv",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "source_id",
   },
   { id: "ingestion", method: "GET", path: "/api/ingestion", expectedStatus: 200 },
   {

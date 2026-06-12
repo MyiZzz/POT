@@ -120,7 +120,7 @@ Market APIs:
 - `GET /api/market/:assetId/history` with optional `format=markdown` or `format=csv`
 - `GET /api/quant` with optional `format=markdown` or `format=csv`
 - `GET /api/quant/backtest` with optional `format=markdown` or `format=csv`
-- `GET /api/sources` with optional `format=markdown`
+- `GET /api/sources` with optional `format=markdown` or `format=csv`
 - `GET /api/ingestion`
 
 ## Verification

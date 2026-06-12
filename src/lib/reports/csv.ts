@@ -1,7 +1,7 @@
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
-import type { Strategy } from "@/lib/types";
+import type { SourceHealth, Strategy } from "@/lib/types";
 
 function cell(value: unknown): string {
   const text = String(value ?? "");
@@ -36,6 +36,26 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.liquidityScore,
     strategy.riskLevel,
     strategy.freshnessMinutes,
+  ]);
+  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function sourceHealthCsv(health: SourceHealth[]): string {
+  const header = [
+    "source_id",
+    "status",
+    "last_checked_at",
+    "freshness_minutes",
+    "sample_item_count",
+    "error_message",
+  ];
+  const rows = health.map((item) => [
+    item.sourceId,
+    item.status,
+    item.lastCheckedAt,
+    item.freshnessMinutes ?? "",
+    item.sampleItemCount,
+    item.errorMessage ?? "",
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

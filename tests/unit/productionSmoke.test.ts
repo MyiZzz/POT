@@ -25,6 +25,12 @@ function sourceSmokeResponse(url: URL, method: string): Response | null {
       headers: { "content-type": "text/markdown; charset=utf-8" },
     });
   }
+  if (url.searchParams.get("format") === "csv") {
+    return new Response("source_id,status\npoe2scout,ok\n", {
+      status: 200,
+      headers: { "content-type": "text/csv; charset=utf-8" },
+    });
+  }
   return jsonResponse([{ sourceId: "poe2scout", status: "ok" }]);
 }
 
@@ -372,6 +378,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "sources_csv")).toMatchObject({
+      path: "/api/sources?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market")).toMatchObject({
       path: "/api/market",
       status: 200,
@@ -499,6 +511,7 @@ describe("production deployment smoke", () => {
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
