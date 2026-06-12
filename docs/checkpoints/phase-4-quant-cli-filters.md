@@ -41,6 +41,8 @@ npm.cmd --silent test
 npm.cmd --silent run lint
 npm.cmd --silent run build
 npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -75,12 +77,25 @@ The change is CLI-only. Production build verification covered the route graph an
 
 ## Production Deployment Verification
 
-Pending implementation commit, tag, push, and Vercel production deploy attempt.
+- Implementation commit `0dc52c2eeec73f8c821db339872aff6a4d36818a` was pushed to `origin/main`.
+- Git tag `phase-4-quant-cli-filters-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
 - Unknown family or label values intentionally parse to no filter, matching the existing Web/API parser behavior.
 - `phase verify` remains operationally blocked until production and local warehouse credentials plus protected cron secrets are configured.
+- Production deployment remains externally blocked by the Vercel team fair-use limit, so the pushed implementation is not serving from the production alias yet.
 
 ## Next Checkpoint
 
@@ -88,8 +103,8 @@ Continue CLI/API parity work by checking any remaining goal.md command surfaces 
 
 ## Commit Hash
 
-Pending.
+`0dc52c2eeec73f8c821db339872aff6a4d36818a`
 
 ## Git Tag
 
-Pending.
+`phase-4-quant-cli-filters-prod`
