@@ -1,5 +1,6 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import { REQUIRED_TABLES } from "@/lib/db/schema";
+import type { DeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
 import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
@@ -43,6 +44,7 @@ export type Phase1VerificationReport = {
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
   schedulerAudit?: GithubActionsSchedulerAudit;
+  deploymentEnvAudit?: DeploymentEnvAudit;
   notes: string[];
 };
 
@@ -114,6 +116,7 @@ export type Phase1VerificationInput = {
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
   schedulerAudit?: GithubActionsSchedulerAudit;
+  deploymentEnvAudit?: DeploymentEnvAudit;
 };
 
 function check(status: Phase1VerificationStatus, value: Omit<Phase1VerificationCheck, "status">): Phase1VerificationCheck {
@@ -681,6 +684,40 @@ function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudi
   ];
 }
 
+function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1VerificationCheck[] {
+  if (!envAudit) {
+    return [];
+  }
+  const status: Phase1VerificationStatus = envAudit.ok ? "pass" : "blocked";
+
+  return [
+    check(status, {
+      id: "deployment_env_audit",
+      label: "Deployment environment audit",
+      summary: envAudit.ok
+        ? "Deployment environment audit found the required production runtime and scheduler configuration."
+        : "Deployment environment audit found missing production runtime or scheduler configuration.",
+      evidence: [
+        `url: ${envAudit.baseUrl}`,
+        `blockers: ${envAudit.blockers.join(", ") || "none"}`,
+        `database configured: ${envAudit.production.database.configured === null ? "unknown" : envAudit.production.database.configured ? "yes" : "no"}`,
+        `database connected: ${envAudit.production.database.connected === null ? "unknown" : envAudit.production.database.connected ? "yes" : "no"}`,
+        `migrations pending: ${envAudit.production.database.migrationsPending ?? "unknown"}`,
+        `cron protected: ${envAudit.production.cron.protected === null ? "unknown" : envAudit.production.cron.protected ? "yes" : "no"}`,
+        `github repo: ${envAudit.github.repo ?? "unknown"}`,
+        `github required secrets: ${envAudit.github.requiredSecrets.join(", ") || "none"}`,
+        `github present secrets: ${envAudit.github.secrets.join(", ") || "none"}`,
+        `github missing required secrets: ${envAudit.github.missingRequiredSecrets.join(", ") || "none"}`,
+        `github missing recommended variables: ${envAudit.github.missingRecommendedVariables.join(", ") || "none"}`,
+      ],
+      actionItems: [
+        ...envAudit.production.actionItems,
+        ...envAudit.github.actionItems,
+      ],
+    }),
+  ];
+}
+
 function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
     return check(evidence.passed ? "pass" : "blocked", {
@@ -728,6 +765,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     refreshEndpointProtectionCheck(),
     ...productionDeploymentSmokeCheck(input.productionSmoke),
     ...githubActionsSchedulerCheck(input.schedulerAudit),
+    ...deploymentEnvAuditCheck(input.deploymentEnvAudit),
     cronReadinessCheck(cron),
     unitTestEvidenceCheck(input.unitTestEvidence),
   ];
@@ -760,6 +798,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     cron,
     productionSmoke: input.productionSmoke,
     schedulerAudit: input.schedulerAudit,
+    deploymentEnvAudit: input.deploymentEnvAudit,
     notes: [
       input.cacheRefresh
         ? "This report refreshed active cache storage before audit; it still did not write Postgres rows."
@@ -770,6 +809,9 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
       input.schedulerAudit
         ? `GitHub Actions scheduler evidence was read for ${input.schedulerAudit.repo ?? "unknown repo"} ${input.schedulerAudit.workflow}.`
         : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
+      input.deploymentEnvAudit
+        ? `Deployment environment evidence was read from ${input.deploymentEnvAudit.baseUrl} and GitHub repository ${input.deploymentEnvAudit.github.repo ?? "unknown"}.`
+        : "Pass --include-env with --production-url or POT_PRODUCTION_URL to include deployment environment and GitHub scheduler configuration evidence.",
       cronReadinessNote,
     ],
   };

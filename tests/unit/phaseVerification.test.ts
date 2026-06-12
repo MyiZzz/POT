@@ -3,6 +3,7 @@ import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import { buildMigrationPlan, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
 import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
 import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
@@ -311,6 +312,85 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("GitHub Actions scheduler evidence was read for MyiZzz/POT refresh-market-cache.yml.");
     expect(phase1VerificationMarkdown(report)).toContain("## GitHub Actions scheduler");
     expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
+  });
+
+  it("records deployment environment audit evidence when provided", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const deploymentEnvAudit = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: false,
+          connected: false,
+          migrationsPending: 2,
+        },
+        cron: {
+          protected: true,
+          productionReady: false,
+          missingRequirements: ["DATABASE_URL"],
+          actionItems: ["Set DATABASE_URL in the Vercel production environment."],
+        },
+        sync: {
+          actionItems: ["Set DATABASE_URL for the remote warehouse."],
+        },
+        syncTargets: {
+          local: {
+            actionItems: ["Set POT_LOCAL_DATABASE_URL for the local warehouse."],
+          },
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: [],
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      deploymentEnvAudit,
+    });
+
+    const envCheck = report.checks.find((check) => check.id === "deployment_env_audit");
+
+    expect(report.deploymentEnvAudit?.blockers).toEqual(["DATABASE_URL"]);
+    expect(envCheck).toMatchObject({ status: "blocked" });
+    expect(envCheck?.evidence).toEqual(expect.arrayContaining([
+      "url: https://pot.example.test",
+      "blockers: DATABASE_URL",
+      "database configured: no",
+      "cron protected: yes",
+      "github present secrets: CRON_SECRET, REFRESH_URL",
+      "github missing required secrets: none",
+      "github missing recommended variables: REQUIRE_POSTGRES_REFRESH",
+    ]));
+    expect(envCheck?.actionItems).toEqual(expect.arrayContaining([
+      "Set DATABASE_URL in the Vercel production environment.",
+      "Set GitHub repository variable REQUIRE_POSTGRES_REFRESH=true after DATABASE_URL is configured and migrations are applied.",
+    ]));
+    expect(report.notes.join(" ")).toContain("Deployment environment evidence was read from https://pot.example.test");
+    expect(phase1VerificationMarkdown(report)).toContain("## Deployment environment audit");
+    expect(phase1VerificationMarkdown(report)).not.toContain("postgres://");
   });
 
   it("records failed production smoke endpoints in verification evidence", () => {
