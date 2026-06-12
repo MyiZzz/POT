@@ -40,6 +40,8 @@ npm.cmd --silent run build
 npm.cmd --silent test
 npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
 git diff --check
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -75,15 +77,26 @@ The change is an API route enhancement. Unit tests call the route handler direct
 
 ## Production Deployment Verification
 
-Pending.
-
-The implementation must be pushed and deployed after this checkpoint is committed. Based on recent deployment attempts, Vercel may remain externally blocked by the connected team fair-use limit.
+- Implementation commit `d6995337c2245203d46a5f87e9efb83cd7e15b4b` was pushed to `origin/main`.
+- Git tag `phase-2-backtest-api-parameters-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
 - The `from` and `to` parameters label the replay window through the existing `runBacktest` option contract; they do not add new historical state filtering in this checkpoint.
 - Production deployment remains dependent on the connected Vercel account accepting a new deploy.
 - `phase verify` remains operationally blocked until production and local warehouse credentials plus protected cron secrets are configured.
+- Production deployment remains externally blocked by the Vercel team fair-use limit, so the pushed implementation is not serving from the production alias yet.
 
 ## Next Checkpoint
 
@@ -91,7 +104,7 @@ Continue Phase 2 and Reports/API work by adding persisted backtest run evidence 
 
 ## Commit Hash
 
-Pending.
+`d6995337c2245203d46a5f87e9efb83cd7e15b4b`
 
 ## Git Tag
 
