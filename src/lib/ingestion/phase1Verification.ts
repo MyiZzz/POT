@@ -1,6 +1,7 @@
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import { REQUIRED_TABLES } from "@/lib/db/schema";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
 import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
@@ -41,6 +42,7 @@ export type Phase1VerificationReport = {
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
+  schedulerAudit?: GithubActionsSchedulerAudit;
   notes: string[];
 };
 
@@ -111,6 +113,7 @@ export type Phase1VerificationInput = {
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
+  schedulerAudit?: GithubActionsSchedulerAudit;
 };
 
 function check(status: Phase1VerificationStatus, value: Omit<Phase1VerificationCheck, "status">): Phase1VerificationCheck {
@@ -641,6 +644,41 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
   ];
 }
 
+function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudit): Phase1VerificationCheck[] {
+  if (!schedulerAudit) {
+    return [];
+  }
+  const status: Phase1VerificationStatus = schedulerAudit.ok
+    ? "pass"
+    : schedulerAudit.status === "missing"
+      ? "blocked"
+      : "warning";
+
+  return [
+    check(status, {
+      id: "github_actions_scheduler",
+      label: "GitHub Actions scheduler",
+      summary: schedulerAudit.ok
+        ? "GitHub Actions hourly refresh fallback has recent successful run evidence."
+        : schedulerAudit.status === "missing"
+          ? "GitHub Actions hourly refresh fallback has no successful run evidence."
+          : "GitHub Actions hourly refresh fallback needs attention.",
+      evidence: [
+        `repo: ${schedulerAudit.repo ?? "unknown"}`,
+        `workflow: ${schedulerAudit.workflow}`,
+        `status: ${schedulerAudit.status}`,
+        `target max age minutes: ${schedulerAudit.targetMaxAgeMinutes}`,
+        `last success age minutes: ${schedulerAudit.lastSuccessAgeMinutes ?? "unknown"}`,
+        `latest run id: ${schedulerAudit.latestRun?.databaseId ?? "none"}`,
+        `latest run status: ${schedulerAudit.latestRun ? `${schedulerAudit.latestRun.status}/${schedulerAudit.latestRun.conclusion ?? "none"}` : "none"}`,
+        `latest successful run id: ${schedulerAudit.latestSuccessfulRun?.databaseId ?? "none"}`,
+        schedulerAudit.errorMessage ? `error: ${schedulerAudit.errorMessage}` : null,
+      ].filter((item): item is string => item !== null),
+      actionItems: schedulerAudit.actionItems,
+    }),
+  ];
+}
+
 function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
     return check(evidence.passed ? "pass" : "blocked", {
@@ -687,6 +725,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     degradedSourceHandlingCheck(input.ingestionDryRun),
     refreshEndpointProtectionCheck(),
     ...productionDeploymentSmokeCheck(input.productionSmoke),
+    ...githubActionsSchedulerCheck(input.schedulerAudit),
     cronReadinessCheck(cron),
     unitTestEvidenceCheck(input.unitTestEvidence),
   ];
@@ -718,6 +757,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     cacheFreshness,
     cron,
     productionSmoke: input.productionSmoke,
+    schedulerAudit: input.schedulerAudit,
     notes: [
       input.cacheRefresh
         ? "This report refreshed active cache storage before audit; it still did not write Postgres rows."
@@ -725,6 +765,9 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
       input.productionSmoke
         ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
         : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
+      input.schedulerAudit
+        ? `GitHub Actions scheduler evidence was read for ${input.schedulerAudit.repo ?? "unknown repo"} ${input.schedulerAudit.workflow}.`
+        : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
       cronReadinessNote,
     ],
   };

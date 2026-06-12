@@ -4,6 +4,7 @@ import { buildMigrationPlan, type DatabaseStatus, type MigrationDryRunResult } f
 import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
+import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
 import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
@@ -242,6 +243,72 @@ describe("Phase 1 verification report", () => {
     ]));
     expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
     expect(phase1VerificationMarkdown(report)).toContain("deploy smoke --refresh-cache");
+  });
+
+  it("records GitHub Actions scheduler freshness evidence when provided", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const schedulerAudit = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 27410681248,
+          status: "completed",
+          conclusion: "success",
+          event: "schedule",
+          createdAt: "2026-06-12T10:41:46Z",
+          updatedAt: "2026-06-12T10:42:02Z",
+          headBranch: "main",
+        },
+      ]),
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      schedulerAudit,
+    });
+
+    const schedulerCheck = report.checks.find((check) => check.id === "github_actions_scheduler");
+
+    expect(report.schedulerAudit?.status).toBe("stale");
+    expect(schedulerCheck).toMatchObject({ status: "warning" });
+    expect(schedulerCheck?.evidence).toEqual(expect.arrayContaining([
+      "repo: MyiZzz/POT",
+      "workflow: refresh-market-cache.yml",
+      "status: stale",
+      "last success age minutes: 149",
+      "latest successful run id: 27410681248",
+    ]));
+    expect(schedulerCheck?.actionItems).toEqual(expect.arrayContaining([
+      "Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.",
+      "Run npm run cli -- deploy smoke --refresh-cache when a local refresh secret is available.",
+    ]));
+    expect(report.notes.join(" ")).toContain("GitHub Actions scheduler evidence was read for MyiZzz/POT refresh-market-cache.yml.");
+    expect(phase1VerificationMarkdown(report)).toContain("## GitHub Actions scheduler");
+    expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
   });
 
   it("records failed production smoke endpoints in verification evidence", () => {
