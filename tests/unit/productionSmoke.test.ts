@@ -69,6 +69,30 @@ function marketSmokeResponse(url: URL, method: string): Response | null {
       },
     });
   }
+  if (decodeURIComponent(url.pathname) === "/api/market/poe2scout:divine/history") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Asset History: Divine Orb\n\n## Hourly Price\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("asset_key,asset_name,category,row_type\npoe2scout:divine,Divine Orb,currency,hourly_price\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
+    return jsonResponse({
+      ok: true,
+      asset: {
+        assetKey: "poe2scout:divine",
+        assetName: "Divine Orb",
+      },
+      hourly: [{ time: "2026-06-11T00:00:00.000Z", priceEx: 120 }],
+      dailyOhlc: [{ day: "2026-06-11", openEx: 120, highEx: 121, lowEx: 119, closeEx: 120, volume: 10 }],
+      volume: [{ time: "2026-06-11T00:00:00.000Z", volume: 10 }],
+    });
+  }
   return null;
 }
 
@@ -378,6 +402,24 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine/history",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history_markdown")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine/history?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history_csv")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine/history?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "strategies")).toMatchObject({
       path: "/api/strategies?top=5",
       status: 200,
@@ -467,6 +509,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
   });
 
   it("bounds concurrent endpoint probes for proxy reliability", async () => {
@@ -772,6 +815,21 @@ describe("production deployment smoke", () => {
       errorMessage: "No assetKey was available in /api/market response.",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history_csv")).toMatchObject({
       status: null,
       ok: false,
       errorMessage: "No assetKey was available in /api/market response.",

@@ -1,3 +1,4 @@
+import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { Strategy } from "@/lib/types";
@@ -69,6 +70,70 @@ export function marketAssetsCsv(assets: MarketAssetSummary[]): string {
     asset.latestCapturedAt,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function assetHistoryCsv(asset: AssetResearch): string {
+  const header = [
+    "asset_key",
+    "asset_name",
+    "category",
+    "row_type",
+    "time",
+    "price_ex",
+    "quantity",
+    "day",
+    "open_ex",
+    "high_ex",
+    "low_ex",
+    "close_ex",
+    "volume",
+  ];
+  const hourlyRows = asset.history.map((point) => [
+    asset.assetKey,
+    asset.assetName,
+    asset.category,
+    "hourly_price",
+    point.time,
+    point.priceEx,
+    point.quantity ?? "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+  ]);
+  const dailyRows = asset.dailyOhlcHistory.map((point) => [
+    asset.assetKey,
+    asset.assetName,
+    asset.category,
+    "daily_ohlc",
+    "",
+    "",
+    "",
+    point.day,
+    point.openEx,
+    point.highEx,
+    point.lowEx,
+    point.closeEx,
+    point.volume,
+  ]);
+  const volumeRows = asset.volumeHistory.map((point) => [
+    asset.assetKey,
+    asset.assetName,
+    asset.category,
+    "volume",
+    point.time,
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    point.volume,
+  ]);
+  return [header, ...hourlyRows, ...dailyRows, ...volumeRows].map((row) => row.map(cell).join(",")).join("\n");
 }
 
 export function routeGraphAuditCsv(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {

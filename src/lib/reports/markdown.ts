@@ -301,6 +301,49 @@ export function strategyDetailMarkdown(
   ].filter((line): line is string => line !== null).join("\n");
 }
 
+export function assetHistoryMarkdown(asset: AssetResearch): string {
+  const hourlyRows = asset.history.map((point) =>
+    `| ${markdownCell(point.time)} | ${ex(point.priceEx)} | ${maybeNumber(point.quantity)} |`,
+  );
+  const dailyRows = asset.dailyOhlcHistory.map((point) =>
+    `| ${markdownCell(point.day)} | ${ex(point.openEx)} | ${ex(point.highEx)} | ${ex(point.lowEx)} | ${ex(point.closeEx)} | ${point.volume} |`,
+  );
+  const volumeRows = asset.volumeHistory.map((point) =>
+    `| ${markdownCell(point.time)} | ${point.volume} |`,
+  );
+
+  return [
+    `# Asset History: ${asset.assetName}`,
+    "",
+    `- asset key: ${asset.assetKey}`,
+    `- category: ${asset.category}`,
+    `- latest captured: ${asset.latestCapturedAt}`,
+    `- hourly points: ${asset.history.length}`,
+    `- daily OHLC bars: ${asset.dailyOhlcHistory.length}`,
+    `- volume points: ${asset.volumeHistory.length}`,
+    "",
+    "## Hourly Price",
+    "",
+    "| time | price_ex | quantity |",
+    "|---|---:|---:|",
+    ...(hourlyRows.length ? hourlyRows : ["| none | n/a | n/a |"]),
+    "",
+    "## Daily OHLC",
+    "",
+    "| day | open | high | low | close | volume |",
+    "|---|---:|---:|---:|---:|---:|",
+    ...(dailyRows.length ? dailyRows : ["| none | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "## Volume",
+    "",
+    "| time | volume |",
+    "|---|---:|",
+    ...(volumeRows.length ? volumeRows : ["| none | n/a |"]),
+    "",
+    "Manual boundary: this history report is research-only. It does not execute trades, clicks, orders, or game input.",
+  ].join("\n");
+}
+
 export function assetResearchMarkdown(asset: AssetResearch): string {
   const sourceRows = asset.sourceComparisons.map((source) =>
     `| ${markdownCell(source.sourceId)} | ${markdownCell(source.assetId)} | ${markdownCell(source.capturedAt)} | ${maybeEx(source.priceEx)} | ${maybeCurrency(source.priceDiv, "Div")} | ${maybeCurrency(source.priceChaos, "Chaos")} | ${maybeNumber(source.volume24h)} | ${maybePercent(source.confidence)} |`,

@@ -10,6 +10,7 @@ vi.mock("@/lib/storage", async () => {
 
 import { GET as marketApiGET } from "@/app/api/market/route";
 import { GET as assetApiGET } from "@/app/api/market/[assetId]/route";
+import { GET as assetHistoryApiGET } from "@/app/api/market/[assetId]/history/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { summarizeMarketAssets } from "@/lib/market/browser";
 
@@ -99,6 +100,75 @@ describe("market asset API route", () => {
   it("keeps missing assets as JSON 404 responses", async () => {
     const response = await assetApiGET(
       new NextRequest("https://pot.test/api/market/missing?format=markdown"),
+      assetParams("missing"),
+    );
+    const body = await response.json() as { ok: boolean; error: string };
+
+    expect(response.status).toBe(404);
+    expect(body).toEqual({ ok: false, error: "Asset not found." });
+  });
+});
+
+describe("market asset history API route", () => {
+  it("returns asset history JSON by default", async () => {
+    const asset = firstStormRune();
+    const response = await assetHistoryApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}/history`),
+      assetParams(asset.assetKey),
+    );
+    const body = await response.json() as {
+      ok: boolean;
+      asset: { assetName: string };
+      hourly: unknown[];
+      dailyOhlc: unknown[];
+      volume: unknown[];
+    };
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.ok).toBe(true);
+    expect(body.asset.assetName).toBe("Storm Rune");
+    expect(body.hourly.length).toBeGreaterThan(0);
+    expect(body.dailyOhlc.length).toBeGreaterThan(0);
+    expect(body.volume.length).toBeGreaterThan(0);
+  });
+
+  it("exports asset history as markdown when requested", async () => {
+    const asset = firstStormRune();
+    const response = await assetHistoryApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}/history?format=markdown`),
+      assetParams(asset.assetKey),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"storm-rune-history.md\"");
+    expect(body).toContain("# Asset History: Storm Rune");
+    expect(body).toContain("## Hourly Price");
+    expect(body).toContain("## Daily OHLC");
+    expect(body).not.toMatch(/postgres:\/\//);
+    expect(body).not.toContain("password");
+  });
+
+  it("exports asset history as CSV when requested", async () => {
+    const asset = firstStormRune();
+    const response = await assetHistoryApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}/history?format=csv`),
+      assetParams(asset.assetKey),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"storm-rune-history.csv\"");
+    expect(body).toContain("asset_key,asset_name,category,row_type");
+    expect(body).toContain("Storm Rune");
+    expect(body).toContain("daily_ohlc");
+    expect(body).not.toMatch(/postgres:\/\//);
+    expect(body).not.toContain("password");
+  });
+
+  it("keeps missing asset history as JSON 404 responses", async () => {
+    const response = await assetHistoryApiGET(
+      new NextRequest("https://pot.test/api/market/missing/history?format=csv"),
       assetParams("missing"),
     );
     const body = await response.json() as { ok: boolean; error: string };

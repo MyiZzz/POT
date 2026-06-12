@@ -24,6 +24,9 @@ export type ProductionSmokeEndpoint = {
     | "strategy_detail_markdown"
     | "market_asset"
     | "market_asset_markdown"
+    | "market_asset_history"
+    | "market_asset_history_markdown"
+    | "market_asset_history_csv"
     | "refresh_unauthorized"
     | "cron_unauthorized";
   method: "GET" | "POST";
@@ -438,6 +441,22 @@ function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown"
   };
 }
 
+function missingMarketAssetHistoryEndpoint(
+  id: "market_asset_history" | "market_asset_history_markdown" | "market_asset_history_csv",
+  path: string,
+): InternalEndpoint {
+  return {
+    id,
+    method: "GET",
+    path,
+    expectedStatus: 200,
+    status: null,
+    ok: false,
+    durationMs: 0,
+    errorMessage: "No assetKey was available in /api/market response.",
+  };
+}
+
 function missingStrategyEndpoint(id: "strategy_detail" | "strategy_detail_markdown", path: string): InternalEndpoint {
   return {
     id,
@@ -458,12 +477,16 @@ async function probeMarketAssetEndpoints(
   fetcher: FetchLike,
   retryCount: number,
   retryDelayMs: number,
+  concurrency: number,
 ): Promise<InternalEndpoint[]> {
   const assetKey = marketEndpoint?.body ? firstMarketAssetKey(parseJson(marketEndpoint.body)) : null;
   if (!assetKey) {
     return [
       missingMarketAssetEndpoint("market_asset", "/api/market/{assetKey}"),
       missingMarketAssetEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown"),
+      missingMarketAssetHistoryEndpoint("market_asset_history", "/api/market/{assetKey}/history"),
+      missingMarketAssetHistoryEndpoint("market_asset_history_markdown", "/api/market/{assetKey}/history?format=markdown"),
+      missingMarketAssetHistoryEndpoint("market_asset_history_csv", "/api/market/{assetKey}/history?format=csv"),
     ];
   }
 
@@ -485,16 +508,42 @@ async function probeMarketAssetEndpoints(
       expectedContentType: "text/markdown",
       bodyIncludes: "# Asset Research:",
     },
+    {
+      id: "market_asset_history",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}/history`,
+      expectedStatus: 200,
+      expectedContentType: "application/json",
+      bodyIncludes: "\"hourly\"",
+    },
+    {
+      id: "market_asset_history_markdown",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}/history?format=markdown`,
+      expectedStatus: 200,
+      expectedContentType: "text/markdown",
+      bodyIncludes: "# Asset History:",
+    },
+    {
+      id: "market_asset_history_csv",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}/history?format=csv`,
+      expectedStatus: 200,
+      expectedContentType: "text/csv",
+      bodyIncludes: "row_type",
+    },
   ];
-  return Promise.all(
-    probes.map((endpoint) => probeEndpointWithRetry(
+  return mapWithConcurrency(
+    probes,
+    concurrency,
+    (endpoint) => probeEndpointWithRetry(
       baseUrl,
       endpoint,
       timeoutMs,
       fetcher,
       retryCount,
       retryDelayMs,
-    )),
+    ),
   );
 }
 
@@ -505,6 +554,7 @@ async function probeStrategyDetailEndpoints(
   fetcher: FetchLike,
   retryCount: number,
   retryDelayMs: number,
+  concurrency: number,
 ): Promise<InternalEndpoint[]> {
   const strategyId = strategiesEndpoint?.body ? firstStrategyId(parseJson(strategiesEndpoint.body)) : null;
   if (!strategyId) {
@@ -533,15 +583,17 @@ async function probeStrategyDetailEndpoints(
       bodyIncludes: "# Strategy Detail:",
     },
   ];
-  return Promise.all(
-    probes.map((endpoint) => probeEndpointWithRetry(
+  return mapWithConcurrency(
+    probes,
+    concurrency,
+    (endpoint) => probeEndpointWithRetry(
       baseUrl,
       endpoint,
       timeoutMs,
       fetcher,
       retryCount,
       retryDelayMs,
-    )),
+    ),
   );
 }
 
@@ -659,6 +711,7 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
     fetcher,
     options.retryCount ?? DEFAULT_RETRY_COUNT,
     options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    concurrency,
   );
   const strategyDetailEndpoints = await probeStrategyDetailEndpoints(
     baseUrl,
@@ -667,6 +720,7 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
     fetcher,
     options.retryCount ?? DEFAULT_RETRY_COUNT,
     options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    concurrency,
   );
   const allEndpoints = [...endpoints, ...marketAssetEndpoints, ...strategyDetailEndpoints];
   const ingestionEndpoint = allEndpoints.find((endpoint) => endpoint.id === "ingestion");
