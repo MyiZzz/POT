@@ -340,12 +340,34 @@ describe("quant signal report", () => {
 
   it("accepts quant backtest label filters through the API route", async () => {
     const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10&maxWindows=2"));
-    const report = await response.json();
+    const report = await response.json() as {
+      ok: boolean;
+      filters: { category: string | null; family: string | null; label: string | null; top: number; horizonHours: number; maxWindows: number };
+      counts: { trades: number; windows: number; equityPoints: number; categories: number; families: number; labels: number };
+      trades: { label: string }[];
+      byLabel: Record<string, { count: number }>;
+    };
 
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(report.ok).toBe(true);
+    expect(report.filters).toEqual({
+      category: null,
+      family: null,
+      label: "Accumulate Candidate",
+      top: 10,
+      horizonHours: 1,
+      maxWindows: 2,
+    });
     expect(report.trades.length).toBeGreaterThan(0);
     expect(report.trades.every((trade: { label: string }) => trade.label === "Accumulate Candidate")).toBe(true);
     expect(report.byLabel["Accumulate Candidate"].count).toBe(report.trades.length);
     expect(report.byLabel.Watch.count).toBe(0);
+    expect(report.counts.trades).toBe(report.trades.length);
+    expect(report.counts.windows).toBeGreaterThan(0);
+    expect(report.counts.equityPoints).toBeGreaterThan(0);
+    expect(report.counts.categories).toBeGreaterThan(0);
+    expect(report.counts.families).toBe(7);
+    expect(report.counts.labels).toBe(4);
   });
 
   it("accepts quant backtest family filters through the API route", async () => {

@@ -11,15 +11,19 @@ export async function GET(request: NextRequest) {
   const top = Number(request.nextUrl.searchParams.get("top") ?? 80);
   const horizonHours = Number(request.nextUrl.searchParams.get("horizonHours") ?? 1);
   const maxWindows = Number(request.nextUrl.searchParams.get("maxWindows") ?? 12);
-  const category = request.nextUrl.searchParams.get("category") ?? undefined;
+  const categoryParam = request.nextUrl.searchParams.get("category")?.trim();
+  const category = categoryParam || undefined;
   const family = parseQuantSignalFamily(request.nextUrl.searchParams.get("family"));
   const label = parseQuantSignalLabel(request.nextUrl.searchParams.get("label"));
   const format = parseQuantReportFormat(request.nextUrl.searchParams.get("format"));
+  const requestedTop = Number.isFinite(top) ? top : 80;
+  const requestedHorizonHours = Number.isFinite(horizonHours) ? horizonHours : 1;
+  const requestedMaxWindows = Number.isFinite(maxWindows) ? maxWindows : 12;
   const report = runQuantSignalBacktest({
     state,
-    top: Number.isFinite(top) ? top : 80,
-    horizonHours: Number.isFinite(horizonHours) ? horizonHours : 1,
-    maxWindows: Number.isFinite(maxWindows) ? maxWindows : 12,
+    top: requestedTop,
+    horizonHours: requestedHorizonHours,
+    maxWindows: requestedMaxWindows,
     category,
     family,
     label,
@@ -43,5 +47,24 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return NextResponse.json(report);
+  return NextResponse.json({
+    ok: true,
+    ...report,
+    filters: {
+      category: category ?? null,
+      family: family ?? null,
+      label: label ?? null,
+      top: requestedTop,
+      horizonHours: report.horizonHours,
+      maxWindows: requestedMaxWindows,
+    },
+    counts: {
+      trades: report.trades.length,
+      windows: report.windowCount,
+      equityPoints: report.equityCurve.length,
+      categories: Object.keys(report.byCategory).length,
+      families: Object.keys(report.byFamily).length,
+      labels: Object.keys(report.byLabel).length,
+    },
+  });
 }
