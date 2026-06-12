@@ -60,6 +60,13 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
 import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
+import {
+  defaultScannerStrategyFilters,
+  filterStrategiesForScanner,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
+} from "@/lib/strategies/strategyFilters";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport, parseQuantSignalLabel } from "@/lib/quant/signals";
 import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFamily } from "@/lib/quant/view";
@@ -121,6 +128,35 @@ function numberArg(args: string[], name: string, fallback: number): number {
 
 function topArg(args: string[], fallback: number): number {
   return Math.max(0, Math.floor(numberArg(args, "--top", fallback)));
+}
+
+function scannerFilterParamsFromArgs(args: string[]): Record<string, string | undefined> {
+  return {
+    top: argValue(args, "--top"),
+    pool: argValue(args, "--pool"),
+    minRoi: argValue(args, "--min-roi"),
+    minRoiPct: argValue(args, "--min-roi-pct"),
+    minLiquidity: argValue(args, "--min-liquidity"),
+    minLiquidityScore: argValue(args, "--min-liquidity-score"),
+    risk: argValue(args, "--risk"),
+    type: argValue(args, "--type"),
+    family: argValue(args, "--family") ?? argValue(args, "--label"),
+    source: argValue(args, "--source"),
+    sourceId: argValue(args, "--source-id"),
+    freshness: argValue(args, "--freshness"),
+  };
+}
+
+function hasPostScanStrategyFilter(args: string[]): boolean {
+  return [
+    "--risk",
+    "--type",
+    "--family",
+    "--label",
+    "--source",
+    "--source-id",
+    "--freshness",
+  ].some((name) => hasFlag(args, name));
 }
 
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
@@ -970,22 +1006,49 @@ async function run(): Promise<void> {
 
   if (group === "scan") {
     const state = await loadMarketState(true);
-    const result = runDryRun(state, {
+    const scannerParams = scannerFilterParamsFromArgs(args);
+    const filters = scannerStrategyFiltersFromParams(scannerParams, {
+      ...defaultScannerStrategyFilters,
+      minRoiPct: Math.max(0, numberArg(args, "--min-roi", 0.05) * 100),
+      minLiquidityScore: Math.max(0, numberArg(args, "--min-liquidity", 15)),
+    });
+    const top = scannerStrategyLimitFromParams(scannerParams, Math.max(1, topArg(args, 20)));
+    const pool = Math.max(top, scannerStrategyPoolFromParams(scannerParams, hasPostScanStrategyFilter(args) ? 250 : top));
+    const sourceResult = runDryRun(state, {
       league,
       realm,
-      top: numberArg(args, "--top", 20),
-      minRoi: numberArg(args, "--min-roi", 0.05),
-      minLiquidity: numberArg(args, "--min-liquidity", 15),
+      top: pool,
+      minRoi: filters.minRoiPct / 100,
+      minLiquidity: filters.minLiquidityScore,
     });
+    const filteredStrategies = filterStrategiesForScanner(sourceResult.strategies, filters).slice(0, top);
+    const result = { ...sourceResult, strategies: filteredStrategies };
+    const strategyScanMetadata = {
+      filters,
+      candidateCount: sourceResult.strategies.length,
+      filteredCount: filteredStrategies.length,
+      top,
+      pool,
+    };
     await saveLatestStrategies(result.strategies);
     const persistResult: PersistAttempt<PersistStrategyScanResult> | null = shouldPersistPostgres(args)
       ? hasDatabaseUrl(databaseTarget) ? await persistStrategyScanToPostgres(result, { league, realm, databaseTarget }) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
-      print(toJson(persistResult ? { ...result, persistResult } : result));
+      print(toJson(persistResult ? { ...result, ...strategyScanMetadata, persistResult } : { ...result, ...strategyScanMetadata }));
     } else if (format === "csv") {
       printStrategies(format, result.strategies);
     } else {
+      print([
+        "# Strategy Scan",
+        "",
+        `- candidate count: ${strategyScanMetadata.candidateCount}`,
+        `- filtered count: ${strategyScanMetadata.filteredCount}`,
+        `- top: ${strategyScanMetadata.top}`,
+        `- pool: ${strategyScanMetadata.pool}`,
+        `- filters: min ROI ${filters.minRoiPct}%, min liquidity ${filters.minLiquidityScore}, risk ${filters.risk}, type ${filters.type}, family ${filters.family}, source ${filters.sourceId}, freshness ${filters.freshness}`,
+        "",
+      ].join("\n"));
       printStrategies(format, result.strategies);
       print(`\n${routeGraphAuditMarkdown(result.graphAudit, result.graphAuditGuide)}`);
       print(`\nDry-run notes:\n${result.notes.map((note) => `- ${note}`).join("\n")}`);
@@ -1324,7 +1387,7 @@ Usage:
   npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
   npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
-  npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
+  npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv

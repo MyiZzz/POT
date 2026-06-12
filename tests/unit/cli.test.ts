@@ -50,6 +50,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--include-env]");
     expect(result.stdout).toContain("npm run cli -- deploy env --url https://pot.vercel.app");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
+    expect(result.stdout).toContain("npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15]");
+    expect(result.stdout).toContain("[--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m]");
     expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
@@ -124,6 +126,62 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- error: DATABASE_URL is not configured.");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("filters strategy scan JSON output by scanner filter arguments", () => {
+    const result = runCli([
+      "scan",
+      "--family",
+      "baseline",
+      "--type",
+      "cross_currency_flip",
+      "--source",
+      "poe2scout",
+      "--min-roi",
+      "0.02",
+      "--min-liquidity",
+      "10",
+      "--top",
+      "5",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      strategies: {
+        type: string;
+        familyLabel: string;
+        sourceRefs: { sourceId: string }[];
+      }[];
+      filters: {
+        minRoiPct: number;
+        minLiquidityScore: number;
+        type: string;
+        family: string;
+        sourceId: string;
+      };
+      candidateCount: number;
+      filteredCount: number;
+      top: number;
+      pool: number;
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.filters).toMatchObject({
+      minRoiPct: 2,
+      minLiquidityScore: 10,
+      type: "cross_currency_flip",
+      family: "baseline",
+      sourceId: "poe2scout",
+    });
+    expect(report.top).toBe(5);
+    expect(report.pool).toBeGreaterThanOrEqual(report.top);
+    expect(report.candidateCount).toBeGreaterThanOrEqual(report.filteredCount);
+    expect(report.filteredCount).toBe(report.strategies.length);
+    expect(report.strategies.length).toBeGreaterThan(0);
+    expect(report.strategies.every((strategy) => strategy.type === "cross_currency_flip")).toBe(true);
+    expect(report.strategies.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
+    expect(report.strategies.every((strategy) => strategy.sourceRefs.some((ref) => ref.sourceId === "poe2scout"))).toBe(true);
   }, 30_000);
 
   it("filters quant scan CSV output by signal family", () => {
