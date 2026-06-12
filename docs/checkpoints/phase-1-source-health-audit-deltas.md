@@ -51,6 +51,8 @@ npm.cmd --silent run lint
 npm.cmd --silent test
 npm.cmd --silent run build
 npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -82,7 +84,18 @@ No browser session was run for this checkpoint. The Sources page changed only se
 
 ## Production Deployment Verification
 
-Pending commit, tag, push, and manual Vercel production deployment attempt.
+- Pushed `main` to GitHub with implementation commit `5c3a97f`.
+- Pushed tag `phase-1-source-health-audit-deltas-prod`.
+- Manual Vercel production deployment for `5c3a97f` did not start:
+  - command: `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+  - result: `Your Team exceeded our fair use limits and has been blocked.`
+  - Vercel help URL: `http://vercel.link/fair-use`
+- Production alias inspection still points to the older deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment URL: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
+- The connected Vercel production deployment has not been updated to `5c3a97f` because of the account/team fair-use block.
 
 ## Known Risks
 
