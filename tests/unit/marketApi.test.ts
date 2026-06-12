@@ -30,12 +30,39 @@ describe("market API route", () => {
   it("returns market asset JSON by default", async () => {
     const response = await marketApiGET(new NextRequest("https://pot.test/api/market"));
     const body = await response.json() as {
+      ok: boolean;
+      filters: { category: string | null; query: string | null };
+      counts: { totalAssets: number; filteredAssets: number; categories: number };
       categories: { category: string; count: number }[];
       assets: { assetName: string }[];
     };
 
     expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.ok).toBe(true);
+    expect(body.filters).toEqual({ category: null, query: null });
+    expect(body.counts.totalAssets).toBe(body.assets.length);
+    expect(body.counts.filteredAssets).toBe(body.assets.length);
+    expect(body.counts.categories).toBe(body.categories.length);
     expect(body.categories.length).toBeGreaterThan(0);
+    expect(body.assets.some((asset) => asset.assetName === "Storm Rune")).toBe(true);
+  });
+
+  it("returns market asset JSON with filter and count metadata", async () => {
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?category=runes&q=storm"));
+    const body = await response.json() as {
+      ok: boolean;
+      filters: { category: string | null; query: string | null };
+      counts: { totalAssets: number; filteredAssets: number; categories: number };
+      assets: { assetName: string; category: string }[];
+    };
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.ok).toBe(true);
+    expect(body.filters).toEqual({ category: "runes", query: "storm" });
+    expect(body.counts.totalAssets).toBeGreaterThan(body.counts.filteredAssets);
+    expect(body.counts.filteredAssets).toBe(body.assets.length);
+    expect(body.assets.length).toBeGreaterThan(0);
+    expect(body.assets.every((asset) => asset.category === "runes")).toBe(true);
     expect(body.assets.some((asset) => asset.assetName === "Storm Rune")).toBe(true);
   });
 

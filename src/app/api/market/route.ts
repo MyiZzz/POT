@@ -46,9 +46,19 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
+    ok: true,
     refreshedAt: state.refreshedAt,
     league: state.league,
     realm: state.realm,
+    filters: {
+      category: category ?? null,
+      query: query ?? null,
+    },
+    counts: {
+      totalAssets: assets.length,
+      filteredAssets: filteredAssets.length,
+      categories: categories.length,
+    },
     categories,
     assets: filteredAssets,
   });
