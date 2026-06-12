@@ -267,7 +267,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Backtest families</p>
-              <h2>T+1 signal outcomes</h2>
+              <h2>T+1 family outcomes</h2>
             </div>
           </div>
           <div className="tableWrap compactTable">
@@ -282,6 +282,30 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
                     <td>{stats.count}</td>
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="panelHeader">
+            <div>
+              <p className="eyebrow">Backtest labels</p>
+              <h2>Bucket outcomes</h2>
+            </div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Label</th><th>Count</th><th>Win</th><th>Median</th><th>False+</th></tr>
+              </thead>
+              <tbody>
+                {Object.entries(backtest.byLabel).map(([label, stats]) => (
+                  <tr key={label}>
+                    <td>{label}</td>
+                    <td>{stats.count}</td>
+                    <td>{percent(stats.winRate)}</td>
+                    <td>{percent(stats.medianReturn)}</td>
+                    <td>{percent(stats.falsePositiveRateProxy)}</td>
                   </tr>
                 ))}
               </tbody>
