@@ -106,6 +106,8 @@ function databaseStatusLines(label: string, status: PublicDatabaseStatus): strin
     status.overview ? `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}` : null,
     status.overview ? `- market snapshots: ${status.overview.marketSnapshotRows ?? "unavailable"}` : null,
     status.overview ? `- exchange pairs: ${status.overview.exchangePairRows ?? "unavailable"}` : null,
+    status.overview ? `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}` : null,
+    status.overview ? `- source health rows: ${status.overview.sourceHealthRows ?? "unavailable"}` : null,
   ].filter((line): line is string => line !== null);
 }
 
@@ -165,6 +167,7 @@ export function ingestionStatusMarkdown(status: IngestionStatus): string {
     audit ? `- item history rows: ${audit.itemHistory}` : null,
     audit ? `- daily market stats: ${audit.dailyMarketStats}` : null,
     audit ? `- raw samples: ${audit.rawSamples}` : null,
+    audit ? `- source health rows: ${audit.sourceHealth}` : null,
     `- latest strategies: ${status.strategies.latestCount}`,
     `- backtest available: ${yesNo(status.backtest.available)}`,
     `- backtest trades: ${status.backtest.tradeCount}`,
@@ -246,6 +249,7 @@ export function syncPullMarkdown(result: SyncPullResult): string {
         `| item_history | ${comparison.rowDeltas.itemHistory} |`,
         `| daily_market_stats | ${comparison.rowDeltas.dailyMarketStats} |`,
         `| raw_samples | ${comparison.rowDeltas.rawSamples} |`,
+        `| source_health | ${comparison.rowDeltas.sourceHealth} |`,
       ]
     : [];
 

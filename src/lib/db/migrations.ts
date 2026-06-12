@@ -46,6 +46,7 @@ export type DatabaseOverview = {
   itemHistoryRows: number | null;
   dailyMarketStatRows: number | null;
   rawSampleRows: number | null;
+  sourceHealthRows: number | null;
   latestSnapshotHour: string | null;
   latestSnapshotHash: string | null;
 };
@@ -153,6 +154,7 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
       itemHistoryRows: null,
       dailyMarketStatRows: null,
       rawSampleRows: null,
+      sourceHealthRows: null,
       latestSnapshotHour: null,
       latestSnapshotHash: null,
     };
@@ -164,6 +166,7 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
     item_history_rows: string;
     daily_market_stat_rows: string;
     raw_sample_rows: string;
+    source_health_rows: string;
     latest_snapshot_hour: Date | string | null;
   }>(`
 SELECT
@@ -172,6 +175,7 @@ SELECT
   (SELECT count(*) FROM item_history_hourly) AS item_history_rows,
   (SELECT count(*) FROM daily_market_stats) AS daily_market_stat_rows,
   (SELECT count(*) FROM raw_samples) AS raw_sample_rows,
+  (SELECT count(*) FROM source_health) AS source_health_rows,
   (SELECT max(snapshot_hour) FROM market_snapshots_hourly) AS latest_snapshot_hour
 `);
   const row = counts.rows[0];
@@ -232,6 +236,7 @@ WHERE snapshot_hour = $1
     itemHistoryRows: Number(row?.item_history_rows ?? 0),
     dailyMarketStatRows: Number(row?.daily_market_stat_rows ?? 0),
     rawSampleRows: Number(row?.raw_sample_rows ?? 0),
+    sourceHealthRows: Number(row?.source_health_rows ?? 0),
     latestSnapshotHour,
     latestSnapshotHash,
   };

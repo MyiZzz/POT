@@ -35,6 +35,7 @@ export type SyncPullRowDeltas = {
   itemHistory: number;
   dailyMarketStats: number;
   rawSamples: number;
+  sourceHealth: number;
 };
 
 export type SyncPullComparison = {
@@ -143,6 +144,7 @@ export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMark
     itemHistory: pulled.itemHistory - local.itemHistory,
     dailyMarketStats: pulled.dailyMarketStats - local.dailyMarketStats,
     rawSamples: pulled.rawSamples - local.rawSamples,
+    sourceHealth: pulled.sourceHealth - local.sourceHealth,
   };
   const notes = [
     latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0

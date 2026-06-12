@@ -57,6 +57,7 @@ export type RemoteRowDeltas = {
   itemHistory: number | null;
   dailyMarketStats: number | null;
   rawSamples: number | null;
+  sourceHealth: number | null;
 };
 
 export type RemoteDataComparison = {
@@ -190,6 +191,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     itemHistory: null,
     dailyMarketStats: null,
     rawSamples: null,
+    sourceHealth: null,
   };
 
   if (!database.configured) {
@@ -247,6 +249,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     itemHistory: rowDelta(overview.itemHistoryRows, local.itemHistory),
     dailyMarketStats: rowDelta(overview.dailyMarketStatRows, local.dailyMarketStats),
     rawSamples: rowDelta(overview.rawSampleRows, local.rawSamples),
+    sourceHealth: rowDelta(overview.sourceHealthRows, local.sourceHealth),
   };
   const remoteLatestSnapshotHour = overview.latestSnapshotHour;
   const latestSnapshotDeltaMinutes = latestDeltaMinutes(remoteLatestSnapshotHour, localLatestSnapshotHour);

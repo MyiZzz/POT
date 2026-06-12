@@ -329,6 +329,7 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
         `- item history rows: ${status.overview.itemHistoryRows ?? "unavailable"}`,
         `- daily market stats: ${status.overview.dailyMarketStatRows ?? "unavailable"}`,
         `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}`,
+        `- source health rows: ${status.overview.sourceHealthRows ?? "unavailable"}`,
         `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}`,
         `- latest snapshot hash: ${status.overview.latestSnapshotHash ?? "unavailable"}`,
       ]
@@ -372,6 +373,7 @@ function comparisonMarkdownLines(label: string, comparison: NonNullable<DataAudi
     `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
     `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"}`,
     `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
+    `- source health row delta: ${comparison.rowDeltas.sourceHealth ?? "unavailable"}`,
     `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
     "",
     `## ${label} Comparison Notes`,

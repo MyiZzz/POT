@@ -3,7 +3,7 @@ import { auditLocalMarketState } from "@/lib/db/audit";
 import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { syncPullMarkdown } from "@/lib/reports/markdown";
-import type { MarketState, RawSample } from "@/lib/types";
+import type { MarketState, RawSample, SourceHealth } from "@/lib/types";
 
 function cloneFixture(): MarketState {
   return JSON.parse(JSON.stringify(fixtureMarketState)) as MarketState;
@@ -32,6 +32,19 @@ function extraRawSample(capturedAt: string): RawSample {
     endpoint: "fixture:sync-test",
     statusCode: 200,
     excerpt: "Extra sync pull audit sample.",
+  };
+}
+
+function extraSourceHealth(capturedAt: string): SourceHealth {
+  return {
+    sourceId: "sync-test",
+    status: "ok",
+    lastCheckedAt: capturedAt,
+    lastSuccessAt: capturedAt,
+    freshnessMinutes: 0,
+    rateLimitPolicy: "fixture",
+    sampleItemCount: 1,
+    endpoint: "fixture:sync-test",
   };
 }
 
@@ -80,6 +93,23 @@ describe("sync pull audit comparison", () => {
       recommendedWriteMode: "merge",
     });
     expect(comparison.rowDeltas.rawSamples).toBe(1);
+  });
+
+  it("detects source health row deltas before treating a same-hour pull as in sync", () => {
+    const localState = stateAt("2026-06-10T11:15:00.000Z");
+    const pulledState = {
+      ...stateAt("2026-06-10T11:15:00.000Z"),
+      sourceHealth: [...localState.sourceHealth, extraSourceHealth("2026-06-10T11:20:00.000Z")],
+    };
+
+    const comparison = compareSyncPullAudits(auditLocalMarketState(localState), auditLocalMarketState(pulledState));
+
+    expect(comparison).toMatchObject({
+      status: "row_count_delta",
+      recommendedAction: "merge",
+      recommendedWriteMode: "merge",
+    });
+    expect(comparison.rowDeltas.sourceHealth).toBe(1);
   });
 
   it("requires investigation when same-hour hashes differ without row count changes", () => {
@@ -190,6 +220,7 @@ describe("runSyncPull", () => {
     expect(markdown).toContain("| latest_snapshot_delta_minutes | 60 |");
     expect(markdown).toContain("## Row Deltas");
     expect(markdown).toContain("| market_snapshots | 0 |");
+    expect(markdown).toContain("| source_health | 0 |");
     expect(markdown).toContain("## Recommended Next Step");
     expect(markdown).toContain("Use sync pull --write --merge");
     expect(markdown).not.toContain("postgres://");

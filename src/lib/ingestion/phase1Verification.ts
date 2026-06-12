@@ -215,8 +215,13 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
 
 function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationCheck[] {
   const audit = dryRun.audit;
+  const hasPhase1Rows = audit.marketSnapshots > 0 &&
+    audit.exchangePairs > 0 &&
+    audit.itemHistory > 0 &&
+    audit.dailyMarketStats > 0 &&
+    audit.sourceHealth > 0;
   return [
-    check(audit.marketSnapshots > 0 && audit.exchangePairs > 0 && audit.itemHistory > 0 && audit.dailyMarketStats > 0 ? "pass" : "blocked", {
+    check(hasPhase1Rows ? "pass" : "blocked", {
       id: "row_count_audit",
       label: "Row count audit",
       summary: "Local dry-run audit reports row counts for Phase 1 tables.",
@@ -225,8 +230,9 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
         `exchange pairs: ${audit.exchangePairs}`,
         `item history rows: ${audit.itemHistory}`,
         `daily market stats: ${audit.dailyMarketStats}`,
+        `source health rows: ${audit.sourceHealth}`,
       ],
-      actionItems: audit.marketSnapshots > 0 ? [] : ["Refresh source data and inspect adapter failures."],
+      actionItems: hasPhase1Rows ? [] : ["Refresh source data and inspect adapter failures."],
     }),
     check(audit.snapshotHours.length > 0 && audit.latestSnapshotHash !== null ? "pass" : "blocked", {
       id: "latest_snapshot_audit",

@@ -133,6 +133,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>remote market rows</td><td>{remoteDatabase.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
                 <tr><td>remote item history rows</td><td>{remoteDatabase.overview?.itemHistoryRows ?? "n/a"}</td></tr>
                 <tr><td>remote daily market stats</td><td>{remoteDatabase.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
+                <tr><td>remote raw samples</td><td>{remoteDatabase.overview?.rawSampleRows ?? "n/a"}</td></tr>
+                <tr><td>remote source health rows</td><td>{remoteDatabase.overview?.sourceHealthRows ?? "n/a"}</td></tr>
                 <tr><td>remote latest snapshot hour</td><td>{remoteDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>local migrations applied</td><td>{localDatabase.migrationsApplied}</td></tr>
                 <tr><td>local migrations pending</td><td>{localDatabase.migrationsPending}</td></tr>
@@ -141,6 +143,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>local market rows</td><td>{localDatabase.overview?.marketSnapshotRows ?? "n/a"}</td></tr>
                 <tr><td>local item history rows</td><td>{localDatabase.overview?.itemHistoryRows ?? "n/a"}</td></tr>
                 <tr><td>local daily market stats</td><td>{localDatabase.overview?.dailyMarketStatRows ?? "n/a"}</td></tr>
+                <tr><td>local raw samples</td><td>{localDatabase.overview?.rawSampleRows ?? "n/a"}</td></tr>
+                <tr><td>local source health rows</td><td>{localDatabase.overview?.sourceHealthRows ?? "n/a"}</td></tr>
                 <tr><td>local latest snapshot hour</td><td>{localDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
                 <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
                 <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
@@ -161,6 +165,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>remote history row delta</td><td>{formatDelta(remoteSync?.rowDeltas.itemHistory)}</td></tr>
                 <tr><td>remote daily stats delta</td><td>{formatDelta(remoteSync?.rowDeltas.dailyMarketStats)}</td></tr>
                 <tr><td>remote raw sample delta</td><td>{formatDelta(remoteSync?.rowDeltas.rawSamples)}</td></tr>
+                <tr><td>remote source health delta</td><td>{formatDelta(remoteSync?.rowDeltas.sourceHealth)}</td></tr>
                 <tr><td>local sync status</td><td>{localSync?.status ?? "n/a"}</td></tr>
                 <tr><td>local sync action items</td><td>{formatList(localSync?.actionItems)}</td></tr>
                 <tr><td>local warehouse latest hour</td><td>{localSync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
@@ -169,6 +174,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>local history row delta</td><td>{formatDelta(localSync?.rowDeltas.itemHistory)}</td></tr>
                 <tr><td>local daily stats delta</td><td>{formatDelta(localSync?.rowDeltas.dailyMarketStats)}</td></tr>
                 <tr><td>local raw sample delta</td><td>{formatDelta(localSync?.rowDeltas.rawSamples)}</td></tr>
+                <tr><td>local source health delta</td><td>{formatDelta(localSync?.rowDeltas.sourceHealth)}</td></tr>
               </tbody>
             </table>
           </div>
