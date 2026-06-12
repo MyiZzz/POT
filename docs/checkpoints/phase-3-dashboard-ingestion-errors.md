@@ -88,7 +88,19 @@ No strategy generation, ranking, persistence, or execution-playbook logic change
 
 ## Production Deployment Verification
 
-Pending commit, tag, push, and manual Vercel production deployment attempt.
+- Implementation commit `352fcfd56ff93c2eccbb098ab2ec3a8dd62974d6` was pushed to `origin/main`.
+- Git tag `phase-3-dashboard-ingestion-errors-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -101,7 +113,7 @@ Continue closing dashboard and market-browser gaps from the goal document, or re
 
 ## Commit Hash
 
-Recorded by the git commit for this checkpoint.
+`352fcfd56ff93c2eccbb098ab2ec3a8dd62974d6`
 
 ## Git Tag
 
