@@ -56,7 +56,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
-Supported output formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans. Strategy scan CSV includes gross/net ROI, expected next-hour ROI, fill probability, wear breakdown, source ids, risk reasons, and abort conditions for spreadsheet review.
+Supported output formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans. Strategy scan CSV includes gross/net ROI, expected next-hour ROI, fill probability, wear breakdown, source ids, risk reasons, abort conditions, and the baseline/experimental family label for spreadsheet review.
 
 The CLI loads `.env.local` and `.env` automatically for local workflows. Database URLs are masked in `db status` output.
 

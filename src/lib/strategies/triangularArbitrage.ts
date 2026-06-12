@@ -2,6 +2,7 @@ import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { scorePrediction } from "@/lib/prediction/score";
 import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib/types";
+import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
@@ -65,6 +66,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   return {
     id: `${type}-${cycleKey(edges)}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     type,
+    familyLabel: strategyFamilyLabel(type),
     title: routeTitle(edges),
     league: state.league,
     realm: state.realm,

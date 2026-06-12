@@ -198,7 +198,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     return "No strategy candidates passed the current filters.";
   }
   const rows = strategies.map((strategy, index) =>
-    `| ${index + 1} | ${strategy.type} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
+    `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
   const detailLines = strategies.flatMap((strategy, index) => {
     const stepRows = strategy.steps.map((step, stepIndex) =>
@@ -214,6 +214,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
       "",
       `- id: ${strategy.id}`,
       `- type: ${strategy.type}`,
+      `- family label: ${strategy.familyLabel}`,
       `- risk: ${strategy.riskLevel}`,
       `- gross ROI: ${percent(strategy.grossRoi)}`,
       `- net ROI: ${percent(strategy.netRoi)}`,
@@ -249,8 +250,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   });
 
   return [
-    "| rank | type | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
-    "|---:|---|---|---:|---:|---:|---:|---:|---:|---|---:|",
+    "| rank | type | family | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
+    "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,
     "",
     "# Execution Playbooks",
@@ -276,6 +277,7 @@ export function strategyDetailMarkdown(
     `- generated at: ${options.generatedAt}`,
     `- next validation target: ${options.nextValidationTarget}`,
     `- type: ${strategy.type}`,
+    `- family label: ${strategy.familyLabel}`,
     `- risk: ${strategy.riskLevel}`,
     `- net ROI: ${percent(strategy.netRoi)}`,
     `- net profit: ${ex(strategy.netProfitEx)}`,

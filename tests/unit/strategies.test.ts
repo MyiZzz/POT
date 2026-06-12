@@ -13,6 +13,7 @@ import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { buildStrategyBenchmarkEvidence, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
+import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
@@ -60,6 +61,7 @@ describe("dry-run strategy scanner", () => {
 
     for (const strategy of result.strategies) {
       expect(strategy.sourceRefs.length).toBeGreaterThan(0);
+      expect(strategy.familyLabel).toBe(strategyFamilyLabel(strategy.type));
       expect(strategy.manualExecution.join(" ").toLowerCase()).toContain("verify");
       expect(strategy.steps.every((step) => step.action !== "verify" || step.notes.length > 0)).toBe(true);
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
@@ -191,6 +193,8 @@ describe("dry-run strategy scanner", () => {
     const markdown = strategiesMarkdown(result.strategies);
 
     expect(markdown).toContain("# Execution Playbooks");
+    expect(markdown).toContain("| rank | type | family | route |");
+    expect(markdown).toContain("family label:");
     expect(markdown).toContain("### Manual Playbook");
     expect(markdown).toContain("### Route Steps");
     expect(markdown).toContain("### Risk Reasons");
@@ -378,11 +382,15 @@ describe("dry-run strategy scanner", () => {
   });
 
   it("exports scanner strategies from the API route as markdown and csv", async () => {
+    const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5"));
     const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
     const csvResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=csv&top=5"));
+    const json = await jsonResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
 
+    expect(jsonResponse.status).toBe(200);
+    expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
     expect(markdownResponse.status).toBe(200);
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-scan.md");
@@ -401,6 +409,7 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("source_ids");
     expect(header).toContain("risk_reasons");
     expect(header).toContain("abort_conditions");
+    expect(header).toContain("family_label");
   });
 
   it("exports strategy detail from the API route as markdown", async () => {
@@ -418,6 +427,7 @@ describe("dry-run strategy scanner", () => {
     expect(response.headers.get("content-disposition")).toContain("strategy-detail.md");
     expect(markdown).toContain("# Strategy Detail:");
     expect(markdown).toContain(id);
+    expect(markdown).toContain("family label:");
     expect(markdown).toContain("## Benchmark Family");
     expect(markdown).toContain("Manual boundary:");
   });

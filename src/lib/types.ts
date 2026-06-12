@@ -151,6 +151,8 @@ export type StrategyType =
   | "quadrilateral"
   | "multi_hop";
 
+export type StrategyFamilyLabel = "baseline" | "experimental";
+
 export type StrategyStep = {
   action: "buy" | "sell" | "convert" | "craft" | "verify";
   assetName: string;
@@ -175,6 +177,7 @@ export type WearBreakdown = {
 export type Strategy = {
   id: string;
   type: StrategyType;
+  familyLabel: StrategyFamilyLabel;
   title: string;
   league: string;
   realm: Realm;

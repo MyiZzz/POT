@@ -4,6 +4,7 @@ import { freshnessMinutes } from "@/lib/market/snapshots";
 import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
+import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 type Estimate = {
@@ -125,6 +126,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     strategies.push({
       id: `flip-${buy.assetId}-${buy.sourceId}-${sell.sourceId}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       type: "cross_currency_flip",
+      familyLabel: strategyFamilyLabel("cross_currency_flip"),
       title: `${buy.assetName} source spread`,
       league: state.league,
       realm: state.realm,

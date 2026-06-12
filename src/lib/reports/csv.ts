@@ -41,6 +41,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "source_ids",
     "risk_reasons",
     "abort_conditions",
+    "family_label",
   ];
   const rows = strategies.map((strategy) => [
     strategy.id,
@@ -70,6 +71,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
     listCell(strategy.riskReasons),
     listCell(strategy.rejectConditions),
+    strategy.familyLabel,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
