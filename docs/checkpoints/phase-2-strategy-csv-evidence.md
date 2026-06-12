@@ -38,6 +38,7 @@ npm.cmd --silent run typecheck
 npm.cmd --silent run lint
 npm.cmd --silent test
 npm.cmd --silent run build
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
 ```
 
 ## Verification Result
@@ -48,6 +49,8 @@ npm.cmd --silent run build
 - Lint passed.
 - Full unit suite passed: 22 files, 214 tests.
 - Production build passed and generated the expected app/API route graph.
+- GitHub push succeeded for implementation commit `83500f8`.
+- Manual Vercel production deploy failed because the team is blocked by Vercel fair-use limits.
 
 ## Data Verification
 
@@ -65,7 +68,13 @@ No browser UI changed. Build verification is still required before deployment.
 
 ## Production Deployment Verification
 
-To be recorded after the connected Vercel production deployment attempt completes.
+- Pushed `main` to GitHub with implementation commit `83500f8`.
+- Pushed tag `phase-2-strategy-csv-evidence-prod`.
+- Manual Vercel production deployment for `83500f8` did not start:
+  - command: `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+  - result: `Your Team exceeded our fair use limits and has been blocked.`
+  - Vercel help URL: `http://vercel.link/fair-use`
+- The connected Vercel production deployment has not been updated to `83500f8` because of the account/team fair-use block.
 
 ## Known Risks
 
