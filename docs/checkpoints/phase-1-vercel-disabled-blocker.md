@@ -43,6 +43,7 @@ npm.cmd --silent run build
 npm.cmd --silent run cli -- deploy smoke --url https://pot-puce-seven.vercel.app --proxy http://127.0.0.1:7890 --concurrency 1 --retry-count 0 --retry-delay-ms 1000 --format json
 npm.cmd --silent run cli -- deploy env --url https://pot-puce-seven.vercel.app --repo MyiZzz/POT --proxy http://127.0.0.1:7890 --retry-count 0 --retry-delay-ms 1000 --format json
 npm.cmd --silent run cli -- phase verify --include-scheduler --include-env --production-url https://pot-puce-seven.vercel.app --repo MyiZzz/POT --proxy http://127.0.0.1:7890 --concurrency 1 --retry-count 0 --retry-delay-ms 1000 --format markdown
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
 ```
 
 ## Verification Result
@@ -55,6 +56,8 @@ npm.cmd --silent run cli -- phase verify --include-scheduler --include-env --pro
 - Live `deploy smoke` against `https://pot-puce-seven.vercel.app` reported `Vercel deployment disabled` with 28 failed endpoints returning 402 `DEPLOYMENT_DISABLED`.
 - Live `deploy env` against `https://pot-puce-seven.vercel.app` reported `Vercel deployment disabled`, preserved the production 402 evidence, and confirmed GitHub required secrets `CRON_SECRET` and `REFRESH_URL` are present by name.
 - Live `phase verify --include-env --include-scheduler` reported `Vercel deployment disabled` in both the production smoke and deployment environment audit sections.
+- GitHub push succeeded for implementation commit `3628873`.
+- Manual Vercel production deploy failed because the team is blocked by Vercel fair-use limits.
 
 ## Data Verification
 
@@ -72,16 +75,28 @@ No browser UI changed. Build verification is still required before deployment.
 
 ## Production Deployment Verification
 
-To be recorded after the connected Vercel production deployment completes.
+- Pushed `main` to GitHub with implementation commit `3628873`.
+- Pushed tag `phase-1-vercel-disabled-blocker-prod`.
+- Manual Vercel production deployment for `3628873` did not start:
+  - command: `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+  - result: `Your Team exceeded our fair use limits and has been blocked.`
+  - Vercel help URL: `http://vercel.link/fair-use`
+- Vercel project metadata still reports:
+  - project id: `prj_HxYDmM5WcjD71LGHYyh0EPhXuEzs`
+  - live: `false`
+  - latest deployment: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - latest deployment state: `READY`
+- The connected Vercel production deployment has not been updated to `3628873` because of the account/team fair-use block.
 
 ## Known Risks
 
 - This change does not restore Vercel project live state; it only makes the blocker explicit.
+- Vercel deployment is blocked at the team/account level by fair-use limits.
 - Phase 1 still requires production `DATABASE_URL`, migrations, remote sync, and local sync after Vercel availability is restored.
 
 ## Next Checkpoint
 
-Restore Vercel project live state, configure production `DATABASE_URL`, run migrations, and rerun `phase verify --include-env --include-scheduler`.
+Resolve the Vercel fair-use block and restore project live state, then deploy `main`, configure production `DATABASE_URL`, run migrations, and rerun `phase verify --include-env --include-scheduler`.
 
 ## Commit Hash
 
