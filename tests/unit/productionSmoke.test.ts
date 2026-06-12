@@ -490,7 +490,7 @@ describe("production deployment smoke", () => {
     });
 
     expect(report.endpointOk).toBe(true);
-    expect(maxActiveFetches).toBeLessThanOrEqual(4);
+    expect(maxActiveFetches).toBeLessThanOrEqual(2);
   });
 
   it("fails when protected refresh endpoints are accidentally public", async () => {

@@ -103,9 +103,9 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
 };
 
 const DEFAULT_TIMEOUT_MS = 20_000;
-const DEFAULT_RETRY_COUNT = 1;
+const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_RETRY_DELAY_MS = 750;
-const DEFAULT_CONCURRENCY = 4;
+const DEFAULT_CONCURRENCY = 2;
 const BODY_PREVIEW_LIMIT = 180;
 
 const ENDPOINTS: EndpointProbe[] = [
