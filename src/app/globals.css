@@ -208,6 +208,24 @@ select {
   font-weight: 700;
 }
 
+.assetHeaderTitle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.assetHeaderTitle > div {
+  min-width: 0;
+}
+
+.assetHeaderIcon {
+  width: 52px;
+  height: 52px;
+  flex-basis: 52px;
+  border-radius: 8px;
+}
+
 .actionDock {
   display: flex;
   justify-content: flex-end;

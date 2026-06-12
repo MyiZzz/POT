@@ -81,6 +81,7 @@ describe("market browser", () => {
     const research = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
 
     expect(research).not.toBeNull();
+    expect(research!.iconUrl).toBe("https://web.poecdn.com/fixture/storm-rune.png");
     expect(research!.quantSignals.length).toBe(7);
     expect(research!.volumeHistory.length).toBeGreaterThan(0);
     expect(research!.volumeHistory.every((point) => point.volume > 0)).toBe(true);

@@ -65,9 +65,16 @@ export default async function AssetDetailPage({
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
       <header className="workspaceHeader">
-        <div>
-          <p className="eyebrow">{detail.category}</p>
-          <h1>{assetNameLabel(detail.assetName, locale)}</h1>
+        <div className="assetHeaderTitle">
+          <span
+            aria-hidden
+            className={detail.iconUrl ? "assetIcon assetHeaderIcon" : "assetIcon assetHeaderIcon assetIconFallback"}
+            style={detail.iconUrl ? { backgroundImage: `url(${detail.iconUrl})` } : undefined}
+          />
+          <div>
+            <p className="eyebrow">{detail.category}</p>
+            <h1>{assetNameLabel(detail.assetName, locale)}</h1>
+          </div>
         </div>
         <Link className="textLink" href={localeHref(`/market?category=${encodeURIComponent(detail.category)}`, locale)}>Market</Link>
       </header>
