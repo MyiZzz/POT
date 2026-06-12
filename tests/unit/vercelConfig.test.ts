@@ -56,6 +56,9 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
     expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
     expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
+    expect(deploymentDoc).toContain("daily `0 0 * * *` schedule");
+    expect(deploymentDoc).toContain("GitHub Actions as the hourly scheduler fallback");
+    expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
   });
 
   it("registers the protected market refresh endpoint on the deployable schedule advertised by ingestion status", () => {

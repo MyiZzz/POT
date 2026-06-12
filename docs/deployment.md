@@ -38,7 +38,7 @@ The `persist=required` mode is strict even when the market cache is already fres
 `GET /api/cron/refresh?persist=disabled` refreshes only the file/Blob runtime cache and strategy/backtest cache. Use this for cache freshness while the cloud warehouse is not configured.
 When required persistence cannot run because the database URL is missing, the route returns structured 503 JSON with action items instead of an unhandled server error.
 
-This repository uses GitHub Actions for hourly scheduling because Vercel Hobby accounts are limited to daily Vercel Cron runs. Configure these GitHub repository secrets:
+`vercel.json` keeps the Vercel Cron registration on a daily `0 0 * * *` schedule so deployments remain compatible with Vercel Hobby limits documented in [Vercel Cron Jobs usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing). The repository uses GitHub Actions as the hourly scheduler fallback for near-hourly cache refresh, scheduler evidence, manual recovery, and cache refresh continuity. Configure these GitHub repository secrets:
 
 ```text
 CRON_SECRET=<same value as the Vercel production CRON_SECRET>
@@ -51,9 +51,9 @@ Set the GitHub repository variable `REQUIRE_POSTGRES_REFRESH=true` once `DATABAS
 The workflow prints both cron response bodies, so structured 503 action items from missing required persistence remain visible in GitHub Actions logs.
 `REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable. Set it to the production alias without a trailing slash.
 
-`GET /api/ingestion` and `/sources` expose the GitHub Actions workflow path, hourly fallback schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.
+`GET /api/ingestion` and `/sources` expose both the Vercel Cron schedule and the GitHub Actions fallback workflow path, schedule, and required secret names so production scheduler readiness can be audited without exposing secret values.
 
-If the Vercel project is upgraded to Pro, the same endpoint can be moved back to Vercel Cron with an hourly `0 * * * *` schedule.
+If the Vercel project plan supports sub-daily cron intervals, the same endpoint can be moved back to Vercel Cron with the hourly target `0 * * * *` after verifying deployment succeeds.
 
 After each production deployment, run a read-only deployment smoke check:
 
