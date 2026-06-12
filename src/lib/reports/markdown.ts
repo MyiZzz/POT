@@ -95,6 +95,7 @@ function maybeNumber(value: number | null | undefined): string {
 }
 
 function databaseStatusLines(label: string, status: PublicDatabaseStatus): string[] {
+  const latestRun = status.overview?.latestIngestionRun;
   return [
     "",
     `## ${label}`,
@@ -108,6 +109,9 @@ function databaseStatusLines(label: string, status: PublicDatabaseStatus): strin
     status.overview ? `- exchange pairs: ${status.overview.exchangePairRows ?? "unavailable"}` : null,
     status.overview ? `- raw samples: ${status.overview.rawSampleRows ?? "unavailable"}` : null,
     status.overview ? `- source health rows: ${status.overview.sourceHealthRows ?? "unavailable"}` : null,
+    status.overview ? `- latest ingestion run: ${latestRun?.runId ?? "unavailable"}` : null,
+    latestRun ? `- latest ingestion status: ${latestRun.status}` : null,
+    latestRun ? `- latest ingestion errors: ${latestRun.errorMessages.length ? latestRun.errorMessages.join("; ") : "none"}` : null,
   ].filter((line): line is string => line !== null);
 }
 

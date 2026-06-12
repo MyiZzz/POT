@@ -208,13 +208,40 @@ describe("ingestion status cache freshness", () => {
   });
 
   it("renders an ops-safe Markdown status report", () => {
-    const markdown = ingestionStatusMarkdown(sampleIngestionStatus());
+    const status = sampleIngestionStatus();
+    status.databaseTargets.remote.overview = {
+      tableCount: 18,
+      missingTables: [],
+      marketSnapshotRows: 10,
+      exchangePairRows: 20,
+      itemHistoryRows: 30,
+      dailyMarketStatRows: 40,
+      rawSampleRows: 5,
+      sourceHealthRows: 3,
+      latestSnapshotHour: "2026-06-11T15:00:00.000Z",
+      latestSnapshotHash: "hash",
+      latestIngestionRun: {
+        runId: "manual:poe2scout:Runes of Aldur:poe2:2026-06-11T15:00:00.000Z",
+        mode: "manual",
+        sourceId: "poe2scout",
+        startedAt: "2026-06-11T15:00:00.000Z",
+        finishedAt: "2026-06-11T15:01:00.000Z",
+        status: "failed",
+        rowsInserted: 0,
+        rowsUpdated: 0,
+        errorMessages: ["market snapshot upsert failed"],
+        notes: null,
+      },
+    };
+    const markdown = ingestionStatusMarkdown(status);
 
     expect(markdown).toContain("# Ingestion Status");
     expect(markdown).toContain("- cache freshness: stale");
     expect(markdown).toContain("## Cron Readiness");
     expect(markdown).toContain("- missing requirements: DATABASE_URL");
     expect(markdown).toContain("## Remote Warehouse");
+    expect(markdown).toContain("- latest ingestion status: failed");
+    expect(markdown).toContain("- latest ingestion errors: market snapshot upsert failed");
     expect(markdown).toContain("## Local Sync");
     expect(markdown).toContain("| poe2scout | degraded |");
     expect(markdown).toContain("Set DATABASE_URL for the remote warehouse.");

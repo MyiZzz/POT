@@ -14,7 +14,7 @@ import {
   snapshotHour,
   sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
-import { buildMigrationDryRun, buildMigrationPlan, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
+import { buildMigrationDryRun, buildMigrationPlan, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
@@ -93,6 +93,49 @@ class FailingPersistenceClient implements Queryable {
       return { rows: [{ inserted: true }] as T[], rowCount: 1 };
     }
     return { rows: [], rowCount: 1 };
+  }
+}
+
+class WarehouseOverviewClient implements Queryable {
+  async query<T = Record<string, unknown>>(sql: string): Promise<{ rows: T[]; rowCount: number | null }> {
+    if (sql.includes("information_schema.tables")) {
+      return {
+        rows: REQUIRED_TABLES.map((table) => ({ table_name: table })) as T[],
+        rowCount: REQUIRED_TABLES.length,
+      };
+    }
+    if (sql.includes("SELECT count(*) FROM market_snapshots_hourly")) {
+      return {
+        rows: [{
+          market_snapshot_rows: "12",
+          exchange_pair_rows: "8",
+          item_history_rows: "24",
+          daily_market_stat_rows: "16",
+          raw_sample_rows: "4",
+          source_health_rows: "3",
+          latest_snapshot_hour: null,
+        }] as T[],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes("FROM ingestion_runs")) {
+      return {
+        rows: [{
+          run_id: "manual:poe2scout:Runes of Aldur:poe2:2026-06-12T18:00:00.000Z",
+          mode: "manual",
+          source_id: "poe2scout",
+          started_at: "2026-06-12T18:00:00.000Z",
+          finished_at: "2026-06-12T18:01:00.000Z",
+          status: "failed",
+          rows_inserted: "7",
+          rows_updated: "2",
+          errors: JSON.stringify([{ name: "Error", message: "market snapshot upsert failed" }]),
+          notes: "fixture run",
+        }] as T[],
+        rowCount: 1,
+      };
+    }
+    return { rows: [], rowCount: 0 };
   }
 }
 
@@ -312,6 +355,7 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
       sourceHealthRows: fixtureMarketState.sourceHealth.length,
       latestSnapshotHour: localAudit.snapshotHours[0],
       latestSnapshotHash: localAudit.latestSnapshotHash,
+      latestIngestionRun: null,
     },
     ...overrides,
   };
@@ -412,6 +456,31 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("PRIMARY KEY (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
     expect(sql).toContain("ALTER TABLE strategies");
     expect(sql).toContain("ADD COLUMN IF NOT EXISTS run_id text");
+  });
+
+  it("reads latest ingestion run evidence from database overview", async () => {
+    const overview = await readDatabaseOverview(new WarehouseOverviewClient());
+
+    expect(overview).toMatchObject({
+      marketSnapshotRows: 12,
+      exchangePairRows: 8,
+      itemHistoryRows: 24,
+      dailyMarketStatRows: 16,
+      rawSampleRows: 4,
+      sourceHealthRows: 3,
+      latestIngestionRun: {
+        runId: "manual:poe2scout:Runes of Aldur:poe2:2026-06-12T18:00:00.000Z",
+        mode: "manual",
+        sourceId: "poe2scout",
+        startedAt: "2026-06-12T18:00:00.000Z",
+        finishedAt: "2026-06-12T18:01:00.000Z",
+        status: "failed",
+        rowsInserted: 7,
+        rowsUpdated: 2,
+        errorMessages: ["market snapshot upsert failed"],
+        notes: "fixture run",
+      },
+    });
   });
 
   it("marks unapplied and applied migrations deterministically", () => {
@@ -532,6 +601,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: null,
         latestSnapshotHour: null,
         latestSnapshotHash: null,
+        latestIngestionRun: null,
       },
     }));
     const behindLocal = compareLocalToDatabase(local, databaseStatus({
@@ -546,6 +616,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: localLatest,
         latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: null,
       },
     }));
     const mismatch = compareLocalToDatabase(local, databaseStatus({
@@ -560,6 +631,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: localLatest,
         latestSnapshotHash: "different",
+        latestIngestionRun: null,
       },
     }));
     const inSync = compareLocalToDatabase(local, databaseStatus({
@@ -574,6 +646,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: localLatest,
         latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: null,
       },
     }));
 
@@ -627,6 +700,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: 0,
         latestSnapshotHour: null,
         latestSnapshotHash: null,
+        latestIngestionRun: null,
       },
     }));
     const remoteAhead = compareLocalToDatabase(local, databaseStatus({
@@ -641,6 +715,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: newerThanLocal,
         latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: null,
       },
     }));
     const unknown = compareLocalToDatabase(local, databaseStatus({
@@ -667,6 +742,7 @@ describe("Postgres warehouse foundation", () => {
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: olderThanLocal,
         latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: null,
       },
     }))).toMatchObject({
       status: "stale_remote",
@@ -710,6 +786,7 @@ describe("Postgres warehouse foundation", () => {
           sourceHealthRows: local.sourceHealth,
           latestSnapshotHour: localLatest,
           latestSnapshotHash: local.latestSnapshotHash,
+          latestIngestionRun: null,
         },
       }),
     ]);

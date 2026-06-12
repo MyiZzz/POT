@@ -318,6 +318,7 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
   const migrationLines = status.migrations.map(
     (migration) => `- ${migration.applied ? "applied" : "pending"} ${migration.id}: ${migration.title}`,
   );
+  const latestRun = status.overview?.latestIngestionRun;
   const overview = status.overview
     ? [
         "",
@@ -332,6 +333,15 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
         `- source health rows: ${status.overview.sourceHealthRows ?? "unavailable"}`,
         `- latest snapshot hour: ${status.overview.latestSnapshotHour ?? "unavailable"}`,
         `- latest snapshot hash: ${status.overview.latestSnapshotHash ?? "unavailable"}`,
+        `- latest ingestion run: ${latestRun?.runId ?? "unavailable"}`,
+        latestRun ? `- latest ingestion status: ${latestRun.status}` : null,
+        latestRun ? `- latest ingestion mode: ${latestRun.mode}` : null,
+        latestRun ? `- latest ingestion source: ${latestRun.sourceId ?? "unknown"}` : null,
+        latestRun ? `- latest ingestion started: ${latestRun.startedAt}` : null,
+        latestRun ? `- latest ingestion finished: ${latestRun.finishedAt ?? "not finished"}` : null,
+        latestRun ? `- latest ingestion rows inserted: ${latestRun.rowsInserted}` : null,
+        latestRun ? `- latest ingestion rows updated: ${latestRun.rowsUpdated}` : null,
+        latestRun ? `- latest ingestion errors: ${latestRun.errorMessages.length ? latestRun.errorMessages.join("; ") : "none"}` : null,
       ]
     : [];
 

@@ -38,6 +38,19 @@ export type MigrationDryRunResult = {
   migrations: MigrationDryRunEntry[];
 };
 
+export type DatabaseIngestionRunOverview = {
+  runId: string;
+  mode: string;
+  sourceId: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  status: string;
+  rowsInserted: number;
+  rowsUpdated: number;
+  errorMessages: string[];
+  notes: string | null;
+};
+
 export type DatabaseOverview = {
   tableCount: number;
   missingTables: string[];
@@ -49,6 +62,7 @@ export type DatabaseOverview = {
   sourceHealthRows: number | null;
   latestSnapshotHour: string | null;
   latestSnapshotHash: string | null;
+  latestIngestionRun: DatabaseIngestionRunOverview | null;
 };
 
 export type DatabaseStatus = {
@@ -83,6 +97,69 @@ export function buildMigrationPlan(appliedIds: Set<string>, migrations: Migratio
     title: migration.title,
     applied: appliedIds.has(migration.id),
   }));
+}
+
+type DatabaseIngestionRunRow = {
+  run_id: string;
+  mode: string;
+  source_id: string | null;
+  started_at: Date | string;
+  finished_at: Date | string | null;
+  status: string;
+  rows_inserted: number | string | null;
+  rows_updated: number | string | null;
+  errors: unknown;
+  notes: string | null;
+};
+
+function isoOrNull(value: Date | string | null): string | null {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function numericCount(value: number | string | null | undefined): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseErrorMessages(value: unknown): string[] {
+  const parsed = typeof value === "string"
+    ? (() => {
+        try {
+          return JSON.parse(value) as unknown;
+        } catch {
+          return value;
+        }
+      })()
+    : value;
+  const entries = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+  return entries.flatMap((entry) => {
+    if (typeof entry === "string") {
+      return [entry];
+    }
+    if (entry && typeof entry === "object" && "message" in entry) {
+      const message = (entry as { message?: unknown }).message;
+      return typeof message === "string" && message ? [message] : [];
+    }
+    return [];
+  });
+}
+
+function ingestionRunOverviewFromRow(row: DatabaseIngestionRunRow | undefined): DatabaseIngestionRunOverview | null {
+  if (!row) {
+    return null;
+  }
+  return {
+    runId: row.run_id,
+    mode: row.mode,
+    sourceId: row.source_id,
+    startedAt: new Date(row.started_at).toISOString(),
+    finishedAt: isoOrNull(row.finished_at),
+    status: row.status,
+    rowsInserted: numericCount(row.rows_inserted),
+    rowsUpdated: numericCount(row.rows_updated),
+    errorMessages: parseErrorMessages(row.errors),
+    notes: row.notes,
+  };
 }
 
 export async function applyMigrationsWithClient(client: Queryable): Promise<MigrationApplyResult> {
@@ -157,6 +234,7 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
       sourceHealthRows: null,
       latestSnapshotHour: null,
       latestSnapshotHash: null,
+      latestIngestionRun: null,
     };
   }
 
@@ -179,6 +257,22 @@ SELECT
   (SELECT max(snapshot_hour) FROM market_snapshots_hourly) AS latest_snapshot_hour
 `);
   const row = counts.rows[0];
+  const latestRunResult = await client.query<DatabaseIngestionRunRow>(`
+SELECT
+  run_id,
+  mode,
+  source_id,
+  started_at,
+  finished_at,
+  status,
+  rows_inserted,
+  rows_updated,
+  errors,
+  notes
+FROM ingestion_runs
+ORDER BY COALESCE(finished_at, started_at) DESC
+LIMIT 1
+`);
 
   const latestSnapshotHour = row?.latest_snapshot_hour ? new Date(row.latest_snapshot_hour).toISOString() : null;
   let latestSnapshotHash: string | null = null;
@@ -239,6 +333,7 @@ WHERE snapshot_hour = $1
     sourceHealthRows: Number(row?.source_health_rows ?? 0),
     latestSnapshotHour,
     latestSnapshotHash,
+    latestIngestionRun: ingestionRunOverviewFromRow(latestRunResult.rows[0]),
   };
 }
 

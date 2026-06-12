@@ -30,6 +30,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   const ingestion = await getIngestionStatus();
   const remoteDatabase = ingestion.databaseTargets.remote;
   const localDatabase = ingestion.databaseTargets.local;
+  const remoteRun = remoteDatabase.overview?.latestIngestionRun;
+  const localRun = localDatabase.overview?.latestIngestionRun;
   const remoteSync = ingestion.syncTargets.remote;
   const localSync = ingestion.syncTargets.local;
   const okSources = state.sourceHealth.filter((source) => source.status === "ok").length;
@@ -136,6 +138,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>remote raw samples</td><td>{remoteDatabase.overview?.rawSampleRows ?? "n/a"}</td></tr>
                 <tr><td>remote source health rows</td><td>{remoteDatabase.overview?.sourceHealthRows ?? "n/a"}</td></tr>
                 <tr><td>remote latest snapshot hour</td><td>{remoteDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>remote latest ingestion run</td><td>{remoteRun?.runId ?? "n/a"}</td></tr>
+                <tr><td>remote latest ingestion status</td><td>{remoteRun?.status ?? "n/a"}</td></tr>
+                <tr><td>remote latest ingestion errors</td><td>{formatList(remoteRun?.errorMessages)}</td></tr>
                 <tr><td>local migrations applied</td><td>{localDatabase.migrationsApplied}</td></tr>
                 <tr><td>local migrations pending</td><td>{localDatabase.migrationsPending}</td></tr>
                 <tr><td>local public tables</td><td>{localDatabase.overview?.tableCount ?? "n/a"}</td></tr>
@@ -146,6 +151,9 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>local raw samples</td><td>{localDatabase.overview?.rawSampleRows ?? "n/a"}</td></tr>
                 <tr><td>local source health rows</td><td>{localDatabase.overview?.sourceHealthRows ?? "n/a"}</td></tr>
                 <tr><td>local latest snapshot hour</td><td>{localDatabase.overview?.latestSnapshotHour ?? "n/a"}</td></tr>
+                <tr><td>local latest ingestion run</td><td>{localRun?.runId ?? "n/a"}</td></tr>
+                <tr><td>local latest ingestion status</td><td>{localRun?.status ?? "n/a"}</td></tr>
+                <tr><td>local latest ingestion errors</td><td>{formatList(localRun?.errorMessages)}</td></tr>
                 <tr><td>cron route</td><td>{ingestion.cron.route}</td></tr>
                 <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
                 <tr><td>target schedule</td><td>{ingestion.cron.targetSchedule}</td></tr>
