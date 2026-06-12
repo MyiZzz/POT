@@ -63,6 +63,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const categoryRows = Object.entries(quantBacktest.byCategory)
     .sort(([, a], [, b]) => b.count - a.count)
     .slice(0, 12);
+  const recentTrades = quantBacktest.trades.slice(-12).reverse();
 
   return (
     <AppChrome locale={locale} active="backtest" league={backtest.league} updatedAt={quantBacktest.generatedAt}>
@@ -179,7 +180,9 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                 <tr><th>Category</th><th>{t.count}</th><th>{t.winRate}</th><th>Avg</th><th>Open</th></tr>
               </thead>
               <tbody>
-                {categoryRows.map(([rowCategory, stats]) => (
+                {categoryRows.length === 0 ? (
+                  <tr><td colSpan={5}>No category replay rows match this filter set.</td></tr>
+                ) : categoryRows.map(([rowCategory, stats]) => (
                   <tr key={rowCategory}>
                     <td>{rowCategory}</td>
                     <td>{stats.count}</td>
@@ -206,7 +209,9 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                 <tr><th>Asset</th><th>Family</th><th>Direction</th><th>Return</th><th>Outcome</th></tr>
               </thead>
               <tbody>
-                {quantBacktest.trades.slice(-12).reverse().map((trade) => (
+                {recentTrades.length === 0 ? (
+                  <tr><td colSpan={5}>No evaluated trades match this replay.</td></tr>
+                ) : recentTrades.map((trade) => (
                   <tr key={`${trade.signalId}:${trade.openedAt}`}>
                     <td>
                       <Link href={localeHref(`/market/${encodeURIComponent(trade.assetKey)}`, locale)}>

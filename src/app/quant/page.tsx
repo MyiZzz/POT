@@ -105,6 +105,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
   const categoryCounts = quantSignalCategoryCounts(categoryOptionReport.signals).slice(0, 12);
   const hasFilters = Boolean(filters.category || filters.family || filters.label);
   const filterSummary = quantSignalFilterSummary(filters);
+  const visibleSignals = report.signals.slice(0, 80);
 
   return (
     <AppChrome locale={locale} active="quant" league={state.league} updatedAt={report.generatedAt}>
@@ -303,7 +304,9 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
               <tr><th>Asset</th><th>Family</th><th>Label</th><th>Score</th><th>Confidence</th><th>Reason</th></tr>
             </thead>
             <tbody>
-              {report.signals.slice(0, 80).map((signal) => (
+              {visibleSignals.length === 0 ? (
+                <tr><td colSpan={6}>No quant signals match this filter set.</td></tr>
+              ) : visibleSignals.map((signal) => (
                 <tr key={signal.id}>
                   <td>
                     <Link href={localeHref(`/market/${encodeURIComponent(signal.assetKey)}`, locale)}>
