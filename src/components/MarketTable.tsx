@@ -59,7 +59,7 @@ export function MarketTable({
           </tr>
         </thead>
         <tbody>
-          {assets.map((asset) => {
+          {assets.length ? assets.map((asset) => {
             const spread = sourceSpreadInUnit(asset, unit);
             const href = assetHref(asset.assetKey, locale, unit);
             return (
@@ -105,7 +105,11 @@ export function MarketTable({
                 </td>
               </tr>
             );
-          })}
+          }) : (
+            <tr>
+              <td colSpan={9}>No market assets match the current filters.</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
