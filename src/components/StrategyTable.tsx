@@ -13,6 +13,7 @@ import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
   strategySourceIds,
+  type StrategyFamilyFilter,
   type ScannerStrategyFilters,
   type StrategyFreshnessFilter,
 } from "@/lib/strategies/strategyFilters";
@@ -121,6 +122,14 @@ export function StrategyTable({
             </select>
           </label>
           <label>
+            {t.family}
+            <select name="family" value={filters.family} onChange={(event) => setFilter("family", event.target.value as StrategyFamilyFilter)}>
+              <option value="all">{t.all}</option>
+              <option value="baseline">{t.baseline}</option>
+              <option value="experimental">{t.experimental}</option>
+            </select>
+          </label>
+          <label>
             {t.source}
             <select name="sourceId" value={filters.sourceId} onChange={(event) => setFilter("sourceId", event.target.value)}>
               <option value="all">{t.all}</option>
@@ -172,7 +181,7 @@ export function StrategyTable({
                   </td>
                   <td>
                     <span className="routeText">{pathLabel(strategy, locale)}</span>
-                    <small>{strategyTypeLabel(strategy.type, locale)} / {strategySourceIds(strategy).join(", ")}</small>
+                    <small>{strategyTypeLabel(strategy.type, locale)} / {uiText[locale][strategy.familyLabel]} / {strategySourceIds(strategy).join(", ")}</small>
                   </td>
                   <td className={strategy.netRoi >= 0 ? "profitCell" : "lossCell"}>
                     {percent(strategy.netRoi)}

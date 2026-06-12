@@ -387,14 +387,20 @@ describe("dry-run strategy scanner", () => {
 
   it("exports scanner strategies from the API route as markdown and csv", async () => {
     const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5"));
+    const baselineResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&family=baseline"));
     const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
     const csvResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=csv&top=5"));
     const json = await jsonResponse.json();
+    const baselineJson = await baselineResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
 
     expect(jsonResponse.status).toBe(200);
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
+    expect(baselineResponse.status).toBe(200);
+    expect(baselineJson.filters.family).toBe("baseline");
+    expect(baselineJson.strategies.length).toBeGreaterThan(0);
+    expect(baselineJson.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);
     expect(json.strategies.some((strategy: { sourceRefs: { iconUrl?: string }[] }) =>
       strategy.sourceRefs.some((ref) => Boolean(ref.iconUrl)),
     )).toBe(true);
@@ -456,22 +462,30 @@ describe("dry-run strategy scanner", () => {
     expect(strategyBenchmarkFamily(report, "multi_hop")?.persistenceEvidence.status).toBe("no_backtest_trades");
   });
 
-  it("filters scanner strategies by liquidity, source, and freshness", () => {
-    const strategies = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 }).strategies;
+  it("filters scanner strategies by family, liquidity, source, and freshness", () => {
+    const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
     const sourceId = strategySourceIds(strategies[0])[0];
     const now = new Date(Date.parse(strategies[0].generatedAt) + 30 * 60_000);
+    const experimental = filterStrategiesForScanner(strategies, {
+      ...defaultScannerStrategyFilters,
+      family: "experimental",
+    }, now);
 
     expect(strategySourceIds(strategies[0]).length).toBeGreaterThan(0);
     expect(freshnessMinutes(strategies[0], now)).toBe(30);
+    expect(experimental.length).toBeGreaterThan(0);
+    expect(experimental.every((strategy) => strategy.familyLabel === "experimental")).toBe(true);
 
     const filtered = filterStrategiesForScanner(strategies, {
       ...defaultScannerStrategyFilters,
+      family: "baseline",
       minLiquidityScore: 50,
       sourceId,
       freshness: "60m",
     }, now);
 
     expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
     expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
     expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
     expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
@@ -483,6 +497,7 @@ describe("dry-run strategy scanner", () => {
       minLiquidityScore: "65",
       risk: "high",
       type: "quadrilateral",
+      family: "experimental",
       source: "poe2scout",
       freshness: "24h",
       top: "40",
@@ -494,6 +509,7 @@ describe("dry-run strategy scanner", () => {
     expect(filters.minLiquidityScore).toBe(65);
     expect(filters.risk).toBe("high");
     expect(filters.type).toBe("quadrilateral");
+    expect(filters.family).toBe("experimental");
     expect(filters.sourceId).toBe("poe2scout");
     expect(filters.freshness).toBe("24h");
     expect(scannerStrategyLimitFromParams(params)).toBe(40);

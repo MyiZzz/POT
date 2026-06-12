@@ -1,6 +1,7 @@
 import type { Strategy, StrategyType } from "@/lib/types";
 
 export type StrategyFreshnessFilter = "all" | "15m" | "60m" | "24h" | "stale";
+export type StrategyFamilyFilter = "all" | Strategy["familyLabel"];
 export type ScannerStrategyParamSource = URLSearchParams | Record<string, string | string[] | undefined>;
 
 export type ScannerStrategyFilters = {
@@ -8,6 +9,7 @@ export type ScannerStrategyFilters = {
   minLiquidityScore: number;
   risk: "all" | Strategy["riskLevel"];
   type: "all" | StrategyType;
+  family: StrategyFamilyFilter;
   sourceId: "all" | string;
   freshness: StrategyFreshnessFilter;
 };
@@ -17,6 +19,7 @@ export const defaultScannerStrategyFilters: ScannerStrategyFilters = {
   minLiquidityScore: 0,
   risk: "all",
   type: "all",
+  family: "all",
   sourceId: "all",
   freshness: "all",
 };
@@ -30,6 +33,7 @@ const STRATEGY_TYPES = new Set<ScannerStrategyFilters["type"]>([
   "quadrilateral",
   "multi_hop",
 ]);
+const STRATEGY_FAMILIES = new Set<StrategyFamilyFilter>(["all", "baseline", "experimental"]);
 const FRESHNESS_FILTERS = new Set<StrategyFreshnessFilter>(["all", "15m", "60m", "24h", "stale"]);
 
 function paramValue(params: ScannerStrategyParamSource, key: string): string | undefined {
@@ -63,6 +67,7 @@ export function scannerStrategyFiltersFromParams(
     ?? finiteNumberParam(paramValue(params, "minLiquidity"));
   const risk = paramValue(params, "risk");
   const type = paramValue(params, "type");
+  const family = paramValue(params, "family") ?? paramValue(params, "label");
   const sourceId = paramValue(params, "sourceId") ?? paramValue(params, "source");
   const freshness = paramValue(params, "freshness");
 
@@ -71,6 +76,7 @@ export function scannerStrategyFiltersFromParams(
     minLiquidityScore: boundedNumber(minLiquidityScore, defaults.minLiquidityScore, 0, 100),
     risk: STRATEGY_RISKS.has(risk as ScannerStrategyFilters["risk"]) ? risk as ScannerStrategyFilters["risk"] : defaults.risk,
     type: STRATEGY_TYPES.has(type as ScannerStrategyFilters["type"]) ? type as ScannerStrategyFilters["type"] : defaults.type,
+    family: STRATEGY_FAMILIES.has(family as StrategyFamilyFilter) ? family as StrategyFamilyFilter : defaults.family,
     sourceId: sourceId?.trim() ? sourceId.trim() : defaults.sourceId,
     freshness: FRESHNESS_FILTERS.has(freshness as StrategyFreshnessFilter) ? freshness as StrategyFreshnessFilter : defaults.freshness,
   };
@@ -128,6 +134,9 @@ export function filterStrategiesForScanner(
       return false;
     }
     if (filters.type !== "all" && strategy.type !== filters.type) {
+      return false;
+    }
+    if (filters.family !== "all" && strategy.familyLabel !== filters.family) {
       return false;
     }
     if (filters.sourceId !== "all" && !strategySourceIds(strategy).includes(filters.sourceId)) {
