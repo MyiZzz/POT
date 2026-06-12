@@ -88,6 +88,11 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const roundingRiskReasons = execution.roundingLossEx > 0
     ? [`Integer lot sizing leaves about ${round(execution.roundingLossEx)} Ex of route dust.`]
     : [];
+  const manualExecution = [
+    ...execution.manualExecution,
+    `Expected net profit is ${round(netProfitEx)} Ex after total wear ${round(wear.totalWearEx)} Ex, rounding loss ${round(execution.roundingLossEx)} Ex, and total gold cost ${wear.goldCost}.`,
+    `Abort if any leg would produce less than the expected integer output or visible net ROI falls below ${round((options.minRoi ?? 0.05) * 100)}%.`,
+  ];
 
   return {
     id: `${type}-${cycleKey(enrichedEdges)}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -124,7 +129,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
       priceField: "SnapshotPairs.RelativePrice",
       priceEx: edge.fromPriceEx,
     })),
-    manualExecution: execution.manualExecution,
+    manualExecution,
     rejectConditions: [
       "Any route leg is missing current visible liquidity.",
       "Net ROI is below fees and wear.",

@@ -170,9 +170,11 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
         { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, iconUrl: sell.iconUrl, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
       ],
       manualExecution: [
-        "Verify both quoted prices manually before acting.",
-        "Use the smaller side of observed liquidity as the cap.",
-        "Do not scale if either side has moved or has no visible counterparties.",
+        `Step 1: verify the ${buy.sourceId} buy quote for ${buy.assetName} at about ${round(buy.priceEx)} Ex each.`,
+        `Step 2: pay about ${round(capitalRequiredEx)} Ex to buy ${size} ${buy.assetName}; use the smaller visible side as the size cap.`,
+        `Step 3: sell ${size} ${sell.assetName} through ${sell.sourceId}; expected gross return is about ${round(expectedSellValueEx)} Ex.`,
+        `Step 4: expected net profit is ${round(netProfitEx)} Ex after total wear ${round(wear.totalWearEx)} Ex and total gold cost ${wear.goldCost}.`,
+        `Abort if either side moved, lacks visible counterparties, or visible net ROI falls below ${round(minRoi * 100)}%.`,
       ],
       rejectConditions: [
         "Only one source or endpoint estimate is available.",

@@ -65,7 +65,12 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.familyLabel).toBe(strategyFamilyLabel(strategy.type));
       expect(strategy.sourceRefs.some((ref) => ref.iconUrl?.startsWith("https://web.poecdn.com/fixture/"))).toBe(true);
       expect(strategy.steps.some((step) => step.assetIconUrl || step.outputAssetIconUrl)).toBe(true);
-      expect(strategy.manualExecution.join(" ").toLowerCase()).toContain("verify");
+      const playbook = strategy.manualExecution.join(" ").toLowerCase();
+      expect(playbook).toContain("verify");
+      expect(playbook).toContain("step 1:");
+      expect(playbook).toContain("expected net profit");
+      expect(playbook).toContain("total gold cost");
+      expect(playbook).toContain("abort");
       expect(strategy.steps.every((step) => step.action !== "verify" || step.notes.length > 0)).toBe(true);
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
       expect(strategy.netProfitEx).toBeLessThan(strategy.grossProfitEx);
@@ -206,6 +211,8 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("### Abort Conditions");
     expect(markdown).toContain("### Source References");
     expect(markdown).toContain("total wear:");
+    expect(markdown.toLowerCase()).toContain("expected net profit");
+    expect(markdown.toLowerCase()).toContain("total gold cost");
     expect(markdown).toContain("| step | action | asset | asset_icon | output_asset | output_icon | input_qty | output_qty | dust_qty | dust_value | price | notes |");
     expect(markdown).toContain("| source | asset | icon | captured_at | field | price |");
     expect(markdown).toContain("https://web.poecdn.com/fixture/");
@@ -272,7 +279,11 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.steps.every((step) => Number.isInteger(step.quantity))).toBe(true);
       expect(strategy.steps.every((step) => Number.isInteger(step.expectedOutputQuantity))).toBe(true);
       expect(strategy.steps.every((step) => typeof step.dustQuantity === "number" && typeof step.dustEx === "number")).toBe(true);
-      expect(strategy.manualExecution.join(" ")).toContain("visible quote would round lower");
+      const playbook = strategy.manualExecution.join(" ");
+      expect(playbook).toContain("visible quote would round lower");
+      expect(playbook).toContain("Expected net profit");
+      expect(playbook).toContain("total gold cost");
+      expect(playbook).toContain("rounding loss");
     }
   });
 

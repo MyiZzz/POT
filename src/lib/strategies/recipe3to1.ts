@@ -97,10 +97,11 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
         { sourceId: recipe.sourceId, assetName: recipe.outputAssetName, iconUrl: output.iconUrl, capturedAt: generatedAt, priceField: "3:1 static rule" },
       ],
       manualExecution: [
-        "Verify input buy price in the in-game Currency Exchange or trade UI.",
-        "Verify output sell price and available demand.",
-        "Craft one batch first before scaling.",
-        "Abort if net ROI after visible fees falls below the configured threshold.",
+        `Step 1: verify the input buy price, then pay about ${round(capitalRequiredEx)} Ex to buy ${recipe.inputQuantity} ${recipe.inputAssetName} at about ${round(input.priceEx)} Ex each.`,
+        `Step 2: craft one batch manually into ${recipe.outputQuantity} ${recipe.outputAssetName}; no game input is automated.`,
+        `Step 3: verify output demand, then sell ${recipe.outputQuantity} ${recipe.outputAssetName}; expected gross return is about ${round(expectedSellValueEx)} Ex.`,
+        `Step 4: expected net profit is ${round(netProfitEx)} Ex after total wear ${round(wear.totalWearEx)} Ex and total gold cost ${wear.goldCost}.`,
+        `Abort if the bench recipe, visible demand, or visible net ROI no longer clears ${round(minRoi * 100)}%.`,
       ],
       rejectConditions: [
         "Input or output price is missing or stale.",
