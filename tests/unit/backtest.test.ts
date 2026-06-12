@@ -77,4 +77,53 @@ describe("fixture backtest", () => {
     expect(markdown).toContain("# Backtest Summary");
     expect(markdown).toContain("## By Strategy Type");
   });
+
+  it("passes bounded query parameters from the backtest API into the replay", async () => {
+    const url =
+      "https://pot.test/api/backtest?capitalEx=500&scanTop=20&minRoi=0.04&minLiquidity=20&maxTradesPerWindow=3&maxTradesPerType=1";
+    const response = await backtestApiGET(new Request(url));
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.parameters).toMatchObject({
+      capitalEx: 500,
+      scanTop: 20,
+      minRoi: 0.04,
+      minLiquidity: 20,
+      maxTradesPerWindow: 3,
+      maxTradesPerType: 1,
+    });
+    expect(json.capitalEx).toBe(500);
+    expect(json.trades.length).toBeGreaterThan(0);
+  });
+
+  it("renders requested backtest parameters in markdown exports", async () => {
+    const url = "https://pot.test/api/backtest?format=markdown&capitalEx=750&scanTop=30&minRoiPct=3&minLiquidity=10";
+    const response = await backtestApiGET(new Request(url));
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(markdown).toContain("# Backtest Parameters");
+    expect(markdown).toContain("- capital: 750 Ex");
+    expect(markdown).toContain("- scan top: 30");
+    expect(markdown).toContain("- min ROI: 3.00%");
+    expect(markdown).toContain("# Backtest Summary");
+  });
+
+  it("clamps out-of-range backtest API parameters", async () => {
+    const url =
+      "https://pot.test/api/backtest?capitalEx=-10&scanTop=9999&minRoi=2&minLiquidity=-1&maxTradesPerWindow=0&maxTradesPerType=99";
+    const response = await backtestApiGET(new Request(url));
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.parameters).toMatchObject({
+      capitalEx: 1,
+      scanTop: 250,
+      minRoi: 1,
+      minLiquidity: 0,
+      maxTradesPerWindow: 1,
+      maxTradesPerType: 10,
+    });
+  });
 });
