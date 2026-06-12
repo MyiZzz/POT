@@ -293,12 +293,31 @@ describe("quant signal report", () => {
 
   it("accepts quant signal filters through the API route", async () => {
     const response = await quantApiGET(new NextRequest("https://pot.test/api/quant?family=trend_momentum&top=12"));
-    const report = await response.json();
+    const report = await response.json() as {
+      ok: boolean;
+      filters: { category: string | null; family: string | null; label: string | null; top: number };
+      counts: { sourceSignals: number; filteredSignals: number; categories: number; families: number; labels: number };
+      signals: { family: string }[];
+      byFamily: Record<string, number>;
+    };
 
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(report.ok).toBe(true);
+    expect(report.filters).toEqual({
+      category: null,
+      family: "trend_momentum",
+      label: null,
+      top: 12,
+    });
     expect(report.signals.length).toBeGreaterThan(0);
     expect(report.signals.length).toBeLessThanOrEqual(12);
     expect(report.signals.every((signal: { family: string }) => signal.family === "trend_momentum")).toBe(true);
     expect(report.byFamily.trend_momentum).toBe(report.signals.length);
+    expect(report.counts.sourceSignals).toBeGreaterThan(report.counts.filteredSignals);
+    expect(report.counts.filteredSignals).toBe(report.signals.length);
+    expect(report.counts.categories).toBeGreaterThan(0);
+    expect(report.counts.families).toBe(7);
+    expect(report.counts.labels).toBe(4);
   });
 
   it("exports filtered quant signals from the API route as csv and markdown", async () => {

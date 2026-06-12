@@ -30,5 +30,21 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return NextResponse.json(report);
+  return NextResponse.json({
+    ok: true,
+    ...report,
+    filters: {
+      category: filters.category ?? null,
+      family: filters.family ?? null,
+      label: filters.label ?? null,
+      top: filters.top,
+    },
+    counts: {
+      sourceSignals: sourceReport.signals.length,
+      filteredSignals: report.signals.length,
+      categories: new Set(report.signals.map((signal) => signal.category)).size,
+      families: Object.keys(report.byFamily).length,
+      labels: Object.keys(report.byLabel).length,
+    },
+  });
 }
