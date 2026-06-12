@@ -160,7 +160,7 @@ describe("Phase 1 verification report", () => {
       );
       expect(report.notes.join(" ")).toContain("Protected hourly cron readiness is blocked by: DATABASE_URL.");
       expect(report.notes.join(" ")).not.toContain("required environment and plan");
-      expect(report.cron.notes.join(" ")).toContain("GitHub Actions hourly fallback covers refresh cadence");
+      expect(report.cron.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
       expect(phase1VerificationMarkdown(report)).toContain("Production deployment smoke");
     } finally {
       if (originalCronSecret === undefined) {

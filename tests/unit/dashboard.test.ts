@@ -37,9 +37,9 @@ function ingestionStatusSlice(value: {
     },
     cron: {
       route: "/api/cron/refresh",
-      schedule: "0 0 * * *",
+      schedule: "0 * * * *",
       targetSchedule: "0 * * * *",
-      scheduleMatchesTarget: false,
+      scheduleMatchesTarget: true,
       fallbackScheduler: {
         provider: "github_actions",
         workflowPath: ".github/workflows/refresh-market-cache.yml",

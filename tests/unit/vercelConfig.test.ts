@@ -56,8 +56,8 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
     expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
     expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
-    expect(deploymentDoc).toContain("daily `0 0 * * *` schedule");
-    expect(deploymentDoc).toContain("GitHub Actions as the hourly scheduler fallback");
+    expect(deploymentDoc).toContain("hourly `0 * * * *` Vercel Cron schedule");
+    expect(deploymentDoc).toContain("GitHub Actions as a secondary hourly scheduler fallback");
     expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
   });
 
@@ -72,18 +72,18 @@ describe("Vercel production cron configuration", () => {
     ]);
   });
 
-  it("keeps the hourly target visible while the GitHub Actions fallback covers the plan-limited schedule", () => {
+  it("keeps the deployed Vercel Cron schedule aligned with the hourly ingestion target", () => {
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(CRON_REFRESH_TARGET_SCHEDULE).toBe("0 * * * *");
     expect(readiness).toMatchObject({
-      schedule: "0 0 * * *",
+      schedule: "0 * * * *",
       targetSchedule: "0 * * * *",
-      scheduleMatchesTarget: false,
+      scheduleMatchesTarget: true,
       productionReady: false,
     });
     expect(readiness.missingRequirements).toEqual(["CRON_SECRET or POE2ARB_REFRESH_SECRET", "DATABASE_URL"]);
-    expect(readiness.notes.join(" ")).toContain("GitHub Actions hourly fallback covers refresh cadence");
+    expect(readiness.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
   });
 
   it("keeps the GitHub Actions hourly fallback aligned with the protected cron endpoint", () => {

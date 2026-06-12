@@ -560,7 +560,7 @@ function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?:
       cron.scheduleMatchesTarget
         ? "Vercel cron schedule matches the hourly ingestion target."
         : cron.fallbackScheduler.hourly
-          ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron remains daily on the current plan."
+          ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron is off target."
           : "No hourly production scheduler is configured.",
     ],
   };

@@ -1421,7 +1421,7 @@ describe("Postgres warehouse foundation", () => {
     }
   });
 
-  it("treats the GitHub Actions hourly fallback as scheduler readiness", () => {
+  it("treats hourly Vercel Cron as scheduler readiness while preserving the GitHub Actions fallback", () => {
     const originalCronSecret = process.env.CRON_SECRET;
     try {
       process.env.CRON_SECRET = "test-refresh-value";
@@ -1438,12 +1438,13 @@ describe("Postgres warehouse foundation", () => {
         databaseConfigured: true,
         databaseConnected: true,
         migrationsPending: 0,
-        scheduleMatchesTarget: false,
+        scheduleMatchesTarget: true,
         productionReady: true,
       });
       expect(ready.missingRequirements).toEqual([]);
       expect(ready.actionItems).toEqual(["No cron readiness action is required."]);
-      expect(ready.notes.join(" ")).toContain("GitHub Actions hourly fallback covers refresh cadence");
+      expect(ready.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
+      expect(ready.fallbackScheduler.hourly).toBe(true);
       expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
       expect(pending.productionReady).toBe(false);
       expect(pending.missingRequirements).toContain("applied database migrations");
