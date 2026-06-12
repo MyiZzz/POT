@@ -8,34 +8,68 @@ function cell(value: unknown): string {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function listCell(values: string[]): string {
+  return values.join("; ");
+}
+
 export function strategiesCsv(strategies: Strategy[]): string {
   const header = [
     "id",
     "type",
     "title",
+    "gross_roi",
     "net_roi",
+    "expected_next_hour_net_roi",
+    "fill_probability",
+    "capital_required_ex",
+    "gross_profit_ex",
     "net_profit_ex",
     "volume_min_ex",
     "max_recommended_size_ex",
     "rounding_loss_ex",
+    "total_wear_ex",
+    "gold_cost",
+    "gold_cost_ex_equivalent",
+    "slippage_wear_ex",
+    "stale_data_wear_ex",
+    "source_disagreement_wear_ex",
+    "volatility_wear_ex",
     "prediction_score",
     "liquidity_score",
     "risk_level",
     "freshness_minutes",
+    "source_ids",
+    "risk_reasons",
+    "abort_conditions",
   ];
   const rows = strategies.map((strategy) => [
     strategy.id,
     strategy.type,
     strategy.title,
+    strategy.grossRoi,
     strategy.netRoi,
+    strategy.expectedNetRoiNext1h,
+    strategy.fillProbabilityEstimate,
+    strategy.capitalRequiredEx,
+    strategy.grossProfitEx,
     strategy.netProfitEx,
     strategy.volumeMinEx,
     strategy.maxRecommendedSizeEx,
     strategy.roundingLossEx,
+    strategy.wear.totalWearEx,
+    strategy.wear.goldCost,
+    strategy.wear.goldCostExEquivalent,
+    strategy.wear.slippageWearEx,
+    strategy.wear.staleDataWearEx,
+    strategy.wear.sourceDisagreementWearEx,
+    strategy.wear.volatilityWearEx,
     strategy.predictionScore,
     strategy.liquidityScore,
     strategy.riskLevel,
     strategy.freshnessMinutes,
+    listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
+    listCell(strategy.riskReasons),
+    listCell(strategy.rejectConditions),
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

@@ -391,7 +391,16 @@ describe("dry-run strategy scanner", () => {
     expect(csvResponse.status).toBe(200);
     expect(csvResponse.headers.get("content-type")).toContain("text/csv");
     expect(csvResponse.headers.get("content-disposition")).toContain("strategy-scan.csv");
-    expect(csv.split("\n")[0]).toContain("net_roi");
+    const header = csv.split("\n")[0];
+    expect(header).toContain("net_roi");
+    expect(header).toContain("gross_roi");
+    expect(header).toContain("expected_next_hour_net_roi");
+    expect(header).toContain("fill_probability");
+    expect(header).toContain("total_wear_ex");
+    expect(header).toContain("source_disagreement_wear_ex");
+    expect(header).toContain("source_ids");
+    expect(header).toContain("risk_reasons");
+    expect(header).toContain("abort_conditions");
   });
 
   it("exports strategy detail from the API route as markdown", async () => {
