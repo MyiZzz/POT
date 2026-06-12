@@ -46,6 +46,8 @@ npm.cmd --silent run typecheck
 npm.cmd --silent run lint
 npm.cmd --silent test
 npm.cmd --silent run build
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -67,7 +69,18 @@ npm.cmd --silent run build
 
 ## Production Deployment Verification
 
-Pending Vercel deploy attempt after commit/tag/push.
+- Pushed `main` to GitHub with implementation commit `800f04b`.
+- Pushed tag `phase-2-strategy-family-labels-prod`.
+- Manual Vercel production deployment for `800f04b` did not start:
+  - command: `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+  - result: `Your Team exceeded our fair use limits and has been blocked.`
+  - Vercel help URL: `http://vercel.link/fair-use`
+- Production alias inspection still points to the older deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment URL: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
+- The connected Vercel production deployment has not been updated to `800f04b` because of the account/team fair-use block.
 
 ## Known Risks
 
