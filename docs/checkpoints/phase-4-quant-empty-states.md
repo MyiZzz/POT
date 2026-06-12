@@ -39,6 +39,8 @@ npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
 npm.cmd run start -- --hostname 0.0.0.0 --port 4173
 Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:4173/quant?category=missing-category" -TimeoutSec 30
 Invoke-WebRequest -UseBasicParsing -Uri "http://localhost:4173/backtest?category=missing-category" -TimeoutSec 30
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -73,7 +75,19 @@ No strategy generation, ranking, persistence, or execution-playbook logic change
 
 ## Production Deployment Verification
 
-Pending production deploy attempt.
+- Implementation commit `4d7c9ba328ef86376e366807bf6f408094539b67` was pushed to `origin/main`.
+- Git tag `phase-4-quant-empty-states-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -86,8 +100,8 @@ Continue tightening Phase 4 quant/backtest research UI behavior or resolve the e
 
 ## Commit Hash
 
-Pending.
+`4d7c9ba328ef86376e366807bf6f408094539b67`
 
 ## Git Tag
 
-Pending.
+`phase-4-quant-empty-states-prod`
