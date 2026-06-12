@@ -78,6 +78,18 @@ export type ProductionSmokeReport = {
   notes: string[];
 };
 
+export type ProductionCacheRefreshReport = {
+  generatedAt: string;
+  baseUrl: string;
+  path: "/api/cron/refresh?force=1&persist=disabled";
+  ok: boolean;
+  status: number | null;
+  durationMs: number;
+  contentType?: string;
+  bodyPreview?: string;
+  errorMessage?: string;
+};
+
 type InternalEndpoint = ProductionSmokeEndpoint & {
   body?: string;
 };
@@ -90,6 +102,15 @@ type ProductionSmokeOptions = {
   retryCount?: number;
   retryDelayMs?: number;
   concurrency?: number;
+  fetcher?: FetchLike;
+};
+
+type ProductionCacheRefreshOptions = {
+  baseUrl: string;
+  secret: string;
+  timeoutMs?: number;
+  generatedAt?: string;
+  proxyUrl?: string;
   fetcher?: FetchLike;
 };
 
@@ -111,6 +132,7 @@ const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_RETRY_DELAY_MS = 750;
 const DEFAULT_CONCURRENCY = 2;
 const BODY_PREVIEW_LIMIT = 180;
+const CACHE_REFRESH_PATH = "/api/cron/refresh?force=1&persist=disabled" as const;
 
 const ENDPOINTS: EndpointProbe[] = [
   { id: "home", method: "GET", path: "/", expectedStatus: 200 },
@@ -755,8 +777,82 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
   };
 }
 
+export async function runProductionCacheRefresh(options: ProductionCacheRefreshOptions): Promise<ProductionCacheRefreshReport> {
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const secret = options.secret.trim();
+  if (!secret) {
+    return {
+      generatedAt: options.generatedAt ?? new Date().toISOString(),
+      baseUrl,
+      path: CACHE_REFRESH_PATH,
+      ok: false,
+      status: null,
+      durationMs: 0,
+      errorMessage: "CRON_SECRET or POE2ARB_REFRESH_SECRET is required for --refresh-cache.",
+    };
+  }
+
+  const startedAt = Date.now();
+  const fetcher = smokeFetch(options);
+  try {
+    const response = await fetchWithTimeout(
+      `${baseUrl}${CACHE_REFRESH_PATH}`,
+      {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${secret}`,
+        },
+      },
+      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      fetcher,
+    );
+    const body = await response.text();
+    const status = response.status;
+    const ok = status >= 200 && status < 300;
+    return {
+      generatedAt: options.generatedAt ?? new Date().toISOString(),
+      baseUrl,
+      path: CACHE_REFRESH_PATH,
+      ok,
+      status,
+      durationMs: Date.now() - startedAt,
+      contentType: response.headers.get("content-type") ?? undefined,
+      bodyPreview: bodyPreview(body),
+      errorMessage: ok ? undefined : `Production cache refresh failed with HTTP ${status}.`,
+    };
+  } catch (error) {
+    return {
+      generatedAt: options.generatedAt ?? new Date().toISOString(),
+      baseUrl,
+      path: CACHE_REFRESH_PATH,
+      ok: false,
+      status: null,
+      durationMs: Date.now() - startedAt,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 function yesNo(value: boolean | null): string {
   return value === null ? "unknown" : value ? "yes" : "no";
+}
+
+export function productionCacheRefreshMarkdown(report: ProductionCacheRefreshReport): string {
+  return [
+    "# Production Cache Refresh",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- url: ${report.baseUrl}`,
+    `- path: ${report.path}`,
+    `- cache refresh ok: ${report.ok ? "yes" : "no"}`,
+    `- status: ${report.status ?? "not sent"}`,
+    `- content type: ${report.contentType ?? "n/a"}`,
+    `- duration ms: ${report.durationMs}`,
+    report.errorMessage ? `- error: ${report.errorMessage}` : null,
+    report.bodyPreview ? `- body preview: ${report.bodyPreview}` : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 export function productionSmokeMarkdown(report: ProductionSmokeReport): string {

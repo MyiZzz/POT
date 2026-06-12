@@ -61,6 +61,14 @@ After each production deployment, run a read-only deployment smoke check:
 npm run cli -- deploy smoke --url https://pot.vercel.app --format markdown
 ```
 
+When `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` is available in local env, add `--refresh-cache` to first call the protected cron endpoint with `force=1&persist=disabled`, then run smoke against the fresh production UI cache:
+
+```bash
+npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown
+```
+
+If no refresh secret is configured, `--refresh-cache` exits before making a network request. The secret is only sent as an `Authorization: Bearer` header and is not printed in CLI output.
+
 The smoke check verifies `/`, `/api/sources` JSON/Markdown/CSV, `/api/ingestion`, `/api/ingestion?format=markdown`, `/api/market` JSON/Markdown/CSV, per-asset market JSON/Markdown, per-asset history JSON/Markdown/CSV, `/api/strategies` JSON/Markdown/CSV, strategy detail JSON/Markdown, `/api/backtest?format=markdown`, `/api/quant` Markdown/CSV, `/api/quant/backtest` Markdown/CSV, and `/api/strategies/benchmark` Markdown/CSV report exports return expected statuses and content types. The Markdown probes must return `text/markdown` and include their report markers. It also verifies unauthenticated `/api/refresh` and `/api/cron/refresh` return 401. Use `--strict` to fail the command on smoke failures. Use `--require-phase-ready` only after `DATABASE_URL`, migrations, sync audit, and scheduler requirements are expected to be complete.
 The smoke probe runs endpoint checks with bounded concurrency and retries transient endpoint failures twice before marking the deployment failed, which reduces false negatives from serverless cold starts or proxy blips without masking persistent failures.
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.

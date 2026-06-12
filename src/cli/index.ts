@@ -42,7 +42,7 @@ import {
   type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
-import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
+import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -161,6 +161,10 @@ function databaseComparisonRequested(args: string[]): boolean {
 
 function print(value: string): void {
   process.stdout.write(`${value}\n`);
+}
+
+function refreshSecretFromEnv(): string {
+  return process.env.CRON_SECRET ?? process.env.POE2ARB_REFRESH_SECRET ?? "";
 }
 
 function printStrategies(format: Format, strategies: Strategy[]): void {
@@ -1065,12 +1069,31 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    const cacheRefresh = hasFlag(args, "--refresh-cache")
+      ? await runProductionCacheRefresh({
+        baseUrl,
+        secret: refreshSecretFromEnv(),
+        timeoutMs: numberArg(args, "--timeout-ms", 20_000),
+        proxyUrl: argValue(args, "--proxy"),
+      })
+      : null;
+    if (cacheRefresh && !cacheRefresh.ok) {
+      print(format === "json" ? toJson({ cacheRefresh }) : productionCacheRefreshMarkdown(cacheRefresh));
+      process.exitCode = 1;
+      return;
+    }
     const report = await runProductionSmoke({
       baseUrl,
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),
       proxyUrl: argValue(args, "--proxy"),
     });
-    print(format === "json" ? toJson(report) : productionSmokeMarkdown(report));
+    print(format === "json"
+      ? toJson(cacheRefresh ? { cacheRefresh, smoke: report } : report)
+      : [
+        cacheRefresh ? productionCacheRefreshMarkdown(cacheRefresh) : null,
+        cacheRefresh ? "" : null,
+        productionSmokeMarkdown(report),
+      ].filter((line): line is string => line !== null).join("\n"));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
     }
@@ -1155,7 +1178,7 @@ Usage:
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json
-  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--strict] [--require-phase-ready] --format markdown|json
+  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json

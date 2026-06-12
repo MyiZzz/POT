@@ -22,6 +22,7 @@ npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
 npm run cli -- data audit
 npm run cli -- phase verify --include-unit-tests --format markdown
+npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown
 npm run cli -- scan --dry-run --league "Runes of Aldur" --top 20 --format markdown
 npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --league "Runes of Aldur" --capital-ex 1000 --format markdown
 npm run dev
@@ -51,6 +52,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `benchmark strategies`: compares baseline and experimental strategy families by candidate count, ROI distribution, fill risk, liquidity, false-positive proxy, and promotion/rejection recommendation.
 - `quant scan`: generates explainable Watch / Accumulate Candidate / Avoid / Experimental market signals from available snapshot history; `--persist-postgres` upserts signal runs when `DATABASE_URL` is configured.
 - `quant backtest`: replays quant signals at T and evaluates them against later prices without using future history in the signal ranking; `--persist-postgres` stores replay runs and trades when `DATABASE_URL` is configured.
+- `deploy smoke --refresh-cache`: uses `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` from local env to call the protected production cron route with `force=1&persist=disabled`, then runs the read-only production smoke checks. This keeps the production UI cache fresh before the warehouse is configured.
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 

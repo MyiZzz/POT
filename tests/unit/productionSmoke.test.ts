@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { productionSmokeMarkdown, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
+import {
+  productionCacheRefreshMarkdown,
+  productionSmokeMarkdown,
+  runProductionCacheRefresh,
+  runProductionSmoke,
+} from "@/lib/ingestion/productionSmoke";
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -267,6 +272,60 @@ function wait(ms: number): Promise<void> {
 }
 
 describe("production deployment smoke", () => {
+  it("can refresh the protected production cache before smoke without exposing the secret", async () => {
+    let observedAuthorization: string | null = null;
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      observedAuthorization = typeof init?.headers === "object" && init.headers !== null && !Array.isArray(init.headers)
+        ? (init.headers as Record<string, string>).authorization ?? null
+        : null;
+
+      expect(url.pathname).toBe("/api/cron/refresh");
+      expect(url.searchParams.get("force")).toBe("1");
+      expect(url.searchParams.get("persist")).toBe("disabled");
+      expect(init?.method).toBe("GET");
+      return jsonResponse({ ok: true, refreshedAt: "2026-06-12T06:00:00.000Z" });
+    };
+
+    const report = await runProductionCacheRefresh({
+      baseUrl: "pot.example.com/",
+      secret: "test-refresh-secret",
+      generatedAt: "2026-06-12T06:00:01.000Z",
+      fetcher,
+    });
+    const markdown = productionCacheRefreshMarkdown(report);
+
+    expect(observedAuthorization).toBe("Bearer test-refresh-secret");
+    expect(report).toMatchObject({
+      baseUrl: "https://pot.example.com",
+      path: "/api/cron/refresh?force=1&persist=disabled",
+      ok: true,
+      status: 200,
+      contentType: "application/json",
+    });
+    expect(markdown).toContain("- cache refresh ok: yes");
+    expect(markdown).not.toContain("test-refresh-secret");
+  });
+
+  it("does not call production refresh when no refresh secret is configured", async () => {
+    let called = false;
+    const report = await runProductionCacheRefresh({
+      baseUrl: "https://pot.example.com",
+      secret: "",
+      fetcher: async () => {
+        called = true;
+        return jsonResponse({ ok: true });
+      },
+    });
+
+    expect(called).toBe(false);
+    expect(report).toMatchObject({
+      ok: false,
+      status: null,
+      errorMessage: "CRON_SECRET or POE2ARB_REFRESH_SECRET is required for --refresh-cache.",
+    });
+  });
+
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
