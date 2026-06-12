@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditLocalMarketState } from "@/lib/db/audit";
 import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { syncPullMarkdown } from "@/lib/reports/markdown";
 import type { MarketState, RawSample } from "@/lib/types";
 
 function cloneFixture(): MarketState {
@@ -170,6 +171,29 @@ describe("runSyncPull", () => {
       "2026-06-10T10:00:00.000Z",
       "2026-06-10T11:00:00.000Z",
     ]);
+  });
+
+  it("renders sync pull write safety and row deltas as an audit-ready markdown report", async () => {
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => stateAt("2026-06-10T11:15:00.000Z"),
+      loadLocalMarketState: async () => stateAt("2026-06-10T10:15:00.000Z"),
+    });
+    const markdown = syncPullMarkdown(result);
+
+    expect(markdown).toContain("# Sync Pull");
+    expect(markdown).toContain("## Write Safety");
+    expect(markdown).toContain("| recommended_action | merge |");
+    expect(markdown).toContain("| recommended_write_mode | merge |");
+    expect(markdown).toContain("| latest_snapshot_delta_minutes | 60 |");
+    expect(markdown).toContain("## Row Deltas");
+    expect(markdown).toContain("| market_snapshots | 0 |");
+    expect(markdown).toContain("## Recommended Next Step");
+    expect(markdown).toContain("Use sync pull --write --merge");
+    expect(markdown).not.toContain("postgres://");
+    expect(markdown).not.toContain("password");
   });
 
   it("blocks writes when local cache comparison fails unless force is explicit", async () => {

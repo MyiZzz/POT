@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
@@ -192,6 +193,99 @@ export function ingestionStatusMarkdown(status: IngestionStatus): string {
     "## Action Items",
     ...(uniqueActionItems.length ? uniqueActionItems.map((item) => `- ${item}`) : ["- none"]),
   ].filter((line): line is string => line !== null).join("\n");
+}
+
+function yesNoOrUnknown(value: boolean | null): string {
+  if (value === null) {
+    return "unavailable";
+  }
+  return value ? "yes" : "no";
+}
+
+function syncAuditLines(label: string, audit: SyncPullResult["audit"]): string[] {
+  if (!audit) {
+    return [];
+  }
+  const snapshotHours = audit.snapshotHours;
+  return [
+    "",
+    `## ${label}`,
+    `- refreshed at: ${audit.refreshedAt}`,
+    `- assets: ${audit.assets}`,
+    `- market snapshots: ${audit.marketSnapshots}`,
+    `- exchange pairs: ${audit.exchangePairs}`,
+    `- item history rows: ${audit.itemHistory}`,
+    `- daily market stats: ${audit.dailyMarketStats}`,
+    `- raw samples: ${audit.rawSamples}`,
+    `- source health rows: ${audit.sourceHealth}`,
+    `- snapshot hours: ${snapshotHours.length}`,
+    `- first snapshot hour: ${snapshotHours[0] ?? "none"}`,
+    `- latest snapshot hour: ${snapshotHours[snapshotHours.length - 1] ?? "none"}`,
+    `- latest snapshot hash: ${audit.latestSnapshotHash ?? "none"}`,
+  ];
+}
+
+export function syncPullMarkdown(result: SyncPullResult): string {
+  const comparison = result.comparison;
+  const localBefore = result.localBeforeAudit;
+  const safetyRows = comparison
+    ? [
+        `| status | ${comparison.status} |`,
+        `| recommended_action | ${comparison.recommendedAction} |`,
+        `| recommended_write_mode | ${comparison.recommendedWriteMode ?? "none"} |`,
+        `| wrote_local_cache | ${result.wrote ? "yes" : "no"} |`,
+        result.writeMode ? `| actual_write_mode | ${result.writeMode} |` : null,
+        `| latest_snapshot_delta_minutes | ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"} |`,
+        `| latest_snapshot_hash_matches | ${yesNoOrUnknown(comparison.latestSnapshotHashMatches)} |`,
+      ].filter((line): line is string => line !== null)
+    : [];
+  const rowDeltaRows = comparison
+    ? [
+        `| market_snapshots | ${comparison.rowDeltas.marketSnapshots} |`,
+        `| exchange_pairs | ${comparison.rowDeltas.exchangePairs} |`,
+        `| item_history | ${comparison.rowDeltas.itemHistory} |`,
+        `| daily_market_stats | ${comparison.rowDeltas.dailyMarketStats} |`,
+        `| raw_samples | ${comparison.rowDeltas.rawSamples} |`,
+      ]
+    : [];
+
+  return [
+    "# Sync Pull",
+    "",
+    `- ok: ${result.ok ? "yes" : "no"}`,
+    `- source: ${result.source}`,
+    `- wrote local cache: ${result.wrote ? "yes" : "no"}`,
+    result.writeMode ? `- write mode: ${result.writeMode}` : null,
+    result.errorMessage ? `- error: ${result.errorMessage}` : null,
+    result.comparisonErrorMessage ? `- comparison error: ${result.comparisonErrorMessage}` : null,
+    ...syncAuditLines("Local Cache Before Pull", localBefore),
+    ...syncAuditLines("Pulled Cache Audit", result.audit),
+    ...syncAuditLines("Merged Cache Audit", result.mergedAudit),
+    comparison ? "" : null,
+    comparison ? "## Write Safety" : null,
+    comparison ? "| check | value |" : null,
+    comparison ? "|---|---|" : null,
+    ...safetyRows,
+    comparison ? "" : null,
+    comparison ? "## Snapshot Comparison" : null,
+    comparison ? `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}` : null,
+    comparison ? `- pulled latest snapshot hour: ${comparison.pulledLatestSnapshotHour ?? "none"}` : null,
+    comparison ? `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}` : null,
+    comparison ? `- pulled latest snapshot hash: ${comparison.pulledLatestSnapshotHash ?? "none"}` : null,
+    comparison ? "" : null,
+    comparison ? "## Row Deltas" : null,
+    comparison ? "| row_set | pulled_minus_local |" : null,
+    comparison ? "|---|---:|" : null,
+    ...rowDeltaRows,
+    comparison ? "" : null,
+    comparison ? "## Recommended Next Step" : null,
+    comparison ? `- ${comparison.recommendation}` : null,
+    comparison ? "" : null,
+    comparison ? "## Comparison Notes" : null,
+    ...(comparison ? comparison.notes.map((note) => `- ${note}`) : []),
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 export function strategiesMarkdown(strategies: Strategy[]): string {

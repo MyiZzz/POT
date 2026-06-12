@@ -1,6 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
-import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -21,7 +21,6 @@ import {
   persistQuantSignalReportToPostgres,
   persistStrategyScanToPostgres,
   persistMarketStateToPostgres,
-  type SyncPullResult,
   type DataAuditResult,
   type DatabaseTarget,
   type DatabaseStatus,
@@ -507,82 +506,6 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
     "## Notes",
     ...(result.notes.length ? result.notes.map((note) => `- ${note}`) : ["- none"]),
   ].join("\n");
-}
-
-function syncPullMarkdown(result: SyncPullResult): string {
-  const snapshotHours = result.audit?.snapshotHours ?? [];
-  const localBeforeSnapshotHours = result.localBeforeAudit?.snapshotHours ?? [];
-  const firstSnapshotHour = snapshotHours[0] ?? "none";
-  const latestSnapshotHour = snapshotHours[snapshotHours.length - 1] ?? "none";
-  const localBeforeLatestSnapshotHour = localBeforeSnapshotHours[localBeforeSnapshotHours.length - 1] ?? "none";
-  const comparison = result.comparison;
-  return [
-    "# Sync Pull",
-    "",
-    `- ok: ${result.ok ? "yes" : "no"}`,
-    `- source: ${result.source}`,
-    `- wrote local cache: ${result.wrote ? "yes" : "no"}`,
-    result.writeMode ? `- write mode: ${result.writeMode}` : null,
-    result.errorMessage ? `- error: ${result.errorMessage}` : null,
-    result.comparisonErrorMessage ? `- comparison error: ${result.comparisonErrorMessage}` : null,
-    result.localBeforeAudit ? "" : null,
-    result.localBeforeAudit ? "## Local Cache Before Pull" : null,
-    result.localBeforeAudit ? `- refreshed at: ${result.localBeforeAudit.refreshedAt}` : null,
-    result.localBeforeAudit ? `- market snapshots: ${result.localBeforeAudit.marketSnapshots}` : null,
-    result.localBeforeAudit ? `- exchange pairs: ${result.localBeforeAudit.exchangePairs}` : null,
-    result.localBeforeAudit ? `- item history rows: ${result.localBeforeAudit.itemHistory}` : null,
-    result.localBeforeAudit ? `- daily market stats: ${result.localBeforeAudit.dailyMarketStats}` : null,
-    result.localBeforeAudit ? `- raw samples: ${result.localBeforeAudit.rawSamples}` : null,
-    result.localBeforeAudit ? `- latest snapshot hour: ${localBeforeLatestSnapshotHour}` : null,
-    result.localBeforeAudit ? `- latest snapshot hash: ${result.localBeforeAudit.latestSnapshotHash ?? "none"}` : null,
-    result.audit ? "" : null,
-    result.audit ? "## Pulled Cache Audit" : null,
-    result.audit ? `- refreshed at: ${result.audit.refreshedAt}` : null,
-    result.audit ? `- assets: ${result.audit.assets}` : null,
-    result.audit ? `- market snapshots: ${result.audit.marketSnapshots}` : null,
-    result.audit ? `- exchange pairs: ${result.audit.exchangePairs}` : null,
-    result.audit ? `- item history rows: ${result.audit.itemHistory}` : null,
-    result.audit ? `- daily market stats: ${result.audit.dailyMarketStats}` : null,
-    result.audit ? `- raw samples: ${result.audit.rawSamples}` : null,
-    result.audit ? `- source health rows: ${result.audit.sourceHealth}` : null,
-    result.audit ? `- snapshot hours: ${snapshotHours.length}` : null,
-    result.audit ? `- first snapshot hour: ${firstSnapshotHour}` : null,
-    result.audit ? `- latest snapshot hour: ${latestSnapshotHour}` : null,
-    result.audit ? `- latest snapshot hash: ${result.audit.latestSnapshotHash ?? "none"}` : null,
-    result.mergedAudit ? "" : null,
-    result.mergedAudit ? "## Merged Cache Audit" : null,
-    result.mergedAudit ? `- refreshed at: ${result.mergedAudit.refreshedAt}` : null,
-    result.mergedAudit ? `- assets: ${result.mergedAudit.assets}` : null,
-    result.mergedAudit ? `- market snapshots: ${result.mergedAudit.marketSnapshots}` : null,
-    result.mergedAudit ? `- exchange pairs: ${result.mergedAudit.exchangePairs}` : null,
-    result.mergedAudit ? `- item history rows: ${result.mergedAudit.itemHistory}` : null,
-    result.mergedAudit ? `- daily market stats: ${result.mergedAudit.dailyMarketStats}` : null,
-    result.mergedAudit ? `- raw samples: ${result.mergedAudit.rawSamples}` : null,
-    result.mergedAudit ? `- source health rows: ${result.mergedAudit.sourceHealth}` : null,
-    result.mergedAudit ? `- latest snapshot hash: ${result.mergedAudit.latestSnapshotHash ?? "none"}` : null,
-    comparison ? "" : null,
-    comparison ? "## Local / Pulled Comparison" : null,
-    comparison ? `- status: ${comparison.status}` : null,
-    comparison ? `- recommended action: ${comparison.recommendedAction}` : null,
-    comparison ? `- recommended write mode: ${comparison.recommendedWriteMode ?? "none"}` : null,
-    comparison ? `- recommendation: ${comparison.recommendation}` : null,
-    comparison ? `- local latest snapshot hour: ${comparison.localLatestSnapshotHour ?? "none"}` : null,
-    comparison ? `- pulled latest snapshot hour: ${comparison.pulledLatestSnapshotHour ?? "none"}` : null,
-    comparison ? `- latest snapshot delta minutes: ${comparison.latestSnapshotDeltaMinutes ?? "unavailable"}` : null,
-    comparison ? `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}` : null,
-    comparison ? `- pulled latest snapshot hash: ${comparison.pulledLatestSnapshotHash ?? "none"}` : null,
-    comparison ? `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}` : null,
-    comparison ? `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots}` : null,
-    comparison ? `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs}` : null,
-    comparison ? `- item history row delta: ${comparison.rowDeltas.itemHistory}` : null,
-    comparison ? `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats}` : null,
-    comparison ? `- raw sample row delta: ${comparison.rowDeltas.rawSamples}` : null,
-    comparison ? "" : null,
-    comparison ? "## Comparison Notes" : null,
-    ...(comparison ? comparison.notes.map((note) => `- ${note}`) : []),
-  ]
-    .filter((line): line is string => line !== null)
-    .join("\n");
 }
 
 function historyBackfillSummary(result: HistoryBackfillBuildResult): Omit<HistoryBackfillBuildResult, "states"> {

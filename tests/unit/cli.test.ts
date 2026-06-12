@@ -98,4 +98,17 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Run npm run cli -- db status --local after configuring the database URL.");
     expect(result.stdout).not.toContain("postgres://");
   }, 30_000);
+
+  it("renders sync pull failures as ops-safe Markdown", () => {
+    const result = runCli(["sync", "pull", "--from", "remote", "--format", "markdown"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Sync Pull");
+    expect(result.stdout).toContain("- source: remote");
+    expect(result.stdout).toContain("- wrote local cache: no");
+    expect(result.stdout).toContain("- error: DATABASE_URL is not configured.");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
 });
