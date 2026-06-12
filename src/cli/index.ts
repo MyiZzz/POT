@@ -53,6 +53,7 @@ import {
   githubNamesFromJson,
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
+import { PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -717,13 +718,7 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
   const args = [
     "test",
     "--",
-    "tests/unit/sources.test.ts",
-    "tests/unit/refresh.test.ts",
-    "tests/unit/db.test.ts",
-    "tests/unit/strategies.test.ts",
-    "tests/unit/phaseVerification.test.ts",
-    "tests/unit/syncPull.test.ts",
-    "tests/unit/cli.test.ts",
+    ...PHASE1_UNIT_TEST_FILES,
   ];
   const command = `${npmRunner} ${args.join(" ")}`;
   const env = {
