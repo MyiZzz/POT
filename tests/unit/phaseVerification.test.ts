@@ -148,6 +148,9 @@ describe("Phase 1 verification report", () => {
       expect(report.cron.missingRequirements).toEqual(["DATABASE_URL"]);
       expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
       expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "warning" });
+      expect(report.checks.find((check) => check.id === "production_deployment_smoke")?.actionItems).toEqual([
+        "Set DATABASE_URL in the Vercel production environment.",
+      ]);
       expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
         "missing requirements: DATABASE_URL",
       );

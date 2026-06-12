@@ -613,6 +613,8 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
     : productionSmoke.phase1Ready
       ? "pass"
       : "warning";
+  const productionActionItems = productionSmoke.ingestion?.actionItems ?? [];
+  const blockerActionItems = productionSmoke.phase1Blockers.map((blocker) => `Resolve production blocker: ${blocker}`);
   return [
     check(status, {
       id: "production_deployment_smoke",
@@ -633,7 +635,7 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
         ...(failedEndpoints.length ? [`failed endpoint count: ${failedEndpoints.length}`, ...failedEndpointEvidence] : []),
       ],
       actionItems: productionSmoke.endpointOk
-        ? productionSmoke.phase1Blockers.map((blocker) => `Resolve production blocker: ${blocker}`)
+        ? productionActionItems.length ? productionActionItems : blockerActionItems
         : ["Fix production endpoint smoke failures before relying on production ingestion evidence."],
     }),
   ];
