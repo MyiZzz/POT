@@ -3,6 +3,7 @@ import { strategiesCsv } from "@/lib/reports/csv";
 import { strategiesMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
+import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import {
   filterStrategiesForScanner,
   scannerStrategyFiltersFromParams,
@@ -29,6 +30,8 @@ export async function GET(request: Request) {
   const minLiquidity = Math.min(10, filters.minLiquidityScore);
   const result = runDryRun(state, { top: pool, minRoi, minLiquidity });
   const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+  const candidateFamilySummary = summarizeStrategyFamilies(result.strategies);
+  const filteredFamilySummary = summarizeStrategyFamilies(filtered);
 
   if (format === "markdown") {
     return new NextResponse([
@@ -37,6 +40,8 @@ export async function GET(request: Request) {
       `- generated at: ${result.generatedAt}`,
       `- candidate count: ${result.strategies.length}`,
       `- filtered count: ${filtered.length}`,
+      `- baseline filtered: ${filteredFamilySummary.baselineCandidateCount}`,
+      `- experimental filtered: ${filteredFamilySummary.experimentalCandidateCount}`,
       `- top: ${top}`,
       "",
       strategiesMarkdown(filtered),
@@ -63,5 +68,7 @@ export async function GET(request: Request) {
     filters,
     candidateCount: result.strategies.length,
     filteredCount: filtered.length,
+    candidateFamilySummary,
+    filteredFamilySummary,
   });
 }

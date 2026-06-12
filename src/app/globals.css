@@ -783,7 +783,8 @@ td a:hover {
 }
 
 .routeGraphDropList,
-.strategyAuditStrip {
+.strategyAuditStrip,
+.familyComparisonStrip {
   display: grid;
   gap: 10px;
 }
@@ -793,7 +794,8 @@ td a:hover {
 }
 
 .routeGraphDropList span,
-.strategyAuditStrip span {
+.strategyAuditStrip span,
+.familyComparisonStrip span {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -807,7 +809,9 @@ td a:hover {
 .routeGraphDropList strong,
 .routeGraphDropList small,
 .strategyAuditStrip strong,
-.strategyAuditStrip small {
+.strategyAuditStrip small,
+.familyComparisonStrip strong,
+.familyComparisonStrip small {
   display: block;
   min-width: 0;
 }
@@ -818,7 +822,8 @@ td a:hover {
 }
 
 .routeGraphDropList small,
-.strategyAuditStrip small {
+.strategyAuditStrip small,
+.familyComparisonStrip small {
   color: var(--muted);
   font-weight: 800;
 }
@@ -834,6 +839,23 @@ td a:hover {
 }
 
 .strategyAuditStrip strong {
+  margin-top: 4px;
+  color: var(--ink-strong);
+  font-family: Consolas, "Courier New", monospace;
+  overflow-wrap: anywhere;
+}
+
+.familyComparisonStrip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.familyComparisonStrip span {
+  padding: 10px 12px;
+}
+
+.familyComparisonStrip strong {
   margin-top: 4px;
   color: var(--ink-strong);
   font-family: Consolas, "Courier New", monospace;
@@ -1181,7 +1203,8 @@ td a:hover {
   .moverGrid,
   .routeGraphDropList,
   .routeGraphGuideList,
-  .strategyAuditStrip {
+  .strategyAuditStrip,
+  .familyComparisonStrip {
     grid-template-columns: 1fr;
   }
 

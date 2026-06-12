@@ -6,6 +6,7 @@ import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 export function sourceHealthMarkdown(health: SourceHealth[]): string {
@@ -197,6 +198,10 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   if (strategies.length === 0) {
     return "No strategy candidates passed the current filters.";
   }
+  const familySummary = summarizeStrategyFamilies(strategies);
+  const familyRows = familySummary.families.map((family) =>
+    `| ${family.label} | ${family.candidateCount} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${percent(family.highRiskShare)} | ${family.bestStrategyTitle ?? "n/a"} |`,
+  );
   const rows = strategies.map((strategy, index) =>
     `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
@@ -250,6 +255,17 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   });
 
   return [
+    "# Family Comparison",
+    "",
+    `- total candidates: ${familySummary.totalCandidates}`,
+    `- baseline candidates: ${familySummary.baselineCandidateCount}`,
+    `- experimental candidates: ${familySummary.experimentalCandidateCount}`,
+    `- experimental share: ${percent(familySummary.experimentalShare)}`,
+    "",
+    "| family | candidates | median_net_roi | max_net_roi | avg_wear | avg_fill | avg_liquidity | avg_prediction | high_risk_share | best_candidate |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ...familyRows,
+    "",
     "| rank | type | family | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
     "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,

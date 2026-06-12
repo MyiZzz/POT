@@ -13,6 +13,7 @@ import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { buildStrategyBenchmarkEvidence, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
+import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -195,6 +196,8 @@ describe("dry-run strategy scanner", () => {
     const markdown = strategiesMarkdown(result.strategies);
 
     expect(markdown).toContain("# Execution Playbooks");
+    expect(markdown).toContain("# Family Comparison");
+    expect(markdown).toContain("| family | candidates | median_net_roi | max_net_roi |");
     expect(markdown).toContain("| rank | type | family | route |");
     expect(markdown).toContain("family label:");
     expect(markdown).toContain("### Manual Playbook");
@@ -325,6 +328,22 @@ describe("dry-run strategy scanner", () => {
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
 
+  it("summarizes baseline and experimental strategy families for scanner outputs", () => {
+    const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
+    const summary = summarizeStrategyFamilies(strategies);
+    const baseline = summary.families.find((family) => family.label === "baseline");
+    const experimental = summary.families.find((family) => family.label === "experimental");
+
+    expect(summary.totalCandidates).toBe(strategies.length);
+    expect(summary.baselineCandidateCount + summary.experimentalCandidateCount).toBe(strategies.length);
+    expect(summary.baselineCandidateCount).toBeGreaterThan(0);
+    expect(summary.experimentalCandidateCount).toBeGreaterThan(0);
+    expect(experimental?.highRiskShare).toBeGreaterThanOrEqual(0);
+    expect(experimental?.averageTotalWearEx).toBeGreaterThan(0);
+    expect(experimental?.bestStrategyId).toBeTruthy();
+    expect(baseline?.bestStrategyId).toBeTruthy();
+  });
+
   it("renders benchmark reports as markdown and csv", () => {
     const report = buildStrategyBenchmarkReport(fixtureMarketState, {
       top: 50,
@@ -397,10 +416,13 @@ describe("dry-run strategy scanner", () => {
 
     expect(jsonResponse.status).toBe(200);
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
+    expect(json.filteredFamilySummary.totalCandidates).toBe(json.strategies.length);
+    expect(json.candidateFamilySummary.baselineCandidateCount + json.candidateFamilySummary.experimentalCandidateCount).toBe(json.candidateCount);
     expect(baselineResponse.status).toBe(200);
     expect(baselineJson.filters.family).toBe("baseline");
     expect(baselineJson.strategies.length).toBeGreaterThan(0);
     expect(baselineJson.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);
+    expect(baselineJson.filteredFamilySummary.experimentalCandidateCount).toBe(0);
     expect(json.strategies.some((strategy: { sourceRefs: { iconUrl?: string }[] }) =>
       strategy.sourceRefs.some((ref) => Boolean(ref.iconUrl)),
     )).toBe(true);
@@ -411,6 +433,9 @@ describe("dry-run strategy scanner", () => {
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-scan.md");
     expect(markdown).toContain("# Strategy Scan");
+    expect(markdown).toContain("# Family Comparison");
+    expect(markdown).toContain("- baseline filtered:");
+    expect(markdown).toContain("- experimental filtered:");
     expect(markdown).toContain("# Execution Playbooks");
     expect(csvResponse.status).toBe(200);
     expect(csvResponse.headers.get("content-type")).toContain("text/csv");

@@ -56,7 +56,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
-Supported output formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans. Strategy scan CSV includes gross/net ROI, expected next-hour ROI, fill probability, wear breakdown, source ids, risk reasons, abort conditions, the baseline/experimental family label, and involved asset icon URLs for spreadsheet review.
+Supported output formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans. Strategy scan Markdown/JSON includes baseline-vs-experimental family summaries for the candidate pool and filtered list. Strategy scan CSV includes gross/net ROI, expected next-hour ROI, fill probability, wear breakdown, source ids, risk reasons, abort conditions, the baseline/experimental family label, and involved asset icon URLs for spreadsheet review.
 
 The CLI loads `.env.local` and `.env` automatically for local workflows. Database URLs are masked in `db status` output.
 
@@ -99,7 +99,7 @@ POT_PG_POOL_MAX=3
 
 ## Web UI
 
-The dashboard shows source health, latest refresh, cloud/local sync status, short-term opportunities, quant signal buckets, trend/mean-reversion/volume alerts, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The scanner table includes ROI, liquidity, risk, strategy type, source, and freshness filters. Scanner URLs can prefill filters with `minRoiPct`, `minLiquidityScore`, `risk`, `type`, `sourceId`, and `freshness`, and the scanner filter bar can submit those filters back to `/scanner` for shareable views. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade. The dashboard is available at `/` and `/dashboard`; `/scanner` is an alias for the same scanner workspace.
+The dashboard shows source health, latest refresh, cloud/local sync status, short-term opportunities, quant signal buckets, trend/mean-reversion/volume alerts, strategy details, prediction explanations, fee/wear breakdowns, and backtest results. The scanner table includes ROI, liquidity, risk, strategy type, family, source, and freshness filters, plus a baseline-vs-experimental family summary for the current filtered list. Scanner URLs can prefill filters with `minRoiPct`, `minLiquidityScore`, `risk`, `type`, `family`, `sourceId`, and `freshness`, and the scanner filter bar can submit those filters back to `/scanner` for shareable views. The refresh button calls `/api/refresh`, which refreshes data and rescans strategies only. It does not trade. The dashboard is available at `/` and `/dashboard`; `/scanner` is an alias for the same scanner workspace.
 
 The market browser is available at `/market`. It supports category filters, search, Exalted/Divine/Chaos unit display, URL-selectable sorting by volume, price, update time, confidence, or name, current price tables, asset detail pages, source comparison, hourly price history, daily OHLC and volume history, quant signal context, raw source refs, and related strategy links from the current snapshot cache.
 

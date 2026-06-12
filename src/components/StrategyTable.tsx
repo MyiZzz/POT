@@ -8,6 +8,7 @@ import { StrategyGlyph } from "@/components/StrategyGlyph";
 import type { Locale } from "@/lib/i18n";
 import { localeHref, relativeTimeLabel, riskLabel, strategyTypeLabel, translateAssetName, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import type { ExchangeGraphAudit } from "@/lib/strategies/graph/graphTypes";
 import {
   defaultScannerStrategyFilters,
@@ -64,6 +65,7 @@ export function StrategyTable({
   const filtered = useMemo(() => {
     return filterStrategiesForScanner(strategies, filters);
   }, [strategies, filters]);
+  const familySummary = useMemo(() => summarizeStrategyFamilies(filtered), [filtered]);
   const setFilter = <Key extends keyof ScannerStrategyFilters>(key: Key, value: ScannerStrategyFilters[Key]) => {
     setFilters((current) => ({ ...current, [key]: value }));
   };
@@ -151,6 +153,17 @@ export function StrategyTable({
         </form>
       </div>
       {graphAudit ? <RouteGraphAuditStrip audit={graphAudit} /> : null}
+      {filtered.length ? (
+        <div className="familyComparisonStrip" aria-label={t.family}>
+          {familySummary.families.map((family) => (
+            <span key={family.label}>
+              <small>{uiText[locale][family.label]}</small>
+              <strong>{family.candidateCount} / {percent(family.medianNetRoi)}</strong>
+              <small>{t.fillProbability} {percent(family.averageFillProbability)} / {t.risk} {percent(family.highRiskShare)}</small>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="tableWrap">
         <table>
           <thead>
