@@ -52,7 +52,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health reports and strategy scans");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, and strategy scans");
   }, 30_000);
 
   it("renders ingestion status as an ops-safe Markdown report", () => {
@@ -68,6 +68,18 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("DATABASE_URL");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders ingestion status as an ops-safe CSV report", () => {
+    const result = runCli(["ingestion", "status", "--format", "csv"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n")[0]).toContain("cache_freshness");
+    expect(result.stdout).toContain("remote_latest_ingestion_status");
+    expect(result.stdout).toContain("cron_production_ready");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password=");
   }, 30_000);
 
   it("renders database status without requiring credentials", () => {

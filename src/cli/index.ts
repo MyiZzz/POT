@@ -2,7 +2,7 @@ import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
 import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
-import { routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
+import { ingestionStatusCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -823,7 +823,13 @@ async function run(): Promise<void> {
 
   if (group === "ingestion" && action === "status") {
     const status = await getIngestionStatus();
-    print(format === "json" ? toJson(status) : ingestionStatusMarkdown(status));
+    if (format === "json") {
+      print(toJson(status));
+    } else if (format === "csv") {
+      print(ingestionStatusCsv(status));
+    } else {
+      print(ingestionStatusMarkdown(status));
+    }
     return;
   }
 
@@ -1316,7 +1322,7 @@ Usage:
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);
-  print("Supported formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans.");
+  print("Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, and strategy scans.");
   process.exitCode = 1;
 }
 

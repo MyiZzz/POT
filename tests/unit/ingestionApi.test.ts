@@ -133,4 +133,45 @@ describe("ingestion API route", () => {
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });
+
+  it("returns an ops-safe CSV attachment when requested", async () => {
+    const status = statusFixture();
+    status.databaseTargets.remote.overview = {
+      tableCount: 18,
+      missingTables: [],
+      marketSnapshotRows: 10,
+      exchangePairRows: 20,
+      itemHistoryRows: 30,
+      dailyMarketStatRows: 40,
+      rawSampleRows: 5,
+      sourceHealthRows: 3,
+      latestSnapshotHour: "2026-06-11T15:00:00.000Z",
+      latestSnapshotHash: "hash",
+      latestIngestionRun: {
+        runId: "manual:poe2scout:Runes of Aldur:poe2:2026-06-11T15:00:00.000Z",
+        mode: "manual",
+        sourceId: "poe2scout",
+        startedAt: "2026-06-11T15:00:00.000Z",
+        finishedAt: "2026-06-11T15:01:00.000Z",
+        status: "failed",
+        rowsInserted: 0,
+        rowsUpdated: 0,
+        errorMessages: ["market snapshot upsert failed"],
+        notes: null,
+      },
+    };
+    getIngestionStatusMock.mockResolvedValueOnce(status);
+
+    const response = await GET(new NextRequest("https://pot.test/api/ingestion?format=csv"));
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"ingestion-status.csv\"");
+    expect(body.split("\n")[0]).toContain("cache_freshness");
+    expect(body).toContain("remote_latest_ingestion_status");
+    expect(body).toContain("failed");
+    expect(body).toContain("market snapshot upsert failed");
+    expect(body).not.toContain("postgres://");
+    expect(body).not.toContain("password");
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCacheFreshness, type IngestionStatus } from "@/lib/ingestion/status";
+import { ingestionStatusCsv } from "@/lib/reports/csv";
 import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
 
 function sampleIngestionStatus(): IngestionStatus {
@@ -248,5 +249,45 @@ describe("ingestion status cache freshness", () => {
     expect(markdown).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
     expect(markdown).not.toContain("postgres://");
     expect(markdown).not.toContain("password");
+  });
+
+  it("renders an ops-safe CSV status report with latest ingestion run evidence", () => {
+    const status = sampleIngestionStatus();
+    status.databaseTargets.remote.overview = {
+      tableCount: 18,
+      missingTables: [],
+      marketSnapshotRows: 10,
+      exchangePairRows: 20,
+      itemHistoryRows: 30,
+      dailyMarketStatRows: 40,
+      rawSampleRows: 5,
+      sourceHealthRows: 3,
+      latestSnapshotHour: "2026-06-11T15:00:00.000Z",
+      latestSnapshotHash: "hash",
+      latestIngestionRun: {
+        runId: "manual:poe2scout:Runes of Aldur:poe2:2026-06-11T15:00:00.000Z",
+        mode: "manual",
+        sourceId: "poe2scout",
+        startedAt: "2026-06-11T15:00:00.000Z",
+        finishedAt: "2026-06-11T15:01:00.000Z",
+        status: "failed",
+        rowsInserted: 0,
+        rowsUpdated: 0,
+        errorMessages: [
+          "market snapshot upsert failed",
+          "postgres://user:pass@example.test/db password=plain-text",
+        ],
+        notes: null,
+      },
+    };
+    const csv = ingestionStatusCsv(status);
+
+    expect(csv.split("\n")[0]).toContain("remote_latest_ingestion_status");
+    expect(csv).toContain("failed");
+    expect(csv).toContain("market snapshot upsert failed");
+    expect(csv).toContain("[redacted database url]");
+    expect(csv).toContain("password=[redacted]");
+    expect(csv).not.toContain("postgres://");
+    expect(csv).not.toContain("plain-text");
   });
 });

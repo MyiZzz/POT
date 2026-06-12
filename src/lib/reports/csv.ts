@@ -1,5 +1,6 @@
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
+import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { SourceHealth, Strategy } from "@/lib/types";
 
@@ -10,6 +11,24 @@ function cell(value: unknown): string {
 
 function listCell(values: string[]): string {
   return values.join("; ");
+}
+
+function safeText(value: string | null | undefined): string {
+  const text = value ?? "";
+  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function safeListCell(values: string[]): string {
+  return listCell(values.map(safeText));
+}
+
+function latestRunStatus(database: PublicDatabaseStatus): string {
+  return database.overview?.latestIngestionRun?.status ?? "";
+}
+
+function latestRunErrors(database: PublicDatabaseStatus): string {
+  return safeListCell(database.overview?.latestIngestionRun?.errorMessages ?? []);
 }
 
 function strategyIconUrls(strategy: Strategy): string[] {
@@ -103,6 +122,111 @@ export function sourceHealthCsv(health: SourceHealth[]): string {
     item.errorMessage ?? "",
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function ingestionStatusCsv(status: IngestionStatus): string {
+  const remoteRun = status.databaseTargets.remote.overview?.latestIngestionRun;
+  const header = [
+    "ok",
+    "cache_available",
+    "cache_freshness",
+    "cache_age_minutes",
+    "cache_stale_by_minutes",
+    "cache_refreshed_at",
+    "cache_market_snapshots",
+    "cache_exchange_pairs",
+    "cache_item_history",
+    "cache_daily_market_stats",
+    "cache_raw_samples",
+    "cache_source_health",
+    "strategies_latest_count",
+    "backtest_available",
+    "backtest_trade_count",
+    "remote_configured",
+    "remote_connected",
+    "remote_migrations_pending",
+    "remote_market_snapshot_rows",
+    "remote_exchange_pair_rows",
+    "remote_latest_snapshot_hour",
+    "remote_latest_ingestion_run_id",
+    "remote_latest_ingestion_mode",
+    "remote_latest_ingestion_source_id",
+    "remote_latest_ingestion_status",
+    "remote_latest_ingestion_started_at",
+    "remote_latest_ingestion_finished_at",
+    "remote_latest_ingestion_rows_inserted",
+    "remote_latest_ingestion_rows_updated",
+    "remote_latest_ingestion_errors",
+    "local_configured",
+    "local_connected",
+    "local_migrations_pending",
+    "local_latest_ingestion_status",
+    "local_latest_ingestion_errors",
+    "cron_production_ready",
+    "cron_protected",
+    "cron_schedule",
+    "cron_target_schedule",
+    "cron_fallback_provider",
+    "cron_fallback_schedule",
+    "cron_missing_requirements",
+    "remote_sync_status",
+    "local_sync_status",
+    "action_items",
+  ];
+  const actionItems = [
+    ...status.cache.freshness.actionItems,
+    ...status.cron.actionItems,
+    ...(status.syncTargets.remote?.actionItems ?? []),
+    ...(status.syncTargets.local?.actionItems ?? []),
+  ];
+  const row = [
+    status.ok,
+    status.cache.available,
+    status.cache.freshness.status,
+    status.cache.ageMinutes ?? "",
+    status.cache.freshness.staleByMinutes ?? "",
+    status.cache.audit?.refreshedAt ?? "",
+    status.cache.audit?.marketSnapshots ?? "",
+    status.cache.audit?.exchangePairs ?? "",
+    status.cache.audit?.itemHistory ?? "",
+    status.cache.audit?.dailyMarketStats ?? "",
+    status.cache.audit?.rawSamples ?? "",
+    status.cache.audit?.sourceHealth ?? "",
+    status.strategies.latestCount,
+    status.backtest.available,
+    status.backtest.tradeCount,
+    status.databaseTargets.remote.configured,
+    status.databaseTargets.remote.connected,
+    status.databaseTargets.remote.migrationsPending,
+    status.databaseTargets.remote.overview?.marketSnapshotRows ?? "",
+    status.databaseTargets.remote.overview?.exchangePairRows ?? "",
+    status.databaseTargets.remote.overview?.latestSnapshotHour ?? "",
+    remoteRun?.runId ?? "",
+    remoteRun?.mode ?? "",
+    remoteRun?.sourceId ?? "",
+    latestRunStatus(status.databaseTargets.remote),
+    remoteRun?.startedAt ?? "",
+    remoteRun?.finishedAt ?? "",
+    remoteRun?.rowsInserted ?? "",
+    remoteRun?.rowsUpdated ?? "",
+    latestRunErrors(status.databaseTargets.remote),
+    status.databaseTargets.local.configured,
+    status.databaseTargets.local.connected,
+    status.databaseTargets.local.migrationsPending,
+    latestRunStatus(status.databaseTargets.local),
+    latestRunErrors(status.databaseTargets.local),
+    status.cron.productionReady,
+    status.cron.protected,
+    status.cron.schedule,
+    status.cron.targetSchedule,
+    status.cron.fallbackScheduler.provider,
+    status.cron.fallbackScheduler.schedule,
+    safeListCell(status.cron.missingRequirements),
+    status.syncTargets.remote?.status ?? "",
+    status.syncTargets.local?.status ?? "",
+    safeListCell([...new Set(actionItems)]),
+  ];
+  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
 }
 
 export function marketAssetsCsv(assets: MarketAssetSummary[]): string {
