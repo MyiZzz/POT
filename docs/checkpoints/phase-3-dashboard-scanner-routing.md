@@ -79,7 +79,19 @@ Invoke-WebRequest -UseBasicParsing -Uri http://localhost:4173/scanner -TimeoutSe
 
 ## Production Deployment Verification
 
-Pending until the implementation commit and tag are pushed.
+- Implementation commit `3cd40947cd9e998cd934eba9d2fa911a74c8d24e` was pushed to `origin/main`.
+- Git tag `phase-3-dashboard-scanner-routing-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `reason: deploy_failed`
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -93,7 +105,7 @@ Continue tightening Phase 3 UI route coverage or resolve the external Vercel/Pos
 
 ## Commit Hash
 
-Pending until implementation commit.
+`3cd40947cd9e998cd934eba9d2fa911a74c8d24e`
 
 ## Git Tag
 
