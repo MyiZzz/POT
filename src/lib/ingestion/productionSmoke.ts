@@ -85,6 +85,7 @@ type ProductionSmokeOptions = {
   proxyUrl?: string;
   retryCount?: number;
   retryDelayMs?: number;
+  concurrency?: number;
   fetcher?: FetchLike;
 };
 
@@ -104,6 +105,7 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_COUNT = 1;
 const DEFAULT_RETRY_DELAY_MS = 750;
+const DEFAULT_CONCURRENCY = 4;
 const BODY_PREVIEW_LIMIT = 180;
 
 const ENDPOINTS: EndpointProbe[] = [
@@ -396,6 +398,33 @@ async function probeEndpointWithRetry(
   return result;
 }
 
+async function mapWithConcurrency<T, U>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<U>,
+): Promise<U[]> {
+  const results = new Array<U>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, items.length);
+
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(items[index]);
+    }
+  }));
+
+  return results;
+}
+
+function normalizedConcurrency(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_CONCURRENCY;
+  }
+  return Math.max(1, Math.floor(value));
+}
+
 function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown", path: string): InternalEndpoint {
   return {
     id,
@@ -608,15 +637,18 @@ function toPublicEndpoint(endpoint: InternalEndpoint): ProductionSmokeEndpoint {
 export async function runProductionSmoke(options: ProductionSmokeOptions): Promise<ProductionSmokeReport> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = smokeFetch(options);
-  const endpoints = await Promise.all(
-    ENDPOINTS.map((endpoint) => probeEndpointWithRetry(
+  const concurrency = normalizedConcurrency(options.concurrency);
+  const endpoints = await mapWithConcurrency(
+    ENDPOINTS,
+    concurrency,
+    (endpoint) => probeEndpointWithRetry(
       baseUrl,
       endpoint,
       options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       fetcher,
       options.retryCount ?? DEFAULT_RETRY_COUNT,
       options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
-    )),
+    ),
   );
   const marketEndpoint = endpoints.find((endpoint) => endpoint.id === "market");
   const strategiesEndpoint = endpoints.find((endpoint) => endpoint.id === "strategies");

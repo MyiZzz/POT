@@ -180,6 +180,62 @@ function strategySmokeResponse(url: URL, method: string): Response | null {
   return null;
 }
 
+function completeSmokeResponse(url: URL, method: string): Response {
+  const sourceResponse = sourceSmokeResponse(url, method);
+  if (sourceResponse) {
+    return sourceResponse;
+  }
+  const marketResponse = marketSmokeResponse(url, method);
+  if (marketResponse) {
+    return marketResponse;
+  }
+  const benchmarkResponse = benchmarkSmokeResponse(url, method);
+  if (benchmarkResponse) {
+    return benchmarkResponse;
+  }
+  const backtestResponse = backtestSmokeResponse(url, method);
+  if (backtestResponse) {
+    return backtestResponse;
+  }
+  const quantResponse = quantSmokeResponse(url, method);
+  if (quantResponse) {
+    return quantResponse;
+  }
+  const strategyResponse = strategySmokeResponse(url, method);
+  if (strategyResponse) {
+    return strategyResponse;
+  }
+  if (url.pathname === "/" && method === "GET") {
+    return textResponse("<html>POT</html>");
+  }
+  if (url.pathname === "/api/ingestion" && method === "GET") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Ingestion Status\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    return jsonResponse({
+      cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
+      database: { configured: true, connected: true, migrationsPending: 0 },
+      cron: { protected: true, productionReady: true, missingRequirements: [] },
+      sync: { status: "in_sync" },
+      syncTargets: { local: { status: "in_sync" } },
+    });
+  }
+  if (url.pathname === "/api/refresh" && method === "POST") {
+    return jsonResponse({ ok: false }, 401);
+  }
+  if (url.pathname === "/api/cron/refresh" && method === "GET") {
+    return jsonResponse({ ok: false }, 401);
+  }
+  return jsonResponse({ ok: false }, 404);
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 describe("production deployment smoke", () => {
   it("proves deployed endpoints and preserves Phase 1 warehouse blockers", async () => {
     const fetcher: typeof fetch = async (input, init) => {
@@ -411,6 +467,30 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
+  });
+
+  it("bounds concurrent endpoint probes for proxy reliability", async () => {
+    let activeFetches = 0;
+    let maxActiveFetches = 0;
+    const fetcher: typeof fetch = async (input, init) => {
+      activeFetches += 1;
+      maxActiveFetches = Math.max(maxActiveFetches, activeFetches);
+      await wait(5);
+      activeFetches -= 1;
+
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      return completeSmokeResponse(url, method);
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+      retryDelayMs: 0,
+    });
+
+    expect(report.endpointOk).toBe(true);
+    expect(maxActiveFetches).toBeLessThanOrEqual(4);
   });
 
   it("fails when protected refresh endpoints are accidentally public", async () => {
