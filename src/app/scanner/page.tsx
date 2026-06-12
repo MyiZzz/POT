@@ -3,18 +3,25 @@ import Link from "next/link";
 import { AppChrome } from "@/components/AppChrome";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
+import { StrategyDetail } from "@/components/StrategyDetail";
 import { StrategyTable } from "@/components/StrategyTable";
 import { getDashboardData } from "@/lib/dashboard";
 import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
+import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+
+function valueFromParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 export default async function ScannerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
   const filters = scannerStrategyFiltersFromParams(params);
+  const selectedStrategyId = valueFromParam(params.detail);
   const filterKey = [
     filters.minRoiPct,
     filters.minLiquidityScore,
@@ -28,6 +35,9 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(strategies);
   const bestRoi = strategies[0]?.netRoi ?? 0;
+  const selectedStrategy = strategies.find((strategy) => strategy.id === selectedStrategyId) ?? strategies[0] ?? null;
+  const benchmark = selectedStrategy ? buildStrategyBenchmarkEvidenceFromStrategies(state, strategies) : null;
+  const selectedBenchmarkFamily = selectedStrategy && benchmark ? strategyBenchmarkFamily(benchmark, selectedStrategy.type) : null;
 
   return (
     <AppChrome
@@ -69,6 +79,11 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
       </section>
 
       <RouteGraphAuditPanel audit={dryRun.graphAudit} guide={dryRun.graphAuditGuide} />
+      {selectedStrategy ? (
+        <div id="strategy-detail-panel">
+          <StrategyDetail strategy={selectedStrategy} locale={locale} benchmarkFamily={selectedBenchmarkFamily} />
+        </div>
+      ) : null}
       <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} graphAudit={dryRun.graphAudit} />
     </AppChrome>
   );

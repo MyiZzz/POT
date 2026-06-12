@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, SlidersHorizontal } from "lucide-react";
+import { ExternalLink, Eye, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { RouteGraphAuditStrip } from "@/components/RouteGraphAuditSummary";
@@ -46,6 +46,14 @@ function pathLabel(strategy: Strategy, locale: Locale): string {
   }
   const route = strategy.steps.map((step) => step.assetName).join(" / ");
   return route.length > 44 ? `${route.slice(0, 44)}...` : route;
+}
+
+function scannerPreviewHref(strategyId: string, locale: Locale): string {
+  const search = new URLSearchParams({ detail: strategyId });
+  if (locale === "zh-Hant") {
+    search.set("lang", "zh-Hant");
+  }
+  return `/scanner?${search.toString()}#strategy-detail-panel`;
 }
 
 export function StrategyTable({
@@ -210,6 +218,9 @@ export function StrategyTable({
                     <small>{ex(strategy.wear.totalWearEx)}</small>
                   </td>
                   <td className="iconActions">
+                    <Link href={scannerPreviewHref(strategy.id, locale)} title="Preview in scanner" aria-label="Preview in scanner">
+                      <Eye aria-hidden size={16} />
+                    </Link>
                     <Link href={localeHref(`/strategies/${strategy.id}`, locale)} title={t.openDetail} aria-label={t.openDetail}>
                       <ExternalLink aria-hidden size={16} />
                     </Link>

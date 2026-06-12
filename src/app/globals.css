@@ -444,7 +444,7 @@ table {
 }
 
 .strategyPanel th:nth-child(2) {
-  width: 29%;
+  width: 27%;
 }
 
 .strategyPanel th:nth-child(3),
@@ -461,7 +461,7 @@ table {
 }
 
 .strategyPanel th:nth-child(7) {
-  width: 4%;
+  width: 6%;
 }
 
 .strategyPanel .itemCell {
@@ -668,7 +668,7 @@ td a:hover {
 }
 
 .iconActions {
-  width: 58px;
+  width: 74px;
   text-align: right;
 }
 
