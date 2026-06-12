@@ -88,10 +88,20 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
         <div className="panelHeader marketFilters">
           <form action="/market" className="filterBar">
             {locale === "zh-Hant" ? <input type="hidden" name="lang" value="zh-Hant" /> : null}
-            {category ? <input type="hidden" name="category" value={category} /> : null}
             <label>
               Search
               <input name="q" defaultValue={query ?? ""} placeholder="orb, rune, essence" />
+            </label>
+            <label>
+              Category
+              <select name="category" defaultValue={category ?? ""}>
+                <option value="">All</option>
+                {categories.map((item) => (
+                  <option key={item.category} value={item.category}>
+                    {item.category} ({item.count})
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Unit
