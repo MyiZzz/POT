@@ -48,6 +48,11 @@ import {
   parseGithubActionsRuns,
   parseGithubRepositoryFromRemoteUrl,
 } from "@/lib/ingestion/githubActionsScheduler";
+import {
+  deploymentEnvAuditMarkdown,
+  githubNamesFromJson,
+  runDeploymentEnvAudit,
+} from "@/lib/ingestion/deploymentEnvAudit";
 import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -271,6 +276,32 @@ function runGithubActionsSchedulerAudit(args: string[]): ReturnType<typeof build
     targetMaxAgeMinutes,
     runs: parseGithubActionsRuns(parsed),
   });
+}
+
+function githubNameList(repo: string | null, kind: "secret" | "variable"): { names: string[]; errorMessage?: string } {
+  if (!repo) {
+    return { names: [], errorMessage: "GitHub repository could not be inferred. Pass --repo owner/name." };
+  }
+  const result = spawnSync("gh", [
+    kind,
+    "list",
+    "-R",
+    repo,
+    "--json",
+    kind === "secret" ? "name,updatedAt" : "name,value,updatedAt",
+  ], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) {
+    return { names: [], errorMessage: (result.stderr || result.stdout || `gh ${kind} list failed`).trim() };
+  }
+  try {
+    return { names: githubNamesFromJson(JSON.parse(result.stdout)) };
+  } catch (error) {
+    return { names: [], errorMessage: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function printStrategies(format: Format, strategies: Strategy[]): void {
@@ -1182,6 +1213,34 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "deploy" && action === "env") {
+    const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
+    if (!baseUrl) {
+      print("deploy env requires --url or POT_PRODUCTION_URL.");
+      process.exitCode = 1;
+      return;
+    }
+    const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
+    const secrets = githubNameList(repo, "secret");
+    const variables = githubNameList(repo, "variable");
+    const report = await runDeploymentEnvAudit({
+      baseUrl,
+      githubRepo: repo,
+      githubSecrets: secrets.names,
+      githubVariables: variables.names,
+      githubErrorMessage: secrets.errorMessage ?? variables.errorMessage,
+      proxyUrl: argValue(args, "--proxy"),
+      timeoutMs: numberArg(args, "--timeout-ms", 20_000),
+      retryCount: smokeRetryCountArg(args),
+      retryDelayMs: smokeRetryDelayMsArg(args),
+    });
+    print(format === "json" ? toJson(report) : deploymentEnvAuditMarkdown(report));
+    if (hasFlag(args, "--strict") && !report.ok) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (group === "deploy" && action === "smoke") {
     const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
     if (!baseUrl) {
@@ -1301,6 +1360,7 @@ Usage:
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
+  npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json
   npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000

@@ -1,0 +1,313 @@
+import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
+
+export type DeploymentEnvProviderStatus = {
+  configured: boolean | null;
+  connected: boolean | null;
+  migrationsPending: number | null;
+};
+
+export type DeploymentCronStatus = {
+  protected: boolean | null;
+  productionReady: boolean | null;
+  missingRequirements: string[];
+  actionItems: string[];
+};
+
+export type DeploymentGithubStatus = {
+  repo: string | null;
+  secrets: string[];
+  variables: string[];
+  requiredSecrets: string[];
+  missingRequiredSecrets: string[];
+  recommendedVariables: string[];
+  missingRecommendedVariables: string[];
+  actionItems: string[];
+  errorMessage?: string;
+};
+
+export type DeploymentEnvAudit = {
+  generatedAt: string;
+  baseUrl: string;
+  ok: boolean;
+  production: {
+    databaseEnvVar: "DATABASE_URL";
+    database: DeploymentEnvProviderStatus;
+    cron: DeploymentCronStatus;
+    actionItems: string[];
+    errorMessage?: string;
+  };
+  github: DeploymentGithubStatus;
+  blockers: string[];
+  notes: string[];
+};
+
+type EnvAuditResponse = {
+  status: number;
+  headers: {
+    get(name: string): string | null;
+  };
+  text(): Promise<string>;
+};
+
+type EnvAuditFetch = (input: string, init?: RequestInit) => Promise<EnvAuditResponse>;
+type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
+  dispatcher?: Dispatcher;
+};
+
+const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL"];
+const RECOMMENDED_GITHUB_VARIABLES = ["REQUIRE_POSTGRES_REFRESH"];
+
+function normalizeBaseUrl(value: string): string {
+  const trimmed = value.trim();
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withProtocol.replace(/\/+$/, "");
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function objectProp(parent: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
+  return parent ? asRecord(parent[key]) : null;
+}
+
+function booleanProp(parent: Record<string, unknown> | null, key: string): boolean | null {
+  const value = parent?.[key];
+  return typeof value === "boolean" ? value : null;
+}
+
+function numberProp(parent: Record<string, unknown> | null, key: string): number | null {
+  const value = parent?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function stringArrayProp(parent: Record<string, unknown> | null, key: string): string[] {
+  const value = parent?.[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function uniqueSorted(values: string[]): string[] {
+  return [...new Set(values)].sort();
+}
+
+function proxyUrlFromEnv(): string | undefined {
+  return process.env.HTTPS_PROXY
+    ?? process.env.https_proxy
+    ?? process.env.HTTP_PROXY
+    ?? process.env.http_proxy;
+}
+
+function envAuditFetch(proxyUrl?: string, fetcher?: EnvAuditFetch): EnvAuditFetch {
+  if (fetcher) {
+    return fetcher;
+  }
+  const resolvedProxy = proxyUrl ?? proxyUrlFromEnv();
+  if (!resolvedProxy) {
+    return fetch;
+  }
+  const dispatcher = new ProxyAgent(resolvedProxy);
+  return async (input, init) => undiciFetch(input, {
+    ...(init as UndiciRequestInit | undefined),
+    dispatcher,
+  } as UndiciRequestInit);
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function githubNamesFromJson(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return uniqueSorted(value.flatMap((item) => {
+    const record = asRecord(item);
+    const name = record && typeof record.name === "string" ? record.name : null;
+    return name ? [name] : [];
+  }));
+}
+
+export function buildDeploymentEnvAudit(input: {
+  generatedAt: string;
+  baseUrl: string;
+  ingestionPayload: unknown;
+  githubRepo: string | null;
+  githubSecrets: string[];
+  githubVariables: string[];
+  githubErrorMessage?: string;
+  productionErrorMessage?: string;
+}): DeploymentEnvAudit {
+  const root = asRecord(input.ingestionPayload);
+  const database = objectProp(root, "database");
+  const cron = objectProp(root, "cron");
+  const sync = objectProp(root, "sync");
+  const syncTargets = objectProp(root, "syncTargets");
+  const localSync = objectProp(syncTargets, "local");
+  const productionActionItems = uniqueSorted([
+    ...stringArrayProp(cron, "actionItems"),
+    ...stringArrayProp(sync, "actionItems"),
+    ...stringArrayProp(localSync, "actionItems"),
+  ]);
+  const githubSecrets = uniqueSorted(input.githubSecrets);
+  const githubVariables = uniqueSorted(input.githubVariables);
+  const missingRequiredSecrets = REQUIRED_GITHUB_SECRETS.filter((name) => !githubSecrets.includes(name));
+  const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
+  const productionDatabase: DeploymentEnvProviderStatus = {
+    configured: booleanProp(database, "configured"),
+    connected: booleanProp(database, "connected"),
+    migrationsPending: numberProp(database, "migrationsPending"),
+  };
+  const productionCron: DeploymentCronStatus = {
+    protected: booleanProp(cron, "protected"),
+    productionReady: booleanProp(cron, "productionReady"),
+    missingRequirements: stringArrayProp(cron, "missingRequirements"),
+    actionItems: stringArrayProp(cron, "actionItems"),
+  };
+  const blockers = [
+    input.productionErrorMessage ? "production ingestion status unavailable" : null,
+    productionDatabase.configured === false ? "DATABASE_URL" : null,
+    productionDatabase.configured === true && productionDatabase.connected === false ? "DATABASE_URL connectivity" : null,
+    productionCron.protected === false ? "CRON_SECRET or POE2ARB_REFRESH_SECRET" : null,
+    ...missingRequiredSecrets.map((secret) => `GitHub secret ${secret}`),
+  ].filter((item): item is string => item !== null);
+
+  return {
+    generatedAt: input.generatedAt,
+    baseUrl: input.baseUrl,
+    ok: blockers.length === 0,
+    production: {
+      databaseEnvVar: "DATABASE_URL",
+      database: productionDatabase,
+      cron: productionCron,
+      actionItems: productionActionItems,
+      errorMessage: input.productionErrorMessage,
+    },
+    github: {
+      repo: input.githubRepo,
+      secrets: githubSecrets,
+      variables: githubVariables,
+      requiredSecrets: REQUIRED_GITHUB_SECRETS,
+      missingRequiredSecrets,
+      recommendedVariables: RECOMMENDED_GITHUB_VARIABLES,
+      missingRecommendedVariables,
+      actionItems: [
+        ...missingRequiredSecrets.map((secret) => `Set GitHub repository secret ${secret}.`),
+        ...missingRecommendedVariables.map((variable) => `Set GitHub repository variable ${variable}=true after DATABASE_URL is configured and migrations are applied.`),
+      ],
+      errorMessage: input.githubErrorMessage,
+    },
+    blockers,
+    notes: [
+      "This audit reads production /api/ingestion and GitHub secret or variable names only; it does not read secret values.",
+      "DATABASE_URL must be configured in Vercel production before Phase 1 cloud warehouse and sync checks can pass.",
+    ],
+  };
+}
+
+export async function runDeploymentEnvAudit(options: {
+  baseUrl: string;
+  githubRepo: string | null;
+  githubSecrets: string[];
+  githubVariables: string[];
+  githubErrorMessage?: string;
+  generatedAt?: string;
+  proxyUrl?: string;
+  timeoutMs?: number;
+  retryCount?: number;
+  retryDelayMs?: number;
+  fetcher?: EnvAuditFetch;
+}): Promise<DeploymentEnvAudit> {
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const fetcher = envAuditFetch(options.proxyUrl, options.fetcher);
+  let payload: unknown = null;
+  let productionErrorMessage: string | undefined;
+  const maxAttempts = Math.max(1, Math.floor((options.retryCount ?? 2) + 1));
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 20_000);
+    try {
+      const response = await fetcher(`${baseUrl}/api/ingestion`, { method: "GET", signal: controller.signal });
+      const body = await response.text();
+      payload = parseJson(body);
+      if (response.status !== 200) {
+        productionErrorMessage = `Production ingestion returned HTTP ${response.status}.`;
+      } else if (!payload) {
+        productionErrorMessage = "Production ingestion did not return JSON.";
+      } else {
+        productionErrorMessage = undefined;
+        break;
+      }
+    } catch (error) {
+      productionErrorMessage = error instanceof Error ? error.message : String(error);
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (attempt + 1 < maxAttempts) {
+      await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 750));
+    }
+  }
+
+  return buildDeploymentEnvAudit({
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    baseUrl,
+    ingestionPayload: payload,
+    githubRepo: options.githubRepo,
+    githubSecrets: options.githubSecrets,
+    githubVariables: options.githubVariables,
+    githubErrorMessage: options.githubErrorMessage,
+    productionErrorMessage,
+  });
+}
+
+function yesNoUnknown(value: boolean | null): string {
+  return value === null ? "unknown" : value ? "yes" : "no";
+}
+
+export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
+  return [
+    "# Deployment Environment Audit",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- url: ${report.baseUrl}`,
+    `- environment ok: ${report.ok ? "yes" : "no"}`,
+    `- blockers: ${report.blockers.join(", ") || "none"}`,
+    "",
+    "## Vercel Production Runtime",
+    `- database env var: ${report.production.databaseEnvVar}`,
+    `- database configured: ${yesNoUnknown(report.production.database.configured)}`,
+    `- database connected: ${yesNoUnknown(report.production.database.connected)}`,
+    `- migrations pending: ${report.production.database.migrationsPending ?? "unknown"}`,
+    `- cron protected: ${yesNoUnknown(report.production.cron.protected)}`,
+    `- cron production ready: ${yesNoUnknown(report.production.cron.productionReady)}`,
+    `- cron missing requirements: ${report.production.cron.missingRequirements.join(", ") || "none"}`,
+    report.production.errorMessage ? `- error: ${report.production.errorMessage}` : null,
+    "",
+    "## GitHub Actions Configuration",
+    `- repo: ${report.github.repo ?? "unknown"}`,
+    `- required secrets: ${report.github.requiredSecrets.join(", ")}`,
+    `- present secrets: ${report.github.secrets.join(", ") || "none"}`,
+    `- missing required secrets: ${report.github.missingRequiredSecrets.join(", ") || "none"}`,
+    `- recommended variables: ${report.github.recommendedVariables.join(", ")}`,
+    `- present variables: ${report.github.variables.join(", ") || "none"}`,
+    `- missing recommended variables: ${report.github.missingRecommendedVariables.join(", ") || "none"}`,
+    report.github.errorMessage ? `- error: ${report.github.errorMessage}` : null,
+    "",
+    "## Action Items",
+    ...(
+      report.production.actionItems.length || report.github.actionItems.length
+        ? [...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
+        : ["- none"]
+    ),
+    "",
+    "## Notes",
+    ...report.notes.map((note) => `- ${note}`),
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}

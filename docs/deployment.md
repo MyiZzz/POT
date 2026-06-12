@@ -114,6 +114,14 @@ GET /api/ingestion
 
 It reports cache counts, latest strategies, backtest cache availability, remote and local warehouse migration/table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and remote/local sync action items without exposing database URLs.
 
+Use a read-only deployment environment audit to combine production runtime status with GitHub Actions scheduler configuration names:
+
+```bash
+npm run cli -- deploy env --url https://pot.vercel.app --repo MyiZzz/POT --format markdown
+```
+
+The audit reads `/api/ingestion`, GitHub secret names, and GitHub variable names only. It does not print secret values. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
+
 ## Build
 
 ```bash
