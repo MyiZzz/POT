@@ -64,6 +64,7 @@ export type ProductionIngestionEvidence = {
   remoteSyncStatus: string | null;
   localSyncStatus: string | null;
   sourceStatuses: Record<string, string>;
+  actionItems: string[];
 };
 
 export type ProductionSmokeReport = {
@@ -643,6 +644,12 @@ function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence |
   const sync = objectProp(root, "sync");
   const syncTargets = objectProp(root, "syncTargets");
   const localSync = objectProp(syncTargets, "local");
+  const actionItems = [
+    ...stringArrayProp(cacheFreshness, "actionItems"),
+    ...stringArrayProp(cron, "actionItems"),
+    ...stringArrayProp(sync, "actionItems"),
+    ...stringArrayProp(localSync, "actionItems"),
+  ];
 
   return {
     cacheStatus: stringProp(cacheFreshness, "status"),
@@ -662,6 +669,7 @@ function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence |
     remoteSyncStatus: stringProp(sync, "status"),
     localSyncStatus: stringProp(localSync, "status"),
     sourceStatuses: recordOfStrings(cacheAudit, "sourceStatuses"),
+    actionItems: [...new Set(actionItems)],
   };
 }
 
@@ -899,6 +907,9 @@ export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
     "",
     "## Phase 1 Blockers",
     ...(report.phase1Blockers.length ? report.phase1Blockers.map((blocker) => `- ${blocker}`) : ["- none"]),
+    "",
+    "## Phase 1 Action Items",
+    ...(report.ingestion?.actionItems.length ? report.ingestion.actionItems.map((item) => `- ${item}`) : ["- none"]),
     "",
     "## Notes",
     ...report.notes.map((note) => `- ${note}`),

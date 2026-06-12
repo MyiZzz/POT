@@ -368,7 +368,10 @@ describe("production deployment smoke", () => {
           ok: true,
           cache: {
             ageMinutes: 7,
-            freshness: { status: "fresh" },
+            freshness: {
+              status: "fresh",
+              actionItems: [],
+            },
             audit: {
               refreshedAt: "2026-06-11T07:00:00.000Z",
               marketSnapshots: 1129,
@@ -392,10 +395,23 @@ describe("production deployment smoke", () => {
             protected: true,
             productionReady: false,
             missingRequirements: ["DATABASE_URL"],
+            actionItems: ["Set DATABASE_URL in the Vercel production environment."],
           },
-          sync: { status: "not_configured" },
+          sync: {
+            status: "not_configured",
+            actionItems: [
+              "Set DATABASE_URL for the remote warehouse.",
+              "Run npm run cli -- db status after configuring the database URL.",
+            ],
+          },
           syncTargets: {
-            local: { status: "not_configured" },
+            local: {
+              status: "not_configured",
+              actionItems: [
+                "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+                "Run npm run cli -- db status --local after configuring the database URL.",
+              ],
+            },
           },
         });
       }
@@ -424,6 +440,13 @@ describe("production deployment smoke", () => {
       exchangePairs: 3016,
       rawSamples: 29,
       cronProtected: true,
+      actionItems: [
+        "Set DATABASE_URL in the Vercel production environment.",
+        "Set DATABASE_URL for the remote warehouse.",
+        "Run npm run cli -- db status after configuring the database URL.",
+        "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+        "Run npm run cli -- db status --local after configuring the database URL.",
+      ],
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
       path: "/api/ingestion?format=markdown",
@@ -569,6 +592,9 @@ describe("production deployment smoke", () => {
       "local sync not_configured",
     ]));
     expect(productionSmokeMarkdown(report)).toContain("- cron protected: yes");
+    expect(productionSmokeMarkdown(report)).toContain("## Phase 1 Action Items");
+    expect(productionSmokeMarkdown(report)).toContain("Set DATABASE_URL in the Vercel production environment.");
+    expect(productionSmokeMarkdown(report)).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");

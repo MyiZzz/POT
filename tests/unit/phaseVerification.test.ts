@@ -136,6 +136,7 @@ describe("Phase 1 verification report", () => {
             remoteSyncStatus: "not_configured",
             localSyncStatus: "not_configured",
             sourceStatuses: { poe2scout: "ok" },
+            actionItems: ["Set DATABASE_URL in the Vercel production environment."],
           },
           phase1Blockers: ["DATABASE_URL"],
           notes: ["production evidence fixture"],
