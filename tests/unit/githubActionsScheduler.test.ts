@@ -55,6 +55,7 @@ describe("GitHub Actions scheduler audit", () => {
           event: "schedule",
           createdAt: "2026-06-12T10:41:46Z",
           updatedAt: "2026-06-12T10:42:02Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/1",
         },
       ]),
     });
@@ -63,6 +64,7 @@ describe("GitHub Actions scheduler audit", () => {
     expect(report.status).toBe("fresh");
     expect(report.lastSuccessAgeMinutes).toBe(37);
     expect(githubActionsSchedulerMarkdown(report)).toContain("- scheduler ok: yes");
+    expect(githubActionsSchedulerMarkdown(report)).toContain("https://github.com/MyiZzz/POT/actions/runs/1");
     expect(githubActionsSchedulerMarkdown(report)).toContain("## Action Items");
     expect(githubActionsSchedulerMarkdown(report)).toContain("- none");
   });

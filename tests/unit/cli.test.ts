@@ -49,6 +49,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--include-unit-tests] [--include-scheduler]");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
+    expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("CSV for source health reports and strategy scans");
   }, 30_000);
 

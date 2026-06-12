@@ -173,6 +173,18 @@ function refreshSecretFromEnv(): string {
   return process.env.CRON_SECRET ?? process.env.POE2ARB_REFRESH_SECRET ?? "";
 }
 
+function smokeRetryCountArg(args: string[]): number {
+  return numberArg(args, "--retry-count", 2);
+}
+
+function smokeRetryDelayMsArg(args: string[]): number {
+  return numberArg(args, "--retry-delay-ms", 750);
+}
+
+function smokeConcurrencyArg(args: string[]): number {
+  return numberArg(args, "--concurrency", 2);
+}
+
 function defaultWorkflowName(): string {
   return GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH.split("/").at(-1) ?? GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH;
 }
@@ -1147,6 +1159,9 @@ async function run(): Promise<void> {
               baseUrl: productionUrl,
               timeoutMs: numberArg(args, "--timeout-ms", 20_000),
               proxyUrl: argValue(args, "--proxy"),
+              retryCount: smokeRetryCountArg(args),
+              retryDelayMs: smokeRetryDelayMsArg(args),
+              concurrency: smokeConcurrencyArg(args),
             })
           : undefined,
       });
@@ -1191,6 +1206,9 @@ async function run(): Promise<void> {
       baseUrl,
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),
       proxyUrl: argValue(args, "--proxy"),
+      retryCount: smokeRetryCountArg(args),
+      retryDelayMs: smokeRetryDelayMsArg(args),
+      concurrency: smokeConcurrencyArg(args),
     });
     print(format === "json"
       ? toJson(cacheRefresh ? { cacheRefresh, smoke: report } : report)
@@ -1282,9 +1300,9 @@ Usage:
   npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json
+  npm run cli -- phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
-  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] --format markdown|json
+  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json

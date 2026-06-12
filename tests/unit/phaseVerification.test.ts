@@ -262,6 +262,7 @@ describe("Phase 1 verification report", () => {
           event: "schedule",
           createdAt: "2026-06-12T10:41:46Z",
           updatedAt: "2026-06-12T10:42:02Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/27410681248",
           headBranch: "main",
         },
       ]),
@@ -301,6 +302,7 @@ describe("Phase 1 verification report", () => {
       "status: stale",
       "last success age minutes: 149",
       "latest successful run id: 27410681248",
+      "latest successful run url: https://github.com/MyiZzz/POT/actions/runs/27410681248",
     ]));
     expect(schedulerCheck?.actionItems).toEqual(expect.arrayContaining([
       "Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.",

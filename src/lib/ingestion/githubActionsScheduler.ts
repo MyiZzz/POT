@@ -187,7 +187,7 @@ export function githubActionsSchedulerMarkdown(report: GithubActionsSchedulerAud
   ]
     .filter((run): run is GithubActionsRun => run !== null)
     .map((run) =>
-      `| ${run.databaseId ?? "n/a"} | ${run.status} | ${run.conclusion ?? "none"} | ${run.event} | ${run.headBranch ?? "n/a"} | ${run.createdAt} | ${run.updatedAt ?? "n/a"} |`,
+      `| ${run.databaseId ?? "n/a"} | ${run.status} | ${run.conclusion ?? "none"} | ${run.event} | ${run.headBranch ?? "n/a"} | ${run.createdAt} | ${run.updatedAt ?? "n/a"} | ${run.url ?? "n/a"} |`,
     );
 
   return [
@@ -206,9 +206,9 @@ export function githubActionsSchedulerMarkdown(report: GithubActionsSchedulerAud
     "",
     "## Recent Run Evidence",
     "",
-    "| run id | status | conclusion | event | branch | created | updated |",
-    "|---:|---|---|---|---|---|---|",
-    ...(runRows.length ? runRows : ["| n/a | n/a | n/a | n/a | n/a | n/a | n/a |"]),
+    "| run id | status | conclusion | event | branch | created | updated | url |",
+    "|---:|---|---|---|---|---|---|---|",
+    ...(runRows.length ? runRows : ["| n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |"]),
     "",
     "## Action Items",
     ...(report.actionItems.length ? report.actionItems.map((item) => `- ${item}`) : ["- none"]),
