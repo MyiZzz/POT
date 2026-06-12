@@ -41,6 +41,15 @@ function runCli(args: string[]): { status: number | null; stdout: string; stderr
 }
 
 describe("CLI Phase 1 audit output", () => {
+  it("documents source health CSV output in CLI usage", () => {
+    const result = runCli(["unknown"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
+    expect(result.stdout).toContain("CSV for source health reports and strategy scans");
+  }, 30_000);
+
   it("renders ingestion status as an ops-safe Markdown report", () => {
     const result = runCli(["ingestion", "status", "--format", "markdown"]);
 

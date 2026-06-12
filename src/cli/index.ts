@@ -2,7 +2,7 @@ import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
 import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
-import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
+import { routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -775,7 +775,13 @@ async function run(): Promise<void> {
 
   if (group === "sources" && action === "validate") {
     const health = await validateSources(league, realm);
-    print(format === "json" ? toJson(health) : sourceHealthMarkdown(health));
+    if (format === "json") {
+      print(toJson(health));
+    } else if (format === "csv") {
+      print(sourceHealthCsv(health));
+    } else {
+      print(sourceHealthMarkdown(health));
+    }
     return;
   }
 
@@ -1137,7 +1143,7 @@ Usage:
   npm run cli -- ingestion status [--format markdown|json]
   npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- sources validate [--format markdown|json]
+  npm run cli -- sources validate [--format markdown|json|csv]
   npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]
   npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
@@ -1155,6 +1161,7 @@ Usage:
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);
+  print("Supported formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans.");
   process.exitCode = 1;
 }
 

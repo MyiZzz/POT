@@ -17,7 +17,7 @@ npm run cli -- db status
 npm run cli -- db status --local
 npm run cli -- db migrate --dry-run --local
 npm run cli -- ingestion status --format markdown
-npm run cli -- sources validate
+npm run cli -- sources validate --format csv
 npm run cli -- data refresh --dry-run --league "Runes of Aldur" --realm poe2
 npm run cli -- data refresh --league "Runes of Aldur" --realm poe2
 npm run cli -- data audit
@@ -38,7 +38,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `db status`: checks whether the selected Postgres target is configured, whether it is reachable, which warehouse migrations are applied, and the row-count overview when tables exist. It defaults to cloud/remote `DATABASE_URL`; add `--local` or `--db-target local` to check `POT_LOCAL_DATABASE_URL`.
 - `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests. It defaults to cloud/remote `DATABASE_URL`; add `--local` for a local research replica. Add `--dry-run` to print the local migration SQL plan without connecting or writing.
 - `ingestion status`: renders the same public readiness state as `/api/ingestion`, including cache freshness, cron readiness, remote/local warehouse status, sync action items, and source statuses.
-- `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors.
+- `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors. Add `--format csv` to export source status rows for spreadsheets or incident review.
 - `data refresh --dry-run`: fetches and normalizes live market data, then reports the row counts and source status that would be ingested without writing local cache files or Postgres.
 - `data refresh`: fetches market data, writes `data/market-state.json`, and stores raw response excerpts.
 - `data refresh --persist-postgres`: refreshes data and upserts the same state into Postgres, including hourly market snapshots, exchange pairs, item history, daily market stats, raw samples, and source health. This requires `DATABASE_URL` by default; add `--local` to use `POT_LOCAL_DATABASE_URL`.
@@ -54,7 +54,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 - `backtest`: replays fixture/snapshot history without look-ahead ranking.
 - `report --refresh`: refreshes, scans, and prints source health, strategies, and backtest summary.
 
-Supported output formats: Markdown and JSON for all major commands; CSV for strategy scans.
+Supported output formats: Markdown and JSON for all major commands; CSV for source health reports and strategy scans.
 
 The CLI loads `.env.local` and `.env` automatically for local workflows. Database URLs are masked in `db status` output.
 
