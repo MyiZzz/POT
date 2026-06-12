@@ -585,10 +585,19 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
     "tests/unit/cli.test.ts",
   ];
   const command = `${npmRunner} ${args.join(" ")}`;
+  const env = {
+    ...process.env,
+    DATABASE_URL: "",
+    POT_LOCAL_DATABASE_URL: "",
+    BLOB_READ_WRITE_TOKEN: "",
+    BLOB_STORE_ID: "",
+    POE2ARB_STORAGE: "file",
+  };
   const result = process.platform === "win32"
     ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", command], {
         cwd: process.cwd(),
         encoding: "utf8",
+        env,
         shell: false,
         timeout: PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS,
         windowsHide: true,
@@ -596,6 +605,7 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
     : spawnSync(npmRunner, args, {
         cwd: process.cwd(),
         encoding: "utf8",
+        env,
         shell: false,
         timeout: PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS,
       });
