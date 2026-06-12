@@ -73,6 +73,13 @@ The smoke check verifies `/`, `/api/sources` JSON/Markdown/CSV, `/api/ingestion`
 The smoke probe runs endpoint checks with bounded concurrency and retries transient endpoint failures twice before marking the deployment failed, which reduces false negatives from serverless cold starts or proxy blips without masking persistent failures.
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 When production smoke reports `production cache stale`, first trigger the `Refresh Market Cache` GitHub Actions workflow manually, or run `npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown` from an environment that has `CRON_SECRET` or `POE2ARB_REFRESH_SECRET`.
+To diagnose whether the hourly GitHub Actions fallback itself is stale, run:
+
+```bash
+npm run cli -- deploy scheduler --repo MyiZzz/POT --workflow refresh-market-cache.yml --format markdown
+```
+
+The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Add `--strict` when a checkpoint should fail if the scheduler is stale.
 
 ## Persistence
 

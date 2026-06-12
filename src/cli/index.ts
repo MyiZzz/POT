@@ -42,8 +42,14 @@ import {
   type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
+import {
+  buildGithubActionsSchedulerAudit,
+  githubActionsSchedulerMarkdown,
+  parseGithubActionsRuns,
+  parseGithubRepositoryFromRemoteUrl,
+} from "@/lib/ingestion/githubActionsScheduler";
 import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
-import { buildCronReadiness, getIngestionStatus } from "@/lib/ingestion/status";
+import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
@@ -165,6 +171,94 @@ function print(value: string): void {
 
 function refreshSecretFromEnv(): string {
   return process.env.CRON_SECRET ?? process.env.POE2ARB_REFRESH_SECRET ?? "";
+}
+
+function defaultWorkflowName(): string {
+  return GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH.split("/").at(-1) ?? GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH;
+}
+
+function inferGithubRepository(): string | null {
+  if (process.env.GITHUB_REPOSITORY) {
+    return process.env.GITHUB_REPOSITORY;
+  }
+  const result = spawnSync("git", ["config", "--get", "remote.origin.url"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) {
+    return null;
+  }
+  return parseGithubRepositoryFromRemoteUrl(result.stdout ?? "");
+}
+
+function runGithubActionsSchedulerAudit(args: string[]): ReturnType<typeof buildGithubActionsSchedulerAudit> {
+  const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
+  const workflow = argValue(args, "--workflow", defaultWorkflowName()) ?? defaultWorkflowName();
+  const generatedAt = new Date().toISOString();
+  const targetMaxAgeMinutes = numberArg(args, "--max-age-minutes", INGESTION_CACHE_TARGET_MAX_AGE_MINUTES);
+  const limit = numberArg(args, "--limit", 8);
+
+  if (!repo) {
+    return buildGithubActionsSchedulerAudit({
+      generatedAt,
+      repo,
+      workflow,
+      targetMaxAgeMinutes,
+      runs: [],
+    });
+  }
+
+  const result = spawnSync("gh", [
+    "run",
+    "list",
+    "-R",
+    repo,
+    "--workflow",
+    workflow,
+    "--limit",
+    String(limit),
+    "--json",
+    "databaseId,status,conclusion,event,createdAt,updatedAt,url,headBranch,workflowName,displayTitle",
+  ], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+
+  if (result.status !== 0) {
+    const message = (result.stderr || result.stdout || "gh run list failed").trim();
+    return buildGithubActionsSchedulerAudit({
+      generatedAt,
+      repo,
+      workflow,
+      targetMaxAgeMinutes,
+      runs: [],
+      errorMessage: message,
+    });
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch (error) {
+    return buildGithubActionsSchedulerAudit({
+      generatedAt,
+      repo,
+      workflow,
+      targetMaxAgeMinutes,
+      runs: [],
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  return buildGithubActionsSchedulerAudit({
+    generatedAt,
+    repo,
+    workflow,
+    targetMaxAgeMinutes,
+    runs: parseGithubActionsRuns(parsed),
+  });
 }
 
 function printStrategies(format: Format, strategies: Strategy[]): void {
@@ -1062,6 +1156,15 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "deploy" && action === "scheduler") {
+    const report = runGithubActionsSchedulerAudit(args);
+    print(format === "json" ? toJson(report) : githubActionsSchedulerMarkdown(report));
+    if (hasFlag(args, "--strict") && !report.ok) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   if (group === "deploy" && action === "smoke") {
     const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
     if (!baseUrl) {
@@ -1178,6 +1281,7 @@ Usage:
   npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
   npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--refresh-cache] [--production-url https://pot.vercel.app] [--proxy http://127.0.0.1:7890] --format markdown|json
+  npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
