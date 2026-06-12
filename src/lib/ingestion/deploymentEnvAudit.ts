@@ -1,4 +1,9 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
+import {
+  deploymentDisabledActionItem,
+  isVercelDeploymentDisabled,
+  VERCEL_DEPLOYMENT_DISABLED_BLOCKER,
+} from "@/lib/ingestion/deploymentHttpStatus";
 
 export type DeploymentEnvProviderStatus = {
   configured: boolean | null;
@@ -170,7 +175,9 @@ export function buildDeploymentEnvAudit(input: {
     actionItems: stringArrayProp(cron, "actionItems"),
   };
   const blockers = [
-    input.productionErrorMessage ? "production ingestion status unavailable" : null,
+    input.productionErrorMessage && isVercelDeploymentDisabled(input.productionErrorMessage)
+      ? VERCEL_DEPLOYMENT_DISABLED_BLOCKER
+      : input.productionErrorMessage ? "production ingestion status unavailable" : null,
     productionDatabase.configured === false ? "DATABASE_URL" : null,
     productionDatabase.configured === true && productionDatabase.connected === false ? "DATABASE_URL connectivity" : null,
     productionCron.protected === false ? "CRON_SECRET or POE2ARB_REFRESH_SECRET" : null,
@@ -185,7 +192,12 @@ export function buildDeploymentEnvAudit(input: {
       databaseEnvVar: "DATABASE_URL",
       database: productionDatabase,
       cron: productionCron,
-      actionItems: productionActionItems,
+      actionItems: uniqueSorted([
+        ...productionActionItems,
+        input.productionErrorMessage && isVercelDeploymentDisabled(input.productionErrorMessage)
+          ? deploymentDisabledActionItem()
+          : null,
+      ].filter((item): item is string => item !== null)),
       errorMessage: input.productionErrorMessage,
     },
     github: {
@@ -236,7 +248,8 @@ export async function runDeploymentEnvAudit(options: {
       const body = await response.text();
       payload = parseJson(body);
       if (response.status !== 200) {
-        productionErrorMessage = `Production ingestion returned HTTP ${response.status}.`;
+        const suffix = body.trim() ? `: ${body.trim().slice(0, 240)}` : "";
+        productionErrorMessage = `Production ingestion returned HTTP ${response.status}${suffix}.`;
       } else if (!payload) {
         productionErrorMessage = "Production ingestion did not return JSON.";
       } else {

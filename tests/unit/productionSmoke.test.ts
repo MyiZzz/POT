@@ -1070,4 +1070,22 @@ describe("production deployment smoke", () => {
       errorMessage: "No strategy id was available in /api/strategies response.",
     });
   });
+
+  it("reports Vercel deployment disabled as the primary production blocker", async () => {
+    const fetcher: typeof fetch = async () => textResponse("Payment required\n\nDEPLOYMENT_DISABLED", 402);
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+      retryCount: 0,
+    });
+    const markdown = productionSmokeMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.endpointOk).toBe(false);
+    expect(report.phase1Ready).toBe(false);
+    expect(report.phase1Blockers).toEqual(["Vercel deployment disabled"]);
+    expect(markdown).toContain("- Vercel deployment disabled");
+    expect(markdown).toContain("Restore the Vercel project or account live state before rerunning production deployment checks.");
+  });
 });

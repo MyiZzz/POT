@@ -1,4 +1,9 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
+import {
+  deploymentDisabledActionItem,
+  isVercelDeploymentDisabled,
+  VERCEL_DEPLOYMENT_DISABLED_BLOCKER,
+} from "@/lib/ingestion/deploymentHttpStatus";
 
 export type ProductionSmokeEndpoint = {
   id:
@@ -673,7 +678,17 @@ function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence |
   };
 }
 
-function phase1Blockers(ingestion: ProductionIngestionEvidence | null): string[] {
+function deploymentBlockers(endpoints: InternalEndpoint[]): string[] {
+  return endpoints.some((endpoint) => endpoint.status === 402 && isVercelDeploymentDisabled(endpoint.bodyPreview ?? endpoint.body))
+    ? [VERCEL_DEPLOYMENT_DISABLED_BLOCKER]
+    : [];
+}
+
+function phase1Blockers(ingestion: ProductionIngestionEvidence | null, endpoints: InternalEndpoint[] = []): string[] {
+  const deploymentIssues = deploymentBlockers(endpoints);
+  if (deploymentIssues.length) {
+    return deploymentIssues;
+  }
   if (!ingestion) {
     return ["production ingestion status unavailable"];
   }
@@ -765,8 +780,9 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
   const ingestionEndpoint = allEndpoints.find((endpoint) => endpoint.id === "ingestion");
   const ingestion = ingestionEndpoint?.body ? extractIngestionEvidence(parseJson(ingestionEndpoint.body)) : null;
   const endpointOk = allEndpoints.every((endpoint) => endpoint.ok);
-  const blockers = phase1Blockers(ingestion);
+  const blockers = phase1Blockers(ingestion, allEndpoints);
   const publicEndpoints = allEndpoints.map(toPublicEndpoint);
+  const deploymentDisabled = blockers.includes(VERCEL_DEPLOYMENT_DISABLED_BLOCKER);
 
   return {
     generatedAt: options.generatedAt ?? new Date().toISOString(),
@@ -781,7 +797,8 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
       "This smoke check is read-only and does not send refresh credentials.",
       "401 on refresh endpoints proves unauthorized callers cannot trigger production refresh.",
       "Phase 1 readiness still requires the ingestion endpoint to report a connected warehouse and in-sync remote audit.",
-    ],
+      deploymentDisabled ? deploymentDisabledActionItem() : null,
+    ].filter((note): note is string => note !== null),
   };
 }
 
