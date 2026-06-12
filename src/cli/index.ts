@@ -61,7 +61,8 @@ import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
 import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { buildQuantSignalReport } from "@/lib/quant/signals";
+import { buildQuantSignalReport, parseQuantSignalLabel } from "@/lib/quant/signals";
+import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFamily } from "@/lib/quant/view";
 import {
   loadLatestBacktest,
   loadMarketState,
@@ -116,6 +117,10 @@ function hasFlag(args: string[], name: string): boolean {
 function numberArg(args: string[], name: string, fallback: number): number {
   const value = Number(argValue(args, name));
   return Number.isFinite(value) ? value : fallback;
+}
+
+function topArg(args: string[], fallback: number): number {
+  return Math.max(0, Math.floor(numberArg(args, "--top", fallback)));
 }
 
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
@@ -1030,10 +1035,18 @@ async function run(): Promise<void> {
 
   if (group === "quant" && action === "scan") {
     const state = await loadMarketState(true);
-    const report = buildQuantSignalReport(state, {
-      top: numberArg(args, "--top", 120),
+    const filters = {
+      top: topArg(args, 120),
       category: argValue(args, "--category"),
+      family: parseQuantSignalFamily(argValue(args, "--family")),
+      label: parseQuantSignalLabel(argValue(args, "--label")),
+    };
+    const sourceReport = buildQuantSignalReport(state, {
+      top: MAX_QUANT_VIEW_SOURCE_SIGNALS,
+      category: filters.category,
+      label: filters.label,
     });
+    const report = filterQuantSignalReport(sourceReport, filters);
     const persistResult: PersistAttempt<PersistQuantSignalReportResult> | null = shouldPersistPostgres(args)
       ? hasDatabaseUrl(databaseTarget) ? await persistQuantSignalReportToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
@@ -1055,10 +1068,12 @@ async function run(): Promise<void> {
     const state = await loadMarketState(true);
     const report = runQuantSignalBacktest({
       state,
-      top: numberArg(args, "--top", 80),
+      top: topArg(args, 80),
       horizonHours: numberArg(args, "--horizon-hours", 1),
       maxWindows: numberArg(args, "--max-windows", 12),
       category: argValue(args, "--category"),
+      family: parseQuantSignalFamily(argValue(args, "--family")),
+      label: parseQuantSignalLabel(argValue(args, "--label")),
     });
     const persistResult: PersistAttempt<PersistQuantBacktestResult> | null = shouldPersistPostgres(args)
       ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
@@ -1311,8 +1326,8 @@ Usage:
   npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
   npm run cli -- scan --dry-run --top 20 [--persist-postgres] --format markdown|json|csv
   npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv
-  npm run cli -- quant scan --top 120 [--persist-postgres] --format markdown|json|csv
-  npm run cli -- quant backtest --top 80 --horizon-hours 1 [--persist-postgres] --format markdown|json|csv
+  npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv
+  npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv
   npm run cli -- phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json
   npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
@@ -1322,7 +1337,7 @@ Usage:
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);
-  print("Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, and strategy scans.");
+  print("Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests.");
   process.exitCode = 1;
 }
 

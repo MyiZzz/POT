@@ -50,9 +50,11 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("phase verify [--strict] [--include-unit-tests] [--include-scheduler] [--include-env]");
     expect(result.stdout).toContain("npm run cli -- deploy env --url https://pot.vercel.app");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
+    expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
+    expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, and strategy scans");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
   }, 30_000);
 
   it("renders ingestion status as an ops-safe Markdown report", () => {
@@ -122,5 +124,46 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- error: DATABASE_URL is not configured.");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("filters quant scan CSV output by signal family", () => {
+    const result = runCli(["quant", "scan", "--family", "trend_momentum", "--top", "5", "--format", "csv"]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toContain("family,label");
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.slice(1).every((row) => row.includes(",trend_momentum,"))).toBe(true);
+  }, 30_000);
+
+  it("filters quant backtest JSON output by family and label", () => {
+    const result = runCli([
+      "quant",
+      "backtest",
+      "--family",
+      "trend_momentum",
+      "--label",
+      "watch",
+      "--top",
+      "8",
+      "--max-windows",
+      "6",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      trades: { family: string; label: string }[];
+      byFamily: Record<string, { count: number }>;
+      byLabel: Record<string, { count: number }>;
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => trade.family === "trend_momentum")).toBe(true);
+    expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
+    expect(report.byFamily.trend_momentum.count).toBe(report.trades.length);
+    expect(report.byLabel.Watch.count).toBe(report.trades.length);
   }, 30_000);
 });
