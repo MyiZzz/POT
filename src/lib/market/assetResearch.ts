@@ -30,7 +30,7 @@ export type AssetResearch = MarketAssetDetail & {
 export function dailyOhlcFromHistory(
   history: MarketAssetDetail["history"],
 ): AssetDailyOhlcPoint[] {
-  const groups = new Map<string, { priceEx: number; volume: number }[]>();
+  const groups = new Map<string, { timestamp: number; priceEx: number; volume: number }[]>();
   for (const point of history) {
     const timestamp = Date.parse(point.time);
     if (!Number.isFinite(timestamp) || !Number.isFinite(point.priceEx) || point.priceEx <= 0) {
@@ -38,20 +38,23 @@ export function dailyOhlcFromHistory(
     }
     const day = new Date(timestamp).toISOString().slice(0, 10);
     const values = groups.get(day) ?? [];
-    values.push({ priceEx: point.priceEx, volume: point.quantity ?? 0 });
+    values.push({ timestamp, priceEx: point.priceEx, volume: point.quantity ?? 0 });
     groups.set(day, values);
   }
 
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, values]) => ({
-      day,
-      openEx: values[0].priceEx,
-      highEx: Math.max(...values.map((value) => value.priceEx)),
-      lowEx: Math.min(...values.map((value) => value.priceEx)),
-      closeEx: values[values.length - 1].priceEx,
-      volume: values.reduce((sum, value) => sum + value.volume, 0),
-    }));
+    .map(([day, values]) => {
+      const ordered = [...values].sort((a, b) => a.timestamp - b.timestamp);
+      return {
+        day,
+        openEx: ordered[0].priceEx,
+        highEx: Math.max(...ordered.map((value) => value.priceEx)),
+        lowEx: Math.min(...ordered.map((value) => value.priceEx)),
+        closeEx: ordered[ordered.length - 1].priceEx,
+        volume: ordered.reduce((sum, value) => sum + value.volume, 0),
+      };
+    });
 }
 
 export function buildAssetResearch(
@@ -81,7 +84,8 @@ export function buildAssetResearch(
       time: point.time,
       volume: point.quantity ?? 0,
     }))
-    .filter((point) => point.volume > 0);
+    .filter((point) => point.volume > 0)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 
   return {
     ...detail,

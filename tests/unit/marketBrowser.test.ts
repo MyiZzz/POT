@@ -123,8 +123,8 @@ describe("market browser", () => {
 
   it("aggregates hourly asset history into daily OHLC bars", () => {
     const bars = dailyOhlcFromHistory([
-      { time: "2026-06-01T01:00:00Z", priceEx: 10, quantity: 2 },
       { time: "2026-06-01T03:00:00Z", priceEx: 12, quantity: 3 },
+      { time: "2026-06-01T01:00:00Z", priceEx: 10, quantity: 2 },
       { time: "2026-06-01T04:00:00Z", priceEx: 8, quantity: 4 },
       { time: "2026-06-02T01:00:00Z", priceEx: 9, quantity: 5 },
     ]);
