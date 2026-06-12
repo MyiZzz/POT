@@ -181,14 +181,19 @@ describe("ingestion status cache freshness", () => {
       staleByMinutes: 135,
     });
     expect(freshness.actionItems.join(" ")).toContain("cron");
+    expect(freshness.actionItems.join(" ")).toContain("workflow_dispatch");
+    expect(freshness.actionItems.join(" ")).toContain("deploy smoke --refresh-cache");
   });
 
   it("separates missing cache from stale cache", () => {
-    expect(buildCacheFreshness(false, null, 60)).toMatchObject({
+    const freshness = buildCacheFreshness(false, null, 60);
+
+    expect(freshness).toMatchObject({
       status: "missing",
       ageMinutes: null,
       staleByMinutes: null,
     });
+    expect(freshness.actionItems.join(" ")).toContain("workflow_dispatch");
   });
 
   it("marks invalid cache timestamps as unknown freshness", () => {

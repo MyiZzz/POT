@@ -111,6 +111,7 @@ export function buildCacheFreshness(
       summary: "No local market cache is available.",
       actionItems: [
         "Run npm run cli -- data refresh or configure the protected production refresh path.",
+        "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
       ],
     };
   }
@@ -147,6 +148,7 @@ export function buildCacheFreshness(
     summary: "Market cache exceeds the near-hourly freshness target.",
     actionItems: [
       "Run npm run cli -- data refresh or verify the protected cron/GitHub Actions refresh path.",
+      "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
     ],
   };
 }
