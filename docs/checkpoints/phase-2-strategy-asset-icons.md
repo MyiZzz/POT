@@ -50,6 +50,8 @@ npm.cmd --silent run lint
 npm.cmd --silent test
 npm.cmd --silent run build
 npm.cmd --silent run cli -- scan --dry-run --top 3 --format csv
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -69,9 +71,29 @@ npm.cmd --silent run cli -- scan --dry-run --top 3 --format csv
 - Missing upstream icons remain optional and do not reject strategy candidates.
 - The change does not alter ranking, ROI, wear, fill-risk, volume, or route search behavior.
 
+## UI / Browser Verification
+
+- `npm.cmd --silent run build` passed and verified the Next.js app/API route graph.
+- Local dev preview on port `3000` did not start because Windows returned `EACCES: permission denied 127.0.0.1:3000`.
+- Local dev preview on port `4173` reported ready, but `/api/strategies?top=1` timed out over HTTP before returning bytes.
+- Local production preview on port `4174` reported ready, but `/api/strategies?top=1` also timed out over HTTP before returning bytes.
+- Both local preview processes were stopped after the timeout checks.
+- UI rendering is therefore verified by build/typecheck/lint and route-level tests, but not by a successful local browser/HTTP page fetch in this checkpoint.
+
 ## Production Deployment Verification
 
-To be recorded after the Vercel deploy attempt.
+- Pushed `main` to GitHub with implementation commit `66eaa26`.
+- Pushed tag `phase-2-strategy-asset-icons-prod`.
+- Manual Vercel production deployment for `66eaa26` did not start:
+  - command: `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+  - result: `Your Team exceeded our fair use limits and has been blocked.`
+  - Vercel help URL: `http://vercel.link/fair-use`
+- Production alias inspection still points to the older deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment URL: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
+- The connected Vercel production deployment has not been updated to `66eaa26` because of the account/team fair-use block.
 
 ## Known Risks
 
