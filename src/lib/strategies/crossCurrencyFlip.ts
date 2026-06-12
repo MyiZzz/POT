@@ -10,6 +10,7 @@ import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 type Estimate = {
   assetId: string;
   assetName: string;
+  iconUrl?: string;
   sourceId: string;
   capturedAt: string;
   priceEx: number;
@@ -20,9 +21,19 @@ type Estimate = {
 };
 
 function estimatesFromState(state: MarketState): Estimate[] {
+  const iconByAsset = new Map(state.snapshots.flatMap((snapshot) => {
+    if (!snapshot.iconUrl) {
+      return [];
+    }
+    return [
+      [snapshot.assetId, snapshot.iconUrl] as const,
+      [snapshot.assetName.toLowerCase(), snapshot.iconUrl] as const,
+    ];
+  }));
   const fromSnapshots: Estimate[] = state.snapshots.map((snapshot) => ({
     assetId: snapshot.assetId,
     assetName: snapshot.assetName,
+    iconUrl: snapshot.iconUrl,
     sourceId: snapshot.sourceId,
     capturedAt: snapshot.capturedAt,
     priceEx: snapshot.priceEx,
@@ -37,6 +48,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
       fromEdges.push({
         assetId: edge.fromAssetId,
         assetName: edge.fromAssetName,
+        iconUrl: edge.fromIconUrl ?? iconByAsset.get(edge.fromAssetId) ?? iconByAsset.get(edge.fromAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
         priceEx: edge.fromPriceEx,
@@ -50,6 +62,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
       fromEdges.push({
         assetId: edge.toAssetId,
         assetName: edge.toAssetName,
+        iconUrl: edge.toIconUrl ?? iconByAsset.get(edge.toAssetId) ?? iconByAsset.get(edge.toAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
         priceEx: edge.toPriceEx,
@@ -133,8 +146,8 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       generatedAt,
       freshnessMinutes: freshest,
       steps: [
-        { action: "buy", assetName: buy.assetName, quantity: size, priceEx: buy.priceEx, notes: `Manual buy if current quote still matches ${buy.sourceId}.` },
-        { action: "sell", assetName: sell.assetName, quantity: size, priceEx: sell.priceEx, notes: `Manual sell only after confirming ${sell.sourceId} estimate is still fillable.` },
+        { action: "buy", assetName: buy.assetName, assetIconUrl: buy.iconUrl, quantity: size, priceEx: buy.priceEx, notes: `Manual buy if current quote still matches ${buy.sourceId}.` },
+        { action: "sell", assetName: sell.assetName, assetIconUrl: sell.iconUrl, quantity: size, priceEx: sell.priceEx, notes: `Manual sell only after confirming ${sell.sourceId} estimate is still fillable.` },
       ],
       capitalRequiredEx: round(capitalRequiredEx),
       grossProfitEx: round(grossProfitEx),
@@ -153,8 +166,8 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...prediction.riskReasons],
       predictionExplanation: prediction.explanation,
       sourceRefs: [
-        { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
-        { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
+        { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, iconUrl: buy.iconUrl, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
+        { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, iconUrl: sell.iconUrl, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
       ],
       manualExecution: [
         "Verify both quoted prices manually before acting.",

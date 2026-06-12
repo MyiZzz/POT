@@ -202,10 +202,10 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   );
   const detailLines = strategies.flatMap((strategy, index) => {
     const stepRows = strategy.steps.map((step, stepIndex) =>
-      `| ${stepIndex + 1} | ${step.action} | ${step.assetName} | ${step.quantity} | ${step.expectedOutputQuantity ?? "n/a"} | ${step.dustQuantity ?? 0} | ${ex(step.dustEx ?? 0)} | ${step.priceEx ? ex(step.priceEx) : "n/a"} | ${step.notes} |`,
+      `| ${stepIndex + 1} | ${step.action} | ${step.assetName} | ${step.assetIconUrl ?? "n/a"} | ${step.outputAssetName ?? "n/a"} | ${step.outputAssetIconUrl ?? "n/a"} | ${step.quantity} | ${step.expectedOutputQuantity ?? "n/a"} | ${step.dustQuantity ?? 0} | ${ex(step.dustEx ?? 0)} | ${step.priceEx ? ex(step.priceEx) : "n/a"} | ${step.notes} |`,
     );
     const sourceRows = strategy.sourceRefs.map((ref) =>
-      `| ${ref.sourceId} | ${ref.assetName ?? ref.assetId ?? "rule"} | ${ref.capturedAt} | ${ref.priceField} | ${ref.priceEx ? ex(ref.priceEx) : "n/a"} |`,
+      `| ${ref.sourceId} | ${ref.assetName ?? ref.assetId ?? "rule"} | ${ref.iconUrl ?? "n/a"} | ${ref.capturedAt} | ${ref.priceField} | ${ref.priceEx ? ex(ref.priceEx) : "n/a"} |`,
     );
 
     return [
@@ -231,8 +231,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
       "",
       "### Route Steps",
       "",
-      "| step | action | asset | input_qty | output_qty | dust_qty | dust_value | price | notes |",
-      "|---:|---|---|---:|---:|---:|---:|---:|---|",
+      "| step | action | asset | asset_icon | output_asset | output_icon | input_qty | output_qty | dust_qty | dust_value | price | notes |",
+      "|---:|---|---|---|---|---|---:|---:|---:|---:|---:|---|",
       ...stepRows,
       "",
       "### Risk Reasons",
@@ -243,9 +243,9 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
       "",
       "### Source References",
       "",
-      "| source | asset | captured_at | field | price |",
-      "|---|---|---|---|---:|",
-      ...(sourceRows.length ? sourceRows : ["| none | n/a | n/a | n/a | n/a |"]),
+      "| source | asset | icon | captured_at | field | price |",
+      "|---|---|---|---|---|---:|",
+      ...(sourceRows.length ? sourceRows : ["| none | n/a | n/a | n/a | n/a | n/a |"]),
     ];
   });
 

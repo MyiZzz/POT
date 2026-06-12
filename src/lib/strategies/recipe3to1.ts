@@ -71,9 +71,9 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       generatedAt,
       freshnessMinutes: freshness,
       steps: [
-        { action: "buy", assetName: recipe.inputAssetName, quantity: recipe.inputQuantity, priceEx: input.priceEx, notes: "Buy inputs manually after checking the current exchange." },
-        { action: "craft", assetName: recipe.outputAssetName, quantity: recipe.outputQuantity, notes: "Use Reforging Bench manually. No game input is automated." },
-        { action: "sell", assetName: recipe.outputAssetName, quantity: recipe.outputQuantity, priceEx: output.priceEx, notes: "Sell only after confirming current output bids." },
+        { action: "buy", assetName: recipe.inputAssetName, assetIconUrl: input.iconUrl, quantity: recipe.inputQuantity, priceEx: input.priceEx, notes: "Buy inputs manually after checking the current exchange." },
+        { action: "craft", assetName: recipe.outputAssetName, assetIconUrl: output.iconUrl, quantity: recipe.outputQuantity, notes: "Use Reforging Bench manually. No game input is automated." },
+        { action: "sell", assetName: recipe.outputAssetName, assetIconUrl: output.iconUrl, quantity: recipe.outputQuantity, priceEx: output.priceEx, notes: "Sell only after confirming current output bids." },
       ],
       capitalRequiredEx: round(capitalRequiredEx),
       grossProfitEx: round(grossProfitEx),
@@ -92,9 +92,9 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       riskReasons: prediction.riskReasons,
       predictionExplanation: prediction.explanation,
       sourceRefs: [
-        { sourceId: input.sourceId, assetId: input.assetId, assetName: input.assetName, capturedAt: input.capturedAt, priceField: "CurrentPrice", priceEx: input.priceEx },
-        { sourceId: output.sourceId, assetId: output.assetId, assetName: output.assetName, capturedAt: output.capturedAt, priceField: "CurrentPrice", priceEx: output.priceEx },
-        { sourceId: recipe.sourceId, assetName: recipe.outputAssetName, capturedAt: generatedAt, priceField: "3:1 static rule" },
+        { sourceId: input.sourceId, assetId: input.assetId, assetName: input.assetName, iconUrl: input.iconUrl, capturedAt: input.capturedAt, priceField: "CurrentPrice", priceEx: input.priceEx },
+        { sourceId: output.sourceId, assetId: output.assetId, assetName: output.assetName, iconUrl: output.iconUrl, capturedAt: output.capturedAt, priceField: "CurrentPrice", priceEx: output.priceEx },
+        { sourceId: recipe.sourceId, assetName: recipe.outputAssetName, iconUrl: output.iconUrl, capturedAt: generatedAt, priceField: "3:1 static rule" },
       ],
       manualExecution: [
         "Verify input buy price in the in-game Currency Exchange or trade UI.",

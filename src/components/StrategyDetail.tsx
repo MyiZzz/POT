@@ -41,6 +41,44 @@ function persistenceLabel(family: StrategyBenchmarkFamily): string {
   return `${evidence.status.replaceAll("_", " ")} / ${evidence.observedWindows}/${evidence.requiredWindows} windows`;
 }
 
+function AssetIcon({ iconUrl, label }: { iconUrl?: string; label: string }) {
+  return (
+    <span
+      aria-hidden
+      className={iconUrl ? "assetIcon routeAssetIcon" : "assetIcon routeAssetIcon assetIconFallback"}
+      style={iconUrl ? { backgroundImage: `url(${iconUrl})` } : undefined}
+      title={label}
+    />
+  );
+}
+
+function RouteAssetCell({ step, locale }: { step: Strategy["steps"][number]; locale: Locale }) {
+  const outputName = step.outputAssetName ? assetNameLabel(step.outputAssetName, locale) : null;
+  return (
+    <div className="routeAssetCell">
+      <AssetIcon iconUrl={step.assetIconUrl} label={step.assetName} />
+      <span>
+        {assetNameLabel(step.assetName, locale)}
+        {outputName ? <small>{outputName}</small> : null}
+      </span>
+      {outputName ? <AssetIcon iconUrl={step.outputAssetIconUrl} label={step.outputAssetName ?? step.assetName} /> : null}
+    </div>
+  );
+}
+
+function SourceRefItem({ sourceRef, locale }: { sourceRef: Strategy["sourceRefs"][number]; locale: Locale }) {
+  const assetLabel = sourceRef.assetName ? assetNameLabel(sourceRef.assetName, locale) : sourceRef.assetId ?? "rule";
+  const detail = locale === "zh-Hant"
+    ? `${sourceRef.sourceId}: ${assetLabel}，時間 ${sourceRef.capturedAt}，欄位 ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`
+    : `${sourceRef.sourceId}: ${assetLabel} at ${sourceRef.capturedAt}, ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`;
+  return (
+    <span className="sourceRefItem">
+      <AssetIcon iconUrl={sourceRef.iconUrl} label={assetLabel} />
+      <span>{detail}</span>
+    </span>
+  );
+}
+
 export function StrategyDetail({
   strategy,
   locale,
@@ -90,7 +128,7 @@ export function StrategyDetail({
               {strategy.steps.map((step, index) => (
                 <tr key={`${step.action}-${step.assetName}-${index}`}>
                   <td>{actionLabel(step.action, locale)}</td>
-                  <td>{assetNameLabel(step.assetName, locale)}</td>
+                  <td><RouteAssetCell step={step} locale={locale} /></td>
                   <td>
                     {step.quantity}
                     {routeQuantityLabel(step, locale) ? <small>{routeQuantityLabel(step, locale)}</small> : null}
@@ -177,11 +215,9 @@ export function StrategyDetail({
         </ul>
         <h3>{t.sourceRefs}</h3>
         <ul className="plainList">
-          {strategy.sourceRefs.map((ref, index) => (
-            <li key={`${ref.sourceId}-${ref.assetId}-${index}`}>
-              {locale === "zh-Hant"
-                ? `${ref.sourceId}: ${ref.assetName ? assetNameLabel(ref.assetName, locale) : ref.assetId ?? "rule"}，時間 ${ref.capturedAt}，欄位 ${ref.priceField} ${ref.priceEx ? ex(ref.priceEx) : ""}`
-                : `${ref.sourceId}: ${ref.assetName ? assetNameLabel(ref.assetName, locale) : ref.assetId ?? "rule"} at ${ref.capturedAt}, ${ref.priceField} ${ref.priceEx ? ex(ref.priceEx) : ""}`}
+          {strategy.sourceRefs.map((sourceRef, index) => (
+            <li key={`${sourceRef.sourceId}-${sourceRef.assetId}-${index}`}>
+              <SourceRefItem sourceRef={sourceRef} locale={locale} />
             </li>
           ))}
         </ul>

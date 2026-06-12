@@ -12,6 +12,13 @@ function listCell(values: string[]): string {
   return values.join("; ");
 }
 
+function strategyIconUrls(strategy: Strategy): string[] {
+  return [...new Set([
+    ...strategy.steps.flatMap((step) => [step.assetIconUrl, step.outputAssetIconUrl]),
+    ...strategy.sourceRefs.map((ref) => ref.iconUrl),
+  ].filter((url): url is string => Boolean(url)))].sort();
+}
+
 export function strategiesCsv(strategies: Strategy[]): string {
   const header = [
     "id",
@@ -42,6 +49,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "risk_reasons",
     "abort_conditions",
     "family_label",
+    "asset_icon_urls",
   ];
   const rows = strategies.map((strategy) => [
     strategy.id,
@@ -72,6 +80,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     listCell(strategy.riskReasons),
     listCell(strategy.rejectConditions),
     strategy.familyLabel,
+    listCell(strategyIconUrls(strategy)),
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

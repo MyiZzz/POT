@@ -158,6 +158,9 @@ export function buildRouteExecutionPlan(
     steps: legs.map((leg, index) => ({
       action: "convert",
       assetName: `${leg.edge.fromAssetName} -> ${leg.edge.toAssetName}`,
+      assetIconUrl: leg.edge.fromIconUrl,
+      outputAssetName: leg.edge.toAssetName,
+      outputAssetIconUrl: leg.edge.toIconUrl,
       quantity: round(leg.inputQuantity),
       expectedOutputQuantity: round(leg.outputQuantity),
       dustQuantity: round(leg.dustQuantity),

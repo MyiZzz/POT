@@ -138,6 +138,7 @@ export type SourceRef = {
   sourceId: string;
   assetId?: string;
   assetName?: string;
+  iconUrl?: string;
   capturedAt: string;
   priceField: string;
   priceEx?: number;
@@ -156,6 +157,9 @@ export type StrategyFamilyLabel = "baseline" | "experimental";
 export type StrategyStep = {
   action: "buy" | "sell" | "convert" | "craft" | "verify";
   assetName: string;
+  assetIconUrl?: string;
+  outputAssetName?: string;
+  outputAssetIconUrl?: string;
   quantity: number;
   expectedOutputQuantity?: number;
   dustQuantity?: number;

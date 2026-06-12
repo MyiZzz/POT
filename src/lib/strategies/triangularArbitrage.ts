@@ -10,6 +10,31 @@ import { routeFreshnessMinutes, routeLiquidityScore, routeProduct, routeTitle, r
 
 type GraphRouteType = "triangular" | "quadrilateral" | "multi_hop";
 
+function assetIconLookup(state: MarketState): Map<string, string> {
+  const entries = state.snapshots.flatMap((snapshot) => {
+    if (!snapshot.iconUrl) {
+      return [];
+    }
+    return [
+      [snapshot.assetId, snapshot.iconUrl] as const,
+      [snapshot.assetName.toLowerCase(), snapshot.iconUrl] as const,
+    ];
+  });
+  return new Map(entries);
+}
+
+function assetIconUrl(icons: Map<string, string>, assetId: string, assetName: string): string | undefined {
+  return icons.get(assetId) ?? icons.get(assetName.toLowerCase());
+}
+
+function edgeWithIcons(edge: ExchangeRateEdge, icons: Map<string, string>): ExchangeRateEdge {
+  return {
+    ...edge,
+    fromIconUrl: edge.fromIconUrl ?? assetIconUrl(icons, edge.fromAssetId, edge.fromAssetName),
+    toIconUrl: edge.toIconUrl ?? assetIconUrl(icons, edge.toAssetId, edge.toAssetName),
+  };
+}
+
 function routeTypeRiskReason(type: GraphRouteType): string {
   if (type === "triangular") {
     return "Triangle baseline routes can decay between source snapshots and manual checks.";
@@ -20,24 +45,25 @@ function routeTypeRiskReason(type: GraphRouteType): string {
   return "Experimental multi-hop routes require separate benchmark review before scaling.";
 }
 
-function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions): Strategy | null {
-  const product = routeProduct(edges);
+function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>): Strategy | null {
+  const enrichedEdges = edges.map((edge) => edgeWithIcons(edge, icons));
+  const product = routeProduct(enrichedEdges);
   const grossRoi = product - 1;
   if (grossRoi <= 0) {
     return null;
   }
-  const volumeCap = routeVolumeCap(edges);
+  const volumeCap = routeVolumeCap(enrichedEdges);
   const capitalRequiredEx = Math.max(5, Math.min(100, volumeCap * 0.04));
-  const execution = buildRouteExecutionPlan(edges, { capitalEx: capitalRequiredEx });
+  const execution = buildRouteExecutionPlan(enrichedEdges, { capitalEx: capitalRequiredEx });
   if (!execution.feasible) {
     return null;
   }
-  const liquidityScore = routeLiquidityScore(edges);
-  const freshness = routeFreshnessMinutes(state, edges);
+  const liquidityScore = routeLiquidityScore(enrichedEdges);
+  const freshness = routeFreshnessMinutes(state, enrichedEdges);
   const wear = calculateWear({
     capitalEx: capitalRequiredEx,
-    tradeValueEx: capitalRequiredEx * edges.length,
-    steps: edges.length + 1,
+    tradeValueEx: capitalRequiredEx * enrichedEdges.length,
+    steps: enrichedEdges.length + 1,
     freshnessMinutes: freshness,
     sourceDisagreement: 0.02,
     volatility: 0.08,
@@ -64,7 +90,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     : [];
 
   return {
-    id: `${type}-${cycleKey(edges)}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    id: `${type}-${cycleKey(enrichedEdges)}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     type,
     familyLabel: strategyFamilyLabel(type),
     title: routeTitle(edges),
@@ -89,10 +115,11 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
     riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...prediction.riskReasons],
     predictionExplanation: prediction.explanation,
-    sourceRefs: edges.map((edge) => ({
+    sourceRefs: enrichedEdges.map((edge) => ({
       sourceId: edge.sourceId,
       assetId: edge.fromAssetId,
       assetName: edge.fromAssetName,
+      iconUrl: edge.fromIconUrl,
       capturedAt: edge.capturedAt,
       priceField: "SnapshotPairs.RelativePrice",
       priceEx: edge.fromPriceEx,
@@ -109,6 +136,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
 export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptions = {}): Strategy[] {
   const graph = buildExchangeGraph(state.exchangeEdges, DEFAULT_EXCHANGE_GRAPH_OPTIONS);
   const strategies: Strategy[] = [];
+  const icons = assetIconLookup(state);
   const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number }[] = [
     { length: 3, type: "triangular", maxCycles: 250 },
     { length: 4, type: "quadrilateral", seedLimit: 80, maxCycles: 180 },
@@ -117,7 +145,7 @@ export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptio
 
   for (const search of searches) {
     for (const cycle of findSimpleCycles(graph, search)) {
-      const strategy = cycleToStrategy(state, cycle, search.type, options);
+      const strategy = cycleToStrategy(state, cycle, search.type, options, icons);
       if (strategy) {
         strategies.push(strategy);
       }

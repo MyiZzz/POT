@@ -4,7 +4,7 @@ import { applyMigrationsWithClient, type Queryable } from "@/lib/db/migrations";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignal, QuantSignalReport } from "@/lib/quant/signals";
 import type { DryRunResult } from "@/lib/simulation/dryRun";
-import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm, type Strategy, type StrategyStep, type StrategyType } from "@/lib/types";
+import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm, type Strategy, type StrategyStep } from "@/lib/types";
 
 export type PersistQuantSignalReportResult = {
   runId: string;
@@ -29,8 +29,6 @@ export type PersistStrategyScanResult = {
   playbooks: number;
   prunedStrategies: number;
 };
-
-const EXPERIMENTAL_STRATEGIES = new Set<StrategyType>(["quadrilateral", "multi_hop"]);
 
 function quantSignalRunId(report: QuantSignalReport): string {
   return `quant:${report.league}:${report.realm}:${report.generatedAt}`;
@@ -69,10 +67,6 @@ function splitAssetKey(assetKey: string): { sourceId: string; assetId: string } 
 function timestampOrNull(value: string): string | null {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
-}
-
-function strategyLabel(type: StrategyType): "baseline" | "experimental" {
-  return EXPERIMENTAL_STRATEGIES.has(type) ? "experimental" : "baseline";
 }
 
 function sourceAssetIdsByName(strategy: Strategy): Map<string, string> {
@@ -223,7 +217,7 @@ export async function persistStrategyScanWithClient(
 ): Promise<PersistStrategyScanResult> {
   const runId = strategyScanRunId(result, options);
   const context = strategyScanContext(result, options);
-  const baselineCount = result.strategies.filter((strategy) => strategyLabel(strategy.type) === "baseline").length;
+  const baselineCount = result.strategies.filter((strategy) => strategy.familyLabel === "baseline").length;
   const experimentalCount = result.strategies.length - baselineCount;
   const persistedStrategyIds = result.strategies.map((strategy) => `${runId}:${strategy.id}`);
   let edgeCount = 0;
@@ -283,7 +277,7 @@ ON CONFLICT (strategy_id) DO UPDATE SET
           persistedStrategyId,
           runId,
           strategy.type,
-          strategyLabel(strategy.type),
+          strategy.familyLabel,
           strategy.league,
           strategy.realm,
           strategy.generatedAt,

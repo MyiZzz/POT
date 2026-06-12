@@ -528,6 +528,31 @@ td a:hover {
   background-image: linear-gradient(135deg, rgba(215, 179, 76, 0.32), rgba(91, 187, 170, 0.18));
 }
 
+.routeAssetCell,
+.sourceRefItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.routeAssetCell > span:not(.assetIcon),
+.sourceRefItem > span:not(.assetIcon) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.routeAssetCell small {
+  display: block;
+}
+
+.routeAssetIcon {
+  width: 22px;
+  height: 22px;
+  flex-basis: 22px;
+  border-radius: 5px;
+}
+
 .filterBar {
   justify-content: flex-end;
 }

@@ -62,6 +62,8 @@ describe("dry-run strategy scanner", () => {
     for (const strategy of result.strategies) {
       expect(strategy.sourceRefs.length).toBeGreaterThan(0);
       expect(strategy.familyLabel).toBe(strategyFamilyLabel(strategy.type));
+      expect(strategy.sourceRefs.some((ref) => ref.iconUrl?.startsWith("https://web.poecdn.com/fixture/"))).toBe(true);
+      expect(strategy.steps.some((step) => step.assetIconUrl || step.outputAssetIconUrl)).toBe(true);
       expect(strategy.manualExecution.join(" ").toLowerCase()).toContain("verify");
       expect(strategy.steps.every((step) => step.action !== "verify" || step.notes.length > 0)).toBe(true);
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
@@ -201,7 +203,9 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("### Abort Conditions");
     expect(markdown).toContain("### Source References");
     expect(markdown).toContain("total wear:");
-    expect(markdown).toContain("| step | action | asset | input_qty | output_qty | dust_qty | dust_value | price | notes |");
+    expect(markdown).toContain("| step | action | asset | asset_icon | output_asset | output_icon | input_qty | output_qty | dust_qty | dust_value | price | notes |");
+    expect(markdown).toContain("| source | asset | icon | captured_at | field | price |");
+    expect(markdown).toContain("https://web.poecdn.com/fixture/");
     expect(markdown).toContain("Manual boundary: these are dry-run suggestions only.");
   });
 
@@ -391,6 +395,12 @@ describe("dry-run strategy scanner", () => {
 
     expect(jsonResponse.status).toBe(200);
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
+    expect(json.strategies.some((strategy: { sourceRefs: { iconUrl?: string }[] }) =>
+      strategy.sourceRefs.some((ref) => Boolean(ref.iconUrl)),
+    )).toBe(true);
+    expect(json.strategies.some((strategy: { steps: { assetIconUrl?: string; outputAssetIconUrl?: string }[] }) =>
+      strategy.steps.some((step) => step.assetIconUrl || step.outputAssetIconUrl),
+    )).toBe(true);
     expect(markdownResponse.status).toBe(200);
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-scan.md");
@@ -410,7 +420,9 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("risk_reasons");
     expect(header).toContain("abort_conditions");
     expect(header).toContain("family_label");
-  });
+    expect(header).toContain("asset_icon_urls");
+    expect(csv).toContain("https://web.poecdn.com/");
+  }, 15_000);
 
   it("exports strategy detail from the API route as markdown", async () => {
     const listResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=1"));
@@ -428,6 +440,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Strategy Detail:");
     expect(markdown).toContain(id);
     expect(markdown).toContain("family label:");
+    expect(markdown).toContain("asset_icon");
     expect(markdown).toContain("## Benchmark Family");
     expect(markdown).toContain("Manual boundary:");
   });
