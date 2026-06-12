@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DASHBOARD_LEADER_LABELS,
   DASHBOARD_SIGNAL_FAMILIES,
+  dashboardIngestionErrorSummary,
+  dashboardLatestIngestionRuns,
   dashboardSignalAlerts,
   dashboardSignalLeaders,
   dashboardSyncStatus,
@@ -85,6 +87,73 @@ function ingestionStatusSlice(value: {
   };
 }
 
+function ingestionRunStatusSlice(): Pick<IngestionStatus, "databaseTargets"> {
+  return {
+    databaseTargets: {
+      remote: {
+        configured: true,
+        connected: true,
+        migrationsApplied: 2,
+        migrationsPending: 0,
+        overview: {
+          tableCount: 18,
+          missingTables: [],
+          marketSnapshotRows: 10,
+          exchangePairRows: 20,
+          itemHistoryRows: 30,
+          dailyMarketStatRows: 40,
+          rawSampleRows: 5,
+          sourceHealthRows: 3,
+          latestSnapshotHour: "2026-06-12T00:00:00.000Z",
+          latestSnapshotHash: "remote-hash",
+          latestIngestionRun: {
+            runId: "cron:poe2scout:2026-06-12T00:00:00.000Z",
+            mode: "cron",
+            sourceId: "poe2scout",
+            startedAt: "2026-06-12T00:00:00.000Z",
+            finishedAt: "2026-06-12T00:01:00.000Z",
+            status: "failed",
+            rowsInserted: 2,
+            rowsUpdated: 1,
+            errorMessages: ["market snapshot upsert failed"],
+            notes: null,
+          },
+        },
+      },
+      local: {
+        configured: true,
+        connected: true,
+        migrationsApplied: 2,
+        migrationsPending: 0,
+        overview: {
+          tableCount: 18,
+          missingTables: [],
+          marketSnapshotRows: 8,
+          exchangePairRows: 16,
+          itemHistoryRows: 24,
+          dailyMarketStatRows: 32,
+          rawSampleRows: 4,
+          sourceHealthRows: 3,
+          latestSnapshotHour: "2026-06-12T00:00:00.000Z",
+          latestSnapshotHash: "local-hash",
+          latestIngestionRun: {
+            runId: "manual:poe2scout:2026-06-12T00:00:00.000Z",
+            mode: "manual",
+            sourceId: "poe2scout",
+            startedAt: "2026-06-12T00:00:00.000Z",
+            finishedAt: "2026-06-12T00:01:00.000Z",
+            status: "ok",
+            rowsInserted: 8,
+            rowsUpdated: 4,
+            errorMessages: [],
+            notes: null,
+          },
+        },
+      },
+    },
+  };
+}
+
 function countsRecord<T extends string>(keys: readonly T[], values: T[]): Record<T, number> {
   return Object.fromEntries(keys.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
 }
@@ -164,6 +233,17 @@ describe("dashboard summaries", () => {
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: false }))).toBe("not_configured");
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true }))).toBe("unknown");
     expect(dashboardSyncStatus(ingestionStatusSlice({ configured: true, syncStatus: "in_sync" }))).toBe("in_sync");
+  });
+
+  it("summarizes latest ingestion runs and errors for the first-screen dashboard", () => {
+    const ingestion = ingestionRunStatusSlice();
+    const latestRuns = dashboardLatestIngestionRuns(ingestion);
+    const errorSummary = dashboardIngestionErrorSummary(ingestion);
+
+    expect(latestRuns.map((run) => `${run.target}:${run.status}`)).toEqual(["remote:failed", "local:ok"]);
+    expect(errorSummary.failedRunCount).toBe(1);
+    expect(errorSummary.errorCount).toBe(1);
+    expect(errorSummary.errors).toEqual(["remote: market snapshot upsert failed"]);
   });
 
   it("detects legacy cached strategies without execution economics", () => {

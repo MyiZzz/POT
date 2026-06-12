@@ -12,6 +12,26 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import type { Strategy } from "@/lib/types";
 
+export type DashboardIngestionRunSummary = {
+  target: "remote" | "local";
+  runId: string;
+  mode: string;
+  sourceId: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  status: string;
+  rowsInserted: number;
+  rowsUpdated: number;
+  errorMessages: string[];
+};
+
+export type DashboardIngestionErrorSummary = {
+  latestRuns: DashboardIngestionRunSummary[];
+  errorCount: number;
+  failedRunCount: number;
+  errors: string[];
+};
+
 export const DASHBOARD_SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "trend_momentum",
   "mean_reversion",
@@ -74,6 +94,43 @@ export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" 
     return ingestion.sync.status;
   }
   return ingestion.database.configured ? "unknown" : "not_configured";
+}
+
+export function dashboardLatestIngestionRuns(
+  ingestion: Pick<IngestionStatus, "databaseTargets">,
+): DashboardIngestionRunSummary[] {
+  return ([
+    ["remote", ingestion.databaseTargets.remote.overview?.latestIngestionRun],
+    ["local", ingestion.databaseTargets.local.overview?.latestIngestionRun],
+  ] as const)
+    .flatMap(([target, run]) => run ? [{
+      target,
+      runId: run.runId,
+      mode: run.mode,
+      sourceId: run.sourceId,
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+      status: run.status,
+      rowsInserted: run.rowsInserted,
+      rowsUpdated: run.rowsUpdated,
+      errorMessages: run.errorMessages,
+    }] : []);
+}
+
+export function dashboardIngestionErrorSummary(
+  ingestion: Pick<IngestionStatus, "databaseTargets">,
+): DashboardIngestionErrorSummary {
+  const latestRuns = dashboardLatestIngestionRuns(ingestion);
+  const failedRunCount = latestRuns.filter((run) => run.status !== "ok").length;
+  const errors = latestRuns.flatMap((run) =>
+    run.errorMessages.map((message) => `${run.target}: ${message}`),
+  );
+  return {
+    latestRuns,
+    errorCount: errors.length,
+    failedRunCount,
+    errors,
+  };
 }
 
 export function strategyHasExecutionEconomics(strategy: Strategy): boolean {

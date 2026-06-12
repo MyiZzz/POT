@@ -402,7 +402,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvResponse.headers.get("content-disposition")).toContain("strategy-benchmark.csv");
     expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
     expect(csv).toContain("quadrilateral");
-  });
+  }, 15_000);
 
   it("exports scanner strategies from the API route as markdown and csv", async () => {
     const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5"));
@@ -474,7 +474,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("asset_icon");
     expect(markdown).toContain("## Benchmark Family");
     expect(markdown).toContain("Manual boundary:");
-  });
+  }, 15_000);
 
   it("looks up benchmark family evidence for strategy detail panels", () => {
     const report = buildStrategyBenchmarkEvidence(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });

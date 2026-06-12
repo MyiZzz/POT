@@ -7,7 +7,7 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
 import { StrategyTable } from "@/components/StrategyTable";
-import { dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -19,6 +19,12 @@ const signalLeaderMeta = {
   "Avoid / Distribution Risk": { title: "Avoid risks", Icon: AlertTriangle },
   Experimental: { title: "Experimental", Icon: Activity },
 } as const;
+
+function redactedOpsText(value: string): string {
+  return value
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]")
+    .replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -40,6 +46,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const degradedSources = state.sourceHealth.filter((source) => source.status === "degraded").length;
   const bestRoi = strategies[0]?.netRoi ?? 0;
   const syncStatus = dashboardSyncStatus(ingestion).replaceAll("_", " ");
+  const ingestionErrorSummary = dashboardIngestionErrorSummary(ingestion);
+  const latestIngestionRuns = ingestionErrorSummary.latestRuns;
+  const latestIngestionRun = latestIngestionRuns[0];
   const signalAlerts = dashboardSignalAlerts(quantReport);
   const signalLeaderGroups = dashboardSignalLeaders(quantReport);
 
@@ -95,6 +104,58 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <small>cloud/local sync</small>
           </span>
         </div>
+      </section>
+
+      <section className="panel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Ingestion operations</p>
+            <h2>Latest warehouse run and errors</h2>
+          </div>
+          <Link className="textLink" href={localeHref("/sources", locale)}>Sources</Link>
+        </div>
+        <div className="kpiGrid wide">
+          <div><small>cache</small><strong>{ingestion.cache.freshness.status}</strong></div>
+          <div><small>cache age min</small><strong>{ingestion.cache.ageMinutes ?? "n/a"}</strong></div>
+          <div><small>remote sync</small><strong>{syncStatus}</strong></div>
+          <div><small>latest run</small><strong>{latestIngestionRun?.status ?? "unavailable"}</strong></div>
+          <div><small>failed runs</small><strong>{ingestionErrorSummary.failedRunCount}</strong></div>
+          <div><small>error messages</small><strong>{ingestionErrorSummary.errorCount}</strong></div>
+        </div>
+        <div className="tableWrap compactTable">
+          <table>
+            <thead>
+              <tr><th>Target</th><th>Mode</th><th>Source</th><th>Status</th><th>Started</th><th>Rows</th><th>Errors</th></tr>
+            </thead>
+            <tbody>
+              {latestIngestionRuns.length ? latestIngestionRuns.map((run) => (
+                <tr key={`${run.target}-${run.runId}`}>
+                  <td>{run.target}</td>
+                  <td>{run.mode}</td>
+                  <td>{run.sourceId ?? "n/a"}</td>
+                  <td>{run.status}</td>
+                  <td>{run.startedAt}</td>
+                  <td>{run.rowsInserted} / {run.rowsUpdated}</td>
+                  <td>{run.errorMessages.length ? run.errorMessages.map(redactedOpsText).join("; ") : "none"}</td>
+                </tr>
+              )) : (
+                <tr><td colSpan={7}>No warehouse ingestion run evidence available</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {ingestionErrorSummary.errors.length ? (
+          <>
+            <h3>Ingestion errors</h3>
+            <ul className="plainList">
+              {ingestionErrorSummary.errors.slice(0, 4).map((error) => (
+                <li key={error}>{redactedOpsText(error)}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="muted">No persisted ingestion errors reported by warehouse status.</p>
+        )}
       </section>
 
       <RouteGraphAuditPanel audit={dryRun.graphAudit} guide={dryRun.graphAuditGuide} />

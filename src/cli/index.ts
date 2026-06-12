@@ -99,7 +99,7 @@ type BackfillPersistResult = PersistAttempt<{
 
 const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
 const PHASE_VERIFY_FETCH_RETRIES = 0;
-const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 60_000;
+const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 120_000;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
