@@ -610,6 +610,62 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
   });
 
+  it("surfaces production cache stale recovery action items in smoke evidence", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const response = completeSmokeResponse(url, method);
+      if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") !== "markdown") {
+        return jsonResponse({
+          ok: true,
+          cache: {
+            ageMinutes: 145,
+            freshness: {
+              status: "stale",
+              actionItems: [
+                "Run npm run cli -- data refresh or verify the protected cron/GitHub Actions refresh path.",
+                "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
+              ],
+            },
+            audit: {
+              refreshedAt: "2026-06-12T10:41:59.644Z",
+              marketSnapshots: 1133,
+              exchangePairs: 3146,
+              rawSamples: 29,
+              sourceStatuses: {
+                poe2scout: "ok",
+                poe_ninja: "degraded",
+              },
+            },
+          },
+          strategies: { latestCount: 20 },
+          backtest: { available: true },
+          database: { configured: true, connected: true, migrationsPending: 0 },
+          cron: { protected: true, productionReady: true, missingRequirements: [] },
+          sync: { status: "in_sync" },
+          syncTargets: { local: { status: "in_sync" } },
+        });
+      }
+      return response;
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+    });
+    const markdown = productionSmokeMarkdown(report);
+
+    expect(report.endpointOk).toBe(true);
+    expect(report.phase1Ready).toBe(false);
+    expect(report.phase1Blockers).toEqual(["production cache stale"]);
+    expect(report.ingestion?.actionItems).toEqual(expect.arrayContaining([
+      "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
+    ]));
+    expect(markdown).toContain("- cache status: stale");
+    expect(markdown).toContain("workflow_dispatch");
+    expect(markdown).toContain("deploy smoke --refresh-cache");
+  });
+
   it("bounds concurrent endpoint probes for proxy reliability", async () => {
     let activeFetches = 0;
     let maxActiveFetches = 0;

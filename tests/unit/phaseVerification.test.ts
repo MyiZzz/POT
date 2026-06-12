@@ -172,6 +172,78 @@ describe("Phase 1 verification report", () => {
     }
   });
 
+  it("propagates production cache stale recovery actions into phase verification", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T12:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      productionSmoke: {
+        generatedAt: "2026-06-12T12:31:00.000Z",
+        baseUrl: "https://pot.example.test",
+        ok: true,
+        endpointOk: true,
+        phase1Ready: false,
+        endpoints: [],
+        ingestion: {
+          cacheStatus: "stale",
+          cacheAgeMinutes: 134,
+          refreshedAt: fixtureMarketState.refreshedAt,
+          marketSnapshots: fixtureMarketState.snapshots.length,
+          exchangePairs: fixtureMarketState.exchangeEdges.length,
+          rawSamples: fixtureMarketState.rawSamples.length,
+          latestStrategies: 20,
+          backtestAvailable: true,
+          databaseConfigured: true,
+          databaseConnected: true,
+          migrationsPending: 0,
+          cronProtected: true,
+          cronProductionReady: true,
+          cronMissingRequirements: [],
+          remoteSyncStatus: "in_sync",
+          localSyncStatus: "in_sync",
+          sourceStatuses: { poe2scout: "ok" },
+          actionItems: [
+            "Run npm run cli -- data refresh or verify the protected cron/GitHub Actions refresh path.",
+            "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
+          ],
+        },
+        phase1Blockers: ["production cache stale"],
+        notes: ["production evidence fixture"],
+      },
+    });
+
+    const productionCheck = report.checks.find((check) => check.id === "production_deployment_smoke");
+
+    expect(productionCheck).toMatchObject({ status: "warning" });
+    expect(productionCheck?.evidence).toContain("phase 1 blockers: production cache stale");
+    expect(productionCheck?.actionItems).toEqual(expect.arrayContaining([
+      "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
+    ]));
+    expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
+    expect(phase1VerificationMarkdown(report)).toContain("deploy smoke --refresh-cache");
+  });
+
   it("records failed production smoke endpoints in verification evidence", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
