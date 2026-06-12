@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Database, Languages, RefreshCw, ScanLine, Search, TrendingUp } from "lucide-react";
+import { BarChart3, BookOpen, Database, Languages, LayoutDashboard, RefreshCw, ScanLine, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
@@ -6,7 +6,7 @@ import { localeHref, oppositeLocale, uiText } from "@/lib/i18n";
 
 type AppChromeProps = {
   locale: Locale;
-  active: "scanner" | "backtest" | "detail" | "market" | "quant" | "sources";
+  active: "dashboard" | "scanner" | "backtest" | "detail" | "market" | "quant" | "sources";
   league?: string;
   updatedAt?: string;
   children: ReactNode;
@@ -26,6 +26,8 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
           ? localeHref("/quant", oppositeLocale(locale))
           : active === "sources"
             ? localeHref("/sources", oppositeLocale(locale))
+            : active === "scanner"
+              ? localeHref("/scanner", oppositeLocale(locale))
       : localeHref("/", oppositeLocale(locale)));
 
   return (
@@ -33,7 +35,7 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
       <aside className="sideRail" aria-label={t.navigation}>
         <Link className="brandMark" href={localeHref("/", locale)}>
           <span>POT</span>
-          <strong>Scanner</strong>
+          <strong>Console</strong>
         </Link>
 
         <div className="leagueBlock">
@@ -43,7 +45,11 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
         </div>
 
         <nav className="sideNav">
-          <Link className={active === "scanner" ? "active" : ""} href={localeHref("/", locale)}>
+          <Link className={active === "dashboard" ? "active" : ""} href={localeHref("/", locale)}>
+            <LayoutDashboard aria-hidden size={18} />
+            <span>{t.dashboard}</span>
+          </Link>
+          <Link className={active === "scanner" ? "active" : ""} href={localeHref("/scanner", locale)}>
             <ScanLine aria-hidden size={18} />
             <span>{t.marketScanner}</span>
           </Link>

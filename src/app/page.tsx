@@ -55,7 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <AppChrome
       locale={locale}
-      active="scanner"
+      active="dashboard"
       league={state.league}
       updatedAt={lastRefreshLabel}
       actions={<RefreshButton locale={locale} />}
@@ -63,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <header className="workspaceHeader">
         <div>
           <p className="eyebrow">{t.appEyebrow}</p>
-          <h1>{t.marketScanner}</h1>
+          <h1>{t.dashboard}</h1>
         </div>
         <p>{t.appTitle}</p>
       </header>

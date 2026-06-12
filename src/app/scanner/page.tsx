@@ -1,1 +1,75 @@
-export { default } from "../page";
+import { Activity, BadgeDollarSign, GitBranch, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { AppChrome } from "@/components/AppChrome";
+import { RefreshButton } from "@/components/RefreshButton";
+import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
+import { StrategyTable } from "@/components/StrategyTable";
+import { getDashboardData } from "@/lib/dashboard";
+import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
+import { percent } from "@/lib/market/currencyUnits";
+import { latestRefreshTime } from "@/lib/market/snapshots";
+import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
+import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+
+export default async function ScannerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const locale = resolveLocale(params);
+  const filters = scannerStrategyFiltersFromParams(params);
+  const filterKey = [
+    filters.minRoiPct,
+    filters.minLiquidityScore,
+    filters.risk,
+    filters.type,
+    filters.sourceId,
+    filters.freshness,
+  ].join("|");
+  const t = uiText[locale];
+  const { state, strategies, dryRun } = await getDashboardData();
+  const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
+  const familySummary = summarizeStrategyFamilies(strategies);
+  const bestRoi = strategies[0]?.netRoi ?? 0;
+
+  return (
+    <AppChrome
+      locale={locale}
+      active="scanner"
+      league={state.league}
+      updatedAt={relativeTimeLabel(lastRefresh, locale)}
+      actions={<RefreshButton locale={locale} />}
+    >
+      <header className="workspaceHeader">
+        <div>
+          <p className="eyebrow">{t.appEyebrow}</p>
+          <h1>{t.marketScanner}</h1>
+        </div>
+        <Link className="textLink" href={localeHref("/", locale)}>{t.dashboard}</Link>
+      </header>
+
+      <section className="statusStrip" aria-label="scanner status">
+        <div className="metric">
+          <ShieldCheck aria-hidden />
+          <span><strong>{strategies.length}</strong><small>current candidates</small></span>
+        </div>
+        <div className="metric">
+          <BadgeDollarSign aria-hidden />
+          <span><strong>{percent(bestRoi)}</strong><small>best net ROI</small></span>
+        </div>
+        <div className="metric">
+          <Activity aria-hidden />
+          <span><strong>{familySummary.baselineCandidateCount}</strong><small>baseline candidates</small></span>
+        </div>
+        <div className="metric">
+          <Activity aria-hidden />
+          <span><strong>{familySummary.experimentalCandidateCount}</strong><small>experimental candidates</small></span>
+        </div>
+        <div className="metric">
+          <GitBranch aria-hidden />
+          <span><strong>{dryRun.graphAudit.retainedEdges.toLocaleString("en-US")}</strong><small>retained graph edges</small></span>
+        </div>
+      </section>
+
+      <RouteGraphAuditPanel audit={dryRun.graphAudit} guide={dryRun.graphAuditGuide} />
+      <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} graphAudit={dryRun.graphAudit} />
+    </AppChrome>
+  );
+}

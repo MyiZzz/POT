@@ -52,7 +52,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
           <p className="eyebrow">Market browser</p>
           <h1>Market</h1>
         </div>
-        <Link className="textLink" href={localeHref("/", locale)}>{t.marketScanner}</Link>
+        <Link className="textLink" href={localeHref("/", locale)}>{t.dashboard}</Link>
       </header>
 
       <section className="statusStrip">
