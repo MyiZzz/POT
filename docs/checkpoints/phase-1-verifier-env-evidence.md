@@ -72,17 +72,32 @@ No browser UI changed. Build verification is still required before deployment.
 
 ## Production Deployment Verification
 
-To be recorded in the run handoff after the connected Vercel production deployment completes.
+- Pushed `main` to GitHub with implementation commit `07a563b`.
+- Pushed tag `phase-1-verifier-env-evidence-prod`.
+- Vercel production deployment completed and built successfully:
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment URL: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - production alias: `https://pot-puce-seven.vercel.app`
+  - deployment state: `READY`
+  - GitHub commit SHA: `07a563becc295c98bfe24169713a226ae361996d`
+- Post-deploy `deploy env` initially reached the production ingestion endpoint and confirmed:
+  - `DATABASE_URL` is not configured.
+  - GitHub required secrets `CRON_SECRET` and `REFRESH_URL` are present by name.
+  - recommended variable `REQUIRE_POSTGRES_REFRESH` is missing.
+- Post-deploy smoke later failed because Vercel returned HTTP 402 with `DEPLOYMENT_DISABLED` for every endpoint.
+- Vercel project metadata reported `live: false` while the deployment still reported `READY`.
+- The previous production deployment URL also returned HTTP 402, so this is a project/account live-state blocker rather than a code regression in this checkpoint.
 
 ## Known Risks
 
 - The verifier cannot configure missing credentials; `DATABASE_URL` still requires an external Postgres/Neon connection string.
 - GitHub CLI authentication is required to read repository secret and variable names.
+- Vercel currently reports the project as not live, and production URLs return `402 DEPLOYMENT_DISABLED` until the project/account live state is restored.
 - Phase 1 remains blocked until `DATABASE_URL`, remote warehouse sync, and local warehouse sync are configured and verified.
 
 ## Next Checkpoint
 
-Configure production `DATABASE_URL`, run migrations, then rerun `phase verify --include-env --include-scheduler` to prove the warehouse is connected.
+Restore the Vercel project live state, configure production `DATABASE_URL`, run migrations, then rerun `phase verify --include-env --include-scheduler` to prove the deployment and warehouse are connected.
 
 ## Commit Hash
 
