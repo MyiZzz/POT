@@ -14,7 +14,7 @@ import {
   snapshotHour,
   sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
-import { buildMigrationDryRun, buildMigrationPlan, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
+import { applyMigrationsWithClient, buildMigrationDryRun, buildMigrationPlan, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import {
@@ -49,6 +49,27 @@ class RecordingClient implements Queryable {
       return { rows: [{ id: MIGRATIONS[0].id }] as T[], rowCount: 1 };
     }
     return { rows: [], rowCount: 0 };
+  }
+}
+
+class MigrationRecordingClient implements Queryable {
+  queries: Array<{ sql: string; params: unknown[] }> = [];
+
+  constructor(
+    private readonly appliedIds: string[] = [],
+    private readonly failMigrationId?: string,
+  ) {}
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push({ sql, params });
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: this.appliedIds.map((id) => ({ id })) as T[], rowCount: this.appliedIds.length };
+    }
+    const failedMigration = this.failMigrationId ? MIGRATIONS.find((migration) => migration.id === this.failMigrationId) : undefined;
+    if (failedMigration && sql === failedMigration.sql) {
+      throw new Error(`migration ${failedMigration.id} failed`);
+    }
+    return { rows: [], rowCount: 1 };
   }
 }
 
@@ -694,6 +715,45 @@ describe("Postgres warehouse foundation", () => {
       id: MIGRATIONS[0].id,
       applied: true,
     });
+  });
+
+  it("applies only pending migrations and records migration rows transactionally", async () => {
+    const client = new MigrationRecordingClient([MIGRATIONS[0].id]);
+    const result = await applyMigrationsWithClient(client);
+    const sqls = client.queries.map((query) => query.sql);
+    const migrationIndex = sqls.indexOf(MIGRATIONS[1].sql);
+    const beginIndex = sqls.indexOf("BEGIN");
+    const insertIndex = sqls.findIndex((sql) => sql.includes("INSERT INTO pot_schema_migrations (id, title)"));
+    const commitIndex = sqls.indexOf("COMMIT");
+
+    expect(result.skipped).toEqual([{
+      id: MIGRATIONS[0].id,
+      title: MIGRATIONS[0].title,
+      applied: true,
+    }]);
+    expect(result.applied).toEqual([{
+      id: MIGRATIONS[1].id,
+      title: MIGRATIONS[1].title,
+      applied: true,
+    }]);
+    expect(sqls).not.toContain(MIGRATIONS[0].sql);
+    expect(beginIndex).toBeGreaterThanOrEqual(0);
+    expect(migrationIndex).toBeGreaterThan(beginIndex);
+    expect(insertIndex).toBeGreaterThan(migrationIndex);
+    expect(commitIndex).toBeGreaterThan(insertIndex);
+    expect(client.queries[insertIndex].params).toEqual([MIGRATIONS[1].id, MIGRATIONS[1].title]);
+  });
+
+  it("rolls back a failed migration before reporting the error", async () => {
+    const client = new MigrationRecordingClient([], MIGRATIONS[0].id);
+
+    await expect(applyMigrationsWithClient(client)).rejects.toThrow(`migration ${MIGRATIONS[0].id} failed`);
+
+    const sqls = client.queries.map((query) => query.sql);
+    expect(sqls).toContain("BEGIN");
+    expect(sqls).toContain("ROLLBACK");
+    expect(sqls).not.toContain("COMMIT");
+    expect(sqls.some((sql) => sql.includes("INSERT INTO pot_schema_migrations (id, title)"))).toBe(false);
   });
 
   it("normalizes snapshot timestamps to idempotent hourly keys", () => {
