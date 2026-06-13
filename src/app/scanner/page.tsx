@@ -5,16 +5,38 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { StrategyDetail } from "@/components/StrategyDetail";
 import { StrategyTable } from "@/components/StrategyTable";
-import { getDashboardData } from "@/lib/dashboard";
 import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
+import { runDryRun } from "@/lib/simulation/dryRun";
+import { loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+import type { Strategy } from "@/lib/types";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+function scannerStrategyHasExecutionEconomics(strategy: Strategy): boolean {
+  return Number.isFinite(strategy.volumeMinEx) && Number.isFinite(strategy.roundingLossEx);
+}
+
+async function loadScannerPageData() {
+  const latestStrategiesPromise = loadLatestStrategies();
+  const state = await loadMarketState(true);
+  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+  const latestStrategies = await latestStrategiesPromise;
+  const strategies = latestStrategies?.every(scannerStrategyHasExecutionEconomics)
+    ? latestStrategies
+    : dryRun.strategies;
+
+  return {
+    state,
+    dryRun,
+    strategies: strategies.length ? strategies : dryRun.strategies,
+  };
 }
 
 export default async function ScannerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -31,7 +53,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
     filters.freshness,
   ].join("|");
   const t = uiText[locale];
-  const { state, strategies, dryRun } = await getDashboardData();
+  const { state, strategies, dryRun } = await loadScannerPageData();
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(strategies);
   const bestRoi = strategies[0]?.netRoi ?? 0;

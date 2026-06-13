@@ -1,0 +1,37 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { loadLatestStrategiesMock, loadMarketStateMock } = vi.hoisted(() => ({
+  loadLatestStrategiesMock: vi.fn(),
+  loadMarketStateMock: vi.fn(),
+}));
+
+vi.mock("@/lib/storage", () => ({
+  loadLatestStrategies: loadLatestStrategiesMock,
+  loadMarketState: loadMarketStateMock,
+}));
+
+import ScannerPage from "@/app/scanner/page";
+import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+
+describe("scanner page", () => {
+  beforeEach(() => {
+    loadLatestStrategiesMock.mockReset();
+    loadMarketStateMock.mockReset();
+    loadMarketStateMock.mockResolvedValue(fixtureMarketState);
+    loadLatestStrategiesMock.mockResolvedValue(null);
+  });
+
+  it("renders scanner strategy detail and filters without the dashboard data loader", async () => {
+    const element = await ScannerPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+
+    expect(loadMarketStateMock).toHaveBeenCalledTimes(1);
+    expect(loadLatestStrategiesMock).toHaveBeenCalledTimes(1);
+    expect(html).toContain("Market Scanner");
+    expect(html).toContain("current candidates");
+    expect(html).toContain("retained graph edges");
+    expect(html).toContain("Manual playbook");
+    expect(html).toContain("Top manual strategy candidates");
+  }, 30_000);
+});
