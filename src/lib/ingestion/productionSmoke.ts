@@ -998,6 +998,21 @@ export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
   const endpointRows = report.endpoints.map((endpoint) =>
     `| ${endpoint.method} | ${endpoint.path} | ${endpoint.expectedStatus} | ${endpoint.status ?? "error"} | ${endpoint.ok ? "pass" : "fail"} | ${endpoint.contentType ?? "n/a"} | ${endpoint.durationMs} |`,
   );
+  const endpointFailureLines = report.endpoints.flatMap((endpoint) => {
+    if (endpoint.ok) {
+      return [];
+    }
+    return [
+      `### ${endpoint.method} ${endpoint.path}`,
+      "",
+      `- expected status: ${endpoint.expectedStatus}`,
+      `- actual status: ${endpoint.status ?? "error"}`,
+      `- content type: ${endpoint.contentType ?? "n/a"}`,
+      endpoint.errorMessage ? `- error: ${endpoint.errorMessage}` : null,
+      endpoint.bodyPreview ? `- body preview: ${endpoint.bodyPreview}` : null,
+      "",
+    ].filter((line): line is string => line !== null);
+  });
   const sourceLines = report.ingestion
     ? Object.entries(report.ingestion.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`)
     : [];
@@ -1015,6 +1030,11 @@ export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
     "|---|---|---:|---:|---|---|---:|",
     ...endpointRows,
     "",
+    ...(endpointFailureLines.length ? [
+      "## Endpoint Failure Details",
+      "",
+      ...endpointFailureLines,
+    ] : []),
     "## Ingestion Evidence",
     "",
     report.ingestion ? `- cache status: ${report.ingestion.cacheStatus ?? "unknown"}` : "- ingestion status: unavailable",

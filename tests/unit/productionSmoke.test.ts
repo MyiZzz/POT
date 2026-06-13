@@ -699,6 +699,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
+    expect(productionSmokeMarkdown(report)).not.toContain("## Endpoint Failure Details");
   });
 
   it("fails page route smoke when required page content is missing", async () => {
@@ -756,6 +757,10 @@ describe("production deployment smoke", () => {
       errorMessage: 'Missing body marker(s): "Explainable signals".',
       bodyPreview: "<html>Quant signals Signal replay</html>",
     });
+    expect(productionSmokeMarkdown(report)).toContain("## Endpoint Failure Details");
+    expect(productionSmokeMarkdown(report)).toContain("### GET /quant");
+    expect(productionSmokeMarkdown(report)).toContain('- error: Missing body marker(s): "Explainable signals".');
+    expect(productionSmokeMarkdown(report)).toContain("- body preview: <html>Quant signals Signal replay</html>");
   });
 
   it("surfaces production cache stale recovery action items in smoke evidence", async () => {
