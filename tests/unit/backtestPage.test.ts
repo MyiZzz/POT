@@ -62,8 +62,10 @@ describe("backtest page", () => {
     expect(html).toContain("500");
     const jsonHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500" }).toString()}`;
     const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", format: "markdown" }).toString()}`;
+    const csvHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", format: "csv" }).toString()}`;
     expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
     expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
+    expect(html).toContain(csvHref.replaceAll("&", "&amp;"));
   }, 30_000);
 
   it("passes persisted run type filters through the backtest page warehouse controls", async () => {
@@ -86,6 +88,7 @@ describe("backtest page", () => {
     expect(html).toContain('/backtest?runType=backtest');
     expect(html).toContain('/backtest?runType=quant-backtest');
     expect(html).toContain('/api/backtest/history?format=markdown&amp;limit=8&amp;runType=quant-backtest');
+    expect(html).toContain('/api/backtest/history?format=csv&amp;limit=8&amp;runType=quant-backtest');
   }, 30_000);
 
   it("passes the selected local warehouse target through persisted backtest controls", async () => {
@@ -110,6 +113,7 @@ describe("backtest page", () => {
     expect(html).toContain('/backtest?target=local&amp;runType=backtest');
     expect(html).toContain('/backtest?target=local&amp;runType=quant-backtest');
     expect(html).toContain('/api/backtest/history?format=markdown&amp;limit=8&amp;target=local&amp;runType=backtest');
+    expect(html).toContain('/api/backtest/history?format=csv&amp;limit=8&amp;target=local&amp;runType=backtest');
   }, 30_000);
 
   it("preserves the selected local warehouse target on persisted run artifact links", async () => {
@@ -167,11 +171,22 @@ describe("backtest page", () => {
       category: "runes",
       format: "markdown",
     }).toString()}`;
+    const csvHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "trend_momentum",
+      label: "Watch",
+      category: "runes",
+      format: "csv",
+    }).toString()}`;
 
     expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("local", 8, undefined, "quant-backtest");
     expect(html).toContain("1 quant-backtest runs from local");
     expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
     expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
+    expect(html).toContain(csvHref.replaceAll("&", "&amp;"));
   }, 30_000);
 
   it("renders the warehouse unavailable state without database credentials", async () => {

@@ -95,7 +95,7 @@ function backtestHistoryHref(
   runId: string,
   target: DatabaseTarget,
   filters: Pick<QuantSignalFilterState, "family" | "label" | "category">,
-  format?: "markdown",
+  format?: "markdown" | "csv",
 ): string {
   const params = new URLSearchParams();
   params.set("runId", runId);
@@ -147,9 +147,9 @@ function backtestWarehouseHref(
   return query ? `/backtest?${query}` : "/backtest";
 }
 
-function backtestHistoryMarkdownHref(target: DatabaseTarget, runType?: BacktestRunTypeFilter): string {
+function backtestHistoryExportHref(target: DatabaseTarget, runType: BacktestRunTypeFilter | undefined, format: "markdown" | "csv"): string {
   const params = new URLSearchParams();
-  params.set("format", "markdown");
+  params.set("format", format);
   params.set("limit", "8");
   if (target === "local") {
     params.set("target", target);
@@ -322,7 +322,10 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
             <h2>{backtestHistory.skipped ? "Persisted runs unavailable" : "Persisted backtest runs"}</h2>
             <p className="panelSubtle">{backtestHistory.reason ?? `${backtestHistory.runs.length} ${persistedRunType ?? "all"} runs from ${backtestHistory.target}`}</p>
           </div>
-          <Link className="textLink" href={backtestHistoryMarkdownHref(persistedTarget, persistedRunType)}>Markdown</Link>
+          <div className="panelActions">
+            <Link className="textLink" href={backtestHistoryExportHref(persistedTarget, persistedRunType, "markdown")}>Markdown</Link>
+            <Link className="textLink" href={backtestHistoryExportHref(persistedTarget, persistedRunType, "csv")}>CSV</Link>
+          </div>
         </div>
         <div className="categoryStrip quantFilterStrip">
           <Link className={persistedTarget === "remote" ? "active" : undefined} href={backtestWarehouseHref(locale, "remote", persistedRunType)}>Remote <small>warehouse</small></Link>
@@ -343,11 +346,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
         <div className="tableWrap compactTable">
           <table>
             <thead>
-              <tr><th>Run</th><th>Type</th><th>Window</th><th>Trades</th><th>Capital</th><th>Net ROI</th><th>Win</th><th>Drawdown</th><th>JSON</th><th>MD</th></tr>
+              <tr><th>Run</th><th>Type</th><th>Window</th><th>Trades</th><th>Capital</th><th>Net ROI</th><th>Win</th><th>Drawdown</th><th>Artifacts</th></tr>
             </thead>
             <tbody>
               {backtestHistory.runs.length === 0 ? (
-                <tr><td colSpan={10}>No persisted warehouse backtest runs available.</td></tr>
+                <tr><td colSpan={9}>No persisted warehouse backtest runs available.</td></tr>
               ) : backtestHistory.runs.map((run) => {
                 const artifactFilters = run.runType === "quant-backtest" ? { family, label, category } : {};
                 return (
@@ -360,8 +363,13 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{maybePercent(run.totalNetRoi)}</td>
                     <td>{maybePercent(run.winRate)}</td>
                     <td>{maybePercent(run.maxDrawdown)}</td>
-                    <td><Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters)}>json</Link></td>
-                    <td><Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters, "markdown")}>md</Link></td>
+                    <td>
+                      <Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters)}>json</Link>
+                      {" / "}
+                      <Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters, "markdown")}>md</Link>
+                      {" / "}
+                      <Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters, "csv")}>csv</Link>
+                    </td>
                   </tr>
                 );
               })}
