@@ -16,6 +16,7 @@ import {
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
 } from "@/lib/quant/view";
+import type { BacktestRunTypeFilter } from "@/lib/db";
 import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
@@ -97,6 +98,33 @@ function backtestHistoryHref(runId: string, format?: "markdown"): string {
   params.set("tradeLimit", "500");
   if (format) {
     params.set("format", format);
+  }
+  return `/api/backtest/history?${params.toString()}`;
+}
+
+function backtestRunTypeParam(value: string | string[] | undefined): BacktestRunTypeFilter | undefined {
+  const normalized = firstParam(value)?.trim().toLowerCase();
+  return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
+}
+
+function backtestRunTypeHref(locale: "en" | "zh-Hant", runType?: BacktestRunTypeFilter): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (runType) {
+    params.set("runType", runType);
+  }
+  const query = params.toString();
+  return query ? `/backtest?${query}` : "/backtest";
+}
+
+function backtestHistoryMarkdownHref(runType?: BacktestRunTypeFilter): string {
+  const params = new URLSearchParams();
+  params.set("format", "markdown");
+  params.set("limit", "8");
+  if (runType) {
+    params.set("runType", runType);
   }
   return `/api/backtest/history?${params.toString()}`;
 }
@@ -189,10 +217,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const horizonHours = boundedNumberParam(params.horizonHours, 1, 1, 24, true);
   const quantTop = boundedNumberParam(params.top, 8, 1, 80, true);
   const maxWindows = boundedNumberParam(params.maxWindows, 2, 1, 12, true);
+  const persistedRunType = backtestRunTypeParam(params.runType ?? params.type);
   const marketState = await loadMarketState(true);
   const backtest = (await loadLatestBacktest()) ?? null;
   const replay = backtest ?? runBacktest({ league: marketState.league });
-  const backtestHistory = await buildBacktestRunHistoryReport("remote", 8);
+  const backtestHistory = await buildBacktestRunHistoryReport("remote", 8, undefined, persistedRunType);
   const quantBacktest = runQuantSignalBacktest({
     state: marketState,
     top: quantTop,
@@ -259,13 +288,19 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div>
             <p className="eyebrow">Warehouse evidence</p>
             <h2>{backtestHistory.skipped ? "Persisted runs unavailable" : "Persisted backtest runs"}</h2>
-            <p className="panelSubtle">{backtestHistory.reason ?? `${backtestHistory.runs.length} runs from ${backtestHistory.target}`}</p>
+            <p className="panelSubtle">{backtestHistory.reason ?? `${backtestHistory.runs.length} ${persistedRunType ?? "all"} runs from ${backtestHistory.target}`}</p>
           </div>
-          <Link className="textLink" href="/api/backtest/history?format=markdown&limit=8">Markdown</Link>
+          <Link className="textLink" href={backtestHistoryMarkdownHref(persistedRunType)}>Markdown</Link>
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          <Link className={!persistedRunType ? "active" : undefined} href={backtestRunTypeHref(locale)}>All <small>stored runs</small></Link>
+          <Link className={persistedRunType === "backtest" ? "active" : undefined} href={backtestRunTypeHref(locale, "backtest")}>Backtest <small>strategy replay</small></Link>
+          <Link className={persistedRunType === "quant-backtest" ? "active" : undefined} href={backtestRunTypeHref(locale, "quant-backtest")}>Quant Backtest <small>signal replay</small></Link>
         </div>
         <div className="kpiGrid">
           <div><small>target</small><strong>{backtestHistory.target}</strong></div>
           <div><small>configured</small><strong>{backtestHistory.configured ? "yes" : "no"}</strong></div>
+          <div><small>type</small><strong>{persistedRunType ?? "all"}</strong></div>
           <div><small>runs</small><strong>{backtestHistory.runs.length}</strong></div>
           <div><small>limit</small><strong>{backtestHistory.limit}</strong></div>
         </div>

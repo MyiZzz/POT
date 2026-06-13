@@ -53,9 +53,10 @@ describe("backtest page", () => {
     const element = await BacktestPage({ searchParams: Promise.resolve({}) });
     const html = renderToStaticMarkup(element);
 
-    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("remote", 8);
+    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("remote", 8, undefined, undefined);
     expect(html).toContain("Persisted backtest runs");
     expect(html).toContain("Warehouse evidence");
+    expect(html).toContain("All <small>stored runs</small>");
     expect(html).toContain("backtest");
     expect(html).toContain("2026-06-01T00:00:00.000Z");
     expect(html).toContain("500");
@@ -63,6 +64,28 @@ describe("backtest page", () => {
     const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", format: "markdown" }).toString()}`;
     expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
     expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
+  }, 30_000);
+
+  it("passes persisted run type filters through the backtest page warehouse controls", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: true,
+      skipped: false,
+      limit: 8,
+      runType: "quant-backtest",
+      runs: [],
+    });
+
+    const element = await BacktestPage({ searchParams: Promise.resolve({ runType: "quant-backtest" }) });
+    const html = renderToStaticMarkup(element);
+
+    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("remote", 8, undefined, "quant-backtest");
+    expect(html).toContain("0 quant-backtest runs from remote");
+    expect(html).toContain("<strong>quant-backtest</strong>");
+    expect(html).toContain('/backtest?runType=backtest');
+    expect(html).toContain('/backtest?runType=quant-backtest');
+    expect(html).toContain('/api/backtest/history?format=markdown&amp;limit=8&amp;runType=quant-backtest');
   }, 30_000);
 
   it("renders the warehouse unavailable state without database credentials", async () => {
