@@ -1,14 +1,32 @@
+import { createHash } from "node:crypto";
 import { withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { canonicalAssetId, normalizeAssetName } from "@/lib/db/marketRows";
 import { applyMigrationsWithClient, type Queryable } from "@/lib/db/migrations";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import type { QuantSignal, QuantSignalReport } from "@/lib/quant/signals";
 import type { DryRunResult } from "@/lib/simulation/dryRun";
-import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm, type Strategy, type StrategyStep } from "@/lib/types";
+import {
+  DEFAULT_LEAGUE,
+  DEFAULT_REALM,
+  type BacktestResult,
+  type Realm,
+  type Strategy,
+  type StrategyStep,
+} from "@/lib/types";
 
 export type PersistQuantSignalReportResult = {
   runId: string;
   signals: number;
+};
+
+export type PersistBacktestOptions = {
+  databaseTarget?: DatabaseTarget;
+  parameters?: unknown;
+};
+
+export type PersistBacktestResult = {
+  runId: string;
+  trades: number;
 };
 
 export type PersistQuantBacktestResult = {
@@ -36,6 +54,19 @@ function quantSignalRunId(report: QuantSignalReport): string {
 
 function quantBacktestRunId(report: QuantSignalBacktestReport): string {
   return `quant-backtest:${report.league}:${report.realm}:${report.from}:${report.to}:${report.horizonHours}:${report.generatedAt}`;
+}
+
+function stableHash(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+}
+
+function backtestPayload(result: BacktestResult, options: PersistBacktestOptions = {}): unknown {
+  return options.parameters === undefined ? result : { ...result, parameters: options.parameters };
+}
+
+function backtestRunId(result: BacktestResult, options: PersistBacktestOptions = {}): string {
+  const digest = stableHash(backtestPayload(result, options));
+  return `backtest:${result.league}:${result.from}:${result.to}:${digest}`;
 }
 
 function strategyScanContext(
@@ -356,6 +387,80 @@ export async function persistQuantSignalReportToPostgres(
   target: DatabaseTarget = "remote",
 ): Promise<PersistQuantSignalReportResult> {
   return withPgClient((client) => persistQuantSignalReportWithClient(client, report), target);
+}
+
+export async function persistBacktestWithClient(
+  client: Queryable,
+  result: BacktestResult,
+  options: PersistBacktestOptions = {},
+): Promise<PersistBacktestResult> {
+  const runId = backtestRunId(result, options);
+  const payload = backtestPayload(result, options);
+  const generatedAt = timestampOrNull(result.to) ?? new Date().toISOString();
+
+  await applyMigrationsWithClient(client);
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      `
+INSERT INTO backtest_runs (run_id, generated_at, league, realm, from_time, to_time, payload)
+VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+ON CONFLICT (run_id) DO UPDATE SET
+  generated_at = EXCLUDED.generated_at,
+  payload = EXCLUDED.payload
+`,
+      [
+        runId,
+        generatedAt,
+        result.league,
+        DEFAULT_REALM,
+        timestampOrNull(result.from),
+        timestampOrNull(result.to),
+        JSON.stringify(payload),
+      ],
+    );
+
+    for (const [index, trade] of result.trades.entries()) {
+      await client.query(
+        `
+INSERT INTO backtest_trades (
+  run_id, trade_index, strategy_id, opened_at, closed_at, net_roi, payload
+) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+ON CONFLICT (run_id, trade_index) DO UPDATE SET
+  strategy_id = EXCLUDED.strategy_id,
+  opened_at = EXCLUDED.opened_at,
+  closed_at = EXCLUDED.closed_at,
+  net_roi = EXCLUDED.net_roi,
+  payload = EXCLUDED.payload
+`,
+        [
+          runId,
+          index,
+          trade.strategyId,
+          trade.openedAt,
+          trade.closedAt,
+          trade.netRoi,
+          JSON.stringify(trade),
+        ],
+      );
+    }
+
+    await client.query("COMMIT");
+    return { runId, trades: result.trades.length };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+export async function persistBacktestToPostgres(
+  result: BacktestResult,
+  options: PersistBacktestOptions = {},
+): Promise<PersistBacktestResult> {
+  return withPgClient(
+    (client) => persistBacktestWithClient(client, result, options),
+    options.databaseTarget ?? "remote",
+  );
 }
 
 export async function persistQuantBacktestWithClient(

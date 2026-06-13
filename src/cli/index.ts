@@ -17,6 +17,7 @@ import {
   getDatabaseStatus,
   hasDatabaseUrl,
   runSyncPull,
+  persistBacktestToPostgres,
   persistQuantBacktestToPostgres,
   persistQuantSignalReportToPostgres,
   persistStrategyScanToPostgres,
@@ -28,6 +29,7 @@ import {
   type HistoryBackfillBuildResult,
   type MigrationApplyResult,
   type PersistMarketStateResult,
+  type PersistBacktestResult,
   type PersistQuantBacktestResult,
   type PersistQuantSignalReportResult,
   type PersistStrategyScanResult,
@@ -741,7 +743,10 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult, target:
   return totals;
 }
 
-function persistAttemptMarkdown(label: string, result: PersistAttempt<PersistQuantSignalReportResult | PersistQuantBacktestResult>): string {
+function persistAttemptMarkdown(
+  label: string,
+  result: PersistAttempt<PersistBacktestResult | PersistQuantSignalReportResult | PersistQuantBacktestResult>,
+): string {
   if ("skipped" in result) {
     return [
       `# ${label} Persist`,
@@ -1137,11 +1142,25 @@ async function run(): Promise<void> {
     const parameters = backtestParametersFromArgs(args, league);
     const result = runBacktest(parameters);
     await saveLatestBacktest(result);
+    const persistResult: PersistAttempt<PersistBacktestResult> | null = shouldPersistPostgres(args)
+      ? hasDatabaseUrl(databaseTarget)
+        ? await persistBacktestToPostgres(result, { databaseTarget, parameters })
+        : skippedPersist(databaseTarget)
+      : null;
     const output = {
       ...result,
       parameters: { ...parameters, from: result.from, to: result.to, league: result.league },
+      ...(persistResult ? { persistResult } : {}),
     };
-    print(format === "json" ? toJson(output) : backtestReplayMarkdown(result, parameters));
+    if (format === "json") {
+      print(toJson(output));
+    } else {
+      print(backtestReplayMarkdown(result, parameters));
+      if (persistResult) {
+        print("");
+        print(persistAttemptMarkdown("Backtest", persistResult));
+      }
+    }
     return;
   }
 
@@ -1467,7 +1486,7 @@ Usage:
   npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json
   npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
-  npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] --format markdown|json
+  npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json
 

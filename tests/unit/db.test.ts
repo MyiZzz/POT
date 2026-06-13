@@ -17,21 +17,32 @@ import {
 import { buildMigrationDryRun, buildMigrationPlan, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
-import { persistQuantBacktestWithClient, persistQuantSignalReportWithClient, persistStrategyScanWithClient } from "@/lib/db/researchStore";
+import {
+  persistBacktestWithClient,
+  persistQuantBacktestWithClient,
+  persistQuantSignalReportWithClient,
+  persistStrategyScanWithClient,
+} from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { compareSyncPullAudits, mergePulledMarketState, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
+import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import type { MarketState } from "@/lib/types";
 
 class RecordingClient implements Queryable {
   queries: string[] = [];
+  params: unknown[][] = [];
 
-  async query<T = Record<string, unknown>>(sql: string): Promise<{ rows: T[]; rowCount: number | null }> {
+  async query<T = Record<string, unknown>>(
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<{ rows: T[]; rowCount: number | null }> {
     this.queries.push(sql);
+    this.params.push(params);
     if (sql.includes("SELECT id FROM pot_schema_migrations")) {
       return { rows: [{ id: MIGRATIONS[0].id }] as T[], rowCount: 1 };
     }
@@ -1349,6 +1360,31 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO backtest_runs");
     expect(sql).toContain("INSERT INTO backtest_trades");
     expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
+  });
+
+  it("persists fixture backtest runs and trades with replay parameters", async () => {
+    const client = new RecordingClient();
+    const parameters = {
+      capitalEx: 500,
+      scanTop: 20,
+      minRoi: 0.04,
+      minLiquidity: 20,
+      maxTradesPerWindow: 3,
+      maxTradesPerType: 1,
+    };
+    const report = runBacktest(parameters);
+    const result = await persistBacktestWithClient(client, report, { parameters });
+    const sql = client.queries.join("\n");
+    const runInsertIndex = client.queries.findIndex((query) => query.includes("INSERT INTO backtest_runs"));
+    const payload = JSON.parse(String(client.params[runInsertIndex][6])) as { parameters: typeof parameters };
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(result.trades).toBe(report.trades.length);
+    expect(result.runId).toContain("backtest:");
+    expect(sql).toContain("INSERT INTO backtest_runs");
+    expect(sql).toContain("INSERT INTO backtest_trades");
+    expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
+    expect(payload.parameters).toMatchObject(parameters);
   });
 
   it("redacts database details from public ingestion status", () => {

@@ -55,6 +55,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
+    expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
@@ -310,6 +311,34 @@ describe("CLI Phase 1 audit output", () => {
       maxTradesPerWindow: 1,
       maxTradesPerType: 10,
     });
+  }, 30_000);
+
+  it("reports skipped backtest Postgres persistence when no database URL is configured", () => {
+    const result = runCli([
+      "backtest",
+      "--capital-ex",
+      "500",
+      "--scan-top",
+      "20",
+      "--persist-postgres",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      persistResult: {
+        skipped: boolean;
+        reason: string;
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+    });
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("renders backtest replay controls in Markdown output", () => {
