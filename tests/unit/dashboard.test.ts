@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DASHBOARD_LEADER_LABELS,
+  DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+  DASHBOARD_QUANT_BACKTEST_TOP,
+  DASHBOARD_QUANT_SIGNAL_TOP,
   DASHBOARD_SIGNAL_FAMILIES,
   dashboardIngestionErrorSummary,
   dashboardLatestIngestionRuns,
@@ -21,6 +24,7 @@ import {
 } from "@/lib/quant/signals";
 import type { IngestionStatus } from "@/lib/ingestion/status";
 import { runDryRun } from "@/lib/simulation/dryRun";
+import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import type { Strategy } from "@/lib/types";
 
 function ingestionStatusSlice(value: {
@@ -218,12 +222,25 @@ describe("dashboard summaries", () => {
   });
 
   it("groups dashboard quant leaders by actionable labels", () => {
-    const report = buildQuantSignalReport(fixtureMarketState, { top: 90 });
+    const report = buildQuantSignalReport(fixtureMarketState, { top: DASHBOARD_QUANT_SIGNAL_TOP });
     const leaders = dashboardSignalLeaders(report);
 
     expect(leaders.map((group) => group.label)).toEqual(DASHBOARD_LEADER_LABELS);
     expect(leaders.every((group) => group.signals.every((signal) => signal.label === group.label))).toBe(true);
     expect(leaders.every((group) => group.signals.length <= 3)).toBe(true);
+  });
+
+  it("keeps dashboard quant replay bounded for first-screen rendering", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: DASHBOARD_QUANT_BACKTEST_TOP,
+      maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+    });
+
+    expect(DASHBOARD_QUANT_BACKTEST_TOP).toBeLessThanOrEqual(12);
+    expect(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS).toBeLessThanOrEqual(2);
+    expect(report.windowCount).toBeLessThanOrEqual(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS);
+    expect(report.trades.length).toBeGreaterThan(0);
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

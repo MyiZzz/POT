@@ -50,17 +50,23 @@ describe("market refresh cache", () => {
     const originalStorage = process.env.POE2ARB_STORAGE;
     const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
     const originalBlobStore = process.env.BLOB_STORE_ID;
+    const originalVercel = process.env.VERCEL;
 
     try {
       process.env.POE2ARB_STORAGE = "file";
       process.env.BLOB_READ_WRITE_TOKEN = "configured";
       process.env.BLOB_STORE_ID = "configured";
+      process.env.VERCEL = "1";
       expect(shouldUseBlobStorage()).toBe(false);
 
       process.env.POE2ARB_STORAGE = "blob";
       expect(shouldUseBlobStorage()).toBe(true);
 
       delete process.env.POE2ARB_STORAGE;
+      delete process.env.VERCEL;
+      expect(shouldUseBlobStorage()).toBe(false);
+
+      process.env.VERCEL = "1";
       expect(shouldUseBlobStorage()).toBe(true);
     } finally {
       if (originalStorage === undefined) {
@@ -77,6 +83,11 @@ describe("market refresh cache", () => {
         delete process.env.BLOB_STORE_ID;
       } else {
         process.env.BLOB_STORE_ID = originalBlobStore;
+      }
+      if (originalVercel === undefined) {
+        delete process.env.VERCEL;
+      } else {
+        process.env.VERCEL = originalVercel;
       }
     }
   });

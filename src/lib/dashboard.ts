@@ -44,6 +44,10 @@ export const DASHBOARD_LEADER_LABELS: QuantSignalLabel[] = [
   "Avoid / Distribution Risk",
 ];
 
+export const DASHBOARD_QUANT_SIGNAL_TOP = 90;
+export const DASHBOARD_QUANT_BACKTEST_TOP = 12;
+export const DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS = 2;
+
 export type DashboardSignalLeaderGroup = {
   label: QuantSignalLabel;
   total: number;
@@ -138,17 +142,25 @@ export function strategyHasExecutionEconomics(strategy: Strategy): boolean {
 }
 
 export async function getDashboardData() {
+  const latestStrategiesPromise = loadLatestStrategies();
+  const latestBacktestPromise = loadLatestBacktest();
+  const ingestionPromise = getIngestionStatus();
   const state = await loadMarketState(true);
   const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
   const [latestStrategies, latestBacktest, ingestion] = await Promise.all([
-    loadLatestStrategies(),
-    loadLatestBacktest(),
-    getIngestionStatus(),
+    latestStrategiesPromise,
+    latestBacktestPromise,
+    ingestionPromise,
   ]);
   const strategies = latestStrategies?.every(strategyHasExecutionEconomics) ? latestStrategies : dryRun.strategies;
   const backtest = latestBacktest ?? runBacktest({ league: state.league });
-  const quantReport = buildQuantSignalReport(state, { top: 90 });
-  const quantBacktest = runQuantSignalBacktest({ state, top: 60, horizonHours: 1, maxWindows: 8 });
+  const quantReport = buildQuantSignalReport(state, { top: DASHBOARD_QUANT_SIGNAL_TOP });
+  const quantBacktest = runQuantSignalBacktest({
+    state,
+    top: DASHBOARD_QUANT_BACKTEST_TOP,
+    horizonHours: 1,
+    maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+  });
 
   return {
     state,

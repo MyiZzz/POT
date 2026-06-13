@@ -8,16 +8,25 @@ const STATE_FILE = "market-state.json";
 const STRATEGIES_FILE = "latest-strategies.json";
 const BACKTEST_FILE = "latest-backtest.json";
 const BLOB_PREFIX = "pot-cache";
+export const DEFAULT_BLOB_READ_TIMEOUT_MS = 2500;
 
 export function shouldUseBlobStorage(): boolean {
   if (process.env.POE2ARB_STORAGE === "file") {
     return false;
   }
-  return process.env.POE2ARB_STORAGE === "blob" || Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+  if (process.env.POE2ARB_STORAGE === "blob") {
+    return true;
+  }
+  return process.env.VERCEL === "1" && Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
 function blobPath(fileName: string): string {
   return `${BLOB_PREFIX}/${fileName}`;
+}
+
+export function blobReadTimeoutMs(envValue = process.env.POE2ARB_BLOB_READ_TIMEOUT_MS): number {
+  const parsed = Number(envValue);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_BLOB_READ_TIMEOUT_MS;
 }
 
 export function getDataDir(): string {
@@ -28,16 +37,44 @@ async function ensureDataDir(): Promise<void> {
   await fs.mkdir(getDataDir(), { recursive: true });
 }
 
-async function readJsonFile<T>(fileName: string): Promise<T | null> {
-  if (shouldUseBlobStorage()) {
-    const result = await get(blobPath(fileName), { access: "private", useCache: false });
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function warnBlobReadFallback(fileName: string, reason: string): void {
+  console.warn(`Vercel Blob read for ${fileName} ${reason}; falling back to file cache.`);
+}
+
+async function readBlobJsonFile<T>(fileName: string): Promise<T | null> {
+  const timeoutMs = blobReadTimeoutMs();
+  const abortController = new AbortController();
+  const timeout = setTimeout(() => abortController.abort(), timeoutMs);
+
+  try {
+    const result = await get(blobPath(fileName), {
+      access: "private",
+      useCache: false,
+      abortSignal: abortController.signal,
+    });
     if (!result || result.statusCode !== 200) {
       return null;
     }
     const text = await new Response(result.stream).text();
     return JSON.parse(text) as T;
+  } catch (error) {
+    if (isAbortError(error)) {
+      warnBlobReadFallback(fileName, `timed out after ${timeoutMs}ms`);
+      return null;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    warnBlobReadFallback(fileName, `failed (${message})`);
+    return null;
+  } finally {
+    clearTimeout(timeout);
   }
+}
 
+async function readFileJsonFile<T>(fileName: string): Promise<T | null> {
   try {
     const text = await fs.readFile(path.join(process.cwd(), "data", fileName), "utf8");
     return JSON.parse(text) as T;
@@ -48,6 +85,20 @@ async function readJsonFile<T>(fileName: string): Promise<T | null> {
     }
     throw error;
   }
+}
+
+async function readJsonFile<T>(fileName: string): Promise<T | null> {
+  if (shouldUseBlobStorage()) {
+    const blobValue = await readBlobJsonFile<T>(fileName);
+    if (blobValue) {
+      return blobValue;
+    }
+    if (process.env.POE2ARB_STORAGE === "blob") {
+      return null;
+    }
+  }
+
+  return readFileJsonFile<T>(fileName);
 }
 
 async function writeJsonFile(fileName: string, value: unknown): Promise<void> {

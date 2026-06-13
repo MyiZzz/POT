@@ -6,12 +6,10 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { StrategyTable } from "@/components/StrategyTable";
 import { dashboardIngestionErrorSummary, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
-import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
-import { percent, score } from "@/lib/market/currencyUnits";
+import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
+import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
-import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
 
 const signalLeaderMeta = {
   "Accumulate Candidate": { title: "Accumulate leaders", Icon: TrendingUp },
@@ -29,15 +27,6 @@ function redactedOpsText(value: string): string {
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
-  const scannerFilters = scannerStrategyFiltersFromParams(params);
-  const scannerFilterKey = [
-    scannerFilters.minRoiPct,
-    scannerFilters.minLiquidityScore,
-    scannerFilters.risk,
-    scannerFilters.type,
-    scannerFilters.sourceId,
-    scannerFilters.freshness,
-  ].join("|");
   const t = uiText[locale];
   const { state, strategies, dryRun, backtest, ingestion, quantReport, quantBacktest } = await getDashboardData();
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
@@ -259,7 +248,38 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </article>
       </section>
 
-      <StrategyTable key={scannerFilterKey} strategies={strategies} locale={locale} initialFilters={scannerFilters} graphAudit={dryRun.graphAudit} />
+      <section className="panel strategyPanel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">{t.dryRunScanner}</p>
+            <h2>{t.topManualCandidates}</h2>
+            <p className="panelSubtle">{strategies.length} {t.candidatesSubtitle}</p>
+          </div>
+          <Link className="textLink" href={localeHref("/scanner", locale)}>Scanner</Link>
+        </div>
+        <div className="tableWrap">
+          <table>
+            <thead>
+              <tr><th>{t.item}</th><th>{t.type}</th><th>{t.profitLoss}</th><th>{t.net}</th><th>{t.suggestedSize}</th><th>{t.risk}</th></tr>
+            </thead>
+            <tbody>
+              {strategies.slice(0, 5).map((strategy) => (
+                <tr key={strategy.id}>
+                  <td>
+                    <Link href={localeHref(`/strategies/${strategy.id}`, locale)}>{strategy.title}</Link>
+                    <small>{strategy.sourceRefs.map((ref) => ref.sourceId).join(", ")}</small>
+                  </td>
+                  <td>{strategyTypeLabel(strategy.type, locale)}</td>
+                  <td className={strategy.netRoi >= 0 ? "profitCell" : "lossCell"}>{percent(strategy.netRoi)}</td>
+                  <td>{ex(strategy.netProfitEx)}</td>
+                  <td>{ex(strategy.maxRecommendedSizeEx)}</td>
+                  <td>{strategy.riskLevel}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
       <div id="guide">
         <BacktestSummary result={backtest} locale={locale} />
       </div>
