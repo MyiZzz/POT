@@ -24,6 +24,38 @@ export type QuantSignalFilterState = {
   top: number;
 };
 
+export type QuantSignalMetricHighlight = {
+  label: string;
+  value: string;
+};
+
+export type QuantSignalDrilldown = {
+  signal: QuantSignal;
+  metrics: QuantSignalMetricHighlight[];
+};
+
+export type QuantSignalDrilldownGroup = {
+  family: QuantSignalFamily;
+  title: string;
+  rows: QuantSignalDrilldown[];
+};
+
+const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
+  "volatility_breakout",
+  "season_phase",
+  "cross_source_disagreement",
+];
+
+const DRILLDOWN_TITLES: Record<QuantSignalFamily, string> = {
+  trend_momentum: "Trend / momentum",
+  mean_reversion: "Mean reversion",
+  volume_expansion: "Volume expansion",
+  relative_strength: "Relative strength",
+  volatility_breakout: "Volatility compression",
+  season_phase: "Season phase",
+  cross_source_disagreement: "Cross-source persistence",
+};
+
 export function firstSearchParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -72,6 +104,73 @@ export function parseQuantSignalFilters(params: Record<string, string | string[]
 
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
   return Object.fromEntries(all.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
+}
+
+function metricText(value: QuantSignal["metrics"][string] | undefined): string {
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/g, "").replace(/\.$/, "");
+  }
+  if (typeof value === "string" && value.length) {
+    return value;
+  }
+  return "-";
+}
+
+function metricPercent(value: QuantSignal["metrics"][string] | undefined): string {
+  return typeof value === "number" ? `${(value * 100).toFixed(1)}%` : "-";
+}
+
+function metricHours(value: QuantSignal["metrics"][string] | undefined): string {
+  return typeof value === "number" ? `${value.toFixed(value >= 10 ? 0 : 1)}h` : "-";
+}
+
+export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMetricHighlight[] {
+  switch (signal.family) {
+    case "volatility_breakout":
+      return [
+        { label: "compression", value: metricText(signal.metrics.compressionRun) },
+        { label: "hours", value: metricHours(signal.metrics.compressionWindowHours) },
+        { label: "range", value: metricPercent(signal.metrics.rangeCompression) },
+        { label: "direction", value: metricText(signal.metrics.breakoutDirection) },
+        { label: "vol risk", value: metricPercent(signal.metrics.highVolatilityRisk) },
+      ];
+    case "season_phase":
+      return [
+        { label: "phase", value: metricText(signal.metrics.seasonPhase) },
+        { label: "driver", value: metricText(signal.metrics.demandDriver) },
+        { label: "power", value: metricPercent(signal.metrics.purchasingPowerMomentum) },
+        { label: "benchmark", value: metricText(signal.metrics.baseCurrencyBenchmark) },
+        { label: "bias", value: metricPercent(signal.metrics.phaseBias) },
+      ];
+    case "cross_source_disagreement":
+      return [
+        { label: "current", value: metricPercent(signal.metrics.disagreement) },
+        { label: "prior", value: metricPercent(signal.metrics.priorDisagreement) },
+        { label: "change", value: metricPercent(signal.metrics.disagreementChange) },
+        { label: "trend", value: metricText(signal.metrics.divergenceTrend) },
+        { label: "history", value: metricHours(signal.metrics.maxHistoryHours) },
+      ];
+    default:
+      return [];
+  }
+}
+
+export function quantSignalDrilldownGroups(signals: QuantSignal[], perFamily = 4): QuantSignalDrilldownGroup[] {
+  const limit = Math.max(1, Math.floor(perFamily));
+  return DRILLDOWN_FAMILIES.map((family) => {
+    const rows = signals
+      .filter((signal) => signal.family === family)
+      .slice(0, limit)
+      .map((signal) => ({
+        signal,
+        metrics: quantSignalMetricHighlights(signal),
+      }));
+    return {
+      family,
+      title: DRILLDOWN_TITLES[family],
+      rows,
+    };
+  }).filter((group) => group.rows.length > 0);
 }
 
 export function filterQuantSignalReport(report: QuantSignalReport, filters: QuantSignalFilterState): QuantSignalReport {

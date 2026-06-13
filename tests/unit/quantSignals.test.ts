@@ -21,7 +21,12 @@ import {
   type QuantSignalFamily,
   type QuantSignalLabel,
 } from "@/lib/quant/signals";
-import { filterQuantSignalReport, parseQuantSignalFamily, parseQuantSignalFilters } from "@/lib/quant/view";
+import {
+  filterQuantSignalReport,
+  parseQuantSignalFamily,
+  parseQuantSignalFilters,
+  quantSignalDrilldownGroups,
+} from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
 
 describe("quant signal report", () => {
@@ -124,6 +129,26 @@ describe("quant signal report", () => {
     expect(assetKeys.size).toBeLessThanOrEqual(3);
     expect(report.signals.length).toBeLessThanOrEqual(21);
     expect(report.signals.length).toBeGreaterThan(0);
+  });
+
+  it("builds quant UI drilldowns for persistence-oriented signal families", () => {
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 300 });
+    const groups = quantSignalDrilldownGroups(report.signals, 2);
+    const byFamily = new Map(groups.map((group) => [group.family, group]));
+
+    expect(byFamily.get("volatility_breakout")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("season_phase")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("cross_source_disagreement")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("volatility_breakout")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "compression",
+      "hours",
+      "range",
+      "direction",
+      "vol risk",
+    ]);
+    expect(byFamily.get("season_phase")?.rows[0].metrics.map((metric) => metric.label)).toContain("power");
+    expect(byFamily.get("cross_source_disagreement")?.rows[0].metrics.map((metric) => metric.label)).toContain("trend");
+    expect(groups.every((group) => group.rows.length <= 2)).toBe(true);
   });
 
   it("calculates cross-source disagreement from a shared source-price index", () => {

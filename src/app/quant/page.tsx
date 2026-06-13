@@ -12,6 +12,7 @@ import {
   MAX_QUANT_VIEW_SOURCE_SIGNALS,
   parseQuantSignalFilters,
   quantSignalCategoryCounts,
+  quantSignalDrilldownGroups,
   quantSignalFilterSummary,
   quantSignalLabelParam,
   type QuantSignalFilterState,
@@ -109,6 +110,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
   const hasFilters = Boolean(filters.category || filters.family || filters.label);
   const filterSummary = quantSignalFilterSummary(filters);
   const visibleSignals = report.signals.slice(0, 80);
+  const drilldownGroups = quantSignalDrilldownGroups(report.signals, 4);
 
   return (
     <AppChrome locale={locale} active="quant" league={state.league} updatedAt={report.generatedAt}>
@@ -219,6 +221,50 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
           ))}
         </div>
       </section>
+
+      {drilldownGroups.length > 0 ? (
+        <section className="twoColumn">
+          {drilldownGroups.map((group) => (
+            <article className="panel" key={group.family}>
+              <div className="panelHeader">
+                <div>
+                  <p className="eyebrow">{group.family}</p>
+                  <h2>{group.title}</h2>
+                </div>
+                <Link className="textLink" href={localeHref(quantFilterHref(locale, filters, { family: group.family }), locale)}>
+                  Filter
+                </Link>
+              </div>
+              <div className="tableWrap compactTable">
+                <table>
+                  <thead>
+                    <tr><th>Asset</th><th>Label</th><th>Score</th><th>Metrics</th></tr>
+                  </thead>
+                  <tbody>
+                    {group.rows.map(({ signal, metrics }) => (
+                      <tr key={signal.id}>
+                        <td>
+                          <Link href={localeHref(`/market/${encodeURIComponent(signal.assetKey)}`, locale)}>
+                            {assetNameLabel(signal.assetName, locale)}
+                          </Link>
+                          <small>{signal.category}</small>
+                        </td>
+                        <td>{signal.label}</td>
+                        <td>{score(signal.score)}</td>
+                        <td>
+                          {metrics.map((metric) => (
+                            <small key={metric.label}>{metric.label}: {metric.value}</small>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : null}
 
       <section className="twoColumn">
         <article className="panel">
