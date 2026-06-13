@@ -91,13 +91,27 @@ function withBacktestPreset(
   return `${path}?${params.toString()}`;
 }
 
-function backtestHistoryHref(runId: string, target: DatabaseTarget, format?: "markdown"): string {
+function backtestHistoryHref(
+  runId: string,
+  target: DatabaseTarget,
+  filters: Pick<QuantSignalFilterState, "family" | "label" | "category">,
+  format?: "markdown",
+): string {
   const params = new URLSearchParams();
   params.set("runId", runId);
   params.set("includeTrades", "true");
   params.set("tradeLimit", "500");
   if (target === "local") {
     params.set("target", target);
+  }
+  if (filters.family) {
+    params.set("family", filters.family);
+  }
+  if (filters.label) {
+    params.set("label", filters.label);
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
   }
   if (format) {
     params.set("format", format);
@@ -334,20 +348,23 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
             <tbody>
               {backtestHistory.runs.length === 0 ? (
                 <tr><td colSpan={10}>No persisted warehouse backtest runs available.</td></tr>
-              ) : backtestHistory.runs.map((run) => (
-                <tr key={run.runId}>
-                  <td title={run.runId}>{shortRunId(run.runId)}</td>
-                  <td>{run.runType}</td>
-                  <td>{run.from ?? "n/a"}{" -> "}{run.to ?? "n/a"}</td>
-                  <td>{run.tradeCount}</td>
-                  <td>{maybeEx(run.capitalEx)}</td>
-                  <td>{maybePercent(run.totalNetRoi)}</td>
-                  <td>{maybePercent(run.winRate)}</td>
-                  <td>{maybePercent(run.maxDrawdown)}</td>
-                  <td><Link href={backtestHistoryHref(run.runId, persistedTarget)}>json</Link></td>
-                  <td><Link href={backtestHistoryHref(run.runId, persistedTarget, "markdown")}>md</Link></td>
-                </tr>
-              ))}
+              ) : backtestHistory.runs.map((run) => {
+                const artifactFilters = run.runType === "quant-backtest" ? { family, label, category } : {};
+                return (
+                  <tr key={run.runId}>
+                    <td title={run.runId}>{shortRunId(run.runId)}</td>
+                    <td>{run.runType}</td>
+                    <td>{run.from ?? "n/a"}{" -> "}{run.to ?? "n/a"}</td>
+                    <td>{run.tradeCount}</td>
+                    <td>{maybeEx(run.capitalEx)}</td>
+                    <td>{maybePercent(run.totalNetRoi)}</td>
+                    <td>{maybePercent(run.winRate)}</td>
+                    <td>{maybePercent(run.maxDrawdown)}</td>
+                    <td><Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters)}>json</Link></td>
+                    <td><Link href={backtestHistoryHref(run.runId, persistedTarget, artifactFilters, "markdown")}>md</Link></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

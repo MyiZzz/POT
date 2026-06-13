@@ -138,10 +138,35 @@ describe("backtest page", () => {
       }],
     });
 
-    const element = await BacktestPage({ searchParams: Promise.resolve({ target: "local", runType: "quant-backtest" }) });
+    const element = await BacktestPage({
+      searchParams: Promise.resolve({
+        target: "local",
+        runType: "quant-backtest",
+        family: "trend_momentum",
+        label: "watch",
+        category: "runes",
+      }),
+    });
     const html = renderToStaticMarkup(element);
-    const jsonHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", target: "local" }).toString()}`;
-    const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", target: "local", format: "markdown" }).toString()}`;
+    const jsonHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "trend_momentum",
+      label: "Watch",
+      category: "runes",
+    }).toString()}`;
+    const markdownHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "trend_momentum",
+      label: "Watch",
+      category: "runes",
+      format: "markdown",
+    }).toString()}`;
 
     expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("local", 8, undefined, "quant-backtest");
     expect(html).toContain("1 quant-backtest runs from local");
