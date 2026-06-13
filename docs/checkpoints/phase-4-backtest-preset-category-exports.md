@@ -124,7 +124,7 @@ Continue local Phase 4 with persisted replay run selection or warehouse-backed r
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`3ac1673297c5e77bc7510685614a2759c42ddad1`
 
 ## Git Tag
 
