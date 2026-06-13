@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BacktestRunDetailReport } from "@/lib/reports/backtestHistory";
 import { filterBacktestRunDetailTrades, summarizePersistedQuantBacktestDetail } from "@/lib/reports/backtestHistory";
+import { backtestRunDetailCsv, backtestRunHistoryCsv } from "@/lib/reports/csv";
 import { backtestRunDetailMarkdown } from "@/lib/reports/markdown";
 
 const quantSummary: NonNullable<BacktestRunDetailReport["summary"]> = {
@@ -167,5 +168,55 @@ describe("persisted backtest reports", () => {
     expect(markdown).toContain("### By Category");
     expect(markdown).toContain("| runes | 2 | 100.0% | 9.0% | 9.0% | 0.0% | 15.0% |");
     expect(markdown.indexOf("## Quant Detail Summary")).toBeLessThan(markdown.indexOf("## Trades"));
+  });
+
+  it("renders persisted quant detail trades as filter-aware CSV rows", () => {
+    const csv = backtestRunDetailCsv({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "local",
+      configured: true,
+      skipped: false,
+      found: true,
+      runId: quantSummary.runId,
+      tradeLimit: 500,
+      truncated: false,
+      filters: {
+        family: "trend_momentum",
+        label: "watch",
+        category: "runes",
+      },
+      summary: quantSummary,
+      trades: quantTrades,
+      quantSummary: summarizePersistedQuantBacktestDetail(quantSummary, quantTrades),
+    });
+    const rows = csv.split("\n");
+
+    expect(rows[0]).toContain("generated_at,target,configured,skipped,found,reason,run_id");
+    expect(rows[0]).toContain("family,label,category,outcome,direction_adjusted_return,liquidity_impact_proxy");
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toContain("trend_momentum,watch,runes");
+    expect(rows[1]).toContain("signal-a,2026-06-01T00:00:00.000Z,2026-06-01T01:00:00.000Z,0.1");
+    expect(rows[1]).toContain("trend_momentum,Watch,runes,win,0.1,0.2");
+  });
+
+  it("renders skipped persisted backtest history as an ops-safe CSV row", () => {
+    const csv = backtestRunHistoryCsv({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: false,
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 7,
+      runType: "quant-backtest",
+      runs: [],
+    });
+    const rows = csv.split("\n");
+
+    expect(rows[0]).toContain("generated_at,target,configured,skipped,reason,limit");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toContain("remote,false,true,DATABASE_URL is not configured.,7");
+    expect(rows[1]).toContain("quant-backtest");
+    expect(csv).not.toContain("postgres://");
+    expect(csv).not.toContain("password");
   });
 });

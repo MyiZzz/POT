@@ -72,6 +72,22 @@ describe("backtest history API route", () => {
     expect(body).not.toContain("password");
   });
 
+  it("returns an ops-safe CSV attachment for persisted backtest history", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?format=csv&target=local&limit=3&runId=quant-backtest%3Axyz789&type=quant-backtest"),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"backtest-run-history.csv\"");
+    expect(body.split("\n")[0]).toContain("generated_at,target,configured,skipped,reason,limit");
+    expect(body).toContain("local,false,true,POT_LOCAL_DATABASE_URL is not configured.,3");
+    expect(body).toContain("quant-backtest:xyz789");
+    expect(body).toContain("quant-backtest");
+    expect(body).not.toContain("postgres://");
+    expect(body).not.toContain("password");
+  });
+
   it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
     const response = await backtestHistoryApiGET(
       new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&family=trend-momentum&label=Watch&category=runes"),
@@ -125,6 +141,22 @@ describe("backtest history API route", () => {
     expect(body).toContain("- trade limit: 4");
     expect(body).toContain("- family filter: relative_strength");
     expect(body).toContain("- category filter: currency");
+    expect(body).not.toContain("postgres://");
+    expect(body).not.toContain("password");
+  });
+
+  it("returns an ops-safe CSV attachment for persisted backtest run detail", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=1&format=csv&target=local&tradeLimit=4&runId=quant-backtest%3Axyz789&family=relative_strength&category=currency"),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"backtest-run-detail.csv\"");
+    expect(body.split("\n")[0]).toContain("generated_at,target,configured,skipped,found,reason,run_id");
+    expect(body.split("\n")[0]).toContain("filter_family,filter_label,filter_category");
+    expect(body).toContain("local,false,true,false,POT_LOCAL_DATABASE_URL is not configured.,quant-backtest:xyz789,4");
+    expect(body).toContain("relative_strength,,currency");
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });

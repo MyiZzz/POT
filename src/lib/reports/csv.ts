@@ -1,6 +1,7 @@
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
+import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { SourceHealth, Strategy } from "@/lib/types";
 
@@ -21,6 +22,20 @@ function safeText(value: string | null | undefined): string {
 
 function safeListCell(values: string[]): string {
   return listCell(values.map(safeText));
+}
+
+function payloadText(payload: Record<string, unknown> | null, key: string): string {
+  const value = payload?.[key];
+  return value === null || value === undefined ? "" : safeText(String(value));
+}
+
+function payloadNumber(payload: Record<string, unknown> | null, key: string): number | "" {
+  const value = payload?.[key];
+  if (value === null || value === undefined) {
+    return "";
+  }
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : "";
 }
 
 function latestRunStatus(database: PublicDatabaseStatus): string {
@@ -121,6 +136,137 @@ export function sourceHealthCsv(health: SourceHealth[]): string {
     item.sampleItemCount,
     item.errorMessage ?? "",
   ]);
+  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function backtestRunHistoryCsv(report: BacktestRunHistoryReport): string {
+  const header = [
+    "generated_at",
+    "target",
+    "configured",
+    "skipped",
+    "reason",
+    "limit",
+    "run_filter",
+    "run_type_filter",
+    "run_id",
+    "run_type",
+    "run_generated_at",
+    "league",
+    "realm",
+    "from",
+    "to",
+    "trade_count",
+    "capital_ex",
+    "total_net_roi",
+    "win_rate",
+    "max_drawdown",
+  ];
+  const reportColumns = [
+    report.generatedAt,
+    report.target,
+    report.configured,
+    report.skipped,
+    safeText(report.reason),
+    report.limit,
+    safeText(report.runId),
+    report.runType ?? "",
+  ];
+  const rows = report.runs.length ? report.runs.map((run) => [
+    ...reportColumns,
+    safeText(run.runId),
+    run.runType,
+    run.generatedAt,
+    run.league,
+    run.realm,
+    run.from,
+    run.to,
+    run.tradeCount,
+    run.capitalEx ?? "",
+    run.totalNetRoi ?? "",
+    run.winRate ?? "",
+    run.maxDrawdown ?? "",
+  ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", ""]];
+  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function backtestRunDetailCsv(report: BacktestRunDetailReport): string {
+  const header = [
+    "generated_at",
+    "target",
+    "configured",
+    "skipped",
+    "found",
+    "reason",
+    "run_id",
+    "trade_limit",
+    "filter_family",
+    "filter_label",
+    "filter_category",
+    "truncated",
+    "summary_run_type",
+    "league",
+    "realm",
+    "from",
+    "to",
+    "capital_ex",
+    "total_net_roi",
+    "win_rate",
+    "max_drawdown",
+    "stored_trade_count",
+    "trade_index",
+    "strategy_id",
+    "opened_at",
+    "closed_at",
+    "net_roi",
+    "payload_strategy_id",
+    "family",
+    "label",
+    "category",
+    "outcome",
+    "direction_adjusted_return",
+    "liquidity_impact_proxy",
+  ];
+  const summary = report.summary;
+  const reportColumns = [
+    report.generatedAt,
+    report.target,
+    report.configured,
+    report.skipped,
+    report.found,
+    safeText(report.reason),
+    safeText(report.runId),
+    report.tradeLimit,
+    safeText(report.filters?.family),
+    safeText(report.filters?.label),
+    safeText(report.filters?.category),
+    report.truncated,
+    summary?.runType ?? "",
+    summary?.league ?? "",
+    summary?.realm ?? "",
+    summary?.from ?? "",
+    summary?.to ?? "",
+    summary?.capitalEx ?? "",
+    summary?.totalNetRoi ?? "",
+    summary?.winRate ?? "",
+    summary?.maxDrawdown ?? "",
+    summary?.tradeCount ?? "",
+  ];
+  const rows = report.trades.length ? report.trades.map((trade) => [
+    ...reportColumns,
+    trade.tradeIndex,
+    safeText(trade.strategyId),
+    safeText(trade.openedAt),
+    safeText(trade.closedAt),
+    trade.netRoi ?? "",
+    payloadText(trade.payload, "strategyId"),
+    payloadText(trade.payload, "family"),
+    payloadText(trade.payload, "label"),
+    payloadText(trade.payload, "category"),
+    payloadText(trade.payload, "outcome"),
+    payloadNumber(trade.payload, "directionAdjustedReturn"),
+    payloadNumber(trade.payload, "liquidityImpactProxy"),
+  ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", ""]];
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 

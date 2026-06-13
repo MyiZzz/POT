@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import { backtestRunDetailCsv, backtestRunHistoryCsv } from "@/lib/reports/csv";
 import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
 import type { BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
 
-function responseFormat(value: string | null): "json" | "markdown" {
+function responseFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
-  return normalized === "markdown" || normalized === "md" ? "markdown" : "json";
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
 }
 
 function boundedLimit(value: string | null): number {
@@ -67,6 +71,14 @@ export async function GET(request: Request) {
         },
       });
     }
+    if (format === "csv") {
+      return new NextResponse(backtestRunDetailCsv(report), {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=\"backtest-run-detail.csv\"",
+        },
+      });
+    }
     return NextResponse.json(report);
   }
 
@@ -82,6 +94,14 @@ export async function GET(request: Request) {
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"backtest-run-history.md\"",
+      },
+    });
+  }
+  if (format === "csv") {
+    return new NextResponse(backtestRunHistoryCsv(report), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=\"backtest-run-history.csv\"",
       },
     });
   }
