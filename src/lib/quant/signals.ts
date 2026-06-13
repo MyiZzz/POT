@@ -19,6 +19,18 @@ export type QuantSignalLabel =
 
 type SeasonPhase = "early" | "mid" | "late";
 
+type SourcePriceObservation = {
+  sourceId: string;
+  latestPrice: number;
+  priorPrice: number | null;
+  historyHours: number;
+};
+
+type SourceDisagreementProfile = {
+  observations: SourcePriceObservation[];
+  fallbackPrice: number;
+};
+
 export type QuantSignal = {
   id: string;
   assetKey: string;
@@ -148,22 +160,60 @@ function sourceComparisonKey(assetName: string, category: string): string {
   return `${normalizeName(assetName)}:${category}`;
 }
 
-function buildSourcePriceIndex(state: MarketState): Map<string, number[]> {
-  const index = new Map<string, number[]>();
+function snapshotPriorPrice(snapshot: MarketState["snapshots"][number]): number | null {
+  const capturedAt = Date.parse(snapshot.capturedAt);
+  const validHistory = (snapshot.history ?? [])
+    .filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const prior = validHistory.find((point) => {
+    const time = Date.parse(point.time);
+    return Number.isFinite(time) && (!Number.isFinite(capturedAt) || time < capturedAt);
+  });
+  return prior?.priceEx ?? null;
+}
+
+function snapshotHistoryHours(snapshot: MarketState["snapshots"][number]): number {
+  const validHistory = (snapshot.history ?? [])
+    .filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  if (validHistory.length === 0) {
+    return 0;
+  }
+  const start = Date.parse(validHistory[0].time);
+  const end = Date.parse(snapshot.capturedAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return Math.max(0, validHistory.length - 1);
+  }
+  return Math.max(0, (end - start) / (60 * 60 * 1000));
+}
+
+function buildSourcePriceIndex(state: MarketState): Map<string, SourcePriceObservation[]> {
+  const index = new Map<string, SourcePriceObservation[]>();
   for (const snapshot of state.snapshots) {
     if (!Number.isFinite(snapshot.priceEx) || snapshot.priceEx <= 0) {
       continue;
     }
     const key = sourceComparisonKey(snapshot.assetName, snapshot.category);
-    const prices = index.get(key) ?? [];
-    prices.push(snapshot.priceEx);
-    index.set(key, prices);
+    const observations = index.get(key) ?? [];
+    observations.push({
+      sourceId: snapshot.sourceId,
+      latestPrice: snapshot.priceEx,
+      priorPrice: snapshotPriorPrice(snapshot),
+      historyHours: snapshotHistoryHours(snapshot),
+    });
+    index.set(key, observations);
   }
   return index;
 }
 
-function sourcePricesForAsset(asset: MarketAssetSummary, sourcePriceIndex: Map<string, number[]>): number[] {
-  return sourcePriceIndex.get(sourceComparisonKey(asset.assetName, asset.category)) ?? [asset.priceEx];
+function sourceProfileForAsset(
+  asset: MarketAssetSummary,
+  sourcePriceIndex: Map<string, SourcePriceObservation[]>,
+): SourceDisagreementProfile {
+  return {
+    observations: sourcePriceIndex.get(sourceComparisonKey(asset.assetName, asset.category)) ?? [],
+    fallbackPrice: asset.priceEx,
+  };
 }
 
 function elapsedHours(points: MarketAssetSummary["history"]): number {
@@ -495,21 +545,71 @@ function seasonPhaseSignal(
   ]);
 }
 
-function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, pricesBySource: number[]): QuantSignal {
-  const min = Math.min(...pricesBySource);
-  const max = Math.max(...pricesBySource);
+function sourceDisagreement(prices: number[]): { min: number; max: number; disagreement: number } {
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
   const midpoint = (min + max) / 2;
-  const disagreement = midpoint > 0 && pricesBySource.length > 1 ? (max - min) / midpoint : 0;
-  const score = 42 + disagreement * 150 + asset.sourceCount * 5;
-  const label: QuantSignalLabel = disagreement > 0.18 ? "Experimental" : disagreement > 0.08 ? "Watch" : "Experimental";
+  return {
+    min,
+    max,
+    disagreement: midpoint > 0 && prices.length > 1 ? (max - min) / midpoint : 0,
+  };
+}
+
+function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profile: SourceDisagreementProfile): QuantSignal {
+  const observations = profile.observations.length
+    ? profile.observations
+    : [{ sourceId: asset.sourceId, latestPrice: profile.fallbackPrice, priorPrice: null, historyHours: 0 }];
+  const latestPrices = observations.map((observation) => observation.latestPrice);
+  const priorPrices = observations
+    .map((observation) => observation.priorPrice)
+    .filter((price): price is number => price !== null && Number.isFinite(price) && price > 0);
+  const current = sourceDisagreement(latestPrices);
+  const prior = priorPrices.length >= 2 ? sourceDisagreement(priorPrices) : { min: 0, max: 0, disagreement: 0 };
+  const disagreementChange = prior.disagreement > 0 ? current.disagreement - prior.disagreement : 0;
+  const persistentDisagreement = current.disagreement > 0.08 && prior.disagreement > 0.08 ? 1 : 0;
+  const divergenceTrend = persistentDisagreement
+    ? disagreementChange > 0.025
+      ? "widening"
+      : disagreementChange < -0.025
+        ? "narrowing"
+        : "stable"
+    : current.disagreement > 0
+      ? "unverified"
+      : "none";
+  const maxHistoryHours = Math.max(0, ...observations.map((observation) => observation.historyHours));
+  const historySourceCount = priorPrices.length;
+  const score = 40
+    + current.disagreement * 120
+    + persistentDisagreement * 16
+    + Math.max(0, disagreementChange) * 80
+    + asset.sourceCount * 4
+    + asset.confidence * 4;
+  const label: QuantSignalLabel = persistentDisagreement && current.disagreement > 0.24 && disagreementChange > 0.05
+    ? "Avoid / Distribution Risk"
+    : persistentDisagreement && current.disagreement > 0.12
+      ? "Watch"
+      : current.disagreement > 0.08
+        ? "Experimental"
+        : "Experimental";
   return baseSignal(asset, "cross_source_disagreement", label, score, asset.confidence, generatedAt, "short", {
     sourceCount: asset.sourceCount,
-    minSourcePrice: min,
-    maxSourcePrice: max,
-    disagreement,
+    observedSourcePrices: latestPrices.length,
+    historySourceCount,
+    minSourcePrice: current.min,
+    maxSourcePrice: current.max,
+    disagreement: current.disagreement,
+    priorDisagreement: prior.disagreement,
+    disagreementChange,
+    persistentDisagreement,
+    divergenceTrend,
+    maxHistoryHours: round(maxHistoryHours, 2),
   }, [
-    `Source disagreement is ${round(disagreement * 100, 2)}%.`,
-    disagreement > 0 ? "Divergence is both opportunity and risk; require persistence before action." : "Only one source estimate is available.",
+    `Source disagreement is ${round(current.disagreement * 100, 2)}% across ${latestPrices.length} source estimate(s).`,
+    persistentDisagreement
+      ? `Divergence persisted across ${historySourceCount} source histories and is ${divergenceTrend}.`
+      : "Divergence is unverified by source history; require persistence before action.",
+    current.disagreement > 0 ? "Treat source divergence as opportunity only after liquidity and persistence checks." : "Only one source estimate is available.",
   ]);
 }
 
@@ -517,7 +617,7 @@ function signalForFamilies(
   asset: MarketAssetSummary,
   state: MarketState,
   benchmark: MarketAssetSummary | undefined,
-  sourcePriceIndex: Map<string, number[]>,
+  sourcePriceIndex: Map<string, SourcePriceObservation[]>,
 ): QuantSignal[] {
   return [
     trendSignal(asset, state.refreshedAt),
@@ -526,7 +626,7 @@ function signalForFamilies(
     relativeStrengthSignal(asset, benchmark, state.refreshedAt),
     volatilitySignal(asset, state.refreshedAt),
     seasonPhaseSignal(asset, state, benchmark),
-    crossSourceSignal(asset, state.refreshedAt, sourcePricesForAsset(asset, sourcePriceIndex)),
+    crossSourceSignal(asset, state.refreshedAt, sourceProfileForAsset(asset, sourcePriceIndex)),
   ];
 }
 

@@ -173,6 +173,68 @@ describe("quant signal report", () => {
     expect(signal?.metrics.disagreement).toBeCloseTo(30 / 115, 4);
   });
 
+  it("tracks persistent cross-source disagreement from source histories", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyTimes = [3, 2, 1].map((hoursAgo) =>
+      new Date(Date.parse(capturedAt) - hoursAgo * 60 * 60 * 1000).toISOString());
+    const sourceA: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "persistent-divergence-a",
+      assetName: "Persistent Divergence",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 100,
+      priceDiv: 1,
+      priceChaos: 1000,
+      volume24h: 900_000,
+      supply: 4200,
+      demand: 4000,
+      confidence: 0.82,
+      sourcePriceFields: { priceEx: 100 },
+      history: [90, 94, 98].map((price, index) => ({
+        time: historyTimes[index],
+        priceEx: price,
+        quantity: 4200 - index * 100,
+      })),
+    };
+    const sourceB: MarketSnapshot = {
+      ...sourceA,
+      sourceId: "poe_ninja",
+      assetId: "persistent-divergence-b",
+      priceEx: 130,
+      priceDiv: 1.3,
+      priceChaos: 1300,
+      confidence: 0.78,
+      sourcePriceFields: { priceEx: 130 },
+      history: [112, 121, 127].map((price, index) => ({
+        time: historyTimes[index],
+        priceEx: price,
+        quantity: 3900 - index * 100,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [sourceA, sourceB, ...fixtureMarketState.snapshots],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:persistent-divergence-a")
+      .find((candidate) => candidate.family === "cross_source_disagreement");
+
+    expect(signal?.label).toBe("Watch");
+    expect(signal?.metrics.observedSourcePrices).toBe(2);
+    expect(signal?.metrics.historySourceCount).toBe(2);
+    expect(signal?.metrics.disagreement).toBeCloseTo(30 / 115, 4);
+    expect(signal?.metrics.priorDisagreement).toBeCloseTo(22 / 101, 4);
+    expect(signal?.metrics.disagreementChange).toBeGreaterThan(0);
+    expect(signal?.metrics.persistentDisagreement).toBe(1);
+    expect(signal?.metrics.divergenceTrend).toBe("widening");
+    expect(signal?.metrics.maxHistoryHours).toBeGreaterThanOrEqual(3);
+    expect(signal?.reasons.join(" ")).toContain("Divergence persisted");
+  });
+
   it("treats ritual omens as season-phase demand assets", () => {
     const capturedAt = fixtureMarketState.refreshedAt;
     const historyPrices = [70, 72, 75, 78, 80];
