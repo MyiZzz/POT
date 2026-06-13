@@ -91,10 +91,17 @@ curl.exe --max-time 30 --silent --show-error --output .\tmp-dashboard-49172.html
 
 ## Production Deployment Verification
 
-- Pending commit and push for this checkpoint.
-- Pending Vercel production deploy attempt.
-- Known external Vercel block from prior attempts:
+- Implementation commit `da05a733c4c318f1541992ebd7255d2fa0c9b67e` was pushed to `origin/main`.
+- Git tag `phase-1-atomic-file-cache-writes-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
   - `Error: Your Team exceeded our fair use limits and has been blocked.`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -108,8 +115,8 @@ Continue Phase 1 operational hardening by adding a small cleanup/audit path for 
 
 ## Commit Hash
 
-Pending.
+`da05a733c4c318f1541992ebd7255d2fa0c9b67e`
 
 ## Git Tag
 
-Pending.
+`phase-1-atomic-file-cache-writes-prod`
