@@ -139,7 +139,7 @@ Continue local Phase 4 by adding persisted run type controls to `/backtest` when
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`92613ac31a91781e878d9ecc87ae3117a864aaf5`
 
 ## Git Tag
 
