@@ -96,9 +96,18 @@ npm.cmd run cli -- deploy smoke --url http://127.0.0.1:49187 --concurrency 1 --r
 
 ## Production Deployment Verification
 
-- Implementation commit: pending.
-- Git tag: pending.
-- Vercel production deploy: pending.
+- Implementation commit `10e63b99d49edcf257a755071c284d407e61aee8` was pushed to `origin/main`.
+- Git tag `phase-3-ui-smoke-content-assertions-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+- Production deployment listing shows no new deployment for this commit; newest ready production deployment remains about `18h` old at verification time.
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
