@@ -154,7 +154,7 @@ Continue local Phase 4 by surfacing persisted quant detail summaries on `/backte
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`996aa14c632ec95f2ec5deaf683462852145183b`
 
 ## Git Tag
 
