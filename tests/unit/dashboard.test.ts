@@ -12,6 +12,8 @@ import {
   dashboardQuantCategoryHref,
   dashboardQuantFamilyHref,
   dashboardQuantLabelHref,
+  dashboardQuantPresetHandoffs,
+  dashboardQuantPresetHref,
   dashboardQuantReplayCategories,
   dashboardQuantReplayFamilies,
   dashboardSignalAlerts,
@@ -302,6 +304,18 @@ describe("dashboard summaries", () => {
   it("builds dashboard quant label handoff links for signals and replay views", () => {
     expect(dashboardQuantLabelHref("/quant", "Watch")).toBe("/quant?label=watch");
     expect(dashboardQuantLabelHref("/backtest", "Accumulate Candidate")).toBe("/backtest?label=accumulate_candidate&runType=quant-backtest");
+  });
+
+  it("builds dashboard quant preset handoff links for signals and replay views", () => {
+    const presets = dashboardQuantPresetHandoffs();
+
+    expect(presets.map((preset) => preset.id)).toEqual([
+      "cross-source-persistence",
+      "volatility-compression",
+      "season-demand",
+    ]);
+    expect(dashboardQuantPresetHref("/quant", "season-demand")).toBe("/quant?preset=season-demand");
+    expect(dashboardQuantPresetHref("/backtest", "season-demand")).toBe("/backtest?preset=season-demand&runType=quant-backtest");
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

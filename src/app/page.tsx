@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantLabelHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantLabelHref, dashboardQuantPresetHandoffs, dashboardQuantPresetHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -42,6 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const signalLeaderGroups = dashboardSignalLeaders(quantReport);
   const quantReplayFamilies = dashboardQuantReplayFamilies(quantBacktest);
   const quantReplayCategories = dashboardQuantReplayCategories(quantBacktest);
+  const quantPresetHandoffs = dashboardQuantPresetHandoffs();
 
   return (
     <AppChrome
@@ -228,6 +229,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="categoryStrip quantFilterStrip">
+            {quantPresetHandoffs.map((preset) => (
+              [
+                <Link href={localeHref(dashboardQuantPresetHref("/quant", preset.id), locale)} key={`${preset.id}:signals`} title={preset.description}>{preset.title} <small>signals</small></Link>,
+                <Link href={localeHref(dashboardQuantPresetHref("/backtest", preset.id), locale)} key={`${preset.id}:replay`} title={preset.description}>{preset.title} <small>replay</small></Link>,
+              ]
+            ))}
           </div>
           <PriceChart data={quantBacktest.equityCurve.map((point) => ({ time: point.time, equityEx: point.equity }))} label="dashboard quant replay equity" />
           <p className="muted">{quantBacktest.notes[0]} {ingestion.sync?.notes[0] ?? "Cloud warehouse sync will appear here when DATABASE_URL is configured."}</p>

@@ -1,6 +1,7 @@
 import { getIngestionStatus, type IngestionStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
+import { QUANT_SIGNAL_FILTER_PRESETS, type QuantSignalFilterPreset } from "@/lib/quant/view";
 import {
   buildQuantSignalReport,
   type QuantSignal,
@@ -73,6 +74,8 @@ export type DashboardQuantReplayCategory = {
   averageReturn: number;
   falsePositiveRateProxy: number;
 };
+
+export type DashboardQuantPresetHandoff = QuantSignalFilterPreset;
 
 function dashboardLeaderScoreDelta(a: QuantSignal, b: QuantSignal): number {
   if (a.label === "Avoid / Distribution Risk" && b.label === "Avoid / Distribution Risk") {
@@ -172,6 +175,19 @@ export function dashboardQuantCategoryHref(path: "/quant" | "/backtest", categor
 export function dashboardQuantLabelHref(path: "/quant" | "/backtest", label: QuantSignalLabel): string {
   const params = new URLSearchParams();
   params.set("label", label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
+  if (path === "/backtest") {
+    params.set("runType", "quant-backtest");
+  }
+  return `${path}?${params.toString()}`;
+}
+
+export function dashboardQuantPresetHandoffs(): DashboardQuantPresetHandoff[] {
+  return QUANT_SIGNAL_FILTER_PRESETS;
+}
+
+export function dashboardQuantPresetHref(path: "/quant" | "/backtest", presetId: DashboardQuantPresetHandoff["id"]): string {
+  const params = new URLSearchParams();
+  params.set("preset", presetId);
   if (path === "/backtest") {
     params.set("runType", "quant-backtest");
   }
