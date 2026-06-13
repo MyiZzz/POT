@@ -135,7 +135,7 @@ Continue local Phase 4 by adding stored quant detail CSV exports or by adding a 
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`54968a79caaed0e735bf3fa6797d1da42afff547`
 
 ## Git Tag
 
