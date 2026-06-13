@@ -126,7 +126,7 @@ Continue local Phase 4 by adding stored-run detail drilldown controls or filters
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`c01a59d763f447b3c28c2e374b8be3690495e32a`
 
 ## Git Tag
 
