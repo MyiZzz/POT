@@ -104,5 +104,7 @@ describe("backtest page", () => {
     expect(html).toContain("T+2h");
     expect(html).toContain("/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3");
     expect(html).toContain("/quant?preset=season-demand");
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3&amp;format=csv");
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3&amp;format=markdown");
   }, 30_000);
 });

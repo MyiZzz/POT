@@ -110,6 +110,36 @@ function quantSignalHref(locale: "en" | "zh-Hant", filters: QuantSignalFilterSta
   return query ? `/quant?${query}` : "/quant";
 }
 
+function quantBacktestExportHref(
+  locale: "en" | "zh-Hant",
+  filters: QuantSignalFilterState,
+  current: { top: number; horizonHours: number; maxWindows: number },
+  format: "csv" | "markdown",
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (filters.preset) {
+    params.set("preset", filters.preset);
+  } else {
+    if (filters.family) {
+      params.set("family", filters.family);
+    }
+    if (filters.label) {
+      params.set("label", labelParam(filters.label));
+    }
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
+  }
+  params.set("top", String(current.top));
+  params.set("horizonHours", String(current.horizonHours));
+  params.set("maxWindows", String(current.maxWindows));
+  params.set("format", format);
+  return `/api/quant/backtest?${params.toString()}`;
+}
+
 function quantReplayContext(filters: QuantSignalFilterState): string {
   const summary = quantSignalFilterSummary(filters);
   return summary === "All quant signals" ? "" : `, ${summary}`;
@@ -175,6 +205,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     filters.family === preset.family && filters.label === preset.label
   ))?.id;
   const replayPresetState = { category, top: quantTop, horizonHours, maxWindows };
+  const replayExportState = { top: quantTop, horizonHours, maxWindows };
 
   return (
     <AppChrome locale={locale} active="backtest" league={replay.league} updatedAt={quantBacktest.generatedAt}>
@@ -243,7 +274,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
             <h2>{quantBacktest.from} {t.to} {quantBacktest.to}</h2>
             <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{quantReplayContext(filters)}</p>
           </div>
-          <Link className="textLink" href={quantSignalHref(locale, filters)}>Quant signals</Link>
+          <div className="panelActions">
+            <Link className="textLink" href={quantSignalHref(locale, filters)}>Quant signals</Link>
+            <Link className="textLink" href={quantBacktestExportHref(locale, filters, replayExportState, "csv")}>Replay CSV</Link>
+            <Link className="textLink" href={quantBacktestExportHref(locale, filters, replayExportState, "markdown")}>Replay MD</Link>
+          </div>
         </div>
         <div className="categoryStrip quantFilterStrip">
           {presetRows.map((row) => (
