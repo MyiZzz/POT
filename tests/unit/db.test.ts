@@ -22,6 +22,7 @@ import {
   persistQuantBacktestWithClient,
   persistQuantSignalReportWithClient,
   persistStrategyScanWithClient,
+  readBacktestRunSummariesWithClient,
 } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { compareSyncPullAudits, mergePulledMarketState, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
@@ -150,6 +151,65 @@ class WarehouseOverviewClient implements Queryable {
           notes: "fixture run",
         }] as T[],
         rowCount: 1,
+      };
+    }
+    return { rows: [], rowCount: 0 };
+  }
+}
+
+class BacktestRunHistoryClient implements Queryable {
+  queries: string[] = [];
+  params: unknown[][] = [];
+
+  async query<T = Record<string, unknown>>(
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    this.params.push(params);
+    if (sql.includes("FROM backtest_runs r")) {
+      return {
+        rows: [
+          {
+            run_id: "backtest:Runes of Aldur:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:abc123",
+            generated_at: "2026-06-07T00:00:00.000Z",
+            league: "Runes of Aldur",
+            realm: "poe2",
+            from_time: "2026-06-01T00:00:00.000Z",
+            to_time: "2026-06-07T00:00:00.000Z",
+            payload: JSON.stringify({
+              capitalEx: 500,
+              totalNetRoi: 0.14,
+              winRate: 0.75,
+              maxDrawdown: -0.03,
+              parameters: {
+                capitalEx: 500,
+                scanTop: 20,
+                minRoi: 0.04,
+                minLiquidity: 20,
+                maxTradesPerWindow: 3,
+                maxTradesPerType: 1,
+              },
+            }),
+            trade_count: "6",
+          },
+          {
+            run_id: "quant-backtest:Runes of Aldur:poe2:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:1:2026-06-07T01:00:00.000Z",
+            generated_at: new Date("2026-06-07T01:00:00.000Z"),
+            league: "Runes of Aldur",
+            realm: "poe2",
+            from_time: null,
+            to_time: null,
+            payload: {
+              from: "2026-06-01T00:00:00.000Z",
+              to: "2026-06-07T00:00:00.000Z",
+              winRate: 0.6,
+              maxDrawdown: -0.05,
+            },
+            trade_count: 4,
+          },
+        ] as T[],
+        rowCount: 2,
       };
     }
     return { rows: [], rowCount: 0 };
@@ -514,6 +574,46 @@ describe("Postgres warehouse foundation", () => {
         errorMessages: ["market snapshot upsert failed"],
         notes: "fixture run",
       },
+    });
+  });
+
+  it("reads persisted backtest run summaries from warehouse rows", async () => {
+    const client = new BacktestRunHistoryClient();
+    const summaries = await readBacktestRunSummariesWithClient(client, { limit: 2 });
+    const sql = client.queries.join("\n");
+
+    expect(client.params[0]).toEqual([2]);
+    expect(sql).toContain("FROM backtest_runs r");
+    expect(sql).toContain("LEFT JOIN backtest_trades t ON t.run_id = r.run_id");
+    expect(sql).toContain("ORDER BY r.generated_at DESC, r.run_id DESC");
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).toMatchObject({
+      runType: "backtest",
+      league: "Runes of Aldur",
+      realm: "poe2",
+      from: "2026-06-01T00:00:00.000Z",
+      to: "2026-06-07T00:00:00.000Z",
+      capitalEx: 500,
+      totalNetRoi: 0.14,
+      winRate: 0.75,
+      maxDrawdown: -0.03,
+      tradeCount: 6,
+      parameters: {
+        capitalEx: 500,
+        scanTop: 20,
+        minRoi: 0.04,
+        minLiquidity: 20,
+        maxTradesPerWindow: 3,
+        maxTradesPerType: 1,
+      },
+    });
+    expect(summaries[1]).toMatchObject({
+      runType: "quant-backtest",
+      from: "2026-06-01T00:00:00.000Z",
+      to: "2026-06-07T00:00:00.000Z",
+      capitalEx: null,
+      winRate: 0.6,
+      tradeCount: 4,
     });
   });
 

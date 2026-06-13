@@ -1,0 +1,66 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GET as backtestHistoryApiGET } from "@/app/api/backtest/history/route";
+
+describe("backtest history API route", () => {
+  const originalRemote = process.env.DATABASE_URL;
+  const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
+
+  beforeEach(() => {
+    delete process.env.DATABASE_URL;
+    delete process.env.POT_LOCAL_DATABASE_URL;
+  });
+
+  afterEach(() => {
+    if (originalRemote === undefined) {
+      delete process.env.DATABASE_URL;
+    } else {
+      process.env.DATABASE_URL = originalRemote;
+    }
+    if (originalLocal === undefined) {
+      delete process.env.POT_LOCAL_DATABASE_URL;
+    } else {
+      process.env.POT_LOCAL_DATABASE_URL = originalLocal;
+    }
+  });
+
+  it("returns skipped persisted backtest history JSON when the warehouse is not configured", async () => {
+    const response = await backtestHistoryApiGET(new NextRequest("https://pot.test/api/backtest/history?limit=7"));
+    const body = await response.json() as {
+      target: string;
+      configured: boolean;
+      skipped: boolean;
+      reason: string;
+      limit: number;
+      runs: unknown[];
+    };
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body).toMatchObject({
+      target: "remote",
+      configured: false,
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 7,
+      runs: [],
+    });
+    expect(JSON.stringify(body)).not.toContain("postgres://");
+    expect(JSON.stringify(body)).not.toContain("password");
+  });
+
+  it("returns an ops-safe Markdown attachment for persisted backtest history", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?format=markdown&target=local&limit=3"),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"backtest-run-history.md\"");
+    expect(body).toContain("# Backtest Run History");
+    expect(body).toContain("- target: local");
+    expect(body).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
+    expect(body).toContain("- limit: 3");
+    expect(body).not.toContain("postgres://");
+    expect(body).not.toContain("password");
+  });
+});

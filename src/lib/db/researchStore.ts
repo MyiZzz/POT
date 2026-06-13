@@ -34,6 +34,27 @@ export type PersistQuantBacktestResult = {
   trades: number;
 };
 
+export type BacktestRunSummary = {
+  runId: string;
+  runType: "backtest" | "quant-backtest" | "unknown";
+  generatedAt: string;
+  league: string;
+  realm: string;
+  from: string | null;
+  to: string | null;
+  capitalEx: number | null;
+  totalNetRoi: number | null;
+  winRate: number | null;
+  maxDrawdown: number | null;
+  tradeCount: number;
+  parameters: Record<string, unknown> | null;
+};
+
+export type ReadBacktestRunSummariesOptions = {
+  databaseTarget?: DatabaseTarget;
+  limit?: number;
+};
+
 export type PersistStrategyScanOptions = {
   league?: string;
   realm?: Realm;
@@ -95,9 +116,89 @@ function splitAssetKey(assetKey: string): { sourceId: string; assetId: string } 
   };
 }
 
-function timestampOrNull(value: string): string | null {
+function timestampOrNull(value: Date | string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function boundedHistoryLimit(limit: number | undefined): number {
+  const value = Number.isFinite(limit) ? Math.trunc(limit ?? 20) : 20;
+  return Math.min(100, Math.max(1, value));
+}
+
+function payloadRecord(value: unknown): Record<string, unknown> | null {
+  const parsed = typeof value === "string"
+    ? (() => {
+        try {
+          return JSON.parse(value) as unknown;
+        } catch {
+          return null;
+        }
+      })()
+    : value;
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : null;
+}
+
+function numberFromPayload(payload: Record<string, unknown> | null, key: string): number | null {
+  const value = payload?.[key];
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function numericCount(value: number | string | null | undefined): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function stringFromPayload(payload: Record<string, unknown> | null, key: string): string | null {
+  const value = payload?.[key];
+  return typeof value === "string" && value ? value : null;
+}
+
+function runTypeFromRunId(runId: string): BacktestRunSummary["runType"] {
+  if (runId.startsWith("quant-backtest:")) {
+    return "quant-backtest";
+  }
+  if (runId.startsWith("backtest:")) {
+    return "backtest";
+  }
+  return "unknown";
+}
+
+type BacktestRunSummaryRow = {
+  run_id: string;
+  generated_at: Date | string;
+  league: string;
+  realm: string;
+  from_time: Date | string | null;
+  to_time: Date | string | null;
+  payload: unknown;
+  trade_count: number | string | null;
+};
+
+function backtestRunSummaryFromRow(row: BacktestRunSummaryRow): BacktestRunSummary {
+  const payload = payloadRecord(row.payload);
+  const parameters = payloadRecord(payload?.parameters);
+  return {
+    runId: row.run_id,
+    runType: runTypeFromRunId(row.run_id),
+    generatedAt: timestampOrNull(row.generated_at) ?? String(row.generated_at),
+    league: row.league,
+    realm: row.realm,
+    from: timestampOrNull(row.from_time) ?? stringFromPayload(payload, "from"),
+    to: timestampOrNull(row.to_time) ?? stringFromPayload(payload, "to"),
+    capitalEx: numberFromPayload(payload, "capitalEx"),
+    totalNetRoi: numberFromPayload(payload, "totalNetRoi"),
+    winRate: numberFromPayload(payload, "winRate"),
+    maxDrawdown: numberFromPayload(payload, "maxDrawdown"),
+    tradeCount: numericCount(row.trade_count),
+    parameters,
+  };
 }
 
 function sourceAssetIdsByName(strategy: Strategy): Map<string, string> {
@@ -459,6 +560,41 @@ export async function persistBacktestToPostgres(
 ): Promise<PersistBacktestResult> {
   return withPgClient(
     (client) => persistBacktestWithClient(client, result, options),
+    options.databaseTarget ?? "remote",
+  );
+}
+
+export async function readBacktestRunSummariesWithClient(
+  client: Queryable,
+  options: ReadBacktestRunSummariesOptions = {},
+): Promise<BacktestRunSummary[]> {
+  const limit = boundedHistoryLimit(options.limit);
+  const result = await client.query<BacktestRunSummaryRow>(`
+SELECT
+  r.run_id,
+  r.generated_at,
+  r.league,
+  r.realm,
+  r.from_time,
+  r.to_time,
+  r.payload,
+  count(t.trade_index) AS trade_count
+FROM backtest_runs r
+LEFT JOIN backtest_trades t ON t.run_id = r.run_id
+WHERE r.run_id LIKE 'backtest:%'
+   OR r.run_id LIKE 'quant-backtest:%'
+GROUP BY r.run_id, r.generated_at, r.league, r.realm, r.from_time, r.to_time, r.payload
+ORDER BY r.generated_at DESC, r.run_id DESC
+LIMIT $1
+`, [limit]);
+  return result.rows.map(backtestRunSummaryFromRow);
+}
+
+export async function readBacktestRunSummariesFromPostgres(
+  options: ReadBacktestRunSummariesOptions = {},
+): Promise<BacktestRunSummary[]> {
+  return withPgClient(
+    (client) => readBacktestRunSummariesWithClient(client, options),
     options.databaseTarget ?? "remote",
   );
 }

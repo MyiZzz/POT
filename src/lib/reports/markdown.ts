@@ -1,4 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
+import type { BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
@@ -656,6 +657,58 @@ export function backtestReplayMarkdown(result: BacktestResult, parameters: Backt
     "",
     backtestMarkdown(result),
   ].join("\n");
+}
+
+function parameterSummary(parameters: Record<string, unknown> | null): string {
+  if (!parameters) {
+    return "n/a";
+  }
+  const entries = [
+    ["capital", parameters.capitalEx],
+    ["scanTop", parameters.scanTop],
+    ["minRoi", parameters.minRoi],
+    ["minLiquidity", parameters.minLiquidity],
+    ["maxTrades", parameters.maxTradesPerWindow],
+    ["maxPerType", parameters.maxTradesPerType],
+  ].filter(([, value]) => value !== undefined && value !== null);
+  return entries.length ? entries.map(([key, value]) => `${key}=${value}`).join(", ") : "n/a";
+}
+
+export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): string {
+  const rows = report.runs.map((run) =>
+    [
+      markdownCell(run.runId),
+      run.runType,
+      markdownCell(run.generatedAt),
+      markdownCell(run.league),
+      markdownCell(run.realm),
+      markdownCell(run.from),
+      markdownCell(run.to),
+      run.tradeCount,
+      run.capitalEx === null ? "n/a" : ex(run.capitalEx),
+      run.totalNetRoi === null ? "n/a" : percent(run.totalNetRoi),
+      run.winRate === null ? "n/a" : percent(run.winRate),
+      run.maxDrawdown === null ? "n/a" : percent(run.maxDrawdown),
+      markdownCell(parameterSummary(run.parameters)),
+    ].join(" | "),
+  );
+  return [
+    "# Backtest Run History",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- target: ${report.target}`,
+    `- configured: ${yesNo(report.configured)}`,
+    `- skipped: ${yesNo(report.skipped)}`,
+    report.reason ? `- reason: ${report.reason}` : null,
+    `- limit: ${report.limit}`,
+    `- runs: ${report.runs.length}`,
+    "",
+    "| run id | type | generated at | league | realm | from | to | trades | capital | total net ROI | win rate | max drawdown | parameters |",
+    "|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|",
+    ...(rows.length ? rows.map((row) => `| ${row} |`) : ["| none | n/a | n/a | n/a | n/a | n/a | n/a | 0 | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "Manual boundary: this report reads stored research evidence only. It does not execute trades, clicks, orders, or game input.",
+  ].filter((line): line is string => line !== null).join("\n");
 }
 
 export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): string {
