@@ -28,6 +28,7 @@ import {
   parseQuantSignalFilters,
   QUANT_SIGNAL_FILTER_PRESETS,
   quantBacktestFamilyLabelDrilldowns,
+  quantBacktestPresetCategoryDrilldowns,
   quantSignalDrilldownGroups,
 } from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
@@ -528,6 +529,34 @@ describe("quant signal report", () => {
     for (const row of rows) {
       const matchingTrades = report.trades.filter((trade) => trade.family === row.family && trade.label === row.label);
       expect(row.count).toBe(matchingTrades.length);
+    }
+  });
+
+  it("builds preset and category drilldowns from preset quant backtest reports", () => {
+    const presetReports = QUANT_SIGNAL_FILTER_PRESETS.map((preset) => ({
+      preset,
+      report: runQuantSignalBacktest({
+        state: fixtureMarketState,
+        top: 20,
+        horizonHours: 1,
+        maxWindows: 4,
+        family: preset.family,
+        label: preset.label,
+      }),
+    }));
+    const rows = quantBacktestPresetCategoryDrilldowns(presetReports, 8);
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(8);
+    expect(rows.every((row) => row.count > 0)).toBe(true);
+    expect(rows.every((row) => row.winRate >= 0 && row.winRate <= 1)).toBe(true);
+    expect(rows.every((row) => row.falsePositiveRateProxy >= 0 && row.falsePositiveRateProxy <= 1)).toBe(true);
+    expect(rows[0].count).toBeGreaterThanOrEqual(rows[rows.length - 1].count);
+    for (const row of rows) {
+      const presetReport = presetReports.find((candidate) => candidate.preset.id === row.preset.id);
+      const matchingTrades = presetReport?.report.trades.filter((trade) => trade.category === row.category) ?? [];
+      expect(row.count).toBe(matchingTrades.length);
+      expect(matchingTrades.every((trade) => trade.family === row.preset.family && trade.label === row.preset.label)).toBe(true);
     }
   });
 

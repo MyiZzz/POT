@@ -93,18 +93,22 @@ describe("backtest page", () => {
     const element = await BacktestPage({
       searchParams: Promise.resolve({
         preset: "season-demand",
-        top: "12",
-        horizonHours: "2",
-        maxWindows: "3",
+        top: "20",
+        horizonHours: "1",
+        maxWindows: "4",
       }),
     });
     const html = renderToStaticMarkup(element);
 
     expect(html).toContain("Season demand");
-    expect(html).toContain("T+2h");
-    expect(html).toContain("/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3");
+    expect(html).toContain("T+1h");
+    expect(html).toContain("Preset / category drilldown");
+    expect(html).toContain("Category-aware replay slices");
+    expect(html).toContain("/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4");
+    expect(html).toContain("&amp;category=");
+    expect(html).not.toContain("No preset category rows match this replay window.");
     expect(html).toContain("/quant?preset=season-demand");
-    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3&amp;format=csv");
-    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3&amp;format=markdown");
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=csv");
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=markdown");
   }, 30_000);
 });

@@ -10,6 +10,7 @@ import {
   parseQuantSignalFilters,
   QUANT_SIGNAL_FILTER_PRESETS,
   quantBacktestFamilyLabelDrilldowns,
+  quantBacktestPresetCategoryDrilldowns,
   quantSignalFilterSummary,
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
@@ -184,7 +185,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     .slice(0, 12);
   const recentTrades = quantBacktest.trades.slice(-12).reverse();
   const familyLabelRows = quantBacktestFamilyLabelDrilldowns(quantBacktest, 12);
-  const presetRows = QUANT_SIGNAL_FILTER_PRESETS.map((preset) => {
+  const presetReports = QUANT_SIGNAL_FILTER_PRESETS.map((preset) => {
     const report = runQuantSignalBacktest({
       state: marketState,
       top: quantTop,
@@ -194,6 +195,9 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
       family: preset.family,
       label: preset.label,
     });
+    return { preset, report };
+  });
+  const presetRows = presetReports.map(({ preset, report }) => {
     return {
       preset,
       count: report.signalsEvaluated,
@@ -201,6 +205,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
       falsePositiveRateProxy: report.falsePositiveRateProxy,
     };
   });
+  const presetCategoryRows = quantBacktestPresetCategoryDrilldowns(presetReports, 12);
   const activePresetId = QUANT_SIGNAL_FILTER_PRESETS.find((preset) => (
     filters.family === preset.family && filters.label === preset.label
   ))?.id;
@@ -260,6 +265,38 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{maybePercent(run.totalNetRoi)}</td>
                   <td>{maybePercent(run.winRate)}</td>
                   <td>{maybePercent(run.maxDrawdown)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Preset / category drilldown</p>
+            <h2>Category-aware replay slices</h2>
+          </div>
+        </div>
+        <div className="tableWrap compactTable">
+          <table>
+            <thead>
+              <tr><th>Preset</th><th>Category</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>False+</th><th>Liquidity</th><th>Open</th></tr>
+            </thead>
+            <tbody>
+              {presetCategoryRows.length === 0 ? (
+                <tr><td colSpan={8}>No preset category rows match this replay window.</td></tr>
+              ) : presetCategoryRows.map((row) => (
+                <tr key={`${row.preset.id}:${row.category}`}>
+                  <td>{row.preset.title}</td>
+                  <td>{row.category}</td>
+                  <td>{row.count}</td>
+                  <td>{percent(row.winRate)}</td>
+                  <td>{percent(row.medianReturn)}</td>
+                  <td>{percent(row.falsePositiveRateProxy)}</td>
+                  <td>{percent(row.liquidityImpactProxy)}</td>
+                  <td><Link href={withBacktestPreset("/backtest", locale, { ...replayPresetState, category: row.category }, row.preset.id)}>filter</Link></td>
                 </tr>
               ))}
             </tbody>

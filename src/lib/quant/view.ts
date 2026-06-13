@@ -55,15 +55,23 @@ export type QuantSignalDrilldownGroup = {
   rows: QuantSignalDrilldown[];
 };
 
-export type QuantBacktestFamilyLabelDrilldown = {
-  family: QuantSignalFamily;
-  label: QuantSignalLabel;
+type QuantBacktestDrilldownStats = {
   count: number;
   winRate: number;
   averageReturn: number;
   medianReturn: number;
   falsePositiveRateProxy: number;
   liquidityImpactProxy: number;
+};
+
+export type QuantBacktestFamilyLabelDrilldown = QuantBacktestDrilldownStats & {
+  family: QuantSignalFamily;
+  label: QuantSignalLabel;
+};
+
+export type QuantBacktestPresetCategoryDrilldown = QuantBacktestDrilldownStats & {
+  preset: QuantSignalFilterPreset;
+  category: string;
 };
 
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
@@ -176,18 +184,12 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-function backtestDrilldownStats(
-  family: QuantSignalFamily,
-  label: QuantSignalLabel,
-  trades: QuantSignalBacktestTrade[],
-): QuantBacktestFamilyLabelDrilldown | null {
+function backtestDrilldownStats(trades: QuantSignalBacktestTrade[]): QuantBacktestDrilldownStats | null {
   if (trades.length === 0) {
     return null;
   }
   const returns = trades.map((trade) => trade.directionAdjustedReturn);
   return {
-    family,
-    label,
     count: trades.length,
     winRate: trades.filter((trade) => trade.outcome === "win").length / trades.length,
     averageReturn: returns.reduce((sum, value) => sum + value, 0) / trades.length,
@@ -195,6 +197,24 @@ function backtestDrilldownStats(
     falsePositiveRateProxy: trades.filter((trade) => trade.outcome === "loss").length / trades.length,
     liquidityImpactProxy: trades.reduce((sum, trade) => sum + trade.liquidityImpactProxy, 0) / trades.length,
   };
+}
+
+function familyLabelDrilldownStats(
+  family: QuantSignalFamily,
+  label: QuantSignalLabel,
+  trades: QuantSignalBacktestTrade[],
+): QuantBacktestFamilyLabelDrilldown | null {
+  const stats = backtestDrilldownStats(trades);
+  return stats ? { family, label, ...stats } : null;
+}
+
+function presetCategoryDrilldownStats(
+  preset: QuantSignalFilterPreset,
+  category: string,
+  trades: QuantSignalBacktestTrade[],
+): QuantBacktestPresetCategoryDrilldown | null {
+  const stats = backtestDrilldownStats(trades);
+  return stats ? { preset, category, ...stats } : null;
 }
 
 function metricText(value: QuantSignal["metrics"][string] | undefined): string {
@@ -269,7 +289,7 @@ export function quantBacktestFamilyLabelDrilldowns(
   limit = 12,
 ): QuantBacktestFamilyLabelDrilldown[] {
   const rows = QUANT_SIGNAL_FAMILIES.flatMap((family) => (
-    QUANT_SIGNAL_LABELS.map((label) => backtestDrilldownStats(
+    QUANT_SIGNAL_LABELS.map((label) => familyLabelDrilldownStats(
       family,
       label,
       report.trades.filter((trade) => trade.family === family && trade.label === label),
@@ -282,6 +302,30 @@ export function quantBacktestFamilyLabelDrilldowns(
       b.averageReturn - a.averageReturn ||
       a.family.localeCompare(b.family) ||
       a.label.localeCompare(b.label)
+    ));
+
+  return rows.slice(0, Math.max(1, Math.floor(limit)));
+}
+
+export function quantBacktestPresetCategoryDrilldowns(
+  presetReports: { preset: QuantSignalFilterPreset; report: QuantSignalBacktestReport }[],
+  limit = 12,
+): QuantBacktestPresetCategoryDrilldown[] {
+  const rows = presetReports.flatMap(({ preset, report }) => {
+    const categories = [...new Set(report.trades.map((trade) => trade.category))].sort();
+    return categories.map((category) => presetCategoryDrilldownStats(
+      preset,
+      category,
+      report.trades.filter((trade) => trade.category === category),
+    ));
+  })
+    .filter((row): row is QuantBacktestPresetCategoryDrilldown => row !== null)
+    .sort((a, b) => (
+      b.count - a.count ||
+      b.falsePositiveRateProxy - a.falsePositiveRateProxy ||
+      b.averageReturn - a.averageReturn ||
+      a.preset.title.localeCompare(b.preset.title) ||
+      a.category.localeCompare(b.category)
     ));
 
   return rows.slice(0, Math.max(1, Math.floor(limit)));
