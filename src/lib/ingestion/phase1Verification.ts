@@ -10,6 +10,7 @@ import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
 import type { SourceHealth } from "@/lib/types";
 
 export type Phase1VerificationStatus = "pass" | "warning" | "blocked";
+export type Phase1VerificationScope = "full" | "local";
 
 export type Phase1VerificationCheck = {
   id: string;
@@ -24,6 +25,7 @@ export type Phase1VerificationReport = {
   generatedAt: string;
   league: string;
   realm: string;
+  scope: Phase1VerificationScope;
   ok: boolean;
   summary: {
     pass: number;
@@ -103,6 +105,7 @@ export type Phase1AssetCoverageEvidence = {
 };
 
 export type Phase1VerificationInput = {
+  scope?: Phase1VerificationScope;
   generatedAt: string;
   sourceHealth: SourceHealth[];
   ingestionDryRun: IngestionDryRunSummary;
@@ -761,9 +764,26 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
 }
 
 export function buildPhase1VerificationReport(input: Phase1VerificationInput): Phase1VerificationReport {
+  const scope = input.scope ?? "full";
   const cacheFreshness = cacheFreshnessFromAudit(input.audit, input.generatedAt);
   const cron = cronWithProductionEvidence(input.cron, input.productionSmoke);
-  const checks = [
+  const baseChecks = [
+    sourceValidationCheck(input.sourceHealth),
+    ingestionDryRunCheck(input.ingestionDryRun),
+    migrationDryRunCheck("local", input.migrationDryRuns.local),
+    migrationSchemaContractCheck(input.migrationDryRuns.local),
+    ...localAuditChecks(input.ingestionDryRun),
+    ...marketScopeCoverageCheck(input.marketScope),
+    ...assetCoverageCheck(input.assetCoverage),
+    ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...backfillPreviewCheck(input.backfillPreview),
+    localCacheFreshnessCheck(cacheFreshness),
+    syncAuditCheck("local", comparisonFor(input.audit, "local")),
+    degradedSourceHandlingCheck(input.ingestionDryRun),
+    refreshEndpointProtectionCheck(),
+    unitTestEvidenceCheck(input.unitTestEvidence),
+  ];
+  const checks = scope === "local" ? baseChecks : [
     sourceValidationCheck(input.sourceHealth),
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
@@ -798,6 +818,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     generatedAt: input.generatedAt,
     league: input.ingestionDryRun.league,
     realm: input.ingestionDryRun.realm,
+    scope,
     ok: summary.blocked === 0,
     summary,
     checks,
@@ -819,16 +840,23 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
       input.cacheRefresh
         ? "This report refreshed active cache storage before audit; it still did not write Postgres rows."
         : "This report is read-only: it validates live/source state, dry-run ingestion, migration plans, and warehouse audits without writing cache or Postgres rows.",
-      input.productionSmoke
-        ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
-        : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
-      input.schedulerAudit
-        ? `GitHub Actions scheduler evidence was read for ${input.schedulerAudit.repo ?? "unknown repo"} ${input.schedulerAudit.workflow}.`
-        : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
-      input.deploymentEnvAudit
-        ? `Deployment environment evidence was read from ${input.deploymentEnvAudit.baseUrl} and GitHub repository ${input.deploymentEnvAudit.github.repo ?? "unknown"}.`
-        : "Pass --include-env with --production-url or POT_PRODUCTION_URL to include deployment environment and GitHub scheduler configuration evidence.",
-      cronReadinessNote,
+      ...(scope === "local"
+        ? [
+            "This report is scoped to local/cache and local warehouse checks; remote warehouse, production deployment, scheduler, deployment environment, and protected cron readiness checks were skipped.",
+            "Run phase verify without --local-only before production or Vercel deployment verification.",
+          ]
+        : [
+            input.productionSmoke
+              ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
+              : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
+            input.schedulerAudit
+              ? `GitHub Actions scheduler evidence was read for ${input.schedulerAudit.repo ?? "unknown repo"} ${input.schedulerAudit.workflow}.`
+              : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
+            input.deploymentEnvAudit
+              ? `Deployment environment evidence was read from ${input.deploymentEnvAudit.baseUrl} and GitHub repository ${input.deploymentEnvAudit.github.repo ?? "unknown"}.`
+              : "Pass --include-env with --production-url or POT_PRODUCTION_URL to include deployment environment and GitHub scheduler configuration evidence.",
+            cronReadinessNote,
+          ]),
     ],
   };
 }
@@ -855,6 +883,7 @@ export function phase1VerificationMarkdown(report: Phase1VerificationReport): st
     `- generated at: ${report.generatedAt}`,
     `- league: ${report.league}`,
     `- realm: ${report.realm}`,
+    `- scope: ${report.scope}`,
     `- ok: ${report.ok ? "yes" : "no"}`,
     `- passed: ${report.summary.pass}`,
     `- warnings: ${report.summary.warning}`,

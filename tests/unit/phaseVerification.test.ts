@@ -83,6 +83,59 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable");
   });
 
+  it("can scope verification to local cache and local warehouse checks", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      scope: "local",
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      unitTestEvidence: {
+        command: "npm.cmd test -- tests/unit/phaseVerification.test.ts",
+        exitCode: 0,
+        passed: true,
+        summary: ["Test Files 1 passed (1)", "Tests 1 passed (1)"],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const checkIds = report.checks.map((check) => check.id);
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(report.scope).toBe("local");
+    expect(report.ok).toBe(false);
+    expect(report.summary.blocked).toBe(1);
+    expect(checkIds).toContain("local_sync_audit");
+    expect(checkIds).toContain("local_migration_dry_run");
+    expect(checkIds).not.toContain("remote_sync_audit");
+    expect(checkIds).not.toContain("remote_migration_dry_run");
+    expect(checkIds).not.toContain("cron_readiness");
+    expect(checkIds).not.toContain("production_deployment_smoke");
+    expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
+    expect(markdown).toContain("- scope: local");
+    expect(markdown).toContain("## Local sync audit");
+    expect(markdown).not.toContain("## Remote sync audit");
+    expect(markdown).not.toContain("## Protected hourly cron readiness");
+  });
+
   it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {
     const originalCronSecret = process.env.CRON_SECRET;
     const originalRefreshSecret = process.env.POE2ARB_REFRESH_SECRET;
