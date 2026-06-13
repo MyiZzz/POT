@@ -60,7 +60,7 @@ import {
   githubNamesFromJson,
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
-import { PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
+import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -1028,6 +1028,8 @@ function runPhase1UnitTests(): Phase1UnitTestEvidence {
     exitCode: result.status,
     passed: result.status === 0,
     summary: summary.length ? summary : ["No test summary was captured."],
+    testFiles: PHASE1_UNIT_TEST_FILES,
+    coverageNotes: PHASE1_UNIT_COVERAGE_NOTES,
   };
 }
 

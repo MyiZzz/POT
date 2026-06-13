@@ -7,6 +7,7 @@ import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
 import { buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
+import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
@@ -644,6 +645,8 @@ describe("Phase 1 verification report", () => {
         exitCode: 0,
         passed: true,
         summary: ["Test Files 2 passed (2)", "Tests 36 passed (36)"],
+        testFiles: PHASE1_UNIT_TEST_FILES,
+        coverageNotes: PHASE1_UNIT_COVERAGE_NOTES,
       },
       cacheRefresh: {
         refreshedAt: fixtureMarketState.refreshedAt,
@@ -1124,6 +1127,8 @@ describe("Phase 1 verification report", () => {
         exitCode: 0,
         passed: true,
         summary: ["Test Files 2 passed (2)", "Tests 36 passed (36)"],
+        testFiles: PHASE1_UNIT_TEST_FILES,
+        coverageNotes: PHASE1_UNIT_COVERAGE_NOTES,
       },
       audit: {
         local,
@@ -1145,6 +1150,8 @@ describe("Phase 1 verification report", () => {
     expect(check).toMatchObject({ status: "pass" });
     expect(check).toMatchObject({ label: "Bounded Phase 1 unit suite" });
     expect(check?.evidence.join(" ")).toContain("Test Files 2 passed");
+    expect(check?.evidence.join(" ")).toContain("test files: tests/unit/sources.test.ts");
+    expect(check?.evidence.join(" ")).toContain("coverage: tests/unit/db.test.ts covers migration dry-runs, migration execution transactions");
     expect(report.summary.warning).toBe(0);
   });
 

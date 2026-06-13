@@ -3,6 +3,7 @@ import { REQUIRED_TABLES } from "@/lib/db/schema";
 import type { DeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
+import { PHASE1_UNIT_COVERAGE_NOTES } from "@/lib/ingestion/phase1UnitSuite";
 import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
@@ -57,6 +58,8 @@ export type Phase1UnitTestEvidence = {
   exitCode: number | null;
   passed: boolean;
   summary: string[];
+  testFiles?: string[];
+  coverageNotes?: string[];
 };
 
 export type Phase1CacheRefreshEvidence = {
@@ -864,6 +867,8 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
 
 function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
+    const testFiles = evidence.testFiles ?? [];
+    const coverageNotes = evidence.coverageNotes ?? [];
     return check(evidence.passed ? "pass" : "blocked", {
       id: "idempotent_upsert_test",
       label: "Bounded Phase 1 unit suite",
@@ -871,7 +876,9 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
       evidence: [
         `command: ${evidence.command}`,
         `exit code: ${evidence.exitCode ?? "unavailable"}`,
+        `test files: ${testFiles.join(", ") || "unavailable"}`,
         ...evidence.summary,
+        ...coverageNotes.map((note) => `coverage: ${note}`),
       ],
       actionItems: evidence.passed ? [] : ["Fix the failing bounded Phase 1 unit tests before checkpointing Phase 1 changes."],
     });
@@ -880,10 +887,7 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
     id: "idempotent_upsert_test",
     label: "Bounded Phase 1 unit suite",
     summary: "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.",
-    evidence: [
-      "tests/unit/sources.test.ts covers POE2Scout and poe.ninja response-shape drift with fixtures.",
-      "tests/unit/refresh.test.ts and tests/unit/db.test.ts cover refresh persistence, idempotent mutation clients, repeated persistence, raw sample conflict handling, and sync pull merge behavior.",
-    ],
+    evidence: PHASE1_UNIT_COVERAGE_NOTES,
     actionItems: ["Run npm.cmd run cli -- phase verify --include-unit-tests before checkpointing Phase 1 changes."],
   });
 }
