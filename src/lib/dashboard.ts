@@ -49,6 +49,7 @@ export const DASHBOARD_QUANT_ASSET_LIMIT = 60;
 export const DASHBOARD_QUANT_SIGNAL_TOP = 90;
 export const DASHBOARD_QUANT_BACKTEST_TOP = 12;
 export const DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS = 2;
+export const DASHBOARD_QUANT_CATEGORY_TOP = 5;
 
 export type DashboardSignalLeaderGroup = {
   label: QuantSignalLabel;
@@ -63,6 +64,14 @@ export type DashboardQuantReplayFamily = {
   averageReturn: number;
   falsePositiveRateProxy: number;
   liquidityImpactProxy: number;
+};
+
+export type DashboardQuantReplayCategory = {
+  category: string;
+  count: number;
+  winRate: number;
+  averageReturn: number;
+  falsePositiveRateProxy: number;
 };
 
 function dashboardLeaderScoreDelta(a: QuantSignal, b: QuantSignal): number {
@@ -124,6 +133,36 @@ export function dashboardQuantReplayFamilies(
 export function dashboardQuantFamilyHref(path: "/quant" | "/backtest", family: QuantSignalFamily): string {
   const params = new URLSearchParams();
   params.set("family", family);
+  if (path === "/backtest") {
+    params.set("runType", "quant-backtest");
+  }
+  return `${path}?${params.toString()}`;
+}
+
+export function dashboardQuantReplayCategories(
+  report: QuantSignalBacktestReport,
+  limit = DASHBOARD_QUANT_CATEGORY_TOP,
+): DashboardQuantReplayCategory[] {
+  return Object.entries(report.byCategory)
+    .map(([category, stats]) => ({
+      category,
+      count: stats.count,
+      winRate: stats.winRate,
+      averageReturn: stats.averageReturn,
+      falsePositiveRateProxy: stats.falsePositiveRateProxy,
+    }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => (
+      b.count - a.count ||
+      b.averageReturn - a.averageReturn ||
+      a.category.localeCompare(b.category)
+    ))
+    .slice(0, Math.max(0, Math.floor(limit)));
+}
+
+export function dashboardQuantCategoryHref(path: "/quant" | "/backtest", category: string): string {
+  const params = new URLSearchParams();
+  params.set("category", category);
   if (path === "/backtest") {
     params.set("runType", "quant-backtest");
   }

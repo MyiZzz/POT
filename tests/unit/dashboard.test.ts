@@ -4,11 +4,14 @@ import {
   DASHBOARD_QUANT_ASSET_LIMIT,
   DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
   DASHBOARD_QUANT_BACKTEST_TOP,
+  DASHBOARD_QUANT_CATEGORY_TOP,
   DASHBOARD_QUANT_SIGNAL_TOP,
   DASHBOARD_SIGNAL_FAMILIES,
   dashboardIngestionErrorSummary,
   dashboardLatestIngestionRuns,
+  dashboardQuantCategoryHref,
   dashboardQuantFamilyHref,
+  dashboardQuantReplayCategories,
   dashboardQuantReplayFamilies,
   dashboardSignalAlerts,
   dashboardSignalLeaders,
@@ -268,6 +271,31 @@ describe("dashboard summaries", () => {
   it("builds dashboard quant family handoff links for signals and replay views", () => {
     expect(dashboardQuantFamilyHref("/quant", "trend_momentum")).toBe("/quant?family=trend_momentum");
     expect(dashboardQuantFamilyHref("/backtest", "volume_expansion")).toBe("/backtest?family=volume_expansion&runType=quant-backtest");
+  });
+
+  it("summarizes top quant replay categories for dashboard handoffs", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: DASHBOARD_QUANT_BACKTEST_TOP,
+      maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
+    });
+    const categories = dashboardQuantReplayCategories(report);
+
+    expect(categories.length).toBeLessThanOrEqual(DASHBOARD_QUANT_CATEGORY_TOP);
+    expect(categories.length).toBeGreaterThan(0);
+    expect(categories.every((row) => row.count > 0)).toBe(true);
+    for (let index = 1; index < categories.length; index += 1) {
+      expect(categories[index - 1].count).toBeGreaterThanOrEqual(categories[index].count);
+    }
+    expect(categories.every((row) => Number.isFinite(row.winRate))).toBe(true);
+    expect(categories.every((row) => Number.isFinite(row.averageReturn))).toBe(true);
+    expect(categories.every((row) => Number.isFinite(row.falsePositiveRateProxy))).toBe(true);
+  });
+
+  it("builds dashboard quant category handoff links for signals and replay views", () => {
+    expect(dashboardQuantCategoryHref("/quant", "runes")).toBe("/quant?category=runes");
+    expect(dashboardQuantCategoryHref("/backtest", "uncut gems")).toBe("/backtest?category=uncut+gems&runType=quant-backtest");
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

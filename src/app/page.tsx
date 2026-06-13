@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardQuantFamilyHref, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -41,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const signalAlerts = dashboardSignalAlerts(quantReport);
   const signalLeaderGroups = dashboardSignalLeaders(quantReport);
   const quantReplayFamilies = dashboardQuantReplayFamilies(quantBacktest);
+  const quantReplayCategories = dashboardQuantReplayCategories(quantBacktest);
 
   return (
     <AppChrome
@@ -199,6 +200,29 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                       <Link href={localeHref(dashboardQuantFamilyHref("/quant", row.family), locale)}>signals</Link>
                       {" / "}
                       <Link href={localeHref(dashboardQuantFamilyHref("/backtest", row.family), locale)}>replay</Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Replay category</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Open</th></tr>
+              </thead>
+              <tbody>
+                {quantReplayCategories.map((row) => (
+                  <tr key={row.category}>
+                    <td>{row.category}</td>
+                    <td>{row.count}</td>
+                    <td>{percent(row.winRate)}</td>
+                    <td>{percent(row.averageReturn)}</td>
+                    <td>{percent(row.falsePositiveRateProxy)}</td>
+                    <td>
+                      <Link href={localeHref(dashboardQuantCategoryHref("/quant", row.category), locale)}>signals</Link>
+                      {" / "}
+                      <Link href={localeHref(dashboardQuantCategoryHref("/backtest", row.category), locale)}>replay</Link>
                     </td>
                   </tr>
                 ))}
