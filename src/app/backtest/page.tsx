@@ -16,7 +16,7 @@ import {
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
 } from "@/lib/quant/view";
-import type { BacktestRunTypeFilter } from "@/lib/db";
+import type { BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
 import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
@@ -107,10 +107,21 @@ function backtestRunTypeParam(value: string | string[] | undefined): BacktestRun
   return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
 }
 
-function backtestRunTypeHref(locale: "en" | "zh-Hant", runType?: BacktestRunTypeFilter): string {
+function backtestTargetParam(value: string | string[] | undefined): DatabaseTarget {
+  return firstParam(value)?.trim().toLowerCase() === "local" ? "local" : "remote";
+}
+
+function backtestWarehouseHref(
+  locale: "en" | "zh-Hant",
+  target: DatabaseTarget,
+  runType?: BacktestRunTypeFilter,
+): string {
   const params = new URLSearchParams();
   if (locale === "zh-Hant") {
     params.set("lang", locale);
+  }
+  if (target === "local") {
+    params.set("target", target);
   }
   if (runType) {
     params.set("runType", runType);
@@ -119,10 +130,13 @@ function backtestRunTypeHref(locale: "en" | "zh-Hant", runType?: BacktestRunType
   return query ? `/backtest?${query}` : "/backtest";
 }
 
-function backtestHistoryMarkdownHref(runType?: BacktestRunTypeFilter): string {
+function backtestHistoryMarkdownHref(target: DatabaseTarget, runType?: BacktestRunTypeFilter): string {
   const params = new URLSearchParams();
   params.set("format", "markdown");
   params.set("limit", "8");
+  if (target === "local") {
+    params.set("target", target);
+  }
   if (runType) {
     params.set("runType", runType);
   }
@@ -218,10 +232,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const quantTop = boundedNumberParam(params.top, 8, 1, 80, true);
   const maxWindows = boundedNumberParam(params.maxWindows, 2, 1, 12, true);
   const persistedRunType = backtestRunTypeParam(params.runType ?? params.type);
+  const persistedTarget = backtestTargetParam(params.target ?? params.dbTarget);
   const marketState = await loadMarketState(true);
   const backtest = (await loadLatestBacktest()) ?? null;
   const replay = backtest ?? runBacktest({ league: marketState.league });
-  const backtestHistory = await buildBacktestRunHistoryReport("remote", 8, undefined, persistedRunType);
+  const backtestHistory = await buildBacktestRunHistoryReport(persistedTarget, 8, undefined, persistedRunType);
   const quantBacktest = runQuantSignalBacktest({
     state: marketState,
     top: quantTop,
@@ -290,12 +305,16 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
             <h2>{backtestHistory.skipped ? "Persisted runs unavailable" : "Persisted backtest runs"}</h2>
             <p className="panelSubtle">{backtestHistory.reason ?? `${backtestHistory.runs.length} ${persistedRunType ?? "all"} runs from ${backtestHistory.target}`}</p>
           </div>
-          <Link className="textLink" href={backtestHistoryMarkdownHref(persistedRunType)}>Markdown</Link>
+          <Link className="textLink" href={backtestHistoryMarkdownHref(persistedTarget, persistedRunType)}>Markdown</Link>
         </div>
         <div className="categoryStrip quantFilterStrip">
-          <Link className={!persistedRunType ? "active" : undefined} href={backtestRunTypeHref(locale)}>All <small>stored runs</small></Link>
-          <Link className={persistedRunType === "backtest" ? "active" : undefined} href={backtestRunTypeHref(locale, "backtest")}>Backtest <small>strategy replay</small></Link>
-          <Link className={persistedRunType === "quant-backtest" ? "active" : undefined} href={backtestRunTypeHref(locale, "quant-backtest")}>Quant Backtest <small>signal replay</small></Link>
+          <Link className={persistedTarget === "remote" ? "active" : undefined} href={backtestWarehouseHref(locale, "remote", persistedRunType)}>Remote <small>warehouse</small></Link>
+          <Link className={persistedTarget === "local" ? "active" : undefined} href={backtestWarehouseHref(locale, "local", persistedRunType)}>Local <small>warehouse</small></Link>
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          <Link className={!persistedRunType ? "active" : undefined} href={backtestWarehouseHref(locale, persistedTarget)}>All <small>stored runs</small></Link>
+          <Link className={persistedRunType === "backtest" ? "active" : undefined} href={backtestWarehouseHref(locale, persistedTarget, "backtest")}>Backtest <small>strategy replay</small></Link>
+          <Link className={persistedRunType === "quant-backtest" ? "active" : undefined} href={backtestWarehouseHref(locale, persistedTarget, "quant-backtest")}>Quant Backtest <small>signal replay</small></Link>
         </div>
         <div className="kpiGrid">
           <div><small>target</small><strong>{backtestHistory.target}</strong></div>

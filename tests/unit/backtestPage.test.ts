@@ -88,6 +88,30 @@ describe("backtest page", () => {
     expect(html).toContain('/api/backtest/history?format=markdown&amp;limit=8&amp;runType=quant-backtest');
   }, 30_000);
 
+  it("passes the selected local warehouse target through persisted backtest controls", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "local",
+      configured: false,
+      skipped: true,
+      reason: "POT_LOCAL_DATABASE_URL is not configured.",
+      limit: 8,
+      runType: "backtest",
+      runs: [],
+    });
+
+    const element = await BacktestPage({ searchParams: Promise.resolve({ target: "local", runType: "backtest" }) });
+    const html = renderToStaticMarkup(element);
+
+    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("local", 8, undefined, "backtest");
+    expect(html).toContain("POT_LOCAL_DATABASE_URL is not configured.");
+    expect(html).toContain("<strong>local</strong>");
+    expect(html).toContain('/backtest?runType=backtest');
+    expect(html).toContain('/backtest?target=local&amp;runType=backtest');
+    expect(html).toContain('/backtest?target=local&amp;runType=quant-backtest');
+    expect(html).toContain('/api/backtest/history?format=markdown&amp;limit=8&amp;target=local&amp;runType=backtest');
+  }, 30_000);
+
   it("renders the warehouse unavailable state without database credentials", async () => {
     buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
       generatedAt: "2026-06-13T00:00:00.000Z",
