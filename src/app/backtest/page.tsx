@@ -16,7 +16,7 @@ import {
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
 } from "@/lib/quant/view";
-import type { BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
+import type { BacktestRunSummary, BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
 import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
@@ -239,6 +239,54 @@ function maybeEx(value: number | null): string {
   return value === null ? "n/a" : ex(value);
 }
 
+type PersistedRunTypeSummary = {
+  runType: BacktestRunTypeFilter;
+  count: number;
+  trades: number;
+  latestGeneratedAt: string;
+  weightedWinRate: number | null;
+  bestNetRoi: number | null;
+  maxDrawdown: number | null;
+};
+
+function maxNullable(values: Array<number | null>): number | null {
+  const numbers = values.filter((value): value is number => value !== null);
+  return numbers.length ? Math.max(...numbers) : null;
+}
+
+function weightedWinRate(runs: BacktestRunSummary[]): number | null {
+  const weightedRuns = runs.filter((run) => run.winRate !== null && run.tradeCount > 0);
+  const trades = weightedRuns.reduce((sum, run) => sum + run.tradeCount, 0);
+  if (trades === 0) {
+    return null;
+  }
+  return weightedRuns.reduce((sum, run) => sum + (run.winRate ?? 0) * run.tradeCount, 0) / trades;
+}
+
+function persistedRunTypeSummaries(runs: BacktestRunSummary[]): PersistedRunTypeSummary[] {
+  return (["quant-backtest", "backtest"] satisfies BacktestRunTypeFilter[])
+    .map((runType) => {
+      const rows = runs.filter((run) => run.runType === runType);
+      if (rows.length === 0) {
+        return null;
+      }
+      return {
+        runType,
+        count: rows.length,
+        trades: rows.reduce((sum, run) => sum + run.tradeCount, 0),
+        latestGeneratedAt: rows.map((run) => run.generatedAt).sort().at(-1) ?? "n/a",
+        weightedWinRate: weightedWinRate(rows),
+        bestNetRoi: maxNullable(rows.map((run) => run.totalNetRoi)),
+        maxDrawdown: maxNullable(rows.map((run) => run.maxDrawdown)),
+      };
+    })
+    .filter((row): row is PersistedRunTypeSummary => row !== null);
+}
+
+function runTypeLabel(runType: BacktestRunTypeFilter): string {
+  return runType === "quant-backtest" ? "signal replay" : "strategy replay";
+}
+
 export default async function BacktestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
@@ -294,6 +342,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   ))?.id;
   const replayPresetState = { category, top: quantTop, horizonHours, maxWindows };
   const replayExportState = { top: quantTop, horizonHours, maxWindows };
+  const persistedRunSummaries = persistedRunTypeSummaries(backtestHistory.runs);
 
   return (
     <AppChrome locale={locale} active="backtest" league={replay.league} updatedAt={quantBacktest.generatedAt}>
@@ -343,6 +392,28 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div><small>runs</small><strong>{backtestHistory.runs.length}</strong></div>
           <div><small>limit</small><strong>{backtestHistory.limit}</strong></div>
         </div>
+        {persistedRunSummaries.length > 0 ? (
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Run type summary</th><th>Runs</th><th>Trades</th><th>Latest</th><th>Weighted win</th><th>Best net ROI</th><th>Max drawdown</th></tr>
+              </thead>
+              <tbody>
+                {persistedRunSummaries.map((row) => (
+                  <tr key={row.runType}>
+                    <td>{runTypeLabel(row.runType)} <small>{row.runType}</small></td>
+                    <td>{row.count}</td>
+                    <td>{row.trades}</td>
+                    <td>{row.latestGeneratedAt}</td>
+                    <td>{maybePercent(row.weightedWinRate)}</td>
+                    <td>{maybePercent(row.bestNetRoi)}</td>
+                    <td>{maybePercent(row.maxDrawdown)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
         <div className="tableWrap compactTable">
           <table>
             <thead>

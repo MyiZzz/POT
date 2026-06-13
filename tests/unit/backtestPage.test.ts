@@ -68,6 +68,60 @@ describe("backtest page", () => {
     expect(html).toContain(csvHref.replaceAll("&", "&amp;"));
   }, 30_000);
 
+  it("summarizes persisted run types for quick warehouse drilldown", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: true,
+      skipped: false,
+      limit: 8,
+      runs: [
+        {
+          runId: "backtest:Runes of Aldur:summary-a",
+          runType: "backtest",
+          generatedAt: "2026-06-08T00:00:00.000Z",
+          league: "Runes of Aldur",
+          realm: "poe2",
+          from: "2026-06-01T00:00:00.000Z",
+          to: "2026-06-07T00:00:00.000Z",
+          capitalEx: 500,
+          totalNetRoi: 0.15,
+          winRate: 0.5,
+          maxDrawdown: 0.04,
+          tradeCount: 2,
+          parameters: null,
+        },
+        {
+          runId: "quant-backtest:Runes of Aldur:summary-b",
+          runType: "quant-backtest",
+          generatedAt: "2026-06-09T00:00:00.000Z",
+          league: "Runes of Aldur",
+          realm: "poe2",
+          from: "2026-06-01T00:00:00.000Z",
+          to: "2026-06-07T00:00:00.000Z",
+          capitalEx: null,
+          totalNetRoi: null,
+          winRate: 0.75,
+          maxDrawdown: 0.02,
+          tradeCount: 4,
+          parameters: null,
+        },
+      ],
+    });
+
+    const element = await BacktestPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Run type summary");
+    expect(html).toContain("signal replay <small>quant-backtest</small>");
+    expect(html).toContain("strategy replay <small>backtest</small>");
+    expect(html).toContain("2026-06-09T00:00:00.000Z");
+    expect(html).toContain("75.0%");
+    expect(html).toContain("50.0%");
+    expect(html).toContain("15.0%");
+    expect(html).toContain("4.0%");
+  }, 30_000);
+
   it("passes persisted run type filters through the backtest page warehouse controls", async () => {
     buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
       generatedAt: "2026-06-13T00:00:00.000Z",
