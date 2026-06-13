@@ -577,6 +577,21 @@ function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
 }
 
 type DatabasePreflightStatus = "ready" | "not_configured" | "unreachable" | "migrations_pending";
+type LocalRuntimePreflightStatus = "ready" | "missing_compose_file" | "missing_docker" | "missing_compose" | "invalid_compose_config";
+
+type LocalRuntimePreflight = {
+  status: LocalRuntimePreflightStatus;
+  composeFilePresent: boolean;
+  dockerCliAvailable: boolean;
+  dockerComposeAvailable: boolean;
+  composeConfigValid: boolean | null;
+  commands: {
+    config: string;
+    up: string;
+    ps: string;
+    down: string;
+  };
+};
 
 type DatabasePreflight = {
   target: DatabaseTarget;
@@ -586,16 +601,86 @@ type DatabasePreflight = {
   connected: boolean;
   migrationsPending: number;
   migrationsPlanned: number;
+  localRuntime?: LocalRuntimePreflight;
   actionItems: string[];
   commands: string[];
   notes: string[];
 };
 
+const LOCAL_RUNTIME_CHECK_TIMEOUT_MS = 5_000;
+const LOCAL_DB_COMMANDS = {
+  config: "npm run db:local:config",
+  up: "npm run db:local:up",
+  ps: "npm run db:local:ps",
+  down: "npm run db:local:down",
+} as const;
+
 function dbTargetFlag(target: DatabaseTarget): string {
   return target === "local" ? " --local" : "";
 }
 
-function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunResult): DatabasePreflight {
+function dockerCheck(args: string[]): boolean {
+  const result = spawnSync("docker", args, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    shell: false,
+    timeout: LOCAL_RUNTIME_CHECK_TIMEOUT_MS,
+    windowsHide: true,
+  });
+  return !result.error && result.status === 0;
+}
+
+function detectLocalRuntimePreflight(): LocalRuntimePreflight {
+  const composeFilePresent = existsSync("docker-compose.local.yml");
+  const dockerCliAvailable = dockerCheck(["--version"]);
+  const dockerComposeAvailable = dockerCliAvailable ? dockerCheck(["compose", "version"]) : false;
+  const composeConfigValid = composeFilePresent && dockerComposeAvailable
+    ? dockerCheck(["compose", "-f", "docker-compose.local.yml", "config"])
+    : null;
+  const runtimeStatus: LocalRuntimePreflightStatus = !composeFilePresent
+    ? "missing_compose_file"
+    : !dockerCliAvailable
+      ? "missing_docker"
+      : !dockerComposeAvailable
+        ? "missing_compose"
+        : composeConfigValid
+          ? "ready"
+          : "invalid_compose_config";
+
+  return {
+    status: runtimeStatus,
+    composeFilePresent,
+    dockerCliAvailable,
+    dockerComposeAvailable,
+    composeConfigValid,
+    commands: LOCAL_DB_COMMANDS,
+  };
+}
+
+function localRuntimeActionItems(runtime?: LocalRuntimePreflight): string[] {
+  if (!runtime || runtime.status === "ready") {
+    return [];
+  }
+  if (runtime.status === "missing_compose_file") {
+    return ["Restore docker-compose.local.yml before using the project local Postgres service."];
+  }
+  if (runtime.status === "missing_docker") {
+    return ["Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up."];
+  }
+  if (runtime.status === "missing_compose") {
+    return ["Install the Docker Compose plugin before running npm run db:local:config."];
+  }
+  return ["Fix docker-compose.local.yml until npm run db:local:config succeeds."];
+}
+
+function preflightYesNo(value: boolean | null): string {
+  if (value === null) {
+    return "skipped";
+  }
+  return value ? "yes" : "no";
+}
+
+function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunResult, localRuntime?: LocalRuntimePreflight): DatabasePreflight {
   const migrationsPending = status.migrations.filter((migration) => !migration.applied).length;
   const flag = dbTargetFlag(status.target);
   const preflightStatus: DatabasePreflightStatus = !status.configured
@@ -606,7 +691,7 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
         ? "migrations_pending"
         : "ready";
   const targetLabel = status.target === "local" ? "local research warehouse" : "remote authority warehouse";
-  const actionItems = !status.configured
+  const databaseActionItems = !status.configured
     ? [
         `Set ${status.envVar} in .env.local for the ${targetLabel}.`,
         `Run npm run cli -- db status${flag} after configuring ${status.envVar}.`,
@@ -628,9 +713,13 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
     connected: status.connected,
     migrationsPending,
     migrationsPlanned: dryRun.migrations.length,
-    actionItems,
+    localRuntime,
+    actionItems: [
+      ...databaseActionItems,
+      ...localRuntimeActionItems(localRuntime),
+    ],
     commands: [
-      ...(status.target === "local" ? ["npm run db:local:up"] : []),
+      ...(status.target === "local" ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up] : []),
       `npm run cli -- db status${flag}`,
       `npm run cli -- db migrate --dry-run${flag}`,
       `npm run cli -- db migrate${flag}`,
@@ -648,6 +737,19 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
 }
 
 function databasePreflightMarkdown(preflight: DatabasePreflight): string {
+  const localRuntimeLines = preflight.localRuntime
+    ? [
+        "",
+        "## Local Runtime",
+        "",
+        `- status: ${preflight.localRuntime.status}`,
+        `- compose file: ${preflight.localRuntime.composeFilePresent ? "present" : "missing"}`,
+        `- docker CLI: ${preflight.localRuntime.dockerCliAvailable ? "available" : "missing"}`,
+        `- docker compose: ${preflight.localRuntime.dockerComposeAvailable ? "available" : "missing"}`,
+        `- compose config valid: ${preflightYesNo(preflight.localRuntime.composeConfigValid)}`,
+        `- config command: ${preflight.localRuntime.commands.config}`,
+      ]
+    : [];
   return [
     "# Database Preflight",
     "",
@@ -658,6 +760,7 @@ function databasePreflightMarkdown(preflight: DatabasePreflight): string {
     `- connected: ${preflight.connected ? "yes" : "no"}`,
     `- migrations pending: ${preflight.migrationsPending}`,
     `- migrations in local plan: ${preflight.migrationsPlanned}`,
+    ...localRuntimeLines,
     "",
     "## Action Items",
     ...(preflight.actionItems.length ? preflight.actionItems.map((item) => `- ${item}`) : ["- none"]),
@@ -1133,7 +1236,8 @@ async function run(): Promise<void> {
   if (group === "db" && action === "preflight") {
     const status = await getDatabaseStatus(databaseTarget);
     const dryRun = buildMigrationDryRun(databaseTarget);
-    const preflight = buildDatabasePreflight(status, dryRun);
+    const localRuntime = databaseTarget === "local" ? detectLocalRuntimePreflight() : undefined;
+    const preflight = buildDatabasePreflight(status, dryRun, localRuntime);
     print(format === "json" ? toJson(preflight) : databasePreflightMarkdown(preflight));
     return;
   }

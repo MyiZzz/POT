@@ -113,7 +113,11 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- target: local");
     expect(result.stdout).toContain("- env var: POT_LOCAL_DATABASE_URL");
     expect(result.stdout).toContain("- status: not_configured");
+    expect(result.stdout).toContain("## Local Runtime");
+    expect(result.stdout).toContain("- compose file: present");
+    expect(result.stdout).toContain("- config command: npm run db:local:config");
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("npm run db:local:config");
     expect(result.stdout).toContain("npm run db:local:up");
     expect(result.stdout).toContain("npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
@@ -131,6 +135,19 @@ describe("CLI Phase 1 audit output", () => {
       configured: boolean;
       connected: boolean;
       migrationsPlanned: number;
+      localRuntime?: {
+        status: string;
+        composeFilePresent: boolean;
+        dockerCliAvailable: boolean;
+        dockerComposeAvailable: boolean;
+        composeConfigValid: boolean | null;
+        commands: {
+          config: string;
+          up: string;
+          ps: string;
+          down: string;
+        };
+      };
       actionItems: string[];
       commands: string[];
     };
@@ -146,6 +163,20 @@ describe("CLI Phase 1 audit output", () => {
       migrationsPlanned: 2,
     });
     expect(report.actionItems.join(" ")).toContain("POT_LOCAL_DATABASE_URL");
+    expect(report.localRuntime).toMatchObject({
+      composeFilePresent: true,
+      commands: {
+        config: "npm run db:local:config",
+        up: "npm run db:local:up",
+        ps: "npm run db:local:ps",
+        down: "npm run db:local:down",
+      },
+    });
+    expect(typeof report.localRuntime?.dockerCliAvailable).toBe("boolean");
+    expect(typeof report.localRuntime?.dockerComposeAvailable).toBe("boolean");
+    expect(["ready", "missing_compose_file", "missing_docker", "missing_compose", "invalid_compose_config"]).toContain(report.localRuntime?.status);
+    expect([true, false, null]).toContain(report.localRuntime?.composeConfigValid ?? null);
+    expect(report.commands).toContain("npm run db:local:config");
     expect(report.commands).toContain("npm run db:local:up");
     expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local");
     expect(result.stdout).not.toContain("postgres://");
