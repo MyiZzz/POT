@@ -2,13 +2,14 @@ import Link from "next/link";
 import { AppChrome } from "@/components/AppChrome";
 import { BacktestSummary } from "@/components/BacktestSummary";
 import { PriceChart } from "@/components/PriceChart";
-import { getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, uiText } from "@/lib/i18n";
-import { percent } from "@/lib/market/currencyUnits";
+import { ex, percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { parseQuantSignalLabel, type QuantSignalLabel } from "@/lib/quant/signals";
 import { parseQuantSignalFamily, type QuantSignalFilterState } from "@/lib/quant/view";
-import { loadMarketState } from "@/lib/storage";
+import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import { runBacktest } from "@/lib/simulation/backtest";
+import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -17,6 +18,12 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 function numberParam(value: string | string[] | undefined, fallback: number): number {
   const parsed = Number(firstParam(value) ?? fallback);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function boundedNumberParam(value: string | string[] | undefined, fallback: number, min: number, max: number, integer = false): number {
+  const parsed = numberParam(value, fallback);
+  const bounded = Math.min(max, Math.max(min, parsed));
+  return integer ? Math.trunc(bounded) : bounded;
 }
 
 function withBacktestParam(path: string, locale: "en" | "zh-Hant", key: string, value: string): string {
@@ -40,6 +47,18 @@ function quantReplayContext(filters: Pick<QuantSignalFilterState, "category" | "
   return parts.length ? `, ${parts.join(" / ")}` : "";
 }
 
+function shortRunId(runId: string): string {
+  return runId.length > 42 ? `${runId.slice(0, 39)}...` : runId;
+}
+
+function maybePercent(value: number | null): string {
+  return value === null ? "n/a" : percent(value);
+}
+
+function maybeEx(value: number | null): string {
+  return value === null ? "n/a" : ex(value);
+}
+
 export default async function BacktestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
@@ -47,15 +66,18 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const category = firstParam(params.category);
   const family = parseQuantSignalFamily(firstParam(params.family));
   const label = parseQuantSignalLabel(firstParam(params.label));
-  const horizonHours = numberParam(params.horizonHours, 1);
-  const quantTop = numberParam(params.top, 80);
-  const { backtest } = await getDashboardData();
+  const horizonHours = boundedNumberParam(params.horizonHours, 1, 1, 24, true);
+  const quantTop = boundedNumberParam(params.top, 8, 1, 80, true);
+  const maxWindows = boundedNumberParam(params.maxWindows, 2, 1, 12, true);
   const marketState = await loadMarketState(true);
+  const backtest = (await loadLatestBacktest()) ?? null;
+  const replay = backtest ?? runBacktest({ league: marketState.league });
+  const backtestHistory = await buildBacktestRunHistoryReport("remote", 8);
   const quantBacktest = runQuantSignalBacktest({
     state: marketState,
     top: quantTop,
     horizonHours,
-    maxWindows: 12,
+    maxWindows,
     category,
     family,
     label,
@@ -66,7 +88,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const recentTrades = quantBacktest.trades.slice(-12).reverse();
 
   return (
-    <AppChrome locale={locale} active="backtest" league={backtest.league} updatedAt={quantBacktest.generatedAt}>
+    <AppChrome locale={locale} active="backtest" league={replay.league} updatedAt={quantBacktest.generatedAt}>
       <header className="workspaceHeader">
         <div>
           <p className="eyebrow">{t.simulation}</p>
@@ -78,12 +100,52 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
         <div className="panelHeader">
           <div>
             <p className="eyebrow">{t.equityCurve}</p>
-            <h2>{backtest.from} {t.to} {backtest.to}</h2>
+            <h2>{replay.from} {t.to} {replay.to}</h2>
           </div>
         </div>
-        <PriceChart data={backtest.equityCurve} />
+        <PriceChart data={replay.equityCurve} />
       </section>
-      <BacktestSummary result={backtest} locale={locale} />
+      <BacktestSummary result={replay} locale={locale} />
+
+      <section className="panel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Warehouse evidence</p>
+            <h2>{backtestHistory.skipped ? "Persisted runs unavailable" : "Persisted backtest runs"}</h2>
+            <p className="panelSubtle">{backtestHistory.reason ?? `${backtestHistory.runs.length} runs from ${backtestHistory.target}`}</p>
+          </div>
+          <Link className="textLink" href="/api/backtest/history?format=markdown&limit=8">Markdown</Link>
+        </div>
+        <div className="kpiGrid">
+          <div><small>target</small><strong>{backtestHistory.target}</strong></div>
+          <div><small>configured</small><strong>{backtestHistory.configured ? "yes" : "no"}</strong></div>
+          <div><small>runs</small><strong>{backtestHistory.runs.length}</strong></div>
+          <div><small>limit</small><strong>{backtestHistory.limit}</strong></div>
+        </div>
+        <div className="tableWrap compactTable">
+          <table>
+            <thead>
+              <tr><th>Run</th><th>Type</th><th>Window</th><th>Trades</th><th>Capital</th><th>Net ROI</th><th>Win</th><th>Drawdown</th></tr>
+            </thead>
+            <tbody>
+              {backtestHistory.runs.length === 0 ? (
+                <tr><td colSpan={8}>No persisted warehouse backtest runs available.</td></tr>
+              ) : backtestHistory.runs.map((run) => (
+                <tr key={run.runId}>
+                  <td title={run.runId}>{shortRunId(run.runId)}</td>
+                  <td>{run.runType}</td>
+                  <td>{run.from ?? "n/a"}{" -> "}{run.to ?? "n/a"}</td>
+                  <td>{run.tradeCount}</td>
+                  <td>{maybeEx(run.capitalEx)}</td>
+                  <td>{maybePercent(run.totalNetRoi)}</td>
+                  <td>{maybePercent(run.winRate)}</td>
+                  <td>{maybePercent(run.maxDrawdown)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="panel">
         <div className="panelHeader">

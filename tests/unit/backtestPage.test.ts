@@ -1,0 +1,81 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { buildBacktestRunHistoryReportMock } = vi.hoisted(() => ({
+  buildBacktestRunHistoryReportMock: vi.fn(),
+}));
+
+vi.mock("@/lib/storage", async () => {
+  const { fixtureMarketState } = await import("@/lib/fixtures/demoMarket");
+  const { runBacktest } = await import("@/lib/simulation/backtest");
+  return {
+    loadLatestBacktest: vi.fn(async () => runBacktest({ capitalEx: 1000 })),
+    loadMarketState: vi.fn(async () => fixtureMarketState),
+  };
+});
+
+vi.mock("@/lib/reports/backtestHistory", () => ({
+  buildBacktestRunHistoryReport: buildBacktestRunHistoryReportMock,
+}));
+
+import BacktestPage from "@/app/backtest/page";
+
+describe("backtest page", () => {
+  beforeEach(() => {
+    buildBacktestRunHistoryReportMock.mockReset();
+  });
+
+  it("renders persisted warehouse backtest run evidence", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: true,
+      skipped: false,
+      limit: 8,
+      runs: [{
+        runId: "backtest:Runes of Aldur:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:abcdef",
+        runType: "backtest",
+        generatedAt: "2026-06-07T00:00:00.000Z",
+        league: "Runes of Aldur",
+        realm: "poe2",
+        from: "2026-06-01T00:00:00.000Z",
+        to: "2026-06-07T00:00:00.000Z",
+        capitalEx: 500,
+        totalNetRoi: 0.12,
+        winRate: 0.67,
+        maxDrawdown: 0.04,
+        tradeCount: 3,
+        parameters: null,
+      }],
+    });
+
+    const element = await BacktestPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+
+    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("remote", 8);
+    expect(html).toContain("Persisted backtest runs");
+    expect(html).toContain("Warehouse evidence");
+    expect(html).toContain("backtest");
+    expect(html).toContain("2026-06-01T00:00:00.000Z");
+    expect(html).toContain("500");
+  }, 30_000);
+
+  it("renders the warehouse unavailable state without database credentials", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: false,
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 8,
+      runs: [],
+    });
+
+    const element = await BacktestPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Persisted runs unavailable");
+    expect(html).toContain("DATABASE_URL is not configured.");
+    expect(html).toContain("No persisted warehouse backtest runs available.");
+  }, 30_000);
+});
