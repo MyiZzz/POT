@@ -55,7 +55,7 @@ export type ProductionSmokeEndpoint = {
 
 type EndpointProbe = Pick<ProductionSmokeEndpoint, "id" | "method" | "path" | "expectedStatus"> & {
   expectedContentType?: string;
-  bodyIncludes?: string;
+  bodyIncludes?: string | readonly string[];
 };
 
 export type ProductionIngestionEvidence = {
@@ -154,7 +154,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "POT",
+    bodyIncludes: ["POT", "Ingestion operations", "Top manual strategy candidates"],
   },
   {
     id: "dashboard_page",
@@ -162,7 +162,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/dashboard",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "Ingestion operations",
+    bodyIncludes: ["Ingestion operations", "Long-term quant", "Top manual strategy candidates"],
   },
   {
     id: "scanner_page",
@@ -170,7 +170,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/scanner",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "current candidates",
+    bodyIncludes: ["current candidates", "best net ROI", "retained graph edges"],
   },
   {
     id: "market_page",
@@ -178,7 +178,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/market",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "Market browser",
+    bodyIncludes: ["Market browser", "tracked assets", "price unit"],
   },
   {
     id: "quant_page",
@@ -186,7 +186,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/quant",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "Signal replay",
+    bodyIncludes: ["Quant signals", "Signal replay", "Explainable signals"],
   },
   {
     id: "backtest_page",
@@ -194,7 +194,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/backtest",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "Warehouse evidence",
+    bodyIncludes: ["Warehouse evidence", "Quant signal replay", "Recent evaluated trades"],
   },
   {
     id: "sources_page",
@@ -202,7 +202,7 @@ const ENDPOINTS: EndpointProbe[] = [
     path: "/sources",
     expectedStatus: 200,
     expectedContentType: "text/html",
-    bodyIncludes: "Sources and ingestion",
+    bodyIncludes: ["Sources and ingestion", "Local cache audit", "Raw samples"],
   },
   { id: "sources", method: "GET", path: "/api/sources", expectedStatus: 200 },
   {
@@ -348,6 +348,14 @@ function bodyPreview(text: string): string | undefined {
   return text ? text.slice(0, BODY_PREVIEW_LIMIT) : undefined;
 }
 
+function bodyMarkers(endpoint: EndpointProbe): readonly string[] {
+  const markers = endpoint.bodyIncludes;
+  if (!markers) {
+    return [];
+  }
+  return typeof markers === "string" ? [markers] : markers;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -455,7 +463,7 @@ async function probeEndpoint(
     const status = response.status;
     const contentType = response.headers.get("content-type") ?? undefined;
     const contentTypeOk = endpoint.expectedContentType ? contentType?.includes(endpoint.expectedContentType) === true : true;
-    const bodyOk = endpoint.bodyIncludes ? body.includes(endpoint.bodyIncludes) : true;
+    const bodyOk = bodyMarkers(endpoint).every((marker) => body.includes(marker));
     const ok = status === endpoint.expectedStatus && contentTypeOk && bodyOk;
     return {
       id: endpoint.id,
@@ -611,7 +619,7 @@ async function probeMarketAssetEndpoints(
       path: `/market/${encodedAssetKey}`,
       expectedStatus: 200,
       expectedContentType: "text/html",
-      bodyIncludes: "Hourly price",
+      bodyIncludes: ["Hourly price", "Daily OHLC", "Source comparison", "Raw source refs"],
     },
     {
       id: "market_asset",

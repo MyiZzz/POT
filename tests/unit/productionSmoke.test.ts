@@ -32,28 +32,28 @@ function pageSmokeResponse(url: URL, method: string): Response | null {
     return null;
   }
   if (url.pathname === "/") {
-    return htmlResponse("<html>POT</html>");
+    return htmlResponse("<html>POT Ingestion operations Top manual strategy candidates</html>");
   }
   if (url.pathname === "/dashboard") {
-    return htmlResponse("<html>Ingestion operations</html>");
+    return htmlResponse("<html>Ingestion operations Long-term quant Top manual strategy candidates</html>");
   }
   if (url.pathname === "/scanner") {
-    return htmlResponse("<html>current candidates</html>");
+    return htmlResponse("<html>current candidates best net ROI retained graph edges</html>");
   }
   if (url.pathname === "/market") {
-    return htmlResponse("<html>Market browser</html>");
+    return htmlResponse("<html>Market browser tracked assets price unit</html>");
   }
   if (decodeURIComponent(url.pathname) === "/market/poe2scout:divine") {
-    return htmlResponse("<html>Hourly price</html>");
+    return htmlResponse("<html>Hourly price Daily OHLC Source comparison Raw source refs</html>");
   }
   if (url.pathname === "/quant") {
-    return htmlResponse("<html>Signal replay</html>");
+    return htmlResponse("<html>Quant signals Signal replay Explainable signals</html>");
   }
   if (url.pathname === "/backtest") {
-    return htmlResponse("<html>Warehouse evidence</html>");
+    return htmlResponse("<html>Warehouse evidence Quant signal replay Recent evaluated trades</html>");
   }
   if (url.pathname === "/sources") {
-    return htmlResponse("<html>Sources and ingestion</html>");
+    return htmlResponse("<html>Sources and ingestion Local cache audit Raw samples</html>");
   }
   return null;
 }
@@ -726,6 +726,33 @@ describe("production deployment smoke", () => {
       ok: false,
       contentType: "text/html; charset=utf-8",
       bodyPreview: "<html>blank shell</html>",
+    });
+  });
+
+  it("fails page route smoke when any required page section marker is missing", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/quant" && method === "GET") {
+        return htmlResponse("<html>Quant signals Signal replay</html>");
+      }
+      return completeSmokeResponse(url, method);
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      retryCount: 0,
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpointOk).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_page")).toMatchObject({
+      path: "/quant",
+      status: 200,
+      ok: false,
+      contentType: "text/html; charset=utf-8",
+      bodyPreview: "<html>Quant signals Signal replay</html>",
     });
   });
 
