@@ -8,6 +8,13 @@ import {
 export type ProductionSmokeEndpoint = {
   id:
     | "home"
+    | "dashboard_page"
+    | "scanner_page"
+    | "market_page"
+    | "market_asset_page"
+    | "quant_page"
+    | "backtest_page"
+    | "sources_page"
     | "sources"
     | "sources_markdown"
     | "sources_csv"
@@ -142,6 +149,12 @@ const CACHE_REFRESH_PATH = "/api/cron/refresh?force=1&persist=disabled" as const
 
 const ENDPOINTS: EndpointProbe[] = [
   { id: "home", method: "GET", path: "/", expectedStatus: 200 },
+  { id: "dashboard_page", method: "GET", path: "/dashboard", expectedStatus: 200 },
+  { id: "scanner_page", method: "GET", path: "/scanner", expectedStatus: 200 },
+  { id: "market_page", method: "GET", path: "/market", expectedStatus: 200 },
+  { id: "quant_page", method: "GET", path: "/quant", expectedStatus: 200 },
+  { id: "backtest_page", method: "GET", path: "/backtest", expectedStatus: 200 },
+  { id: "sources_page", method: "GET", path: "/sources", expectedStatus: 200 },
   { id: "sources", method: "GET", path: "/api/sources", expectedStatus: 200 },
   {
     id: "sources_markdown",
@@ -478,6 +491,19 @@ function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown"
   };
 }
 
+function missingMarketAssetPageEndpoint(path: string): InternalEndpoint {
+  return {
+    id: "market_asset_page",
+    method: "GET",
+    path,
+    expectedStatus: 200,
+    status: null,
+    ok: false,
+    durationMs: 0,
+    errorMessage: "No assetKey was available in /api/market response.",
+  };
+}
+
 function missingMarketAssetHistoryEndpoint(
   id: "market_asset_history" | "market_asset_history_markdown" | "market_asset_history_csv",
   path: string,
@@ -519,6 +545,7 @@ async function probeMarketAssetEndpoints(
   const assetKey = marketEndpoint?.body ? firstMarketAssetKey(parseJson(marketEndpoint.body)) : null;
   if (!assetKey) {
     return [
+      missingMarketAssetPageEndpoint("/market/{assetKey}"),
       missingMarketAssetEndpoint("market_asset", "/api/market/{assetKey}"),
       missingMarketAssetEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown"),
       missingMarketAssetHistoryEndpoint("market_asset_history", "/api/market/{assetKey}/history"),
@@ -529,6 +556,12 @@ async function probeMarketAssetEndpoints(
 
   const encodedAssetKey = encodeURIComponent(assetKey);
   const probes: EndpointProbe[] = [
+    {
+      id: "market_asset_page",
+      method: "GET",
+      path: `/market/${encodedAssetKey}`,
+      expectedStatus: 200,
+    },
     {
       id: "market_asset",
       method: "GET",

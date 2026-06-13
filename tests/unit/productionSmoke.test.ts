@@ -20,6 +20,44 @@ function textResponse(value: string, status = 200): Response {
   });
 }
 
+function htmlResponse(value: string, status = 200): Response {
+  return new Response(value, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+function pageSmokeResponse(url: URL, method: string): Response | null {
+  if (method !== "GET") {
+    return null;
+  }
+  if (url.pathname === "/") {
+    return htmlResponse("<html>POT</html>");
+  }
+  if (url.pathname === "/dashboard") {
+    return htmlResponse("<html>Ingestion operations</html>");
+  }
+  if (url.pathname === "/scanner") {
+    return htmlResponse("<html>current candidates</html>");
+  }
+  if (url.pathname === "/market") {
+    return htmlResponse("<html>Market browser</html>");
+  }
+  if (decodeURIComponent(url.pathname) === "/market/poe2scout:divine") {
+    return htmlResponse("<html>Hourly price</html>");
+  }
+  if (url.pathname === "/quant") {
+    return htmlResponse("<html>Signal replay</html>");
+  }
+  if (url.pathname === "/backtest") {
+    return htmlResponse("<html>Warehouse evidence</html>");
+  }
+  if (url.pathname === "/sources") {
+    return htmlResponse("<html>Sources and ingestion</html>");
+  }
+  return null;
+}
+
 function sourceSmokeResponse(url: URL, method: string): Response | null {
   if (url.pathname !== "/api/sources" || method !== "GET") {
     return null;
@@ -216,6 +254,10 @@ function strategySmokeResponse(url: URL, method: string): Response | null {
 }
 
 function completeSmokeResponse(url: URL, method: string): Response {
+  const pageResponse = pageSmokeResponse(url, method);
+  if (pageResponse) {
+    return pageResponse;
+  }
   const sourceResponse = sourceSmokeResponse(url, method);
   if (sourceResponse) {
     return sourceResponse;
@@ -239,9 +281,6 @@ function completeSmokeResponse(url: URL, method: string): Response {
   const strategyResponse = strategySmokeResponse(url, method);
   if (strategyResponse) {
     return strategyResponse;
-  }
-  if (url.pathname === "/" && method === "GET") {
-    return textResponse("<html>POT</html>");
   }
   if (url.pathname === "/api/ingestion" && method === "GET") {
     if (url.searchParams.get("format") === "markdown") {
@@ -330,6 +369,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
@@ -448,6 +491,36 @@ describe("production deployment smoke", () => {
         "Run npm run cli -- db status --local after configuring the database URL.",
       ],
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "dashboard_page")).toMatchObject({
+      path: "/dashboard",
+      status: 200,
+      ok: true,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "scanner_page")).toMatchObject({
+      path: "/scanner",
+      status: 200,
+      ok: true,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_page")).toMatchObject({
+      path: "/market",
+      status: 200,
+      ok: true,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_page")).toMatchObject({
+      path: "/quant",
+      status: 200,
+      ok: true,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_page")).toMatchObject({
+      path: "/backtest",
+      status: 200,
+      ok: true,
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "sources_page")).toMatchObject({
+      path: "/sources",
+      status: 200,
+      ok: true,
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
       path: "/api/ingestion?format=markdown",
       status: 200,
@@ -483,6 +556,11 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: true,
       contentType: "text/csv; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_page")).toMatchObject({
+      path: "/market/poe2scout%3Adivine",
+      status: 200,
+      ok: true,
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
       path: "/api/market/poe2scout%3Adivine",
@@ -963,6 +1041,11 @@ describe("production deployment smoke", () => {
     });
 
     expect(report.ok).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_page")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
       status: null,
       ok: false,
