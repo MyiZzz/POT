@@ -11,6 +11,9 @@ import {
 export const DEFAULT_QUANT_VIEW_TOP = 120;
 export const MAX_QUANT_VIEW_TOP = 300;
 export const MAX_QUANT_VIEW_SOURCE_SIGNALS = 840;
+export const DEFAULT_QUANT_PAGE_BACKTEST_TOP = 20;
+export const DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS = 4;
+export const DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS = 1;
 
 export type QuantReportFormat = "json" | "csv" | "markdown";
 

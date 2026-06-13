@@ -5,6 +5,9 @@ import { PriceChart } from "@/components/PriceChart";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport, QUANT_SIGNAL_FAMILIES, QUANT_SIGNAL_LABELS } from "@/lib/quant/signals";
 import {
+  DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS,
+  DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS,
+  DEFAULT_QUANT_PAGE_BACKTEST_TOP,
   filterQuantSignalReport,
   MAX_QUANT_VIEW_SOURCE_SIGNALS,
   parseQuantSignalFilters,
@@ -92,9 +95,9 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
   const categoryOptionReport = filterQuantSignalReport(sourceReport, { ...optionFilterTop, category: undefined });
   const backtest = runQuantSignalBacktest({
     state,
-    top: 80,
-    horizonHours: 1,
-    maxWindows: 12,
+    top: DEFAULT_QUANT_PAGE_BACKTEST_TOP,
+    horizonHours: DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS,
+    maxWindows: DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS,
     category: filters.category,
     family: filters.family,
     label: filters.label,
@@ -149,8 +152,27 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
           </div>
           <div className="panelActions">
             <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant", { format: "csv" })}>Signals CSV</Link>
-            <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant/backtest", { format: "csv" })}>Backtest CSV</Link>
-            <Link className="textLink" href={quantStateHref(locale, filters, "/backtest")}>Open backtest</Link>
+            <Link
+              className="textLink"
+              href={quantStateHref(locale, filters, "/api/quant/backtest", {
+                format: "csv",
+                top: String(DEFAULT_QUANT_PAGE_BACKTEST_TOP),
+                horizonHours: String(DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS),
+                maxWindows: String(DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS),
+              })}
+            >
+              Backtest CSV
+            </Link>
+            <Link
+              className="textLink"
+              href={quantStateHref(locale, filters, "/backtest", {
+                top: String(DEFAULT_QUANT_PAGE_BACKTEST_TOP),
+                horizonHours: String(DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS),
+                maxWindows: String(DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS),
+              })}
+            >
+              Open backtest
+            </Link>
             {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
           </div>
         </div>
