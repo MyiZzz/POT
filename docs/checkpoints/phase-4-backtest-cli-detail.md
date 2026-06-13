@@ -146,7 +146,7 @@ Continue local Phase 4 by adding persisted run detail presentation on `/backtest
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`12ffa56f4bc002389c8dc01783589e3e076ac8db`
 
 ## Git Tag
 
