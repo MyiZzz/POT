@@ -17,6 +17,8 @@ export type QuantSignalLabel =
   | "Avoid / Distribution Risk"
   | "Experimental";
 
+type SeasonPhase = "early" | "mid" | "late";
+
 export type QuantSignal = {
   id: string;
   assetKey: string;
@@ -152,6 +154,32 @@ function sourcePricesForAsset(asset: MarketAssetSummary, sourcePriceIndex: Map<s
   return sourcePriceIndex.get(sourceComparisonKey(asset.assetName, asset.category)) ?? [asset.priceEx];
 }
 
+function observedMarketAgeHours(state: MarketState): number {
+  const latest = Date.parse(state.refreshedAt);
+  if (!Number.isFinite(latest)) {
+    return 0;
+  }
+  const observedTimes = state.snapshots.flatMap((snapshot) => [
+    snapshot.capturedAt,
+    ...(snapshot.history ?? []).map((point) => point.time),
+  ]);
+  const earliest = observedTimes
+    .map((time) => Date.parse(time))
+    .filter((time) => Number.isFinite(time))
+    .reduce((min, time) => Math.min(min, time), latest);
+  return Math.max(0, (latest - earliest) / (60 * 60 * 1000));
+}
+
+function seasonPhaseFromAge(ageHours: number): SeasonPhase {
+  if (ageHours < 72) {
+    return "early";
+  }
+  if (ageHours < 24 * 21) {
+    return "mid";
+  }
+  return "late";
+}
+
 function seasonDemandDriver(asset: MarketAssetSummary): string | null {
   const text = normalizedText(asset.category, asset.assetId, asset.assetName);
   if (/\b(omen|omens|ritual)\b/.test(text)) {
@@ -179,6 +207,45 @@ function seasonDemandDriver(asset: MarketAssetSummary): string | null {
     return "high_end_unique";
   }
   return null;
+}
+
+function seasonPhaseBias(demandDriver: string | null, seasonPhase: SeasonPhase): number {
+  if (!demandDriver) {
+    return 0;
+  }
+  const biases: Record<SeasonPhase, Record<string, number>> = {
+    early: {
+      base_currency: 0.1,
+      gem_demand: 0.08,
+      rune: 0.06,
+      essence_or_perfect_currency: 0.04,
+      omen_ritual: 0.03,
+      fragment_or_breach: 0.02,
+      catalyst_or_delirium: 0.01,
+      high_end_unique: -0.02,
+    },
+    mid: {
+      essence_or_perfect_currency: 0.1,
+      rune: 0.08,
+      catalyst_or_delirium: 0.07,
+      fragment_or_breach: 0.06,
+      omen_ritual: 0.05,
+      gem_demand: 0.04,
+      high_end_unique: 0.03,
+      base_currency: 0.02,
+    },
+    late: {
+      high_end_unique: 0.12,
+      omen_ritual: 0.1,
+      essence_or_perfect_currency: 0.08,
+      catalyst_or_delirium: 0.07,
+      fragment_or_breach: 0.06,
+      rune: 0.03,
+      gem_demand: 0.02,
+      base_currency: -0.02,
+    },
+  };
+  return biases[seasonPhase][demandDriver] ?? 0;
 }
 
 function signalId(asset: MarketAssetSummary, family: QuantSignalFamily): string {
@@ -314,22 +381,47 @@ function volatilitySignal(asset: MarketAssetSummary, generatedAt: string): Quant
   ]);
 }
 
-function seasonPhaseSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
+function seasonPhaseSignal(
+  asset: MarketAssetSummary,
+  state: MarketState,
+  benchmark: MarketAssetSummary | undefined,
+): QuantSignal {
   const category = asset.category.toLowerCase();
   const demandDriver = seasonDemandDriver(asset);
   const isSeasonSensitive = demandDriver !== null;
+  const observedAgeHours = observedMarketAgeHours(state);
+  const seasonPhase = seasonPhaseFromAge(observedAgeHours);
+  const phaseBias = seasonPhaseBias(demandDriver, seasonPhase);
   const series = prices(asset);
   const momentum = pctChange(series[series.length - 1], series[0]);
-  const score = isSeasonSensitive ? 58 + momentum * 90 : 46 + momentum * 40;
-  const label: QuantSignalLabel = isSeasonSensitive && momentum > 0.04 ? "Watch" : momentum < -0.18 ? "Avoid / Distribution Risk" : "Experimental";
-  return baseSignal(asset, "season_phase", label, score, asset.confidence, generatedAt, "season", {
+  const benchmarkSeries = benchmark ? prices(benchmark) : [1, 1];
+  const baseCurrencyMomentum = pctChange(benchmarkSeries[benchmarkSeries.length - 1], benchmarkSeries[0]);
+  const purchasingPowerMomentum = momentum - baseCurrencyMomentum;
+  const score = isSeasonSensitive
+    ? 54 + momentum * 55 + purchasingPowerMomentum * 70 + phaseBias * 100 + asset.confidence * 8
+    : 44 + purchasingPowerMomentum * 35 + asset.confidence * 5;
+  const label: QuantSignalLabel = purchasingPowerMomentum < -0.18
+    ? "Avoid / Distribution Risk"
+    : isSeasonSensitive && purchasingPowerMomentum > 0.16 && phaseBias >= 0.05 && asset.confidence > 0.45
+      ? "Accumulate Candidate"
+      : isSeasonSensitive && purchasingPowerMomentum > 0.03
+        ? "Watch"
+        : "Experimental";
+  return baseSignal(asset, "season_phase", label, score, asset.confidence, state.refreshedAt, "season", {
     category,
     demandDriver: demandDriver ?? "none",
     seasonSensitive: isSeasonSensitive ? 1 : 0,
+    seasonPhase,
+    observedAgeHours: round(observedAgeHours, 2),
+    phaseBias,
     momentum,
+    baseCurrencyBenchmark: benchmark?.assetName ?? "none",
+    baseCurrencyMomentum,
+    purchasingPowerMomentum,
   }, [
-    demandDriver ? `Season demand driver: ${demandDriver.replace(/_/g, " ")}.` : "Category has no strong season-phase rule yet.",
-    "Season-phase logic is conservative until full league history is in Postgres.",
+    demandDriver ? `Season demand driver: ${demandDriver.replace(/_/g, " ")} during observed ${seasonPhase} league context.` : "Category has no strong season-phase rule yet.",
+    `Purchasing-power momentum is ${round(purchasingPowerMomentum * 100, 2)} percentage points versus ${benchmark?.assetName ?? "the base-currency benchmark"}.`,
+    `Observed market history spans ${round(observedAgeHours, 1)} hours; full league phase confidence improves once Postgres history is configured.`,
   ]);
 }
 
@@ -363,7 +455,7 @@ function signalForFamilies(
     volumeExpansionSignal(asset, state.refreshedAt),
     relativeStrengthSignal(asset, benchmark, state.refreshedAt),
     volatilitySignal(asset, state.refreshedAt),
-    seasonPhaseSignal(asset, state.refreshedAt),
+    seasonPhaseSignal(asset, state, benchmark),
     crossSourceSignal(asset, state.refreshedAt, sourcePricesForAsset(asset, sourcePriceIndex)),
   ];
 }

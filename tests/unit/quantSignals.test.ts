@@ -210,8 +210,55 @@ describe("quant signal report", () => {
 
     expect(signal?.metrics.seasonSensitive).toBe(1);
     expect(signal?.metrics.demandDriver).toBe("omen_ritual");
+    expect(signal?.metrics.seasonPhase).toBe("early");
+    expect(signal?.metrics.baseCurrencyBenchmark).toBe("Chaos Orb");
+    expect(typeof signal?.metrics.purchasingPowerMomentum).toBe("number");
     expect(signal?.label).toBe("Watch");
     expect(signal?.reasons.join(" ")).toContain("omen ritual");
+    expect(signal?.reasons.join(" ")).toContain("Purchasing-power momentum");
+  });
+
+  it("promotes late-phase high-end uniques with positive purchasing-power momentum", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyPrices = [800, 840, 880, 940, 1000];
+    const lateUniqueSnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "headhunter-fixture",
+      assetName: "Headhunter Fixture",
+      category: "unique",
+      subcategory: "unique",
+      priceEx: 1000,
+      volume24h: 40_000,
+      supply: 12,
+      demand: 32,
+      confidence: 0.83,
+      sourcePriceFields: {
+        priceEx: 1000,
+        unit: "exalted",
+      },
+      history: historyPrices.map((price, index) => ({
+        time: new Date(Date.parse(capturedAt) - (30 - index * 2) * 24 * 60 * 60 * 1000).toISOString(),
+        priceEx: price,
+        quantity: 10 + index,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, lateUniqueSnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:headhunter-fixture")
+      .find((candidate) => candidate.family === "season_phase");
+
+    expect(signal?.label).toBe("Accumulate Candidate");
+    expect(signal?.metrics.seasonPhase).toBe("late");
+    expect(signal?.metrics.demandDriver).toBe("high_end_unique");
+    expect(signal?.metrics.phaseBias).toBeGreaterThan(0);
+    expect(signal?.metrics.purchasingPowerMomentum).toBeGreaterThan(0.16);
+    expect(signal?.reasons.join(" ")).toContain("late league context");
   });
 
   it("detects volatility breakouts after a prior compression window", () => {
