@@ -15,6 +15,7 @@ npm run build
 
 npm run cli -- db status
 npm run cli -- db status --local
+npm run cli -- db preflight --local
 npm run cli -- db migrate --dry-run --local
 npm run cli -- ingestion status --format markdown
 npm run cli -- sources validate --format csv
@@ -38,6 +39,7 @@ npm run cli -- report --refresh --top 20 --format markdown
 ## CLI
 
 - `db status`: checks whether the selected Postgres target is configured, whether it is reachable, which warehouse migrations are applied, and the row-count overview when tables exist. It defaults to cloud/remote `DATABASE_URL`; add `--local` or `--db-target local` to check `POT_LOCAL_DATABASE_URL`.
+- `db preflight`: prints the safe setup checklist for the selected Postgres target without applying migrations, refreshing market data, writing rows, or calling Vercel. Use `db preflight --local` to turn the current `POT_LOCAL_DATABASE_URL` blocker into the exact local commands to run next.
 - `db migrate`: applies the Postgres-compatible warehouse schema for assets, hourly snapshots, exchange pairs, source health, raw samples, strategy research, quant signals, and backtests. It defaults to cloud/remote `DATABASE_URL`; add `--local` for a local research replica. Add `--dry-run` to print the local migration SQL plan without connecting or writing.
 - `ingestion status`: renders the same public readiness state as `/api/ingestion`, including cache freshness, cron readiness, remote/local warehouse status, sync action items, and source statuses.
 - `sources validate`: checks source health, rate policy, freshness, sample counts, and current errors. Add `--format csv` to export source status rows for spreadsheets or incident review.

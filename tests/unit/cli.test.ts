@@ -47,6 +47,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache]");
     expect(result.stdout).toContain("npm run cli -- deploy env --url https://pot.vercel.app");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
@@ -101,6 +102,53 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- database: DATABASE_URL not set");
     expect(result.stdout).toContain("- pending 0001_postgres_foundation");
     expect(result.stdout).toContain("- pending 0002_strategy_run_membership");
+  }, 30_000);
+
+  it("renders local database preflight without requiring credentials", () => {
+    const result = runCli(["db", "preflight", "--local", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Database Preflight");
+    expect(result.stdout).toContain("- target: local");
+    expect(result.stdout).toContain("- env var: POT_LOCAL_DATABASE_URL");
+    expect(result.stdout).toContain("- status: not_configured");
+    expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("npm run cli -- db migrate --dry-run --local");
+    expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders local database preflight JSON without requiring credentials", () => {
+    const result = runCli(["db", "preflight", "--local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      target: string;
+      envVar: string;
+      status: string;
+      configured: boolean;
+      connected: boolean;
+      migrationsPlanned: number;
+      actionItems: string[];
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report).toMatchObject({
+      target: "local",
+      envVar: "POT_LOCAL_DATABASE_URL",
+      status: "not_configured",
+      configured: false,
+      connected: false,
+      migrationsPlanned: 2,
+    });
+    expect(report.actionItems.join(" ")).toContain("POT_LOCAL_DATABASE_URL");
+    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("renders remote and local warehouse audit action items in one command", () => {

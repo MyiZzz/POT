@@ -574,6 +574,99 @@ function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
   ].join("\n");
 }
 
+type DatabasePreflightStatus = "ready" | "not_configured" | "unreachable" | "migrations_pending";
+
+type DatabasePreflight = {
+  target: DatabaseTarget;
+  envVar: string;
+  status: DatabasePreflightStatus;
+  configured: boolean;
+  connected: boolean;
+  migrationsPending: number;
+  migrationsPlanned: number;
+  actionItems: string[];
+  commands: string[];
+  notes: string[];
+};
+
+function dbTargetFlag(target: DatabaseTarget): string {
+  return target === "local" ? " --local" : "";
+}
+
+function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunResult): DatabasePreflight {
+  const migrationsPending = status.migrations.filter((migration) => !migration.applied).length;
+  const flag = dbTargetFlag(status.target);
+  const preflightStatus: DatabasePreflightStatus = !status.configured
+    ? "not_configured"
+    : !status.connected
+      ? "unreachable"
+      : migrationsPending > 0
+        ? "migrations_pending"
+        : "ready";
+  const targetLabel = status.target === "local" ? "local research warehouse" : "remote authority warehouse";
+  const actionItems = !status.configured
+    ? [
+        `Set ${status.envVar} in .env.local for the ${targetLabel}.`,
+        `Run npm run cli -- db status${flag} after configuring ${status.envVar}.`,
+      ]
+    : !status.connected
+      ? [
+          `Fix ${status.envVar} reachability for the ${targetLabel}.`,
+          `Run npm run cli -- db status${flag} after the database is reachable.`,
+        ]
+      : migrationsPending > 0
+        ? [`Run npm run cli -- db migrate${flag} to apply pending migrations.`]
+        : [`Run npm run cli -- data refresh --persist-postgres${flag} to write the next verified snapshot.`];
+
+  return {
+    target: status.target,
+    envVar: status.envVar,
+    status: preflightStatus,
+    configured: status.configured,
+    connected: status.connected,
+    migrationsPending,
+    migrationsPlanned: dryRun.migrations.length,
+    actionItems,
+    commands: [
+      `npm run cli -- db status${flag}`,
+      `npm run cli -- db migrate --dry-run${flag}`,
+      `npm run cli -- db migrate${flag}`,
+      `npm run cli -- data refresh --persist-postgres${flag}`,
+      `npm run cli -- data audit${flag}`,
+      status.target === "local"
+        ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests"
+        : "npm run cli -- phase verify --refresh-cache --include-unit-tests",
+    ],
+    notes: [
+      "This preflight does not apply migrations, refresh market data, write Postgres rows, or call Vercel.",
+      `${status.envVar} is reported by name only; connection strings are masked by status commands and omitted here.`,
+    ],
+  };
+}
+
+function databasePreflightMarkdown(preflight: DatabasePreflight): string {
+  return [
+    "# Database Preflight",
+    "",
+    `- target: ${preflight.target}`,
+    `- env var: ${preflight.envVar}`,
+    `- status: ${preflight.status}`,
+    `- configured: ${preflight.configured ? "yes" : "no"}`,
+    `- connected: ${preflight.connected ? "yes" : "no"}`,
+    `- migrations pending: ${preflight.migrationsPending}`,
+    `- migrations in local plan: ${preflight.migrationsPlanned}`,
+    "",
+    "## Action Items",
+    ...(preflight.actionItems.length ? preflight.actionItems.map((item) => `- ${item}`) : ["- none"]),
+    "",
+    "## Next Commands",
+    ...preflight.commands.map((command) => `- ${command}`),
+    "",
+    "## Notes",
+    ...preflight.notes.map((note) => `- ${note}`),
+  ].join("\n");
+}
+
 function dataAuditMarkdown(result: DataAuditResult): string {
   const local = result.local;
   const sourceLines = Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
@@ -989,6 +1082,14 @@ async function run(): Promise<void> {
     }
     const result = await applyMigrations(databaseTarget);
     print(format === "json" ? toJson(result) : migrationResultMarkdown(result));
+    return;
+  }
+
+  if (group === "db" && action === "preflight") {
+    const status = await getDatabaseStatus(databaseTarget);
+    const dryRun = buildMigrationDryRun(databaseTarget);
+    const preflight = buildDatabasePreflight(status, dryRun);
+    print(format === "json" ? toJson(preflight) : databasePreflightMarkdown(preflight));
     return;
   }
 
@@ -1521,6 +1622,7 @@ async function run(): Promise<void> {
 Usage:
   npm run cli -- ingestion status [--format markdown|json]
   npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
+  npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
   npm run cli -- sources validate [--format markdown|json|csv]
   npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]
