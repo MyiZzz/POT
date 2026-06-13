@@ -44,6 +44,7 @@ import {
   phase1VerificationMarkdown,
   type Phase1AssetCoverageEvidence,
   type Phase1BackfillPreviewEvidence,
+  type Phase1LocalRuntimeEvidence,
   type Phase1LocalSetupEvidence,
   type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
@@ -577,21 +578,8 @@ function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
 }
 
 type DatabasePreflightStatus = "ready" | "not_configured" | "unreachable" | "migrations_pending";
-type LocalRuntimePreflightStatus = "ready" | "missing_compose_file" | "missing_docker" | "missing_compose" | "invalid_compose_config";
-
-type LocalRuntimePreflight = {
-  status: LocalRuntimePreflightStatus;
-  composeFilePresent: boolean;
-  dockerCliAvailable: boolean;
-  dockerComposeAvailable: boolean;
-  composeConfigValid: boolean | null;
-  commands: {
-    config: string;
-    up: string;
-    ps: string;
-    down: string;
-  };
-};
+type LocalRuntimePreflightStatus = Phase1LocalRuntimeEvidence["status"];
+type LocalRuntimePreflight = Phase1LocalRuntimeEvidence;
 
 type DatabasePreflight = {
   target: DatabaseTarget;
@@ -1591,6 +1579,7 @@ async function run(): Promise<void> {
         marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
         assetCoverage: buildPhaseAssetCoverageEvidence(cachedState),
         localSetup: buildPhaseLocalSetupEvidence(),
+        localRuntime: detectLocalRuntimePreflight(),
         audit,
         cron: buildCronReadiness(remoteDatabase),
         schedulerAudit,

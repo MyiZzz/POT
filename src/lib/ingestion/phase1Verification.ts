@@ -42,6 +42,7 @@ export type Phase1VerificationReport = {
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
   localSetup?: Phase1LocalSetupEvidence;
+  localRuntime?: Phase1LocalRuntimeEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -122,6 +123,22 @@ export type Phase1LocalSetupEvidence = {
   };
 };
 
+export type Phase1LocalRuntimeStatus = "ready" | "missing_compose_file" | "missing_docker" | "missing_compose" | "invalid_compose_config";
+
+export type Phase1LocalRuntimeEvidence = {
+  status: Phase1LocalRuntimeStatus;
+  composeFilePresent: boolean;
+  dockerCliAvailable: boolean;
+  dockerComposeAvailable: boolean;
+  composeConfigValid: boolean | null;
+  commands: {
+    config: string;
+    up: string;
+    ps: string;
+    down: string;
+  };
+};
+
 export type Phase1VerificationInput = {
   scope?: Phase1VerificationScope;
   generatedAt: string;
@@ -134,6 +151,7 @@ export type Phase1VerificationInput = {
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
   localSetup?: Phase1LocalSetupEvidence;
+  localRuntime?: Phase1LocalRuntimeEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -440,6 +458,56 @@ function localPostgresSetupCheck(setup?: Phase1LocalSetupEvidence): Phase1Verifi
         `docs: README ${setup.docs.readme ? "yes" : "no"}, deployment ${setup.docs.deployment ? "yes" : "no"}`,
       ],
       actionItems: missing.length ? missing.map((item) => `Add or repair ${item}.`) : [],
+    }),
+  ];
+}
+
+function localRuntimeActionItem(runtime: Phase1LocalRuntimeEvidence): string | null {
+  if (runtime.status === "ready") {
+    return null;
+  }
+  if (runtime.status === "missing_compose_file") {
+    return "Restore docker-compose.local.yml before using the project local Postgres service.";
+  }
+  if (runtime.status === "missing_docker") {
+    return "Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up.";
+  }
+  if (runtime.status === "missing_compose") {
+    return "Install the Docker Compose plugin before running npm run db:local:config.";
+  }
+  return "Fix docker-compose.local.yml until npm run db:local:config succeeds.";
+}
+
+function yesNoSkipped(value: boolean | null): string {
+  if (value === null) {
+    return "skipped";
+  }
+  return value ? "yes" : "no";
+}
+
+function localRuntimeReadinessCheck(runtime?: Phase1LocalRuntimeEvidence): Phase1VerificationCheck[] {
+  if (!runtime) {
+    return [];
+  }
+  const status: Phase1VerificationStatus = runtime.status === "ready" ? "pass" : "warning";
+  const actionItem = localRuntimeActionItem(runtime);
+
+  return [
+    check(status, {
+      id: "local_runtime_readiness",
+      label: "Local runtime readiness",
+      summary: status === "pass"
+        ? "Local Docker/Compose runtime is ready for the project Postgres service."
+        : "Local Docker/Compose runtime is not ready for the project Postgres service.",
+      evidence: [
+        `runtime status: ${runtime.status}`,
+        `compose file present: ${runtime.composeFilePresent ? "yes" : "no"}`,
+        `docker CLI available: ${runtime.dockerCliAvailable ? "yes" : "no"}`,
+        `docker compose available: ${runtime.dockerComposeAvailable ? "yes" : "no"}`,
+        `compose config valid: ${yesNoSkipped(runtime.composeConfigValid)}`,
+        `commands: config ${runtime.commands.config}, up ${runtime.commands.up}, ps ${runtime.commands.ps}, down ${runtime.commands.down}`,
+      ],
+      actionItems: actionItem ? [actionItem] : [],
     }),
   ];
 }
@@ -834,6 +902,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...assetCoverageCheck(input.assetCoverage),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...localPostgresSetupCheck(input.localSetup),
+    ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
@@ -852,6 +921,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...assetCoverageCheck(input.assetCoverage),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...localPostgresSetupCheck(input.localSetup),
+    ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
@@ -890,6 +960,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     marketScope: input.marketScope,
     assetCoverage: input.assetCoverage,
     localSetup: input.localSetup,
+    localRuntime: input.localRuntime,
     audit: input.audit,
     cacheFreshness,
     cron,

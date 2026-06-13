@@ -6,7 +6,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
-import { buildPhase1VerificationReport, phase1VerificationMarkdown } from "@/lib/ingestion/phase1Verification";
+import { buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
@@ -49,6 +49,28 @@ const localSetup = {
     readme: true,
     deployment: true,
   },
+};
+
+const localRuntimeReady: Phase1LocalRuntimeEvidence = {
+  status: "ready",
+  composeFilePresent: true,
+  dockerCliAvailable: true,
+  dockerComposeAvailable: true,
+  composeConfigValid: true,
+  commands: {
+    config: "npm run db:local:config",
+    up: "npm run db:local:up",
+    ps: "npm run db:local:ps",
+    down: "npm run db:local:down",
+  },
+};
+
+const localRuntimeMissingDocker: Phase1LocalRuntimeEvidence = {
+  ...localRuntimeReady,
+  status: "missing_docker",
+  dockerCliAvailable: false,
+  dockerComposeAvailable: false,
+  composeConfigValid: null,
 };
 
 describe("Phase 1 verification report", () => {
@@ -191,6 +213,48 @@ describe("Phase 1 verification report", () => {
     expect(check?.evidence).toContain("npm scripts: up yes, down yes, ps yes, config yes");
     expect(report.localSetup?.composeLocalhostPort).toBe(true);
     expect(markdown).toContain("## Local Postgres setup");
+  });
+
+  it("records local runtime readiness evidence separately from setup assets", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      scope: "local",
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      localRuntime: localRuntimeMissingDocker,
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "local_runtime_readiness");
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.summary).toContain("runtime is not ready");
+    expect(check?.evidence).toContain("runtime status: missing_docker");
+    expect(check?.evidence).toContain("docker CLI available: no");
+    expect(check?.evidence).toContain("compose config valid: skipped");
+    expect(check?.actionItems).toContain("Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up.");
+    expect(report.localRuntime?.status).toBe("missing_docker");
+    expect(markdown).toContain("## Local runtime readiness");
   });
 
   it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {
