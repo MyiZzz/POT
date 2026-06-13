@@ -628,7 +628,7 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
     migrationsPlanned: dryRun.migrations.length,
     actionItems,
     commands: [
-      ...(status.target === "local" ? ["docker compose -f docker-compose.local.yml up -d pot-postgres"] : []),
+      ...(status.target === "local" ? ["npm run db:local:up"] : []),
       `npm run cli -- db status${flag}`,
       `npm run cli -- db migrate --dry-run${flag}`,
       `npm run cli -- db migrate${flag}`,

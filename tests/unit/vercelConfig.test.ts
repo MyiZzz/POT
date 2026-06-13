@@ -63,13 +63,20 @@ describe("Vercel production cron configuration", () => {
 
   it("documents the local-only Postgres compose path without making it a production dependency", () => {
     const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
+    const packageJson = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+      scripts: Record<string, string>;
+    };
     const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
     const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
     const compose = readFileSync(new URL("../../docker-compose.local.yml", import.meta.url), "utf8");
 
     expect(envExample).toContain("# POT_LOCAL_DATABASE_URL=postgresql://pot:pot_local_dev@127.0.0.1:55432/pot");
-    expect(readme).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
-    expect(deploymentDoc).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
+    expect(packageJson.scripts["db:local:up"]).toBe("docker compose -f docker-compose.local.yml up -d pot-postgres");
+    expect(packageJson.scripts["db:local:down"]).toBe("docker compose -f docker-compose.local.yml down");
+    expect(packageJson.scripts["db:local:ps"]).toBe("docker compose -f docker-compose.local.yml ps");
+    expect(packageJson.scripts["db:local:config"]).toBe("docker compose -f docker-compose.local.yml config");
+    expect(readme).toContain("npm run db:local:up");
+    expect(deploymentDoc).toContain("npm run db:local:up");
     expect(deploymentDoc).toContain("do not reuse the local compose credentials for cloud, Vercel, or Neon");
     expect(compose).toContain("image: postgres:16-alpine");
     expect(compose).toContain("127.0.0.1:55432:5432");

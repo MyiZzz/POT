@@ -106,7 +106,7 @@ Asset metadata coverage is verified separately from row counts: canonical IDs, s
 For a disposable local research replica, start the checked-in local Postgres service and keep it selected with `--local`:
 
 ```bash
-docker compose -f docker-compose.local.yml up -d pot-postgres
+npm run db:local:up
 npm run cli -- db preflight --local
 npm run cli -- db status --local
 npm run cli -- db migrate --dry-run --local
@@ -116,7 +116,7 @@ npm run cli -- data audit --local
 npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown
 ```
 
-The local compose service binds Postgres to `127.0.0.1:55432` and is intended only for local development. Use the commented sample in `.env.example` for `POT_LOCAL_DATABASE_URL`; do not reuse the local compose credentials for cloud, Vercel, or Neon.
+The local compose service binds Postgres to `127.0.0.1:55432` and is intended only for local development. The project scripts wrap the compose file: `npm run db:local:up`, `npm run db:local:ps`, `npm run db:local:config`, and `npm run db:local:down`. Use the commented sample in `.env.example` for `POT_LOCAL_DATABASE_URL`; do not reuse the local compose credentials for cloud, Vercel, or Neon.
 
 Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 

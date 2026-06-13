@@ -16,7 +16,7 @@ npm run build
 npm run cli -- db status
 npm run cli -- db status --local
 npm run cli -- db preflight --local
-docker compose -f docker-compose.local.yml up -d pot-postgres
+npm run db:local:up
 npm run cli -- db migrate --dry-run --local
 npm run cli -- ingestion status --format markdown
 npm run cli -- sources validate --format csv
@@ -84,7 +84,7 @@ npm run cli -- db migrate
 # Local research replica, only used when explicitly selected.
 POT_LOCAL_DATABASE_URL=postgresql://...
 npm run cli -- db preflight --local
-docker compose -f docker-compose.local.yml up -d pot-postgres
+npm run db:local:up
 npm run cli -- db status --local
 npm run cli -- db migrate --dry-run --local
 npm run cli -- db migrate --local
@@ -92,7 +92,7 @@ npm run cli -- data refresh --persist-postgres --local
 npm run cli -- sync pull --from local
 ```
 
-The checked-in `docker-compose.local.yml` provides a disposable local Postgres service on `127.0.0.1:55432` for development. Use the commented `POT_LOCAL_DATABASE_URL` sample in `.env.example` only for the local research replica; it is not a production credential and is never used unless a CLI command is explicitly run with `--local` or `--db-target local`.
+The checked-in `docker-compose.local.yml` provides a disposable local Postgres service on `127.0.0.1:55432` for development. Use `npm run db:local:up`, `npm run db:local:ps`, `npm run db:local:config`, and `npm run db:local:down` to manage it through the project scripts. Use the commented `POT_LOCAL_DATABASE_URL` sample in `.env.example` only for the local research replica; it is not a production credential and is never used unless a CLI command is explicitly run with `--local` or `--db-target local`.
 
 Runtime env:
 
