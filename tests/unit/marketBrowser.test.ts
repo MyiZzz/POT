@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildAssetResearch, dailyOhlcFromHistory } from "@/lib/market/assetResearch";
+import { quantSignalDrilldownGroups } from "@/lib/quant/view";
 import { assetResearchMarkdown } from "@/lib/reports/markdown";
 import {
   filterMarketAssets,
@@ -90,6 +91,25 @@ describe("market browser", () => {
     expect(research!.dailyOhlcHistory.every((point) => point.openEx > 0 && point.closeEx > 0)).toBe(true);
     expect(research!.rawSourceRefs.length).toBeGreaterThan(0);
     expect(research!.rawSourceRefs.every((ref) => ref.sourceId === "poe2scout")).toBe(true);
+  });
+
+  it("builds per-asset quant drilldowns from asset research signals", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
+
+    expect(stormRune).toBeDefined();
+    const research = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
+    const groups = quantSignalDrilldownGroups(research!.quantSignals, 1);
+    const titles = groups.map((group) => group.title);
+
+    expect(titles).toEqual([
+      "Volatility compression",
+      "Season phase",
+      "Cross-source persistence",
+    ]);
+    expect(groups.every((group) => group.rows.length === 1)).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "power")).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "trend")).toBe(true);
   });
 
   it("renders asset research as a portable markdown report", () => {

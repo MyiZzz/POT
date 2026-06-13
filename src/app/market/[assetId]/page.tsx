@@ -6,6 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { StrategyGlyph } from "@/components/StrategyGlyph";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
+import { quantSignalDrilldownGroups } from "@/lib/quant/view";
 import {
   getMarketBrowserData,
   marketPriceQuotes,
@@ -61,6 +62,7 @@ export default async function AssetDetailPage({
     notFound();
   }
   const spread = sourcePriceSpread(detail.sourceComparisons, unit);
+  const drilldownGroups = quantSignalDrilldownGroups(detail.quantSignals, 1);
 
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
@@ -259,6 +261,41 @@ export default async function AssetDetailPage({
           </div>
         </article>
       </section>
+
+      {drilldownGroups.length > 0 ? (
+        <section className="twoColumn">
+          {drilldownGroups.map((group) => {
+            const row = group.rows[0];
+            return (
+              <article className="panel" key={group.family}>
+                <div className="panelHeader">
+                  <div>
+                    <p className="eyebrow">{group.family}</p>
+                    <h2>{group.title}</h2>
+                    <p className="panelSubtle">{row.signal.label} / {score(row.signal.score)} / {percent(row.signal.confidence)}</p>
+                  </div>
+                </div>
+                <div className="tableWrap compactTable">
+                  <table>
+                    <thead>
+                      <tr><th>Metric</th><th>Value</th></tr>
+                    </thead>
+                    <tbody>
+                      {row.metrics.map((metric) => (
+                        <tr key={metric.label}>
+                          <td>{metric.label}</td>
+                          <td>{metric.value}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="muted">{row.signal.reasons.join(" ")}</p>
+              </article>
+            );
+          })}
+        </section>
+      ) : null}
 
       <section className="panel">
         <div className="panelHeader">
