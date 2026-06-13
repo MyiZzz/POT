@@ -8,6 +8,7 @@ import {
   DASHBOARD_SIGNAL_FAMILIES,
   dashboardIngestionErrorSummary,
   dashboardLatestIngestionRuns,
+  dashboardQuantFamilyHref,
   dashboardQuantReplayFamilies,
   dashboardSignalAlerts,
   dashboardSignalLeaders,
@@ -262,6 +263,11 @@ describe("dashboard summaries", () => {
     expect(families.every((row) => Number.isFinite(row.averageReturn))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.falsePositiveRateProxy))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.liquidityImpactProxy))).toBe(true);
+  });
+
+  it("builds dashboard quant family handoff links for signals and replay views", () => {
+    expect(dashboardQuantFamilyHref("/quant", "trend_momentum")).toBe("/quant?family=trend_momentum");
+    expect(dashboardQuantFamilyHref("/backtest", "volume_expansion")).toBe("/backtest?family=volume_expansion&runType=quant-backtest");
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

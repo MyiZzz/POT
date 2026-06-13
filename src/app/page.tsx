@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantFamilyHref, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -184,7 +184,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="tableWrap compactTable">
             <table>
               <thead>
-                <tr><th>Replay family</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Liquidity</th></tr>
+                <tr><th>Replay family</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Liquidity</th><th>Open</th></tr>
               </thead>
               <tbody>
                 {quantReplayFamilies.map((row) => (
@@ -195,6 +195,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     <td>{percent(row.averageReturn)}</td>
                     <td>{percent(row.falsePositiveRateProxy)}</td>
                     <td>{percent(row.liquidityImpactProxy)}</td>
+                    <td>
+                      <Link href={localeHref(dashboardQuantFamilyHref("/quant", row.family), locale)}>signals</Link>
+                      {" / "}
+                      <Link href={localeHref(dashboardQuantFamilyHref("/backtest", row.family), locale)}>replay</Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -121,6 +121,15 @@ export function dashboardQuantReplayFamilies(
   });
 }
 
+export function dashboardQuantFamilyHref(path: "/quant" | "/backtest", family: QuantSignalFamily): string {
+  const params = new URLSearchParams();
+  params.set("family", family);
+  if (path === "/backtest") {
+    params.set("runType", "quant-backtest");
+  }
+  return `${path}?${params.toString()}`;
+}
+
 export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" | "sync">): string {
   if (ingestion.sync) {
     return ingestion.sync.status;
