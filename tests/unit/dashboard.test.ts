@@ -11,6 +11,7 @@ import {
   dashboardLatestIngestionRuns,
   dashboardQuantCategoryHref,
   dashboardQuantFamilyHref,
+  dashboardQuantLabelHref,
   dashboardQuantReplayCategories,
   dashboardQuantReplayFamilies,
   dashboardSignalAlerts,
@@ -296,6 +297,11 @@ describe("dashboard summaries", () => {
   it("builds dashboard quant category handoff links for signals and replay views", () => {
     expect(dashboardQuantCategoryHref("/quant", "runes")).toBe("/quant?category=runes");
     expect(dashboardQuantCategoryHref("/backtest", "uncut gems")).toBe("/backtest?category=uncut+gems&runType=quant-backtest");
+  });
+
+  it("builds dashboard quant label handoff links for signals and replay views", () => {
+    expect(dashboardQuantLabelHref("/quant", "Watch")).toBe("/quant?label=watch");
+    expect(dashboardQuantLabelHref("/backtest", "Accumulate Candidate")).toBe("/backtest?label=accumulate_candidate&runType=quant-backtest");
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

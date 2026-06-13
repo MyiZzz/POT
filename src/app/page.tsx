@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantLabelHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -246,7 +246,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               const { title, Icon } = signalLeaderMeta[group.label];
               return (
                 <div className="moverColumn" key={group.label}>
-                  <h3><Icon aria-hidden /> {title} <small>{group.total}</small></h3>
+                  <h3>
+                    <Icon aria-hidden /> {title}
+                    <small>
+                      {group.total} / <Link href={localeHref(dashboardQuantLabelHref("/quant", group.label), locale)}>signals</Link> / <Link href={localeHref(dashboardQuantLabelHref("/backtest", group.label), locale)}>replay</Link>
+                    </small>
+                  </h3>
                   <ul className="moverList">
                     {group.signals.map((signal) => (
                       <li key={signal.id}>

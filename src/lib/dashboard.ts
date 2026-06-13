@@ -169,6 +169,15 @@ export function dashboardQuantCategoryHref(path: "/quant" | "/backtest", categor
   return `${path}?${params.toString()}`;
 }
 
+export function dashboardQuantLabelHref(path: "/quant" | "/backtest", label: QuantSignalLabel): string {
+  const params = new URLSearchParams();
+  params.set("label", label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
+  if (path === "/backtest") {
+    params.set("runType", "quant-backtest");
+  }
+  return `${path}?${params.toString()}`;
+}
+
 export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" | "sync">): string {
   if (ingestion.sync) {
     return ingestion.sync.status;
