@@ -124,6 +124,12 @@ class WarehouseOverviewClient implements Queryable {
           daily_market_stat_rows: "16",
           raw_sample_rows: "4",
           source_health_rows: "3",
+          strategy_run_rows: "2",
+          strategy_rows: "12",
+          quant_signal_run_rows: "3",
+          quant_signal_rows: "36",
+          backtest_run_rows: "4",
+          backtest_trade_rows: "48",
           latest_snapshot_hour: null,
         }] as T[],
         rowCount: 1,
@@ -346,8 +352,31 @@ class StatefulStrategyScanClient implements Queryable {
   }
 }
 
-function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
+function databaseStatus(
+  overrides: Partial<Omit<DatabaseStatus, "overview">> & {
+    overview?: Partial<NonNullable<DatabaseStatus["overview"]>> | null;
+  },
+): DatabaseStatus {
   const localAudit = auditLocalMarketState(fixtureMarketState);
+  const overview: NonNullable<DatabaseStatus["overview"]> = {
+    tableCount: REQUIRED_TABLES.length,
+    missingTables: [],
+    marketSnapshotRows: fixtureMarketState.snapshots.length,
+    exchangePairRows: fixtureMarketState.exchangeEdges.length,
+    itemHistoryRows: itemHistoryRowsFromState(fixtureMarketState).length,
+    dailyMarketStatRows: dailyMarketStatRowsFromState(fixtureMarketState).length,
+    rawSampleRows: fixtureMarketState.rawSamples.length,
+    sourceHealthRows: fixtureMarketState.sourceHealth.length,
+    strategyRunRows: 0,
+    strategyRows: 0,
+    quantSignalRunRows: 0,
+    quantSignalRows: 0,
+    backtestRunRows: 0,
+    backtestTradeRows: 0,
+    latestSnapshotHour: localAudit.snapshotHours[0],
+    latestSnapshotHash: localAudit.latestSnapshotHash,
+    latestIngestionRun: null,
+  };
   return {
     target: "remote",
     envVar: "DATABASE_URL",
@@ -355,20 +384,8 @@ function databaseStatus(overrides: Partial<DatabaseStatus>): DatabaseStatus {
     maskedUrl: "masked-db-url",
     connected: true,
     migrations: buildMigrationPlan(new Set([MIGRATIONS[0].id])),
-    overview: {
-      tableCount: REQUIRED_TABLES.length,
-      missingTables: [],
-      marketSnapshotRows: fixtureMarketState.snapshots.length,
-      exchangePairRows: fixtureMarketState.exchangeEdges.length,
-      itemHistoryRows: itemHistoryRowsFromState(fixtureMarketState).length,
-      dailyMarketStatRows: dailyMarketStatRowsFromState(fixtureMarketState).length,
-      rawSampleRows: fixtureMarketState.rawSamples.length,
-      sourceHealthRows: fixtureMarketState.sourceHealth.length,
-      latestSnapshotHour: localAudit.snapshotHours[0],
-      latestSnapshotHash: localAudit.latestSnapshotHash,
-      latestIngestionRun: null,
-    },
     ...overrides,
+    overview: overrides.overview === null ? null : { ...overview, ...overrides.overview },
   };
 }
 
@@ -479,6 +496,12 @@ describe("Postgres warehouse foundation", () => {
       dailyMarketStatRows: 16,
       rawSampleRows: 4,
       sourceHealthRows: 3,
+      strategyRunRows: 2,
+      strategyRows: 12,
+      quantSignalRunRows: 3,
+      quantSignalRows: 36,
+      backtestRunRows: 4,
+      backtestTradeRows: 48,
       latestIngestionRun: {
         runId: "manual:poe2scout:Runes of Aldur:poe2:2026-06-12T18:00:00.000Z",
         mode: "manual",

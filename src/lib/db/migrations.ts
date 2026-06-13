@@ -60,6 +60,12 @@ export type DatabaseOverview = {
   dailyMarketStatRows: number | null;
   rawSampleRows: number | null;
   sourceHealthRows: number | null;
+  strategyRunRows: number | null;
+  strategyRows: number | null;
+  quantSignalRunRows: number | null;
+  quantSignalRows: number | null;
+  backtestRunRows: number | null;
+  backtestTradeRows: number | null;
   latestSnapshotHour: string | null;
   latestSnapshotHash: string | null;
   latestIngestionRun: DatabaseIngestionRunOverview | null;
@@ -232,6 +238,12 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
       dailyMarketStatRows: null,
       rawSampleRows: null,
       sourceHealthRows: null,
+      strategyRunRows: null,
+      strategyRows: null,
+      quantSignalRunRows: null,
+      quantSignalRows: null,
+      backtestRunRows: null,
+      backtestTradeRows: null,
       latestSnapshotHour: null,
       latestSnapshotHash: null,
       latestIngestionRun: null,
@@ -245,6 +257,12 @@ export async function readDatabaseOverview(client: Queryable): Promise<DatabaseO
     daily_market_stat_rows: string;
     raw_sample_rows: string;
     source_health_rows: string;
+    strategy_run_rows: string;
+    strategy_rows: string;
+    quant_signal_run_rows: string;
+    quant_signal_rows: string;
+    backtest_run_rows: string;
+    backtest_trade_rows: string;
     latest_snapshot_hour: Date | string | null;
   }>(`
 SELECT
@@ -254,6 +272,12 @@ SELECT
   (SELECT count(*) FROM daily_market_stats) AS daily_market_stat_rows,
   (SELECT count(*) FROM raw_samples) AS raw_sample_rows,
   (SELECT count(*) FROM source_health) AS source_health_rows,
+  (SELECT count(*) FROM strategy_runs) AS strategy_run_rows,
+  (SELECT count(*) FROM strategies) AS strategy_rows,
+  (SELECT count(*) FROM quant_signal_runs) AS quant_signal_run_rows,
+  (SELECT count(*) FROM quant_signals) AS quant_signal_rows,
+  (SELECT count(*) FROM backtest_runs) AS backtest_run_rows,
+  (SELECT count(*) FROM backtest_trades) AS backtest_trade_rows,
   (SELECT max(snapshot_hour) FROM market_snapshots_hourly) AS latest_snapshot_hour
 `);
   const row = counts.rows[0];
@@ -331,6 +355,12 @@ WHERE snapshot_hour = $1
     dailyMarketStatRows: Number(row?.daily_market_stat_rows ?? 0),
     rawSampleRows: Number(row?.raw_sample_rows ?? 0),
     sourceHealthRows: Number(row?.source_health_rows ?? 0),
+    strategyRunRows: Number(row?.strategy_run_rows ?? 0),
+    strategyRows: Number(row?.strategy_rows ?? 0),
+    quantSignalRunRows: Number(row?.quant_signal_run_rows ?? 0),
+    quantSignalRows: Number(row?.quant_signal_rows ?? 0),
+    backtestRunRows: Number(row?.backtest_run_rows ?? 0),
+    backtestTradeRows: Number(row?.backtest_trade_rows ?? 0),
     latestSnapshotHour,
     latestSnapshotHash,
     latestIngestionRun: ingestionRunOverviewFromRow(latestRunResult.rows[0]),

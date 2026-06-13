@@ -457,6 +457,14 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
         latestRun ? `- latest ingestion rows inserted: ${latestRun.rowsInserted}` : null,
         latestRun ? `- latest ingestion rows updated: ${latestRun.rowsUpdated}` : null,
         latestRun ? `- latest ingestion errors: ${latestRun.errorMessages.length ? latestRun.errorMessages.join("; ") : "none"}` : null,
+        "",
+        "## Research Overview",
+        `- strategy runs: ${status.overview.strategyRunRows ?? "unavailable"}`,
+        `- strategies: ${status.overview.strategyRows ?? "unavailable"}`,
+        `- quant signal runs: ${status.overview.quantSignalRunRows ?? "unavailable"}`,
+        `- quant signals: ${status.overview.quantSignalRows ?? "unavailable"}`,
+        `- backtest runs: ${status.overview.backtestRunRows ?? "unavailable"}`,
+        `- backtest trades: ${status.overview.backtestTradeRows ?? "unavailable"}`,
       ]
     : [];
 

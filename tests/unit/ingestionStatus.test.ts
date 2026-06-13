@@ -219,6 +219,12 @@ describe("ingestion status cache freshness", () => {
       dailyMarketStatRows: 40,
       rawSampleRows: 5,
       sourceHealthRows: 3,
+      strategyRunRows: 2,
+      strategyRows: 12,
+      quantSignalRunRows: 3,
+      quantSignalRows: 36,
+      backtestRunRows: 4,
+      backtestTradeRows: 48,
       latestSnapshotHour: "2026-06-11T15:00:00.000Z",
       latestSnapshotHash: "hash",
       latestIngestionRun: {
@@ -241,6 +247,10 @@ describe("ingestion status cache freshness", () => {
     expect(markdown).toContain("## Cron Readiness");
     expect(markdown).toContain("- missing requirements: DATABASE_URL");
     expect(markdown).toContain("## Remote Warehouse");
+    expect(markdown).toContain("- strategy runs: 2");
+    expect(markdown).toContain("- quant signals: 36");
+    expect(markdown).toContain("- backtest runs: 4");
+    expect(markdown).toContain("- backtest trades: 48");
     expect(markdown).toContain("- latest ingestion status: failed");
     expect(markdown).toContain("- latest ingestion errors: market snapshot upsert failed");
     expect(markdown).toContain("## Local Sync");
@@ -262,6 +272,12 @@ describe("ingestion status cache freshness", () => {
       dailyMarketStatRows: 40,
       rawSampleRows: 5,
       sourceHealthRows: 3,
+      strategyRunRows: 2,
+      strategyRows: 12,
+      quantSignalRunRows: 3,
+      quantSignalRows: 36,
+      backtestRunRows: 4,
+      backtestTradeRows: 48,
       latestSnapshotHour: "2026-06-11T15:00:00.000Z",
       latestSnapshotHash: "hash",
       latestIngestionRun: {

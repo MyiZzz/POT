@@ -145,6 +145,12 @@ describe("ingestion API route", () => {
       dailyMarketStatRows: 40,
       rawSampleRows: 5,
       sourceHealthRows: 3,
+      strategyRunRows: 2,
+      strategyRows: 12,
+      quantSignalRunRows: 3,
+      quantSignalRows: 36,
+      backtestRunRows: 4,
+      backtestTradeRows: 48,
       latestSnapshotHour: "2026-06-11T15:00:00.000Z",
       latestSnapshotHash: "hash",
       latestIngestionRun: {
