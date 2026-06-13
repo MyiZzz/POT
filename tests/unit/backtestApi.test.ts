@@ -25,13 +25,16 @@ describe("backtest history API route", () => {
   });
 
   it("returns skipped persisted backtest history JSON when the warehouse is not configured", async () => {
-    const response = await backtestHistoryApiGET(new NextRequest("https://pot.test/api/backtest/history?limit=7"));
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?limit=7&runId=backtest%3Aabc123"),
+    );
     const body = await response.json() as {
       target: string;
       configured: boolean;
       skipped: boolean;
       reason: string;
       limit: number;
+      runId: string;
       runs: unknown[];
     };
 
@@ -42,6 +45,7 @@ describe("backtest history API route", () => {
       skipped: true,
       reason: "DATABASE_URL is not configured.",
       limit: 7,
+      runId: "backtest:abc123",
       runs: [],
     });
     expect(JSON.stringify(body)).not.toContain("postgres://");
@@ -50,7 +54,7 @@ describe("backtest history API route", () => {
 
   it("returns an ops-safe Markdown attachment for persisted backtest history", async () => {
     const response = await backtestHistoryApiGET(
-      new NextRequest("https://pot.test/api/backtest/history?format=markdown&target=local&limit=3"),
+      new NextRequest("https://pot.test/api/backtest/history?format=markdown&target=local&limit=3&runId=quant-backtest%3Axyz789"),
     );
     const body = await response.text();
 
@@ -60,6 +64,7 @@ describe("backtest history API route", () => {
     expect(body).toContain("- target: local");
     expect(body).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
     expect(body).toContain("- limit: 3");
+    expect(body).toContain("- run id: quant-backtest:xyz789");
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });

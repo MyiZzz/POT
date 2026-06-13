@@ -26,6 +26,7 @@ describe("backtest page", () => {
   });
 
   it("renders persisted warehouse backtest run evidence", async () => {
+    const runId = "backtest:Runes of Aldur:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:abcdef";
     buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
       generatedAt: "2026-06-13T00:00:00.000Z",
       target: "remote",
@@ -33,7 +34,7 @@ describe("backtest page", () => {
       skipped: false,
       limit: 8,
       runs: [{
-        runId: "backtest:Runes of Aldur:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:abcdef",
+        runId,
         runType: "backtest",
         generatedAt: "2026-06-07T00:00:00.000Z",
         league: "Runes of Aldur",
@@ -58,6 +59,10 @@ describe("backtest page", () => {
     expect(html).toContain("backtest");
     expect(html).toContain("2026-06-01T00:00:00.000Z");
     expect(html).toContain("500");
+    const jsonHref = `/api/backtest/history?${new URLSearchParams({ runId, limit: "1" }).toString()}`;
+    const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, limit: "1", format: "markdown" }).toString()}`;
+    expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
+    expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
   }, 30_000);
 
   it("renders the warehouse unavailable state without database credentials", async () => {

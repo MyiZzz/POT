@@ -90,6 +90,16 @@ function withBacktestPreset(
   return `${path}?${params.toString()}`;
 }
 
+function backtestHistoryHref(runId: string, format?: "markdown"): string {
+  const params = new URLSearchParams();
+  params.set("runId", runId);
+  params.set("limit", "1");
+  if (format) {
+    params.set("format", format);
+  }
+  return `/api/backtest/history?${params.toString()}`;
+}
+
 function quantSignalHref(locale: "en" | "zh-Hant", filters: QuantSignalFilterState): string {
   const params = new URLSearchParams();
   if (locale === "zh-Hant") {
@@ -261,11 +271,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
         <div className="tableWrap compactTable">
           <table>
             <thead>
-              <tr><th>Run</th><th>Type</th><th>Window</th><th>Trades</th><th>Capital</th><th>Net ROI</th><th>Win</th><th>Drawdown</th></tr>
+              <tr><th>Run</th><th>Type</th><th>Window</th><th>Trades</th><th>Capital</th><th>Net ROI</th><th>Win</th><th>Drawdown</th><th>JSON</th><th>MD</th></tr>
             </thead>
             <tbody>
               {backtestHistory.runs.length === 0 ? (
-                <tr><td colSpan={8}>No persisted warehouse backtest runs available.</td></tr>
+                <tr><td colSpan={10}>No persisted warehouse backtest runs available.</td></tr>
               ) : backtestHistory.runs.map((run) => (
                 <tr key={run.runId}>
                   <td title={run.runId}>{shortRunId(run.runId)}</td>
@@ -276,6 +286,8 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{maybePercent(run.totalNetRoi)}</td>
                   <td>{maybePercent(run.winRate)}</td>
                   <td>{maybePercent(run.maxDrawdown)}</td>
+                  <td><Link href={backtestHistoryHref(run.runId)}>json</Link></td>
+                  <td><Link href={backtestHistoryHref(run.runId, "markdown")}>md</Link></td>
                 </tr>
               ))}
             </tbody>

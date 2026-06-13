@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const report = await buildBacktestRunHistoryReport(
     databaseTarget(params.get("target") ?? params.get("dbTarget")),
     boundedLimit(params.get("limit") ?? params.get("top")),
+    params.get("runId")?.trim() || undefined,
   );
 
   if (responseFormat(params.get("format")) === "markdown") {

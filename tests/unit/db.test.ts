@@ -582,9 +582,10 @@ describe("Postgres warehouse foundation", () => {
     const summaries = await readBacktestRunSummariesWithClient(client, { limit: 2 });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([2]);
+    expect(client.params[0]).toEqual([2, null]);
     expect(sql).toContain("FROM backtest_runs r");
     expect(sql).toContain("LEFT JOIN backtest_trades t ON t.run_id = r.run_id");
+    expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
     expect(sql).toContain("ORDER BY r.generated_at DESC, r.run_id DESC");
     expect(summaries).toHaveLength(2);
     expect(summaries[0]).toMatchObject({
@@ -615,6 +616,17 @@ describe("Postgres warehouse foundation", () => {
       winRate: 0.6,
       tradeCount: 4,
     });
+  });
+
+  it("filters persisted backtest run summaries by run id at the warehouse query", async () => {
+    const client = new BacktestRunHistoryClient();
+    const runId = "quant-backtest:Runes of Aldur:poe2:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:1:2026-06-07T01:00:00.000Z";
+    await readBacktestRunSummariesWithClient(client, { limit: 5, runId });
+    const sql = client.queries.join("\n");
+
+    expect(client.params[0]).toEqual([5, runId]);
+    expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
+    expect(sql).toContain("LIMIT $1");
   });
 
   it("marks unapplied and applied migrations deterministically", () => {

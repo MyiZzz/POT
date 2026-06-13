@@ -53,6 +53,7 @@ export type BacktestRunSummary = {
 export type ReadBacktestRunSummariesOptions = {
   databaseTarget?: DatabaseTarget;
   limit?: number;
+  runId?: string;
 };
 
 export type PersistStrategyScanOptions = {
@@ -569,6 +570,7 @@ export async function readBacktestRunSummariesWithClient(
   options: ReadBacktestRunSummariesOptions = {},
 ): Promise<BacktestRunSummary[]> {
   const limit = boundedHistoryLimit(options.limit);
+  const runId = options.runId?.trim() || null;
   const result = await client.query<BacktestRunSummaryRow>(`
 SELECT
   r.run_id,
@@ -581,12 +583,15 @@ SELECT
   count(t.trade_index) AS trade_count
 FROM backtest_runs r
 LEFT JOIN backtest_trades t ON t.run_id = r.run_id
-WHERE r.run_id LIKE 'backtest:%'
-   OR r.run_id LIKE 'quant-backtest:%'
+WHERE (
+  r.run_id LIKE 'backtest:%'
+  OR r.run_id LIKE 'quant-backtest:%'
+)
+  AND ($2::text IS NULL OR r.run_id = $2)
 GROUP BY r.run_id, r.generated_at, r.league, r.realm, r.from_time, r.to_time, r.payload
 ORDER BY r.generated_at DESC, r.run_id DESC
 LIMIT $1
-`, [limit]);
+`, [limit, runId]);
   return result.rows.map(backtestRunSummaryFromRow);
 }
 
