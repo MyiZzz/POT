@@ -24,7 +24,9 @@ import {
 import {
   filterQuantSignalReport,
   parseQuantSignalFamily,
+  parseQuantSignalFilterPreset,
   parseQuantSignalFilters,
+  QUANT_SIGNAL_FILTER_PRESETS,
   quantBacktestFamilyLabelDrilldowns,
   quantSignalDrilldownGroups,
 } from "@/lib/quant/view";
@@ -80,6 +82,13 @@ describe("quant signal report", () => {
     expect(parseQuantSignalFamily("Trend Momentum")).toBe("trend_momentum");
     expect(parseQuantSignalFamily("volatility-breakout")).toBe("volatility_breakout");
     expect(parseQuantSignalFamily("unknown")).toBeUndefined();
+    expect(parseQuantSignalFilterPreset("Cross Source Persistence")?.id).toBe("cross-source-persistence");
+    expect(parseQuantSignalFilterPreset("unknown")).toBeUndefined();
+    expect(QUANT_SIGNAL_FILTER_PRESETS.map((preset) => preset.id)).toEqual([
+      "cross-source-persistence",
+      "volatility-compression",
+      "season-demand",
+    ]);
 
     const filters = parseQuantSignalFilters({
       category: ["currency"],
@@ -93,6 +102,31 @@ describe("quant signal report", () => {
       family: "mean_reversion",
       label: "Avoid / Distribution Risk",
       top: 300,
+    });
+
+    const presetFilters = parseQuantSignalFilters({
+      preset: "cross-source-persistence",
+      top: "24",
+    });
+
+    expect(presetFilters).toEqual({
+      family: "cross_source_disagreement",
+      label: "Watch",
+      preset: "cross-source-persistence",
+      top: 24,
+    });
+
+    const presetOverrideFilters = parseQuantSignalFilters({
+      preset: "cross-source-persistence",
+      family: "season-phase",
+      label: "accumulate",
+    });
+
+    expect(presetOverrideFilters).toEqual({
+      family: "season_phase",
+      label: "Accumulate Candidate",
+      preset: "cross-source-persistence",
+      top: 120,
     });
   });
 

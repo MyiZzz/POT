@@ -10,11 +10,13 @@ import {
   DEFAULT_QUANT_PAGE_BACKTEST_TOP,
   filterQuantSignalReport,
   MAX_QUANT_VIEW_SOURCE_SIGNALS,
+  QUANT_SIGNAL_FILTER_PRESETS,
   parseQuantSignalFilters,
   quantSignalCategoryCounts,
   quantSignalDrilldownGroups,
   quantSignalFilterSummary,
   quantSignalLabelParam,
+  type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
 } from "@/lib/quant/view";
 import { loadMarketState } from "@/lib/storage";
@@ -55,6 +57,22 @@ function quantFilterHref(
   }
   const query = params.toString();
   return query ? `/quant?${query}` : "/quant";
+}
+
+function quantPresetHref(
+  locale: "en" | "zh-Hant",
+  current: QuantSignalFilterState,
+  preset: QuantSignalFilterPresetId,
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  params.set("preset", preset);
+  if (current.category) {
+    params.set("category", current.category);
+  }
+  return `/quant?${params.toString()}`;
 }
 
 function quantStateHref(
@@ -111,6 +129,18 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
   const filterSummary = quantSignalFilterSummary(filters);
   const visibleSignals = report.signals.slice(0, 80);
   const drilldownGroups = quantSignalDrilldownGroups(report.signals, 4);
+  const activePresetId = QUANT_SIGNAL_FILTER_PRESETS.find((preset) => (
+    filters.family === preset.family && filters.label === preset.label
+  ))?.id;
+  const presetCounts = new Map(QUANT_SIGNAL_FILTER_PRESETS.map((preset) => [
+    preset.id,
+    filterQuantSignalReport(sourceReport, {
+      ...optionFilterTop,
+      category: filters.category,
+      family: preset.family,
+      label: preset.label,
+    }).signals.length,
+  ]));
 
   return (
     <AppChrome locale={locale} active="quant" league={state.league} updatedAt={report.generatedAt}>
@@ -177,6 +207,17 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
             </Link>
             {hasFilters ? <Link className="textLink" href={localeHref("/quant", locale)}>Clear</Link> : null}
           </div>
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          {QUANT_SIGNAL_FILTER_PRESETS.map((preset) => (
+            <Link
+              className={activePresetId === preset.id ? "active" : undefined}
+              href={localeHref(quantPresetHref(locale, filters, preset.id), locale)}
+              key={preset.id}
+            >
+              {preset.title} <small>{presetCounts.get(preset.id) ?? 0}</small>
+            </Link>
+          ))}
         </div>
         <div className="categoryStrip quantFilterStrip">
           <Link className={!filters.label ? "active" : undefined} href={localeHref(quantFilterHref(locale, filters, { label: null }), locale)}>

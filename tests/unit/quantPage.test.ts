@@ -83,4 +83,20 @@ describe("quant page", () => {
     expect(html).toContain("top=20&amp;format=csv&amp;horizonHours=1&amp;maxWindows=4");
     expect(html).toContain("/backtest?top=20&amp;horizonHours=1&amp;maxWindows=4");
   }, 30_000);
+
+  it("renders persistence filter presets and applies the selected preset to replay", async () => {
+    const element = await QuantPage({ searchParams: Promise.resolve({ preset: "cross-source-persistence" }) });
+    const html = renderToStaticMarkup(element);
+
+    expect(runQuantSignalBacktestMock).toHaveBeenCalledWith(expect.objectContaining({
+      family: "cross_source_disagreement",
+      label: "Watch",
+      top: DEFAULT_QUANT_PAGE_BACKTEST_TOP,
+      horizonHours: DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS,
+      maxWindows: DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS,
+    }));
+    expect(html).toContain("Cross-source persistence");
+    expect(html).toContain("/quant?preset=cross-source-persistence");
+    expect(html).toContain("family=cross_source_disagreement&amp;label=watch");
+  }, 30_000);
 });

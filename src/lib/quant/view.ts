@@ -18,10 +18,24 @@ export const DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS = 1;
 
 export type QuantReportFormat = "json" | "csv" | "markdown";
 
+export type QuantSignalFilterPresetId =
+  | "cross-source-persistence"
+  | "volatility-compression"
+  | "season-demand";
+
+export type QuantSignalFilterPreset = {
+  id: QuantSignalFilterPresetId;
+  title: string;
+  family: QuantSignalFamily;
+  label: QuantSignalLabel;
+  description: string;
+};
+
 export type QuantSignalFilterState = {
   category?: string;
   family?: QuantSignalFamily;
   label?: QuantSignalLabel;
+  preset?: QuantSignalFilterPresetId;
   top: number;
 };
 
@@ -68,6 +82,30 @@ const DRILLDOWN_TITLES: Record<QuantSignalFamily, string> = {
   cross_source_disagreement: "Cross-source persistence",
 };
 
+export const QUANT_SIGNAL_FILTER_PRESETS: QuantSignalFilterPreset[] = [
+  {
+    id: "cross-source-persistence",
+    title: "Cross-source persistence",
+    family: "cross_source_disagreement",
+    label: "Watch",
+    description: "Persistent source divergence that still needs liquidity confirmation.",
+  },
+  {
+    id: "volatility-compression",
+    title: "Compression watch",
+    family: "volatility_breakout",
+    label: "Watch",
+    description: "Compression or breakout candidates before they graduate into ranking.",
+  },
+  {
+    id: "season-demand",
+    title: "Season demand",
+    family: "season_phase",
+    label: "Accumulate Candidate",
+    description: "Season-sensitive assets with positive purchasing-power bias.",
+  },
+];
+
 export function firstSearchParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -93,6 +131,15 @@ export function parseQuantSignalFamily(value: string | null | undefined): QuantS
   return QUANT_SIGNAL_FAMILIES.find((family) => family === underscored);
 }
 
+export function parseQuantSignalFilterPreset(value: string | null | undefined): QuantSignalFilterPreset | undefined {
+  const normalized = value?.trim();
+  if (!normalized) {
+    return undefined;
+  }
+  const slug = normalized.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return QUANT_SIGNAL_FILTER_PRESETS.find((preset) => preset.id === slug);
+}
+
 export function parseQuantReportFormat(value: string | null | undefined): QuantReportFormat {
   const normalized = value?.trim().toLowerCase();
   if (normalized === "csv") {
@@ -106,10 +153,12 @@ export function parseQuantReportFormat(value: string | null | undefined): QuantR
 
 export function parseQuantSignalFilters(params: Record<string, string | string[] | undefined>): QuantSignalFilterState {
   const category = firstSearchParam(params.category)?.trim();
+  const preset = parseQuantSignalFilterPreset(firstSearchParam(params.preset));
   return {
     category: category || undefined,
-    family: parseQuantSignalFamily(firstSearchParam(params.family)),
-    label: parseQuantSignalLabel(firstSearchParam(params.label)),
+    family: parseQuantSignalFamily(firstSearchParam(params.family)) ?? preset?.family,
+    label: parseQuantSignalLabel(firstSearchParam(params.label)) ?? preset?.label,
+    ...(preset ? { preset: preset.id } : {}),
     top: boundedTop(params.top),
   };
 }
@@ -258,6 +307,13 @@ export function quantSignalLabelParam(label: QuantSignalLabel): string {
 }
 
 export function quantSignalFilterSummary(filters: QuantSignalFilterState): string {
+  const preset = filters.preset
+    ? QUANT_SIGNAL_FILTER_PRESETS.find((candidate) => candidate.id === filters.preset)
+    : undefined;
+  if (preset) {
+    const parts = [preset.title, filters.category].filter(Boolean);
+    return parts.join(" / ");
+  }
   const parts = [
     filters.label,
     filters.family,
