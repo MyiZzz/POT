@@ -5,6 +5,7 @@ import {
   readBacktestRunSummariesFromPostgres,
   type BacktestRunDetail,
   type BacktestRunSummary,
+  type BacktestRunTypeFilter,
   type DatabaseTarget,
 } from "@/lib/db";
 
@@ -16,6 +17,7 @@ export type BacktestRunHistoryReport = {
   reason?: string;
   limit: number;
   runId?: string;
+  runType?: BacktestRunTypeFilter;
   runs: BacktestRunSummary[];
 };
 
@@ -37,6 +39,7 @@ export async function buildBacktestRunHistoryReport(
   target: DatabaseTarget,
   limit: number,
   runId?: string,
+  runType?: BacktestRunTypeFilter,
 ): Promise<BacktestRunHistoryReport> {
   const selectedRunId = runId?.trim() || undefined;
   if (!hasDatabaseUrl(target)) {
@@ -48,6 +51,7 @@ export async function buildBacktestRunHistoryReport(
       reason: `${databaseEnvVarForTarget(target)} is not configured.`,
       limit,
       runId: selectedRunId,
+      runType,
       runs: [],
     };
   }
@@ -58,7 +62,8 @@ export async function buildBacktestRunHistoryReport(
     skipped: false,
     limit,
     runId: selectedRunId,
-    runs: await readBacktestRunSummariesFromPostgres({ databaseTarget: target, limit, runId: selectedRunId }),
+    runType,
+    runs: await readBacktestRunSummariesFromPostgres({ databaseTarget: target, limit, runId: selectedRunId, runType }),
   };
 }
 

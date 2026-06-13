@@ -50,6 +50,8 @@ export type BacktestRunSummary = {
   parameters: Record<string, unknown> | null;
 };
 
+export type BacktestRunTypeFilter = Exclude<BacktestRunSummary["runType"], "unknown">;
+
 export type BacktestTradeDetail = {
   tradeIndex: number;
   strategyId: string | null;
@@ -63,6 +65,7 @@ export type ReadBacktestRunSummariesOptions = {
   databaseTarget?: DatabaseTarget;
   limit?: number;
   runId?: string;
+  runType?: BacktestRunTypeFilter;
 };
 
 export type ReadBacktestRunDetailOptions = {
@@ -621,6 +624,7 @@ export async function readBacktestRunSummariesWithClient(
 ): Promise<BacktestRunSummary[]> {
   const limit = boundedHistoryLimit(options.limit);
   const runId = options.runId?.trim() || null;
+  const runTypePrefix = options.runType ? `${options.runType}:%` : null;
   const result = await client.query<BacktestRunSummaryRow>(`
 SELECT
   r.run_id,
@@ -638,10 +642,11 @@ WHERE (
   OR r.run_id LIKE 'quant-backtest:%'
 )
   AND ($2::text IS NULL OR r.run_id = $2)
+  AND ($3::text IS NULL OR r.run_id LIKE $3)
 GROUP BY r.run_id, r.generated_at, r.league, r.realm, r.from_time, r.to_time, r.payload
 ORDER BY r.generated_at DESC, r.run_id DESC
 LIMIT $1
-`, [limit, runId]);
+`, [limit, runId, runTypePrefix]);
   return result.rows.map(backtestRunSummaryFromRow);
 }
 

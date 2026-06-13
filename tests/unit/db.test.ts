@@ -606,10 +606,11 @@ describe("Postgres warehouse foundation", () => {
     const summaries = await readBacktestRunSummariesWithClient(client, { limit: 2 });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([2, null]);
+    expect(client.params[0]).toEqual([2, null, null]);
     expect(sql).toContain("FROM backtest_runs r");
     expect(sql).toContain("LEFT JOIN backtest_trades t ON t.run_id = r.run_id");
     expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
+    expect(sql).toContain("AND ($3::text IS NULL OR r.run_id LIKE $3)");
     expect(sql).toContain("ORDER BY r.generated_at DESC, r.run_id DESC");
     expect(summaries).toHaveLength(2);
     expect(summaries[0]).toMatchObject({
@@ -648,9 +649,19 @@ describe("Postgres warehouse foundation", () => {
     await readBacktestRunSummariesWithClient(client, { limit: 5, runId });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([5, runId]);
+    expect(client.params[0]).toEqual([5, runId, null]);
     expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
+    expect(sql).toContain("AND ($3::text IS NULL OR r.run_id LIKE $3)");
     expect(sql).toContain("LIMIT $1");
+  });
+
+  it("filters persisted backtest run summaries by quant run type at the warehouse query", async () => {
+    const client = new BacktestRunHistoryClient();
+    await readBacktestRunSummariesWithClient(client, { limit: 6, runType: "quant-backtest" });
+    const sql = client.queries.join("\n");
+
+    expect(client.params[0]).toEqual([6, null, "quant-backtest:%"]);
+    expect(sql).toContain("AND ($3::text IS NULL OR r.run_id LIKE $3)");
   });
 
   it("reads persisted backtest run detail with bounded trade payloads", async () => {
@@ -659,7 +670,7 @@ describe("Postgres warehouse foundation", () => {
     const detail = await readBacktestRunDetailWithClient(client, { runId, tradeLimit: 1 });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([1, runId]);
+    expect(client.params[0]).toEqual([1, runId, null]);
     expect(client.params[1]).toEqual([runId, 2]);
     expect(sql).toContain("FROM backtest_trades");
     expect(sql).toContain("ORDER BY trade_index ASC");

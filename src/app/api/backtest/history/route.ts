@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
-import type { DatabaseTarget } from "@/lib/db";
+import type { BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
 
 function responseFormat(value: string | null): "json" | "markdown" {
   const normalized = value?.trim().toLowerCase();
@@ -33,11 +33,17 @@ function includeTrades(value: string | null): boolean {
   return normalized === "1" || normalized === "true" || normalized === "yes";
 }
 
+function runTypeFilter(value: string | null): BacktestRunTypeFilter | undefined {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const target = databaseTarget(params.get("target") ?? params.get("dbTarget"));
   const format = responseFormat(params.get("format"));
   const runId = params.get("runId")?.trim() || undefined;
+  const runType = runTypeFilter(params.get("runType") ?? params.get("type"));
   if (includeTrades(params.get("includeTrades")) || includeTrades(params.get("detail"))) {
     const report = await buildBacktestRunDetailReport(
       target,
@@ -59,6 +65,7 @@ export async function GET(request: Request) {
     target,
     boundedLimit(params.get("limit") ?? params.get("top")),
     runId,
+    runType,
   );
 
   if (format === "markdown") {

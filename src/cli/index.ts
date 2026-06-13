@@ -34,6 +34,7 @@ import {
   type PersistQuantBacktestResult,
   type PersistQuantSignalReportResult,
   type PersistStrategyScanResult,
+  type BacktestRunTypeFilter,
 } from "@/lib/db";
 import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import {
@@ -237,6 +238,11 @@ function hasPostScanStrategyFilter(args: string[]): boolean {
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
   const value = argValue(args, "--format", fallback);
   return value === "json" || value === "csv" || value === "markdown" ? value : fallback;
+}
+
+function backtestRunTypeArg(args: string[]): BacktestRunTypeFilter | undefined {
+  const value = argValue(args, "--run-type", argValue(args, "--type"))?.trim().toLowerCase();
+  return value === "backtest" || value === "quant-backtest" ? value : undefined;
 }
 
 async function withTemporaryEnv<T>(values: Record<string, string>, action: () => Promise<T>): Promise<T> {
@@ -1420,13 +1426,14 @@ async function run(): Promise<void> {
   if (group === "report" && (action === "backtests" || action === "backtest-runs")) {
     const limit = boundedNumberArg(args, ["--limit", "--top"], 20, 1, 100, true);
     const runId = argValue(args, "--run-id", argValue(args, "--runId"));
+    const runType = backtestRunTypeArg(args);
     if (hasFlag(args, "--include-trades") || hasFlag(args, "--detail")) {
       const tradeLimit = boundedNumberArg(args, ["--trade-limit", "--max-trades"], 500, 1, 1000, true);
       const report = await buildBacktestRunDetailReport(databaseTarget, runId, tradeLimit);
       print(format === "json" ? toJson(report) : backtestRunDetailMarkdown(report));
       return;
     }
-    const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId);
+    const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId, runType);
     print(format === "json" ? toJson(report) : backtestRunHistoryMarkdown(report));
     return;
   }
@@ -1511,7 +1518,7 @@ Usage:
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
-  npm run cli -- report backtests [--limit 20] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json
+  npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);

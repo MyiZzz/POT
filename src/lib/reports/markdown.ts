@@ -702,6 +702,7 @@ export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): st
     report.reason ? `- reason: ${report.reason}` : null,
     `- limit: ${report.limit}`,
     report.runId ? `- run id: ${report.runId}` : null,
+    report.runType ? `- run type: ${report.runType}` : null,
     `- runs: ${report.runs.length}`,
     "",
     "| run id | type | generated at | league | realm | from | to | trades | capital | total net ROI | win rate | max drawdown | parameters |",

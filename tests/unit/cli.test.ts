@@ -56,7 +56,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json");
-    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json");
+    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
@@ -343,7 +343,7 @@ describe("CLI Phase 1 audit output", () => {
   }, 30_000);
 
   it("reports skipped persisted backtest history when no database URL is configured", () => {
-    const result = runCli(["report", "backtests", "--limit", "7", "--format", "markdown"]);
+    const result = runCli(["report", "backtests", "--limit", "7", "--run-type", "quant-backtest", "--format", "markdown"]);
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
@@ -353,7 +353,31 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- skipped: yes");
     expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
     expect(result.stdout).toContain("- limit: 7");
+    expect(result.stdout).toContain("- run type: quant-backtest");
     expect(result.stdout).toContain("| none | n/a |");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("reports skipped quant backtest history JSON when no database URL is configured", () => {
+    const result = runCli(["report", "backtests", "--type", "quant-backtest", "--limit", "5", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      skipped: boolean;
+      reason: string;
+      limit: number;
+      runType: string;
+      runs: unknown[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report).toMatchObject({
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 5,
+      runType: "quant-backtest",
+      runs: [],
+    });
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
