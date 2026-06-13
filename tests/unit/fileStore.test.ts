@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 
 const getBlobMock = vi.fn();
@@ -73,5 +76,27 @@ describe("file storage", () => {
       useCache: false,
       abortSignal: expect.any(AbortSignal),
     }));
+  });
+
+  it("writes local JSON through a temporary file before publishing the cache", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "pot-file-store-"));
+    process.env.POE2ARB_STORAGE = "file";
+    vi.spyOn(process, "cwd").mockReturnValue(tempRoot);
+
+    try {
+      const { saveMarketState } = await import("@/lib/storage/fileStore");
+
+      await saveMarketState(fixtureMarketState);
+
+      const dataDir = join(tempRoot, "data");
+      const files = await readdir(dataDir);
+      const saved = JSON.parse(await readFile(join(dataDir, "market-state.json"), "utf8")) as typeof fixtureMarketState;
+
+      expect(files).toEqual(["market-state.json"]);
+      expect(saved.league).toBe(fixtureMarketState.league);
+      expect(saved.snapshots.length).toBe(fixtureMarketState.snapshots.length);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
   });
 });

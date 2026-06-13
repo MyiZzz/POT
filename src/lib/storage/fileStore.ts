@@ -113,7 +113,15 @@ async function writeJsonFile(fileName: string, value: unknown): Promise<void> {
   }
 
   await ensureDataDir();
-  await fs.writeFile(path.join(process.cwd(), "data", fileName), body, "utf8");
+  const targetPath = path.join(getDataDir(), fileName);
+  const tempPath = path.join(getDataDir(), `.${fileName}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await fs.writeFile(tempPath, body, "utf8");
+    await fs.rename(tempPath, targetPath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function loadMarketState(allowFixture = true): Promise<MarketState> {
