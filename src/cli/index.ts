@@ -1,5 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
@@ -43,6 +44,7 @@ import {
   phase1VerificationMarkdown,
   type Phase1AssetCoverageEvidence,
   type Phase1BackfillPreviewEvidence,
+  type Phase1LocalSetupEvidence,
   type Phase1MarketScopeEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
@@ -1027,6 +1029,48 @@ function buildPhaseAssetCoverageEvidence(state: Awaited<ReturnType<typeof loadMa
   };
 }
 
+function readRepoText(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function packageScripts(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(readRepoText("package.json")) as { scripts?: Record<string, string> };
+    return parsed.scripts ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function buildPhaseLocalSetupEvidence(): Phase1LocalSetupEvidence {
+  const compose = readRepoText("docker-compose.local.yml");
+  const envExample = readRepoText(".env.example");
+  const readme = readRepoText("README.md");
+  const deployment = readRepoText("docs/deployment.md");
+  const scripts = packageScripts();
+
+  return {
+    composeFilePresent: existsSync("docker-compose.local.yml"),
+    composeServiceName: compose.includes("pot-postgres:") ? "pot-postgres" : null,
+    composeLocalhostPort: compose.includes("127.0.0.1:55432:5432"),
+    envExampleLocalUrl: envExample.includes("# POT_LOCAL_DATABASE_URL=postgresql://pot:pot_local_dev@127.0.0.1:55432/pot"),
+    scripts: {
+      up: scripts["db:local:up"] === "docker compose -f docker-compose.local.yml up -d pot-postgres",
+      down: scripts["db:local:down"] === "docker compose -f docker-compose.local.yml down",
+      ps: scripts["db:local:ps"] === "docker compose -f docker-compose.local.yml ps",
+      config: scripts["db:local:config"] === "docker compose -f docker-compose.local.yml config",
+    },
+    docs: {
+      readme: readme.includes("npm run db:local:up") && readme.includes("127.0.0.1:55432"),
+      deployment: deployment.includes("npm run db:local:up") && deployment.includes("127.0.0.1:55432"),
+    },
+  };
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -1442,6 +1486,7 @@ async function run(): Promise<void> {
         backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
         marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
         assetCoverage: buildPhaseAssetCoverageEvidence(cachedState),
+        localSetup: buildPhaseLocalSetupEvidence(),
         audit,
         cron: buildCronReadiness(remoteDatabase),
         schedulerAudit,

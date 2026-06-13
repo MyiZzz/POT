@@ -34,6 +34,23 @@ function migrationDryRun(target: "remote" | "local"): MigrationDryRunResult {
   };
 }
 
+const localSetup = {
+  composeFilePresent: true,
+  composeServiceName: "pot-postgres",
+  composeLocalhostPort: true,
+  envExampleLocalUrl: true,
+  scripts: {
+    up: true,
+    down: true,
+    ps: true,
+    config: true,
+  },
+  docs: {
+    readme: true,
+    deployment: true,
+  },
+};
+
 describe("Phase 1 verification report", () => {
   it("reports local evidence while keeping missing warehouse requirements blocked", () => {
     const remoteDatabase = databaseStatus("remote");
@@ -134,6 +151,46 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("## Local sync audit");
     expect(markdown).not.toContain("## Remote sync audit");
     expect(markdown).not.toContain("## Protected hourly cron readiness");
+  });
+
+  it("records local Postgres setup readiness evidence when provided", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      scope: "local",
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      localSetup,
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "local_postgres_setup");
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("compose service: pot-postgres");
+    expect(check?.evidence).toContain("localhost port binding: yes");
+    expect(check?.evidence).toContain("npm scripts: up yes, down yes, ps yes, config yes");
+    expect(report.localSetup?.composeLocalhostPort).toBe(true);
+    expect(markdown).toContain("## Local Postgres setup");
   });
 
   it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {

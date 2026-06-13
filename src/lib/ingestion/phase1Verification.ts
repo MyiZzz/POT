@@ -41,6 +41,7 @@ export type Phase1VerificationReport = {
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
+  localSetup?: Phase1LocalSetupEvidence;
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -104,6 +105,23 @@ export type Phase1AssetCoverageEvidence = {
   lastSeenRows: number;
 };
 
+export type Phase1LocalSetupEvidence = {
+  composeFilePresent: boolean;
+  composeServiceName: string | null;
+  composeLocalhostPort: boolean;
+  envExampleLocalUrl: boolean;
+  scripts: {
+    up: boolean;
+    down: boolean;
+    ps: boolean;
+    config: boolean;
+  };
+  docs: {
+    readme: boolean;
+    deployment: boolean;
+  };
+};
+
 export type Phase1VerificationInput = {
   scope?: Phase1VerificationScope;
   generatedAt: string;
@@ -115,6 +133,7 @@ export type Phase1VerificationInput = {
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
+  localSetup?: Phase1LocalSetupEvidence;
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -383,6 +402,44 @@ function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Pha
         "Postgres written: no",
       ],
       actionItems: [],
+    }),
+  ];
+}
+
+function localPostgresSetupCheck(setup?: Phase1LocalSetupEvidence): Phase1VerificationCheck[] {
+  if (!setup) {
+    return [];
+  }
+  const missing = [
+    setup.composeFilePresent ? null : "docker-compose.local.yml",
+    setup.composeServiceName ? null : "pot-postgres compose service",
+    setup.composeLocalhostPort ? null : "127.0.0.1:55432 compose binding",
+    setup.envExampleLocalUrl ? null : ".env.example POT_LOCAL_DATABASE_URL sample",
+    setup.scripts.up ? null : "db:local:up script",
+    setup.scripts.down ? null : "db:local:down script",
+    setup.scripts.ps ? null : "db:local:ps script",
+    setup.scripts.config ? null : "db:local:config script",
+    setup.docs.readme ? null : "README local database instructions",
+    setup.docs.deployment ? null : "deployment local database instructions",
+  ].filter((item): item is string => item !== null);
+  const status: Phase1VerificationStatus = missing.length ? "warning" : "pass";
+
+  return [
+    check(status, {
+      id: "local_postgres_setup",
+      label: "Local Postgres setup",
+      summary: status === "pass"
+        ? "Local Postgres compose, env sample, scripts, and docs are present."
+        : "Local Postgres setup assets are incomplete.",
+      evidence: [
+        `compose file present: ${setup.composeFilePresent ? "yes" : "no"}`,
+        `compose service: ${setup.composeServiceName ?? "missing"}`,
+        `localhost port binding: ${setup.composeLocalhostPort ? "yes" : "no"}`,
+        `env sample: ${setup.envExampleLocalUrl ? "yes" : "no"}`,
+        `npm scripts: up ${setup.scripts.up ? "yes" : "no"}, down ${setup.scripts.down ? "yes" : "no"}, ps ${setup.scripts.ps ? "yes" : "no"}, config ${setup.scripts.config ? "yes" : "no"}`,
+        `docs: README ${setup.docs.readme ? "yes" : "no"}, deployment ${setup.docs.deployment ? "yes" : "no"}`,
+      ],
+      actionItems: missing.length ? missing.map((item) => `Add or repair ${item}.`) : [],
     }),
   ];
 }
@@ -776,6 +833,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
     ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...localPostgresSetupCheck(input.localSetup),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
@@ -793,6 +851,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
     ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...localPostgresSetupCheck(input.localSetup),
     ...backfillPreviewCheck(input.backfillPreview),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
@@ -830,6 +889,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     backfillPreview: input.backfillPreview,
     marketScope: input.marketScope,
     assetCoverage: input.assetCoverage,
+    localSetup: input.localSetup,
     audit: input.audit,
     cacheFreshness,
     cron,
