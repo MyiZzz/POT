@@ -45,6 +45,8 @@ npm.cmd --silent test
 npm.cmd --silent run build
 npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
 git diff --check
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -87,9 +89,18 @@ The change is a CLI and Postgres persistence enhancement. Production build verif
 
 ## Production Deployment Verification
 
-Pending.
-
-The implementation must be pushed and deployed after this checkpoint is committed. Based on recent deployment attempts, Vercel may remain externally blocked by the connected team fair-use limit.
+- Implementation commit `8723fedfc61c8a0c90081e0ffc2e729fcdf5ddc5` was pushed to `origin/main`.
+- Git tag `phase-1-backtest-run-persistence-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -97,6 +108,7 @@ The implementation must be pushed and deployed after this checkpoint is committe
 - Ordinary fixture backtests still use the existing fixture replay data path; this does not add a live historical state selector.
 - Production deployment remains dependent on the connected Vercel account accepting a new deploy.
 - `phase verify` remains operationally blocked until production and local warehouse credentials plus protected cron secrets are configured.
+- Production deployment remains externally blocked by the Vercel team fair-use limit, so the pushed implementation is not serving from the production alias yet.
 
 ## Next Checkpoint
 
@@ -104,7 +116,7 @@ Continue closing Phase 1/2 persistence gaps by adding API or report visibility f
 
 ## Commit Hash
 
-Pending.
+`8723fedfc61c8a0c90081e0ffc2e729fcdf5ddc5`
 
 ## Git Tag
 
