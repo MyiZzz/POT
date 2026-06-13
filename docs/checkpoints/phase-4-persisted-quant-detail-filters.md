@@ -180,7 +180,7 @@ Continue local Phase 4 by adding UI links for filtered stored-run detail artifac
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`2361d4bec45802a58ed131ea7bee36717a0e4942`
 
 ## Git Tag
 
