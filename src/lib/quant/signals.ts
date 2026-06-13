@@ -42,6 +42,13 @@ export type QuantSignalReport = {
   notes: string[];
 };
 
+export type QuantSignalReportOptions = {
+  top?: number;
+  category?: string;
+  label?: QuantSignalLabel;
+  assetLimit?: number;
+};
+
 export const QUANT_SIGNAL_FAMILIES: QuantSignalFamily[] = [
   "trend_momentum",
   "mean_reversion",
@@ -351,11 +358,19 @@ function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, n
   return Object.fromEntries(all.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
 }
 
-export function buildQuantSignalReport(state: MarketState, options: { top?: number; category?: string; label?: QuantSignalLabel } = {}): QuantSignalReport {
+function boundedLimit(value: number | undefined, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0, Math.floor(value));
+}
+
+export function buildQuantSignalReport(state: MarketState, options: QuantSignalReportOptions = {}): QuantSignalReport {
+  const assetLimit = boundedLimit(options.assetLimit, 120);
   const assets = summarizeMarketAssets(state)
     .filter((asset) => (options.category ? asset.category === options.category : true))
     .filter((asset) => asset.priceEx > 0)
-    .slice(0, 120);
+    .slice(0, assetLimit);
   const benchmark = assets.find((asset) => asset.assetName === "Divine Orb") ?? assets.find((asset) => asset.assetName === "Chaos Orb");
   const allSignals = assets
     .flatMap((asset) => signalForFamilies(asset, state, benchmark))
@@ -368,8 +383,7 @@ export function buildQuantSignalReport(state: MarketState, options: { top?: numb
       }
       return b.score - a.score;
     });
-  const requestedTop = options.top ?? 120;
-  const limit = Math.max(0, Math.floor(Number.isFinite(requestedTop) ? requestedTop : 120));
+  const limit = boundedLimit(options.top, 120);
   const familyRepresentatives = QUANT_SIGNAL_FAMILIES.flatMap((family) => {
     const signal = allSignals.find((candidate) => candidate.family === family);
     return signal ? [signal] : [];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DASHBOARD_LEADER_LABELS,
+  DASHBOARD_QUANT_ASSET_LIMIT,
   DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
   DASHBOARD_QUANT_BACKTEST_TOP,
   DASHBOARD_QUANT_SIGNAL_TOP,
@@ -235,8 +236,10 @@ describe("dashboard summaries", () => {
       state: fixtureMarketState,
       top: DASHBOARD_QUANT_BACKTEST_TOP,
       maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
     });
 
+    expect(DASHBOARD_QUANT_ASSET_LIMIT).toBeLessThanOrEqual(60);
     expect(DASHBOARD_QUANT_BACKTEST_TOP).toBeLessThanOrEqual(12);
     expect(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS).toBeLessThanOrEqual(2);
     expect(report.windowCount).toBeLessThanOrEqual(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS);

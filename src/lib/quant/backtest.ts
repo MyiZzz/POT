@@ -266,6 +266,7 @@ export function runQuantSignalBacktest(options: {
   family?: QuantSignalFamily;
   label?: QuantSignalLabel;
   maxWindows?: number;
+  assetLimit?: number;
 } = {}): QuantSignalBacktestReport {
   const states = (options.states ?? buildQuantBacktestStatesFromMarketState(options.state ?? fixtureMarketState, {
     maxWindows: options.maxWindows,
@@ -291,6 +292,7 @@ export function runQuantSignalBacktest(options: {
       top: options.family ? requestedTop * QUANT_SIGNAL_FAMILIES.length : requestedTop,
       category: options.category,
       label: options.label,
+      assetLimit: options.assetLimit,
     });
     const signals = options.family
       ? report.signals.filter((signal) => signal.family === options.family)

@@ -52,7 +52,7 @@ vi.mock("@/lib/quant/backtest", () => ({
   runQuantSignalBacktest: runQuantSignalBacktestMock,
 }));
 
-import { getDashboardData } from "@/lib/dashboard";
+import { DASHBOARD_QUANT_ASSET_LIMIT, getDashboardData } from "@/lib/dashboard";
 
 const state = {
   league: "Runes of Aldur",
@@ -121,6 +121,12 @@ describe("getDashboardData", () => {
     expect(runDryRunMock).not.toHaveBeenCalled();
     expect(buildDryRunEvidenceMock).toHaveBeenCalledWith(state, cachedStrategies);
     expect(runBacktestMock).not.toHaveBeenCalled();
+    expect(buildQuantSignalReportMock).toHaveBeenCalledWith(state, expect.objectContaining({
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
+    }));
+    expect(runQuantSignalBacktestMock).toHaveBeenCalledWith(expect.objectContaining({
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
+    }));
     expect(data.strategies).toBe(cachedStrategies);
     expect(data.dryRun).toBe(dryRun);
     expect(data.backtest).toBe(latestBacktest);

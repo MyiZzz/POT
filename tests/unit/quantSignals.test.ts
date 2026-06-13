@@ -117,6 +117,15 @@ describe("quant signal report", () => {
     expect(families.size).toBe(7);
   });
 
+  it("can bound source assets for first-screen quant previews", () => {
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 50, assetLimit: 3 });
+    const assetKeys = new Set(report.signals.map((signal) => signal.assetKey));
+
+    expect(assetKeys.size).toBeLessThanOrEqual(3);
+    expect(report.signals.length).toBeLessThanOrEqual(21);
+    expect(report.signals.length).toBeGreaterThan(0);
+  });
+
   it("treats ritual omens as season-phase demand assets", () => {
     const capturedAt = fixtureMarketState.refreshedAt;
     const historyPrices = [70, 72, 75, 78, 80];
