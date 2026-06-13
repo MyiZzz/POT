@@ -102,7 +102,18 @@ git diff --check
 
 ## Production Deployment Verification
 
-Pending commit, tag, push, and Vercel deployment attempt.
+- Implementation commit `659f9769be865aa8df4926abb89661be21b608d6` was pushed to `origin/main`.
+- Git tag `phase-3-ingestion-status-input-reuse-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+- Production deployment listing shows no new deployment for this commit; newest ready production deployment remains about `17h` old at verification time.
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -117,8 +128,8 @@ Continue Phase 3 hardening by reducing dashboard quant/report render cost or by 
 
 ## Commit Hash
 
-Pending.
+`659f9769be865aa8df4926abb89661be21b608d6`
 
 ## Git Tag
 
-Pending.
+`phase-3-ingestion-status-input-reuse-prod`
