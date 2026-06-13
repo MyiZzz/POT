@@ -1,5 +1,5 @@
 import { round } from "@/lib/market/currencyUnits";
-import { findMarketAssetDetail, summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
+import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
 import type { MarketState } from "@/lib/types";
 
 export type QuantSignalFamily =
@@ -124,6 +124,32 @@ function quantities(asset: MarketAssetSummary): number[] {
 
 function normalizedText(...values: string[]): string {
   return values.join(" ").toLowerCase();
+}
+
+function normalizeName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function sourceComparisonKey(assetName: string, category: string): string {
+  return `${normalizeName(assetName)}:${category}`;
+}
+
+function buildSourcePriceIndex(state: MarketState): Map<string, number[]> {
+  const index = new Map<string, number[]>();
+  for (const snapshot of state.snapshots) {
+    if (!Number.isFinite(snapshot.priceEx) || snapshot.priceEx <= 0) {
+      continue;
+    }
+    const key = sourceComparisonKey(snapshot.assetName, snapshot.category);
+    const prices = index.get(key) ?? [];
+    prices.push(snapshot.priceEx);
+    index.set(key, prices);
+  }
+  return index;
+}
+
+function sourcePricesForAsset(asset: MarketAssetSummary, sourcePriceIndex: Map<string, number[]>): number[] {
+  return sourcePriceIndex.get(sourceComparisonKey(asset.assetName, asset.category)) ?? [asset.priceEx];
 }
 
 function seasonDemandDriver(asset: MarketAssetSummary): string | null {
@@ -307,9 +333,7 @@ function seasonPhaseSignal(asset: MarketAssetSummary, generatedAt: string): Quan
   ]);
 }
 
-function crossSourceSignal(asset: MarketAssetSummary, state: MarketState, generatedAt: string): QuantSignal {
-  const detail = findMarketAssetDetail(state, asset.assetKey, []);
-  const pricesBySource = detail?.sourceComparisons.map((source) => source.priceEx).filter((value) => value > 0) ?? [asset.priceEx];
+function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, pricesBySource: number[]): QuantSignal {
   const min = Math.min(...pricesBySource);
   const max = Math.max(...pricesBySource);
   const midpoint = (min + max) / 2;
@@ -327,7 +351,12 @@ function crossSourceSignal(asset: MarketAssetSummary, state: MarketState, genera
   ]);
 }
 
-function signalForFamilies(asset: MarketAssetSummary, state: MarketState, benchmark: MarketAssetSummary | undefined): QuantSignal[] {
+function signalForFamilies(
+  asset: MarketAssetSummary,
+  state: MarketState,
+  benchmark: MarketAssetSummary | undefined,
+  sourcePriceIndex: Map<string, number[]>,
+): QuantSignal[] {
   return [
     trendSignal(asset, state.refreshedAt),
     meanReversionSignal(asset, state.refreshedAt),
@@ -335,7 +364,7 @@ function signalForFamilies(asset: MarketAssetSummary, state: MarketState, benchm
     relativeStrengthSignal(asset, benchmark, state.refreshedAt),
     volatilitySignal(asset, state.refreshedAt),
     seasonPhaseSignal(asset, state.refreshedAt),
-    crossSourceSignal(asset, state, state.refreshedAt),
+    crossSourceSignal(asset, state.refreshedAt, sourcePricesForAsset(asset, sourcePriceIndex)),
   ];
 }
 
@@ -351,7 +380,8 @@ export function buildQuantSignalsForAsset(state: MarketState, assetKey: string):
     categoryAssets.find((candidate) => candidate.assetName === "Chaos Orb") ??
     assets.find((candidate) => candidate.assetName === "Divine Orb") ??
     assets.find((candidate) => candidate.assetName === "Chaos Orb");
-  return signalForFamilies(asset, state, benchmark).sort((a, b) => b.score - a.score);
+  const sourcePriceIndex = buildSourcePriceIndex(state);
+  return signalForFamilies(asset, state, benchmark, sourcePriceIndex).sort((a, b) => b.score - a.score);
 }
 
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
@@ -372,8 +402,9 @@ export function buildQuantSignalReport(state: MarketState, options: QuantSignalR
     .filter((asset) => asset.priceEx > 0)
     .slice(0, assetLimit);
   const benchmark = assets.find((asset) => asset.assetName === "Divine Orb") ?? assets.find((asset) => asset.assetName === "Chaos Orb");
+  const sourcePriceIndex = buildSourcePriceIndex(state);
   const allSignals = assets
-    .flatMap((asset) => signalForFamilies(asset, state, benchmark))
+    .flatMap((asset) => signalForFamilies(asset, state, benchmark, sourcePriceIndex))
     .filter((signal) => (options.label ? signal.label === options.label : true))
     .sort((a, b) => {
       const labelWeight = (label: QuantSignalLabel) => label === "Accumulate Candidate" ? 3 : label === "Watch" ? 2 : label === "Avoid / Distribution Risk" ? 1 : 0;

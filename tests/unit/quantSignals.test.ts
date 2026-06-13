@@ -126,6 +126,53 @@ describe("quant signal report", () => {
     expect(report.signals.length).toBeGreaterThan(0);
   });
 
+  it("calculates cross-source disagreement from a shared source-price index", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const priorCapturedAt = new Date(Date.parse(capturedAt) - 60 * 60 * 1000).toISOString();
+    const sourceA: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt: priorCapturedAt,
+      assetId: "divergent-orb-a",
+      assetName: "Divergent Orb",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 100,
+      priceDiv: 1,
+      priceChaos: 1000,
+      volume24h: 1_000_000,
+      supply: 5000,
+      demand: 4500,
+      confidence: 0.8,
+      sourcePriceFields: { priceEx: 100 },
+      history: [{ time: priorCapturedAt, priceEx: 100, quantity: 5000 }],
+    };
+    const sourceB: MarketSnapshot = {
+      ...sourceA,
+      sourceId: "poe_ninja",
+      assetId: "divergent-orb-b",
+      capturedAt,
+      priceEx: 130,
+      priceDiv: 1.3,
+      priceChaos: 1300,
+      sourcePriceFields: { priceEx: 130 },
+      history: [{ time: capturedAt, priceEx: 130, quantity: 4500 }],
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [sourceA, sourceB, ...fixtureMarketState.snapshots],
+    };
+
+    const report = buildQuantSignalReport(state, { top: 80, assetLimit: 10 });
+    const signal = report.signals.find((candidate) =>
+      candidate.assetName === "Divergent Orb" && candidate.family === "cross_source_disagreement");
+
+    expect(signal?.metrics.minSourcePrice).toBe(100);
+    expect(signal?.metrics.maxSourcePrice).toBe(130);
+    expect(signal?.metrics.disagreement).toBeCloseTo(30 / 115, 4);
+  });
+
   it("treats ritual omens as season-phase demand assets", () => {
     const capturedAt = fixtureMarketState.refreshedAt;
     const historyPrices = [70, 72, 75, 78, 80];
