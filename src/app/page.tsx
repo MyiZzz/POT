@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -40,6 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const latestIngestionRun = latestIngestionRuns[0];
   const signalAlerts = dashboardSignalAlerts(quantReport);
   const signalLeaderGroups = dashboardSignalLeaders(quantReport);
+  const quantReplayFamilies = dashboardQuantReplayFamilies(quantBacktest);
 
   return (
     <AppChrome
@@ -179,6 +180,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <div><small>experimental</small><strong>{quantReport.byLabel.Experimental}</strong></div>
             <div><small>signal win</small><strong>{percent(quantBacktest.winRate)}</strong></div>
             <div><small>false positives</small><strong>{percent(quantBacktest.falsePositiveRateProxy)}</strong></div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Replay family</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Liquidity</th></tr>
+              </thead>
+              <tbody>
+                {quantReplayFamilies.map((row) => (
+                  <tr key={row.family}>
+                    <td>{row.family}</td>
+                    <td>{row.count}</td>
+                    <td>{percent(row.winRate)}</td>
+                    <td>{percent(row.averageReturn)}</td>
+                    <td>{percent(row.falsePositiveRateProxy)}</td>
+                    <td>{percent(row.liquidityImpactProxy)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <PriceChart data={quantBacktest.equityCurve.map((point) => ({ time: point.time, equityEx: point.equity }))} label="dashboard quant replay equity" />
           <p className="muted">{quantBacktest.notes[0]} {ingestion.sync?.notes[0] ?? "Cloud warehouse sync will appear here when DATABASE_URL is configured."}</p>

@@ -8,6 +8,7 @@ import {
   DASHBOARD_SIGNAL_FAMILIES,
   dashboardIngestionErrorSummary,
   dashboardLatestIngestionRuns,
+  dashboardQuantReplayFamilies,
   dashboardSignalAlerts,
   dashboardSignalLeaders,
   dashboardSyncStatus,
@@ -244,6 +245,23 @@ describe("dashboard summaries", () => {
     expect(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS).toBeLessThanOrEqual(2);
     expect(report.windowCount).toBeLessThanOrEqual(DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS);
     expect(report.trades.length).toBeGreaterThan(0);
+  });
+
+  it("summarizes quant replay performance by dashboard signal family", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: DASHBOARD_QUANT_BACKTEST_TOP,
+      maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
+    });
+    const families = dashboardQuantReplayFamilies(report);
+
+    expect(families.map((row) => row.family)).toEqual(DASHBOARD_SIGNAL_FAMILIES);
+    expect(families.every((row) => Number.isFinite(row.count))).toBe(true);
+    expect(families.every((row) => Number.isFinite(row.winRate))).toBe(true);
+    expect(families.every((row) => Number.isFinite(row.averageReturn))).toBe(true);
+    expect(families.every((row) => Number.isFinite(row.falsePositiveRateProxy))).toBe(true);
+    expect(families.every((row) => Number.isFinite(row.liquidityImpactProxy))).toBe(true);
   });
 
   it("ranks avoid leaders by stronger downside pressure before display score", () => {

@@ -1,5 +1,6 @@
 import { getIngestionStatus, type IngestionStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
+import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import {
   buildQuantSignalReport,
   type QuantSignal,
@@ -55,6 +56,15 @@ export type DashboardSignalLeaderGroup = {
   signals: QuantSignal[];
 };
 
+export type DashboardQuantReplayFamily = {
+  family: QuantSignalFamily;
+  count: number;
+  winRate: number;
+  averageReturn: number;
+  falsePositiveRateProxy: number;
+  liquidityImpactProxy: number;
+};
+
 function dashboardLeaderScoreDelta(a: QuantSignal, b: QuantSignal): number {
   if (a.label === "Avoid / Distribution Risk" && b.label === "Avoid / Distribution Risk") {
     return a.score - b.score;
@@ -92,6 +102,23 @@ export function dashboardSignalAlerts(
       .filter((signal) => signal.family === family)
       .slice(0, perFamily)
   ));
+}
+
+export function dashboardQuantReplayFamilies(
+  report: QuantSignalBacktestReport,
+  families: QuantSignalFamily[] = DASHBOARD_SIGNAL_FAMILIES,
+): DashboardQuantReplayFamily[] {
+  return families.map((family) => {
+    const stats = report.byFamily[family];
+    return {
+      family,
+      count: stats.count,
+      winRate: stats.winRate,
+      averageReturn: stats.averageReturn,
+      falsePositiveRateProxy: stats.falsePositiveRateProxy,
+      liquidityImpactProxy: stats.liquidityImpactProxy,
+    };
+  });
 }
 
 export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" | "sync">): string {
