@@ -91,11 +91,14 @@ function withBacktestPreset(
   return `${path}?${params.toString()}`;
 }
 
-function backtestHistoryHref(runId: string, format?: "markdown"): string {
+function backtestHistoryHref(runId: string, target: DatabaseTarget, format?: "markdown"): string {
   const params = new URLSearchParams();
   params.set("runId", runId);
   params.set("includeTrades", "true");
   params.set("tradeLimit", "500");
+  if (target === "local") {
+    params.set("target", target);
+  }
   if (format) {
     params.set("format", format);
   }
@@ -341,8 +344,8 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{maybePercent(run.totalNetRoi)}</td>
                   <td>{maybePercent(run.winRate)}</td>
                   <td>{maybePercent(run.maxDrawdown)}</td>
-                  <td><Link href={backtestHistoryHref(run.runId)}>json</Link></td>
-                  <td><Link href={backtestHistoryHref(run.runId, "markdown")}>md</Link></td>
+                  <td><Link href={backtestHistoryHref(run.runId, persistedTarget)}>json</Link></td>
+                  <td><Link href={backtestHistoryHref(run.runId, persistedTarget, "markdown")}>md</Link></td>
                 </tr>
               ))}
             </tbody>
