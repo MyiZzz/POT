@@ -103,6 +103,21 @@ Phase verification also includes a bounded backfill preview over the latest UTC 
 The verifier also records POE2Scout market scope coverage: required category coverage, observed category counts, exchange pairs, item history rows, daily stats, and raw samples. Missing baseline categories are warnings when broad market evidence still exists; missing exchange/history/daily/raw evidence is blocked.
 Asset metadata coverage is verified separately from row counts: canonical IDs, source IDs, display/normalized names, categories, metadata JSON, icon URLs, and first/last seen timestamps are recorded before Phase 1 checkpoints.
 
+For a disposable local research replica, start the checked-in local Postgres service and keep it selected with `--local`:
+
+```bash
+docker compose -f docker-compose.local.yml up -d pot-postgres
+npm run cli -- db preflight --local
+npm run cli -- db status --local
+npm run cli -- db migrate --dry-run --local
+npm run cli -- db migrate --local
+npm run cli -- data refresh --persist-postgres --local
+npm run cli -- data audit --local
+npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown
+```
+
+The local compose service binds Postgres to `127.0.0.1:55432` and is intended only for local development. Use the commented sample in `.env.example` for `POT_LOCAL_DATABASE_URL`; do not reuse the local compose credentials for cloud, Vercel, or Neon.
+
 Run `sync pull` without `--write` first. Its local/pulled comparison reports `recommendedAction` and `recommendedWriteMode`; use `--write --merge` when the recommendation is `merge`, and do not replace the local cache when the recommendation is `skip` or `investigate`.
 
 The public operational status endpoint is:

@@ -114,6 +114,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- env var: POT_LOCAL_DATABASE_URL");
     expect(result.stdout).toContain("- status: not_configured");
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
     expect(result.stdout).toContain("npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
     expect(result.stdout).not.toContain("postgres://");
@@ -145,6 +146,7 @@ describe("CLI Phase 1 audit output", () => {
       migrationsPlanned: 2,
     });
     expect(report.actionItems.join(" ")).toContain("POT_LOCAL_DATABASE_URL");
+    expect(report.commands).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
     expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");

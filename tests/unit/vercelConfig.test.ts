@@ -61,6 +61,21 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
   });
 
+  it("documents the local-only Postgres compose path without making it a production dependency", () => {
+    const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
+    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
+    const compose = readFileSync(new URL("../../docker-compose.local.yml", import.meta.url), "utf8");
+
+    expect(envExample).toContain("# POT_LOCAL_DATABASE_URL=postgresql://pot:pot_local_dev@127.0.0.1:55432/pot");
+    expect(readme).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
+    expect(deploymentDoc).toContain("docker compose -f docker-compose.local.yml up -d pot-postgres");
+    expect(deploymentDoc).toContain("do not reuse the local compose credentials for cloud, Vercel, or Neon");
+    expect(compose).toContain("image: postgres:16-alpine");
+    expect(compose).toContain("127.0.0.1:55432:5432");
+    expect(compose).toContain("pot-postgres-data:/var/lib/postgresql/data");
+  });
+
   it("registers the protected market refresh endpoint on the deployable schedule advertised by ingestion status", () => {
     const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as VercelConfig;
 
