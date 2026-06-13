@@ -25,6 +25,7 @@ import {
   filterQuantSignalReport,
   parseQuantSignalFamily,
   parseQuantSignalFilters,
+  quantBacktestFamilyLabelDrilldowns,
   quantSignalDrilldownGroups,
 } from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
@@ -478,6 +479,22 @@ describe("quant signal report", () => {
     expect(Object.keys(report.byCategory).length).toBeGreaterThan(0);
     expect(report.byFamily.trend_momentum.count).toBeGreaterThan(0);
     expect(report.trades.every((trade) => Date.parse(trade.openedAt) < Date.parse(trade.closedAt))).toBe(true);
+  });
+
+  it("builds family and label drilldowns from quant backtest trades", () => {
+    const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 20, horizonHours: 1 });
+    const rows = quantBacktestFamilyLabelDrilldowns(report, 8);
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(8);
+    expect(rows.every((row) => row.count > 0)).toBe(true);
+    expect(rows.every((row) => row.winRate >= 0 && row.winRate <= 1)).toBe(true);
+    expect(rows.every((row) => row.falsePositiveRateProxy >= 0 && row.falsePositiveRateProxy <= 1)).toBe(true);
+    expect(rows[0].count).toBeGreaterThanOrEqual(rows[rows.length - 1].count);
+    for (const row of rows) {
+      const matchingTrades = report.trades.filter((trade) => trade.family === row.family && trade.label === row.label);
+      expect(row.count).toBe(matchingTrades.length);
+    }
   });
 
   it("uses horizon hours as a real time threshold", () => {

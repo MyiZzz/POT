@@ -6,7 +6,7 @@ import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, uiText } fro
 import { ex, percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { parseQuantSignalLabel, type QuantSignalLabel } from "@/lib/quant/signals";
-import { parseQuantSignalFamily, type QuantSignalFilterState } from "@/lib/quant/view";
+import { parseQuantSignalFamily, quantBacktestFamilyLabelDrilldowns, type QuantSignalFilterState } from "@/lib/quant/view";
 import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
@@ -40,6 +40,25 @@ function withBacktestParam(path: string, locale: "en" | "zh-Hant", key: string, 
 
 function labelParam(label: QuantSignalLabel): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function withBacktestFilters(
+  path: string,
+  locale: "en" | "zh-Hant",
+  filters: Pick<QuantSignalFilterState, "family" | "label">,
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (filters.family) {
+    params.set("family", filters.family);
+  }
+  if (filters.label) {
+    params.set("label", labelParam(filters.label));
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 function quantReplayContext(filters: Pick<QuantSignalFilterState, "category" | "family" | "label">): string {
@@ -86,6 +105,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     .sort(([, a], [, b]) => b.count - a.count)
     .slice(0, 12);
   const recentTrades = quantBacktest.trades.slice(-12).reverse();
+  const familyLabelRows = quantBacktestFamilyLabelDrilldowns(quantBacktest, 12);
 
   return (
     <AppChrome locale={locale} active="backtest" league={replay.league} updatedAt={quantBacktest.generatedAt}>
@@ -166,6 +186,38 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
         </div>
         <PriceChart data={quantBacktest.equityCurve.map((point) => ({ time: point.time, equityEx: point.equity }))} label="quant signal replay equity" />
         <p className="muted">{quantBacktest.notes.join(" ")}</p>
+      </section>
+
+      <section className="panel">
+        <div className="panelHeader">
+          <div>
+            <p className="eyebrow">Family / label drilldown</p>
+            <h2>Combined replay buckets</h2>
+          </div>
+        </div>
+        <div className="tableWrap compactTable">
+          <table>
+            <thead>
+              <tr><th>Family</th><th>Label</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>False+</th><th>Liquidity</th><th>Open</th></tr>
+            </thead>
+            <tbody>
+              {familyLabelRows.length === 0 ? (
+                <tr><td colSpan={8}>No family and label replay rows match this filter set.</td></tr>
+              ) : familyLabelRows.map((row) => (
+                <tr key={`${row.family}:${row.label}`}>
+                  <td>{row.family}</td>
+                  <td>{row.label}</td>
+                  <td>{row.count}</td>
+                  <td>{percent(row.winRate)}</td>
+                  <td>{percent(row.medianReturn)}</td>
+                  <td>{percent(row.falsePositiveRateProxy)}</td>
+                  <td>{percent(row.liquidityImpactProxy)}</td>
+                  <td><Link href={withBacktestFilters("/backtest", locale, { family: row.family, label: row.label })}>filter</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="twoColumn">

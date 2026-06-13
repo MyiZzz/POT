@@ -7,6 +7,7 @@ import {
   type QuantSignalLabel,
   type QuantSignalReport,
 } from "@/lib/quant/signals";
+import type { QuantSignalBacktestReport, QuantSignalBacktestTrade } from "@/lib/quant/backtest";
 
 export const DEFAULT_QUANT_VIEW_TOP = 120;
 export const MAX_QUANT_VIEW_TOP = 300;
@@ -38,6 +39,17 @@ export type QuantSignalDrilldownGroup = {
   family: QuantSignalFamily;
   title: string;
   rows: QuantSignalDrilldown[];
+};
+
+export type QuantBacktestFamilyLabelDrilldown = {
+  family: QuantSignalFamily;
+  label: QuantSignalLabel;
+  count: number;
+  winRate: number;
+  averageReturn: number;
+  medianReturn: number;
+  falsePositiveRateProxy: number;
+  liquidityImpactProxy: number;
 };
 
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
@@ -106,6 +118,36 @@ function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, n
   return Object.fromEntries(all.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
 }
 
+function median(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function backtestDrilldownStats(
+  family: QuantSignalFamily,
+  label: QuantSignalLabel,
+  trades: QuantSignalBacktestTrade[],
+): QuantBacktestFamilyLabelDrilldown | null {
+  if (trades.length === 0) {
+    return null;
+  }
+  const returns = trades.map((trade) => trade.directionAdjustedReturn);
+  return {
+    family,
+    label,
+    count: trades.length,
+    winRate: trades.filter((trade) => trade.outcome === "win").length / trades.length,
+    averageReturn: returns.reduce((sum, value) => sum + value, 0) / trades.length,
+    medianReturn: median(returns),
+    falsePositiveRateProxy: trades.filter((trade) => trade.outcome === "loss").length / trades.length,
+    liquidityImpactProxy: trades.reduce((sum, trade) => sum + trade.liquidityImpactProxy, 0) / trades.length,
+  };
+}
+
 function metricText(value: QuantSignal["metrics"][string] | undefined): string {
   if (typeof value === "number") {
     return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/g, "").replace(/\.$/, "");
@@ -171,6 +213,29 @@ export function quantSignalDrilldownGroups(signals: QuantSignal[], perFamily = 4
       rows,
     };
   }).filter((group) => group.rows.length > 0);
+}
+
+export function quantBacktestFamilyLabelDrilldowns(
+  report: QuantSignalBacktestReport,
+  limit = 12,
+): QuantBacktestFamilyLabelDrilldown[] {
+  const rows = QUANT_SIGNAL_FAMILIES.flatMap((family) => (
+    QUANT_SIGNAL_LABELS.map((label) => backtestDrilldownStats(
+      family,
+      label,
+      report.trades.filter((trade) => trade.family === family && trade.label === label),
+    ))
+  ))
+    .filter((row): row is QuantBacktestFamilyLabelDrilldown => row !== null)
+    .sort((a, b) => (
+      b.count - a.count ||
+      b.falsePositiveRateProxy - a.falsePositiveRateProxy ||
+      b.averageReturn - a.averageReturn ||
+      a.family.localeCompare(b.family) ||
+      a.label.localeCompare(b.label)
+    ));
+
+  return rows.slice(0, Math.max(1, Math.floor(limit)));
 }
 
 export function filterQuantSignalReport(report: QuantSignalReport, filters: QuantSignalFilterState): QuantSignalReport {
