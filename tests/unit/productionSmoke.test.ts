@@ -725,6 +725,7 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: false,
       contentType: "text/html; charset=utf-8",
+      errorMessage: 'Missing body marker(s): "Ingestion operations", "Long-term quant", "Top manual strategy candidates".',
       bodyPreview: "<html>blank shell</html>",
     });
   });
@@ -752,6 +753,7 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: false,
       contentType: "text/html; charset=utf-8",
+      errorMessage: 'Missing body marker(s): "Explainable signals".',
       bodyPreview: "<html>Quant signals Signal replay</html>",
     });
   });
@@ -1049,6 +1051,7 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: false,
       contentType: "text/plain",
+      errorMessage: 'Expected content-type containing "text/markdown", received "text/plain". Missing body marker(s): "# Ingestion Status".',
     });
   });
 

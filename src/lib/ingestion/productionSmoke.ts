@@ -356,6 +356,26 @@ function bodyMarkers(endpoint: EndpointProbe): readonly string[] {
   return typeof markers === "string" ? [markers] : markers;
 }
 
+function quotedList(items: readonly string[]): string {
+  return items.map((item) => `"${item}"`).join(", ");
+}
+
+function endpointFailureMessage(
+  endpoint: EndpointProbe,
+  status: number,
+  contentType: string | undefined,
+  missingMarkers: readonly string[],
+): string | undefined {
+  const failures = [
+    status !== endpoint.expectedStatus ? `Expected HTTP ${endpoint.expectedStatus}, received ${status}.` : null,
+    endpoint.expectedContentType && contentType?.includes(endpoint.expectedContentType) !== true
+      ? `Expected content-type containing "${endpoint.expectedContentType}", received "${contentType ?? "none"}".`
+      : null,
+    missingMarkers.length ? `Missing body marker(s): ${quotedList(missingMarkers)}.` : null,
+  ].filter((failure): failure is string => failure !== null);
+  return failures.length ? failures.join(" ") : undefined;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -463,7 +483,8 @@ async function probeEndpoint(
     const status = response.status;
     const contentType = response.headers.get("content-type") ?? undefined;
     const contentTypeOk = endpoint.expectedContentType ? contentType?.includes(endpoint.expectedContentType) === true : true;
-    const bodyOk = bodyMarkers(endpoint).every((marker) => body.includes(marker));
+    const missingMarkers = bodyMarkers(endpoint).filter((marker) => !body.includes(marker));
+    const bodyOk = missingMarkers.length === 0;
     const ok = status === endpoint.expectedStatus && contentTypeOk && bodyOk;
     return {
       id: endpoint.id,
@@ -474,6 +495,7 @@ async function probeEndpoint(
       ok,
       durationMs: Date.now() - startedAt,
       contentType,
+      errorMessage: ok ? undefined : endpointFailureMessage(endpoint, status, contentType, missingMarkers),
       bodyPreview: !ok || status >= 400 ? bodyPreview(body) : undefined,
       body,
     };
