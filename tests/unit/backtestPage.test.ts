@@ -78,4 +78,31 @@ describe("backtest page", () => {
     expect(html).toContain("DATABASE_URL is not configured.");
     expect(html).toContain("No persisted warehouse backtest runs available.");
   }, 30_000);
+
+  it("renders quant replay preset handoff links", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: false,
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 8,
+      runs: [],
+    });
+
+    const element = await BacktestPage({
+      searchParams: Promise.resolve({
+        preset: "season-demand",
+        top: "12",
+        horizonHours: "2",
+        maxWindows: "3",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Season demand");
+    expect(html).toContain("T+2h");
+    expect(html).toContain("/backtest?preset=season-demand&amp;top=12&amp;horizonHours=2&amp;maxWindows=3");
+    expect(html).toContain("/quant?preset=season-demand");
+  }, 30_000);
 });

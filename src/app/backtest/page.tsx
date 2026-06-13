@@ -5,8 +5,15 @@ import { PriceChart } from "@/components/PriceChart";
 import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, uiText } from "@/lib/i18n";
 import { ex, percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { parseQuantSignalLabel, type QuantSignalLabel } from "@/lib/quant/signals";
-import { parseQuantSignalFamily, quantBacktestFamilyLabelDrilldowns, type QuantSignalFilterState } from "@/lib/quant/view";
+import type { QuantSignalLabel } from "@/lib/quant/signals";
+import {
+  parseQuantSignalFilters,
+  QUANT_SIGNAL_FILTER_PRESETS,
+  quantBacktestFamilyLabelDrilldowns,
+  quantSignalFilterSummary,
+  type QuantSignalFilterPresetId,
+  type QuantSignalFilterState,
+} from "@/lib/quant/view";
 import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
@@ -61,9 +68,51 @@ function withBacktestFilters(
   return query ? `${path}?${query}` : path;
 }
 
-function quantReplayContext(filters: Pick<QuantSignalFilterState, "category" | "family" | "label">): string {
-  const parts = [filters.label, filters.family, filters.category].filter(Boolean);
-  return parts.length ? `, ${parts.join(" / ")}` : "";
+function withBacktestPreset(
+  path: string,
+  locale: "en" | "zh-Hant",
+  current: Pick<QuantSignalFilterState, "category"> & { top: number; horizonHours: number; maxWindows: number },
+  preset: QuantSignalFilterPresetId,
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  params.set("preset", preset);
+  if (current.category) {
+    params.set("category", current.category);
+  }
+  params.set("top", String(current.top));
+  params.set("horizonHours", String(current.horizonHours));
+  params.set("maxWindows", String(current.maxWindows));
+  return `${path}?${params.toString()}`;
+}
+
+function quantSignalHref(locale: "en" | "zh-Hant", filters: QuantSignalFilterState): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (filters.preset) {
+    params.set("preset", filters.preset);
+  } else {
+    if (filters.family) {
+      params.set("family", filters.family);
+    }
+    if (filters.label) {
+      params.set("label", labelParam(filters.label));
+    }
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
+  }
+  const query = params.toString();
+  return query ? `/quant?${query}` : "/quant";
+}
+
+function quantReplayContext(filters: QuantSignalFilterState): string {
+  const summary = quantSignalFilterSummary(filters);
+  return summary === "All quant signals" ? "" : `, ${summary}`;
 }
 
 function shortRunId(runId: string): string {
@@ -82,9 +131,8 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const locale = resolveLocale(params);
   const t = uiText[locale];
-  const category = firstParam(params.category);
-  const family = parseQuantSignalFamily(firstParam(params.family));
-  const label = parseQuantSignalLabel(firstParam(params.label));
+  const filters = parseQuantSignalFilters(params);
+  const { category, family, label } = filters;
   const horizonHours = boundedNumberParam(params.horizonHours, 1, 1, 24, true);
   const quantTop = boundedNumberParam(params.top, 8, 1, 80, true);
   const maxWindows = boundedNumberParam(params.maxWindows, 2, 1, 12, true);
@@ -106,6 +154,27 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     .slice(0, 12);
   const recentTrades = quantBacktest.trades.slice(-12).reverse();
   const familyLabelRows = quantBacktestFamilyLabelDrilldowns(quantBacktest, 12);
+  const presetRows = QUANT_SIGNAL_FILTER_PRESETS.map((preset) => {
+    const report = runQuantSignalBacktest({
+      state: marketState,
+      top: quantTop,
+      horizonHours,
+      maxWindows,
+      category,
+      family: preset.family,
+      label: preset.label,
+    });
+    return {
+      preset,
+      count: report.signalsEvaluated,
+      winRate: report.winRate,
+      falsePositiveRateProxy: report.falsePositiveRateProxy,
+    };
+  });
+  const activePresetId = QUANT_SIGNAL_FILTER_PRESETS.find((preset) => (
+    filters.family === preset.family && filters.label === preset.label
+  ))?.id;
+  const replayPresetState = { category, top: quantTop, horizonHours, maxWindows };
 
   return (
     <AppChrome locale={locale} active="backtest" league={replay.league} updatedAt={quantBacktest.generatedAt}>
@@ -172,9 +241,21 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
           <div>
             <p className="eyebrow">Quant signal replay</p>
             <h2>{quantBacktest.from} {t.to} {quantBacktest.to}</h2>
-            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{quantReplayContext({ category, family, label })}</p>
+            <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{quantReplayContext(filters)}</p>
           </div>
-          <Link className="textLink" href={localeHref("/quant", locale)}>Quant signals</Link>
+          <Link className="textLink" href={quantSignalHref(locale, filters)}>Quant signals</Link>
+        </div>
+        <div className="categoryStrip quantFilterStrip">
+          {presetRows.map((row) => (
+            <Link
+              className={activePresetId === row.preset.id ? "active" : undefined}
+              href={withBacktestPreset("/backtest", locale, replayPresetState, row.preset.id)}
+              key={row.preset.id}
+              title={row.preset.description}
+            >
+              {row.preset.title} <small>{row.count} / {percent(row.winRate)} / false+ {percent(row.falsePositiveRateProxy)}</small>
+            </Link>
+          ))}
         </div>
         <div className="kpiGrid wide">
           <div><small>{t.winRate}</small><strong>{percent(quantBacktest.winRate)}</strong></div>

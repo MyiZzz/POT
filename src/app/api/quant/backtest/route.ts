@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { parseQuantSignalLabel } from "@/lib/quant/signals";
-import { parseQuantReportFormat, parseQuantSignalFamily } from "@/lib/quant/view";
+import { parseQuantReportFormat, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantBacktestCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
 
 export async function GET(request: NextRequest) {
   const state = await loadMarketState(true);
+  const filters = parseQuantSignalFilters(Object.fromEntries(request.nextUrl.searchParams.entries()));
   const top = Number(request.nextUrl.searchParams.get("top") ?? 80);
   const horizonHours = Number(request.nextUrl.searchParams.get("horizonHours") ?? 1);
   const maxWindows = Number(request.nextUrl.searchParams.get("maxWindows") ?? 12);
-  const categoryParam = request.nextUrl.searchParams.get("category")?.trim();
-  const category = categoryParam || undefined;
-  const family = parseQuantSignalFamily(request.nextUrl.searchParams.get("family"));
-  const label = parseQuantSignalLabel(request.nextUrl.searchParams.get("label"));
   const format = parseQuantReportFormat(request.nextUrl.searchParams.get("format"));
   const requestedTop = Number.isFinite(top) ? top : 80;
   const requestedHorizonHours = Number.isFinite(horizonHours) ? horizonHours : 1;
@@ -24,9 +20,9 @@ export async function GET(request: NextRequest) {
     top: requestedTop,
     horizonHours: requestedHorizonHours,
     maxWindows: requestedMaxWindows,
-    category,
-    family,
-    label,
+    category: filters.category,
+    family: filters.family,
+    label: filters.label,
   });
 
   if (format === "csv") {
@@ -51,9 +47,10 @@ export async function GET(request: NextRequest) {
     ok: true,
     ...report,
     filters: {
-      category: category ?? null,
-      family: family ?? null,
-      label: label ?? null,
+      category: filters.category ?? null,
+      family: filters.family ?? null,
+      label: filters.label ?? null,
+      ...(filters.preset ? { preset: filters.preset } : {}),
       top: requestedTop,
       horizonHours: report.horizonHours,
       maxWindows: requestedMaxWindows,

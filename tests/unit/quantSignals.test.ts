@@ -668,6 +668,36 @@ describe("quant signal report", () => {
     expect(report.byFamily.volume_expansion.count).toBe(0);
   });
 
+  it("accepts quant backtest preset filters through the API route", async () => {
+    const response = await quantBacktestApiGET(
+      new NextRequest("https://pot.test/api/quant/backtest?preset=cross-source-persistence&top=10&maxWindows=3"),
+    );
+    const report = await response.json() as {
+      filters: {
+        category: string | null;
+        family: string | null;
+        label: string | null;
+        preset?: string;
+        top: number;
+        horizonHours: number;
+        maxWindows: number;
+      };
+      trades: { family: string; label: string }[];
+    };
+
+    expect(report.filters).toEqual({
+      category: null,
+      family: "cross_source_disagreement",
+      label: "Watch",
+      preset: "cross-source-persistence",
+      top: 10,
+      horizonHours: 1,
+      maxWindows: 3,
+    });
+    expect(report.trades.every((trade) => trade.family === "cross_source_disagreement")).toBe(true);
+    expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
+  });
+
   it("exports filtered quant backtests from the API route as csv and markdown", async () => {
     const csvResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=8&maxWindows=6&format=csv"));
     const csv = await csvResponse.text();
