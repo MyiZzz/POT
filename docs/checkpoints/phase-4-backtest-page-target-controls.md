@@ -143,7 +143,7 @@ Continue local Phase 4 by expanding persisted quant backtest detail reporting or
 
 ## Commit Hash
 
-`TBD after local implementation commit`
+`ada534c41c8865015d6c217227f555086d4d1a0a`
 
 ## Git Tag
 
