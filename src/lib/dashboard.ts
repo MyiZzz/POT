@@ -8,7 +8,7 @@ import {
   type QuantSignalReport,
 } from "@/lib/quant/signals";
 import { runBacktest } from "@/lib/simulation/backtest";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { buildDryRunEvidence, runDryRun } from "@/lib/simulation/dryRun";
 import { loadLatestBacktest, loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import type { Strategy } from "@/lib/types";
 
@@ -156,8 +156,13 @@ export async function getDashboardData() {
     latestBacktestPromise,
     ingestionPromise,
   ]);
-  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
-  const strategies = latestStrategies?.every(strategyHasExecutionEconomics) ? latestStrategies : dryRun.strategies;
+  const cachedStrategies = latestStrategies?.length && latestStrategies.every(strategyHasExecutionEconomics)
+    ? latestStrategies
+    : null;
+  const dryRun = cachedStrategies
+    ? buildDryRunEvidence(state, cachedStrategies)
+    : runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+  const strategies = cachedStrategies ?? dryRun.strategies;
   const backtest = latestBacktest ?? runBacktest({ league: state.league });
   const quantReport = buildQuantSignalReport(state, { top: DASHBOARD_QUANT_SIGNAL_TOP });
   const quantBacktest = runQuantSignalBacktest({
