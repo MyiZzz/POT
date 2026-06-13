@@ -59,8 +59,8 @@ describe("backtest page", () => {
     expect(html).toContain("backtest");
     expect(html).toContain("2026-06-01T00:00:00.000Z");
     expect(html).toContain("500");
-    const jsonHref = `/api/backtest/history?${new URLSearchParams({ runId, limit: "1" }).toString()}`;
-    const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, limit: "1", format: "markdown" }).toString()}`;
+    const jsonHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500" }).toString()}`;
+    const markdownHref = `/api/backtest/history?${new URLSearchParams({ runId, includeTrades: "true", tradeLimit: "500", format: "markdown" }).toString()}`;
     expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
     expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
   }, 30_000);

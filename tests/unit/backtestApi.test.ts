@@ -68,4 +68,49 @@ describe("backtest history API route", () => {
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });
+
+  it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123"),
+    );
+    const body = await response.json() as {
+      configured: boolean;
+      skipped: boolean;
+      found: boolean;
+      reason: string;
+      runId: string;
+      tradeLimit: number;
+      trades: unknown[];
+    };
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body).toMatchObject({
+      configured: false,
+      skipped: true,
+      found: false,
+      reason: "DATABASE_URL is not configured.",
+      runId: "backtest:abc123",
+      tradeLimit: 12,
+      trades: [],
+    });
+    expect(JSON.stringify(body)).not.toContain("postgres://");
+    expect(JSON.stringify(body)).not.toContain("password");
+  });
+
+  it("returns an ops-safe Markdown attachment for persisted backtest run detail", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=1&format=markdown&target=local&tradeLimit=4&runId=quant-backtest%3Axyz789"),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"backtest-run-detail.md\"");
+    expect(body).toContain("# Backtest Run Detail");
+    expect(body).toContain("- target: local");
+    expect(body).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
+    expect(body).toContain("- run id: quant-backtest:xyz789");
+    expect(body).toContain("- trade limit: 4");
+    expect(body).not.toContain("postgres://");
+    expect(body).not.toContain("password");
+  });
 });

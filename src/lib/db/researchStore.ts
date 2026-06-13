@@ -50,10 +50,32 @@ export type BacktestRunSummary = {
   parameters: Record<string, unknown> | null;
 };
 
+export type BacktestTradeDetail = {
+  tradeIndex: number;
+  strategyId: string | null;
+  openedAt: string | null;
+  closedAt: string | null;
+  netRoi: number | null;
+  payload: Record<string, unknown> | null;
+};
+
 export type ReadBacktestRunSummariesOptions = {
   databaseTarget?: DatabaseTarget;
   limit?: number;
   runId?: string;
+};
+
+export type ReadBacktestRunDetailOptions = {
+  databaseTarget?: DatabaseTarget;
+  runId: string;
+  tradeLimit?: number;
+};
+
+export type BacktestRunDetail = {
+  summary: BacktestRunSummary | null;
+  trades: BacktestTradeDetail[];
+  tradeLimit: number;
+  truncated: boolean;
 };
 
 export type PersistStrategyScanOptions = {
@@ -130,6 +152,11 @@ function boundedHistoryLimit(limit: number | undefined): number {
   return Math.min(100, Math.max(1, value));
 }
 
+function boundedTradeDetailLimit(limit: number | undefined): number {
+  const value = Number.isFinite(limit) ? Math.trunc(limit ?? 500) : 500;
+  return Math.min(1000, Math.max(1, value));
+}
+
 function payloadRecord(value: unknown): Record<string, unknown> | null {
   const parsed = typeof value === "string"
     ? (() => {
@@ -147,6 +174,9 @@ function payloadRecord(value: unknown): Record<string, unknown> | null {
 
 function numberFromPayload(payload: Record<string, unknown> | null, key: string): number | null {
   const value = payload?.[key];
+  if (value === null || value === undefined) {
+    return null;
+  }
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -182,6 +212,15 @@ type BacktestRunSummaryRow = {
   trade_count: number | string | null;
 };
 
+type BacktestTradeDetailRow = {
+  trade_index: number | string;
+  strategy_id: string | null;
+  opened_at: Date | string | null;
+  closed_at: Date | string | null;
+  net_roi: number | string | null;
+  payload: unknown;
+};
+
 function backtestRunSummaryFromRow(row: BacktestRunSummaryRow): BacktestRunSummary {
   const payload = payloadRecord(row.payload);
   const parameters = payloadRecord(payload?.parameters);
@@ -199,6 +238,17 @@ function backtestRunSummaryFromRow(row: BacktestRunSummaryRow): BacktestRunSumma
     maxDrawdown: numberFromPayload(payload, "maxDrawdown"),
     tradeCount: numericCount(row.trade_count),
     parameters,
+  };
+}
+
+function backtestTradeDetailFromRow(row: BacktestTradeDetailRow): BacktestTradeDetail {
+  return {
+    tradeIndex: numericCount(row.trade_index),
+    strategyId: row.strategy_id,
+    openedAt: timestampOrNull(row.opened_at),
+    closedAt: timestampOrNull(row.closed_at),
+    netRoi: numberFromPayload({ netRoi: row.net_roi }, "netRoi"),
+    payload: payloadRecord(row.payload),
   };
 }
 
@@ -600,6 +650,52 @@ export async function readBacktestRunSummariesFromPostgres(
 ): Promise<BacktestRunSummary[]> {
   return withPgClient(
     (client) => readBacktestRunSummariesWithClient(client, options),
+    options.databaseTarget ?? "remote",
+  );
+}
+
+export async function readBacktestRunDetailWithClient(
+  client: Queryable,
+  options: ReadBacktestRunDetailOptions,
+): Promise<BacktestRunDetail> {
+  const runId = options.runId.trim();
+  const tradeLimit = boundedTradeDetailLimit(options.tradeLimit);
+  if (!runId) {
+    return { summary: null, trades: [], tradeLimit, truncated: false };
+  }
+
+  const [summary = null] = await readBacktestRunSummariesWithClient(client, { limit: 1, runId });
+  if (!summary) {
+    return { summary: null, trades: [], tradeLimit, truncated: false };
+  }
+
+  const result = await client.query<BacktestTradeDetailRow>(`
+SELECT
+  trade_index,
+  strategy_id,
+  opened_at,
+  closed_at,
+  net_roi,
+  payload
+FROM backtest_trades
+WHERE run_id = $1
+ORDER BY trade_index ASC
+LIMIT $2
+`, [runId, tradeLimit + 1]);
+  const rows = result.rows.slice(0, tradeLimit);
+  return {
+    summary,
+    trades: rows.map(backtestTradeDetailFromRow),
+    tradeLimit,
+    truncated: result.rows.length > tradeLimit,
+  };
+}
+
+export async function readBacktestRunDetailFromPostgres(
+  options: ReadBacktestRunDetailOptions,
+): Promise<BacktestRunDetail> {
+  return withPgClient(
+    (client) => readBacktestRunDetailWithClient(client, options),
     options.databaseTarget ?? "remote",
   );
 }

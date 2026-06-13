@@ -1,7 +1,9 @@
 import {
   databaseEnvVarForTarget,
   hasDatabaseUrl,
+  readBacktestRunDetailFromPostgres,
   readBacktestRunSummariesFromPostgres,
+  type BacktestRunDetail,
   type BacktestRunSummary,
   type DatabaseTarget,
 } from "@/lib/db";
@@ -15,6 +17,20 @@ export type BacktestRunHistoryReport = {
   limit: number;
   runId?: string;
   runs: BacktestRunSummary[];
+};
+
+export type BacktestRunDetailReport = {
+  generatedAt: string;
+  target: DatabaseTarget;
+  configured: boolean;
+  skipped: boolean;
+  found: boolean;
+  reason?: string;
+  runId: string;
+  tradeLimit: number;
+  truncated: boolean;
+  summary: BacktestRunSummary | null;
+  trades: BacktestRunDetail["trades"];
 };
 
 export async function buildBacktestRunHistoryReport(
@@ -43,5 +59,63 @@ export async function buildBacktestRunHistoryReport(
     limit,
     runId: selectedRunId,
     runs: await readBacktestRunSummariesFromPostgres({ databaseTarget: target, limit, runId: selectedRunId }),
+  };
+}
+
+export async function buildBacktestRunDetailReport(
+  target: DatabaseTarget,
+  runId: string | undefined,
+  tradeLimit: number,
+): Promise<BacktestRunDetailReport> {
+  const selectedRunId = runId?.trim() || "";
+  const generatedAt = new Date().toISOString();
+  if (!selectedRunId) {
+    return {
+      generatedAt,
+      target,
+      configured: hasDatabaseUrl(target),
+      skipped: true,
+      found: false,
+      reason: "runId is required.",
+      runId: selectedRunId,
+      tradeLimit,
+      truncated: false,
+      summary: null,
+      trades: [],
+    };
+  }
+  if (!hasDatabaseUrl(target)) {
+    return {
+      generatedAt,
+      target,
+      configured: false,
+      skipped: true,
+      found: false,
+      reason: `${databaseEnvVarForTarget(target)} is not configured.`,
+      runId: selectedRunId,
+      tradeLimit,
+      truncated: false,
+      summary: null,
+      trades: [],
+    };
+  }
+
+  const detail = await readBacktestRunDetailFromPostgres({
+    databaseTarget: target,
+    runId: selectedRunId,
+    tradeLimit,
+  });
+  return {
+    generatedAt,
+    target,
+    configured: true,
+    skipped: false,
+    found: detail.summary !== null,
+    reason: detail.summary ? undefined : "Backtest run was not found.",
+    runId: selectedRunId,
+    tradeLimit: detail.tradeLimit,
+    truncated: detail.truncated,
+    summary: detail.summary,
+    trades: detail.trades,
   };
 }

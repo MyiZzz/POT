@@ -93,7 +93,8 @@ function withBacktestPreset(
 function backtestHistoryHref(runId: string, format?: "markdown"): string {
   const params = new URLSearchParams();
   params.set("runId", runId);
-  params.set("limit", "1");
+  params.set("includeTrades", "true");
+  params.set("tradeLimit", "500");
   if (format) {
     params.set("format", format);
   }

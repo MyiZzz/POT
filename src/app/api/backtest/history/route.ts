@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
-import { backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
+import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
 import type { DatabaseTarget } from "@/lib/db";
 
 function responseFormat(value: string | null): "json" | "markdown" {
@@ -16,19 +16,52 @@ function boundedLimit(value: string | null): number {
   return Math.min(100, Math.max(1, Math.trunc(parsed)));
 }
 
+function boundedTradeLimit(value: string | null): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return 500;
+  }
+  return Math.min(1000, Math.max(1, Math.trunc(parsed)));
+}
+
 function databaseTarget(value: string | null): DatabaseTarget {
   return value === "local" ? "local" : "remote";
 }
 
+function includeTrades(value: string | null): boolean {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes";
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  const target = databaseTarget(params.get("target") ?? params.get("dbTarget"));
+  const format = responseFormat(params.get("format"));
+  const runId = params.get("runId")?.trim() || undefined;
+  if (includeTrades(params.get("includeTrades")) || includeTrades(params.get("detail"))) {
+    const report = await buildBacktestRunDetailReport(
+      target,
+      runId,
+      boundedTradeLimit(params.get("tradeLimit") ?? params.get("maxTrades")),
+    );
+    if (format === "markdown") {
+      return new NextResponse(backtestRunDetailMarkdown(report), {
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "content-disposition": "attachment; filename=\"backtest-run-detail.md\"",
+        },
+      });
+    }
+    return NextResponse.json(report);
+  }
+
   const report = await buildBacktestRunHistoryReport(
-    databaseTarget(params.get("target") ?? params.get("dbTarget")),
+    target,
     boundedLimit(params.get("limit") ?? params.get("top")),
-    params.get("runId")?.trim() || undefined,
+    runId,
   );
 
-  if (responseFormat(params.get("format")) === "markdown") {
+  if (format === "markdown") {
     return new NextResponse(backtestRunHistoryMarkdown(report), {
       headers: {
         "content-type": "text/markdown; charset=utf-8",

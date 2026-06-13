@@ -1,5 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
-import type { BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
@@ -707,6 +707,53 @@ export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): st
     "| run id | type | generated at | league | realm | from | to | trades | capital | total net ROI | win rate | max drawdown | parameters |",
     "|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|",
     ...(rows.length ? rows.map((row) => `| ${row} |`) : ["| none | n/a | n/a | n/a | n/a | n/a | n/a | 0 | n/a | n/a | n/a | n/a | n/a |"]),
+    "",
+    "Manual boundary: this report reads stored research evidence only. It does not execute trades, clicks, orders, or game input.",
+  ].filter((line): line is string => line !== null).join("\n");
+}
+
+export function backtestRunDetailMarkdown(report: BacktestRunDetailReport): string {
+  const summary = report.summary;
+  const tradeRows = report.trades.map((trade) => {
+    const payloadStrategyId = typeof trade.payload?.strategyId === "string" || typeof trade.payload?.strategyId === "number"
+      ? trade.payload.strategyId
+      : null;
+    return [
+      trade.tradeIndex,
+      markdownCell(trade.strategyId),
+      markdownCell(trade.openedAt),
+      markdownCell(trade.closedAt),
+      trade.netRoi === null ? "n/a" : percent(trade.netRoi),
+      markdownCell(payloadStrategyId),
+    ].join(" | ");
+  });
+  return [
+    "# Backtest Run Detail",
+    "",
+    `- generated at: ${report.generatedAt}`,
+    `- target: ${report.target}`,
+    `- configured: ${yesNo(report.configured)}`,
+    `- skipped: ${yesNo(report.skipped)}`,
+    `- found: ${yesNo(report.found)}`,
+    report.reason ? `- reason: ${report.reason}` : null,
+    `- run id: ${report.runId || "n/a"}`,
+    `- trade limit: ${report.tradeLimit}`,
+    `- truncated: ${yesNo(report.truncated)}`,
+    `- trades: ${report.trades.length}`,
+    "",
+    "## Summary",
+    "",
+    "| type | league | realm | from | to | capital | total net ROI | win rate | max drawdown | stored trades |",
+    "|---|---|---|---|---|---:|---:|---:|---:|---:|",
+    summary
+      ? `| ${summary.runType} | ${markdownCell(summary.league)} | ${markdownCell(summary.realm)} | ${markdownCell(summary.from)} | ${markdownCell(summary.to)} | ${summary.capitalEx === null ? "n/a" : ex(summary.capitalEx)} | ${summary.totalNetRoi === null ? "n/a" : percent(summary.totalNetRoi)} | ${summary.winRate === null ? "n/a" : percent(summary.winRate)} | ${summary.maxDrawdown === null ? "n/a" : percent(summary.maxDrawdown)} | ${summary.tradeCount} |`
+      : "| n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0 |",
+    "",
+    "## Trades",
+    "",
+    "| index | strategy id | opened at | closed at | net ROI | payload strategy id |",
+    "|---:|---|---|---|---:|---|",
+    ...(tradeRows.length ? tradeRows.map((row) => `| ${row} |`) : ["| 0 | n/a | n/a | n/a | n/a | n/a |"]),
     "",
     "Manual boundary: this report reads stored research evidence only. It does not execute trades, clicks, orders, or game input.",
   ].filter((line): line is string => line !== null).join("\n");

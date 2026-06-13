@@ -22,6 +22,7 @@ import {
   persistQuantBacktestWithClient,
   persistQuantSignalReportWithClient,
   persistStrategyScanWithClient,
+  readBacktestRunDetailWithClient,
   readBacktestRunSummariesWithClient,
 } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
@@ -167,6 +168,29 @@ class BacktestRunHistoryClient implements Queryable {
   ): Promise<{ rows: T[]; rowCount: number | null }> {
     this.queries.push(sql);
     this.params.push(params);
+    if (sql.includes("FROM backtest_trades")) {
+      return {
+        rows: [
+          {
+            trade_index: "0",
+            strategy_id: "strategy-alpha",
+            opened_at: "2026-06-01T00:00:00.000Z",
+            closed_at: "2026-06-01T01:00:00.000Z",
+            net_roi: "0.12",
+            payload: JSON.stringify({ strategyId: "strategy-alpha", note: "first trade" }),
+          },
+          {
+            trade_index: "1",
+            strategy_id: "strategy-beta",
+            opened_at: "2026-06-01T02:00:00.000Z",
+            closed_at: "2026-06-01T03:00:00.000Z",
+            net_roi: "-0.03",
+            payload: { strategyId: "strategy-beta" },
+          },
+        ] as T[],
+        rowCount: 2,
+      };
+    }
     if (sql.includes("FROM backtest_runs r")) {
       return {
         rows: [
@@ -627,6 +651,30 @@ describe("Postgres warehouse foundation", () => {
     expect(client.params[0]).toEqual([5, runId]);
     expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
     expect(sql).toContain("LIMIT $1");
+  });
+
+  it("reads persisted backtest run detail with bounded trade payloads", async () => {
+    const client = new BacktestRunHistoryClient();
+    const runId = "backtest:Runes of Aldur:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:abc123";
+    const detail = await readBacktestRunDetailWithClient(client, { runId, tradeLimit: 1 });
+    const sql = client.queries.join("\n");
+
+    expect(client.params[0]).toEqual([1, runId]);
+    expect(client.params[1]).toEqual([runId, 2]);
+    expect(sql).toContain("FROM backtest_trades");
+    expect(sql).toContain("ORDER BY trade_index ASC");
+    expect(detail.summary).toMatchObject({ runId, runType: "backtest", tradeCount: 6 });
+    expect(detail.trades).toHaveLength(1);
+    expect(detail.trades[0]).toMatchObject({
+      tradeIndex: 0,
+      strategyId: "strategy-alpha",
+      openedAt: "2026-06-01T00:00:00.000Z",
+      closedAt: "2026-06-01T01:00:00.000Z",
+      netRoi: 0.12,
+      payload: { strategyId: "strategy-alpha", note: "first trade" },
+    });
+    expect(detail.tradeLimit).toBe(1);
+    expect(detail.truncated).toBe(true);
   });
 
   it("marks unapplied and applied migrations deterministically", () => {
