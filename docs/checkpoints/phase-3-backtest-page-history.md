@@ -43,6 +43,8 @@ npm.cmd --silent run cli -- phase verify --include-unit-tests --format markdown
 git diff --check
 curl.exe --max-time 60 --silent --output NUL --write-out "status=%{http_code} start=%{time_starttransfer} total=%{time_total} bytes=%{size_download}\n" http://127.0.0.1:49157/backtest
 curl.exe --max-time 60 --silent http://127.0.0.1:49157/backtest
+npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes
+npm.cmd exec --package vercel@54.9.1 -- vercel inspect https://pot-puce-seven.vercel.app
 ```
 
 ## Verification Result
@@ -86,7 +88,18 @@ curl.exe --max-time 60 --silent http://127.0.0.1:49157/backtest
 
 ## Production Deployment Verification
 
-Pending after commit/tag/push.
+- Implementation commit `3806b517fe579a6477e606a9fbaec18a65f2692d` was pushed to `origin/main`.
+- Git tag `phase-3-backtest-page-history-prod` was pushed.
+- Manual production deploy command was attempted:
+  - `npm.cmd exec --package vercel@54.9.1 -- vercel --prod --yes`
+- Vercel deployment is externally blocked:
+  - `Error: Your Team exceeded our fair use limits and has been blocked.`
+  - `Learn More: http://vercel.link/fair-use`
+- Production alias inspection still points to the previous ready deployment:
+  - alias: `https://pot-puce-seven.vercel.app`
+  - deployment id: `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+  - deployment url: `https://pot-c3siblqms-weiliangzeng03-9504s-projects.vercel.app`
+  - created: `Fri Jun 12 2026 22:58:02 GMT+0800`
 
 ## Known Risks
 
@@ -94,6 +107,7 @@ Pending after commit/tag/push.
 - Live persisted run rows appear only when the remote Postgres target is configured, reachable, and migrated.
 - Production deployment remains dependent on the connected Vercel account accepting a new deploy.
 - `phase verify` remains operationally blocked until production and local warehouse credentials plus protected cron secrets are configured.
+- Production deployment remains externally blocked by the Vercel team fair-use limit, so the pushed implementation is not serving from the production alias yet.
 
 ## Next Checkpoint
 
@@ -101,8 +115,8 @@ Continue Phase 3 UI hardening by reducing server-side dashboard/backtest compute
 
 ## Commit Hash
 
-Pending.
+`3806b517fe579a6477e606a9fbaec18a65f2692d`
 
 ## Git Tag
 
-Pending.
+`phase-3-backtest-page-history-prod`
