@@ -1,5 +1,5 @@
 import { ex, percent, score } from "@/lib/market/currencyUnits";
-import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import type { BacktestRunDetailReport, BacktestRunHistoryReport, BacktestRunQuantDetailGroup } from "@/lib/reports/backtestHistory";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
@@ -674,6 +674,18 @@ function parameterSummary(parameters: Record<string, unknown> | null): string {
   return entries.length ? entries.map(([key, value]) => `${key}=${value}`).join(", ") : "n/a";
 }
 
+function quantDetailGroupRows(rows: BacktestRunQuantDetailGroup[]): string[] {
+  return rows.map((row) => [
+    markdownCell(row.group),
+    row.count,
+    percent(row.winRate),
+    percent(row.averageReturn),
+    percent(row.medianReturn),
+    percent(row.falsePositiveRateProxy),
+    percent(row.liquidityImpactProxy),
+  ].join(" | "));
+}
+
 export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): string {
   const rows = report.runs.map((run) =>
     [
@@ -715,6 +727,31 @@ export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): st
 
 export function backtestRunDetailMarkdown(report: BacktestRunDetailReport): string {
   const summary = report.summary;
+  const quantSummary = report.quantSummary;
+  const quantSummaryLines = quantSummary ? [
+    "## Quant Detail Summary",
+    "",
+    `- trades analyzed: ${quantSummary.tradesAnalyzed}`,
+    "",
+    "### By Family",
+    "",
+    "| family | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
+    ...quantDetailGroupRows(quantSummary.byFamily).map((row) => `| ${row} |`),
+    "",
+    "### By Label",
+    "",
+    "| label | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
+    ...quantDetailGroupRows(quantSummary.byLabel).map((row) => `| ${row} |`),
+    "",
+    "### By Category",
+    "",
+    "| category | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
+    ...quantDetailGroupRows(quantSummary.byCategory).map((row) => `| ${row} |`),
+    "",
+  ] : [];
   const tradeRows = report.trades.map((trade) => {
     const payloadStrategyId = typeof trade.payload?.strategyId === "string" || typeof trade.payload?.strategyId === "number"
       ? trade.payload.strategyId
@@ -750,6 +787,7 @@ export function backtestRunDetailMarkdown(report: BacktestRunDetailReport): stri
       ? `| ${summary.runType} | ${markdownCell(summary.league)} | ${markdownCell(summary.realm)} | ${markdownCell(summary.from)} | ${markdownCell(summary.to)} | ${summary.capitalEx === null ? "n/a" : ex(summary.capitalEx)} | ${summary.totalNetRoi === null ? "n/a" : percent(summary.totalNetRoi)} | ${summary.winRate === null ? "n/a" : percent(summary.winRate)} | ${summary.maxDrawdown === null ? "n/a" : percent(summary.maxDrawdown)} | ${summary.tradeCount} |`
       : "| n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0 |",
     "",
+    ...quantSummaryLines,
     "## Trades",
     "",
     "| index | strategy id | opened at | closed at | net ROI | payload strategy id |",

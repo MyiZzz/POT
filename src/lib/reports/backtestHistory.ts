@@ -33,7 +33,130 @@ export type BacktestRunDetailReport = {
   truncated: boolean;
   summary: BacktestRunSummary | null;
   trades: BacktestRunDetail["trades"];
+  quantSummary?: BacktestRunQuantDetailSummary;
 };
+
+export type BacktestRunQuantDetailGroup = {
+  group: string;
+  count: number;
+  winRate: number;
+  averageReturn: number;
+  medianReturn: number;
+  falsePositiveRateProxy: number;
+  liquidityImpactProxy: number;
+};
+
+export type BacktestRunQuantDetailSummary = {
+  tradesAnalyzed: number;
+  byFamily: BacktestRunQuantDetailGroup[];
+  byLabel: BacktestRunQuantDetailGroup[];
+  byCategory: BacktestRunQuantDetailGroup[];
+};
+
+type QuantTradePayload = {
+  family: string;
+  label: string;
+  category: string;
+  directionAdjustedReturn: number;
+  liquidityImpactProxy: number;
+  outcome: "win" | "loss";
+};
+
+function round(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function payloadString(payload: Record<string, unknown> | null, key: string): string | null {
+  const value = payload?.[key];
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function payloadNumber(payload: Record<string, unknown> | null, key: string): number | null {
+  const value = payload?.[key];
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function quantTradePayload(trade: BacktestRunDetail["trades"][number]): QuantTradePayload | null {
+  const family = payloadString(trade.payload, "family");
+  const label = payloadString(trade.payload, "label");
+  const category = payloadString(trade.payload, "category");
+  const directionAdjustedReturn = payloadNumber(trade.payload, "directionAdjustedReturn") ?? trade.netRoi;
+  if (!family || !label || !category || directionAdjustedReturn === null) {
+    return null;
+  }
+  const payloadOutcome = payloadString(trade.payload, "outcome");
+  const outcome = payloadOutcome === "win" || payloadOutcome === "loss"
+    ? payloadOutcome
+    : directionAdjustedReturn > 0 ? "win" : "loss";
+  return {
+    family,
+    label,
+    category,
+    directionAdjustedReturn,
+    liquidityImpactProxy: payloadNumber(trade.payload, "liquidityImpactProxy") ?? 0,
+    outcome,
+  };
+}
+
+function quantGroupStats(
+  trades: QuantTradePayload[],
+  getGroup: (trade: QuantTradePayload) => string,
+): BacktestRunQuantDetailGroup[] {
+  const groups = [...new Set(trades.map(getGroup))].sort();
+  return groups.map((group) => {
+    const rows = trades.filter((trade) => getGroup(trade) === group);
+    const returns = rows.map((trade) => trade.directionAdjustedReturn);
+    const losses = rows.filter((trade) => trade.outcome === "loss").length;
+    return {
+      group,
+      count: rows.length,
+      winRate: round(rows.filter((trade) => trade.outcome === "win").length / rows.length),
+      averageReturn: round(returns.reduce((sum, value) => sum + value, 0) / rows.length),
+      medianReturn: round(median(returns)),
+      falsePositiveRateProxy: round(losses / rows.length),
+      liquidityImpactProxy: round(rows.reduce((sum, trade) => sum + trade.liquidityImpactProxy, 0) / rows.length),
+    };
+  }).sort((a, b) => (
+    b.count - a.count ||
+    b.falsePositiveRateProxy - a.falsePositiveRateProxy ||
+    b.averageReturn - a.averageReturn ||
+    a.group.localeCompare(b.group)
+  ));
+}
+
+export function summarizePersistedQuantBacktestDetail(
+  summary: BacktestRunSummary | null,
+  trades: BacktestRunDetail["trades"],
+): BacktestRunQuantDetailSummary | undefined {
+  if (summary?.runType !== "quant-backtest") {
+    return undefined;
+  }
+  const quantTrades = trades
+    .map(quantTradePayload)
+    .filter((trade): trade is QuantTradePayload => trade !== null);
+  if (quantTrades.length === 0) {
+    return undefined;
+  }
+  return {
+    tradesAnalyzed: quantTrades.length,
+    byFamily: quantGroupStats(quantTrades, (trade) => trade.family),
+    byLabel: quantGroupStats(quantTrades, (trade) => trade.label),
+    byCategory: quantGroupStats(quantTrades, (trade) => trade.category),
+  };
+}
 
 export async function buildBacktestRunHistoryReport(
   target: DatabaseTarget,
@@ -122,5 +245,6 @@ export async function buildBacktestRunDetailReport(
     truncated: detail.truncated,
     summary: detail.summary,
     trades: detail.trades,
+    quantSummary: summarizePersistedQuantBacktestDetail(detail.summary, detail.trades),
   };
 }
