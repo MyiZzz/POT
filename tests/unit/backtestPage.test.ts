@@ -110,5 +110,7 @@ describe("backtest page", () => {
     expect(html).toContain("/quant?preset=season-demand");
     expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=csv");
     expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=markdown");
+    expect(html).toMatch(new RegExp("/api/quant/backtest\\?preset=[a-z-]+&amp;category=[^\"]+&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=csv"));
+    expect(html).toMatch(new RegExp("/api/quant/backtest\\?preset=[a-z-]+&amp;category=[^\"]+&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=markdown"));
   }, 30_000);
 });

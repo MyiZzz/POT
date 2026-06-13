@@ -12,6 +12,7 @@ import {
   quantBacktestFamilyLabelDrilldowns,
   quantBacktestPresetCategoryDrilldowns,
   quantSignalFilterSummary,
+  type QuantBacktestPresetCategoryDrilldown,
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
 } from "@/lib/quant/view";
@@ -139,6 +140,16 @@ function quantBacktestExportHref(
   params.set("maxWindows", String(current.maxWindows));
   params.set("format", format);
   return `/api/quant/backtest?${params.toString()}`;
+}
+
+function presetCategoryFilters(row: QuantBacktestPresetCategoryDrilldown, top: number): QuantSignalFilterState {
+  return {
+    category: row.category,
+    family: row.preset.family,
+    label: row.preset.label,
+    preset: row.preset.id,
+    top,
+  };
 }
 
 function quantReplayContext(filters: QuantSignalFilterState): string {
@@ -282,11 +293,11 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
         <div className="tableWrap compactTable">
           <table>
             <thead>
-              <tr><th>Preset</th><th>Category</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>False+</th><th>Liquidity</th><th>Open</th></tr>
+              <tr><th>Preset</th><th>Category</th><th>{t.count}</th><th>{t.winRate}</th><th>Median</th><th>False+</th><th>Liquidity</th><th>Open</th><th>CSV</th><th>MD</th></tr>
             </thead>
             <tbody>
               {presetCategoryRows.length === 0 ? (
-                <tr><td colSpan={8}>No preset category rows match this replay window.</td></tr>
+                <tr><td colSpan={10}>No preset category rows match this replay window.</td></tr>
               ) : presetCategoryRows.map((row) => (
                 <tr key={`${row.preset.id}:${row.category}`}>
                   <td>{row.preset.title}</td>
@@ -297,6 +308,8 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{percent(row.falsePositiveRateProxy)}</td>
                   <td>{percent(row.liquidityImpactProxy)}</td>
                   <td><Link href={withBacktestPreset("/backtest", locale, { ...replayPresetState, category: row.category }, row.preset.id)}>filter</Link></td>
+                  <td><Link href={quantBacktestExportHref(locale, presetCategoryFilters(row, quantTop), replayExportState, "csv")}>csv</Link></td>
+                  <td><Link href={quantBacktestExportHref(locale, presetCategoryFilters(row, quantTop), replayExportState, "markdown")}>md</Link></td>
                 </tr>
               ))}
             </tbody>
