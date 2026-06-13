@@ -299,7 +299,54 @@ describe("quant signal report", () => {
     expect(signal?.label).toBe("Watch");
     expect(signal?.metrics.breakout).toBe(1);
     expect(signal?.metrics.priorVolatility).toBeLessThan(0.025);
+    expect(signal?.metrics.compressionRun).toBeGreaterThanOrEqual(3);
+    expect(signal?.metrics.compressionPersistence).toBeGreaterThan(0.75);
+    expect(signal?.metrics.compressionWindowHours).toBeGreaterThanOrEqual(3);
+    expect(signal?.metrics.rangeCompression).toBeGreaterThan(0.5);
+    expect(signal?.metrics.breakoutDirection).toBe("up");
     expect(signal?.reasons.join(" ")).toContain("Breakout after compression");
+  });
+
+  it("penalizes high-volatility assets without durable compression", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyPrices = [100, 142, 82, 135, 73, 158];
+    const highVolatilitySnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "unstable-whipsaw",
+      assetName: "Unstable Whipsaw",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 158,
+      volume24h: 90,
+      supply: 24,
+      demand: 38,
+      confidence: 0.66,
+      sourcePriceFields: {
+        priceEx: 158,
+        unit: "exalted",
+      },
+      history: historyPrices.map((price, index) => ({
+        time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+        priceEx: price,
+        quantity: 12 + index,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, highVolatilitySnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:unstable-whipsaw")
+      .find((candidate) => candidate.family === "volatility_breakout");
+
+    expect(signal?.label).toBe("Avoid / Distribution Risk");
+    expect(signal?.metrics.breakout).toBe(0);
+    expect(signal?.metrics.compression).toBe(0);
+    expect(signal?.metrics.highVolatilityRisk).toBeGreaterThan(0.35);
+    expect(signal?.reasons.join(" ")).toContain("High-volatility risk penalty");
   });
 
   it("renders quant reports as markdown and csv", () => {

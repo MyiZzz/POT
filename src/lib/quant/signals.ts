@@ -113,9 +113,21 @@ function pctChange(current: number, prior: number): number {
   return prior > 0 ? (current - prior) / prior : 0;
 }
 
+function rangeWidth(values: number[]): number {
+  if (values.length < 2) {
+    return 0;
+  }
+  const avg = average(values);
+  return avg > 0 ? (Math.max(...values) - Math.min(...values)) / avg : 0;
+}
+
+function priceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] {
+  const values = asset.history.filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0);
+  return values.length ? values : [{ time: asset.latestCapturedAt, priceEx: asset.priceEx }];
+}
+
 function prices(asset: MarketAssetSummary): number[] {
-  const values = asset.history.map((point) => point.priceEx).filter((value) => Number.isFinite(value) && value > 0);
-  return values.length ? values : [asset.priceEx];
+  return priceHistory(asset).map((point) => point.priceEx);
 }
 
 function quantities(asset: MarketAssetSummary): number[] {
@@ -152,6 +164,18 @@ function buildSourcePriceIndex(state: MarketState): Map<string, number[]> {
 
 function sourcePricesForAsset(asset: MarketAssetSummary, sourcePriceIndex: Map<string, number[]>): number[] {
   return sourcePriceIndex.get(sourceComparisonKey(asset.assetName, asset.category)) ?? [asset.priceEx];
+}
+
+function elapsedHours(points: MarketAssetSummary["history"]): number {
+  if (points.length < 2) {
+    return 0;
+  }
+  const start = Date.parse(points[0].time);
+  const end = Date.parse(points[points.length - 1].time);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return Math.max(0, points.length - 1);
+  }
+  return Math.max(0, (end - start) / (60 * 60 * 1000));
 }
 
 function observedMarketAgeHours(state: MarketState): number {
@@ -358,26 +382,72 @@ function relativeStrengthSignal(asset: MarketAssetSummary, benchmark: MarketAsse
   ]);
 }
 
+function trailingCompressionRun(returns: number[], moveThreshold: number): number {
+  let run = 0;
+  for (let index = returns.length - 1; index >= 0; index -= 1) {
+    if (Math.abs(returns[index]) > moveThreshold) {
+      break;
+    }
+    run += 1;
+  }
+  return run;
+}
+
 function volatilitySignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
-  const series = prices(asset);
+  const history = priceHistory(asset);
+  const series = history.map((point) => point.priceEx);
   const returns = series.slice(1).map((value, index) => pctChange(value, series[index]));
   const priorReturns = returns.slice(0, -1);
   const volatility = stddev(returns);
   const priorVolatility = stddev(priorReturns);
   const latestMove = returns[returns.length - 1] ?? 0;
-  const compression = priorVolatility < 0.025 && priorReturns.length >= 3 ? 1 : 0;
+  const priorSeries = series.slice(0, -1);
+  const fullRangeWidth = rangeWidth(series);
+  const priorRangeWidth = rangeWidth(priorSeries);
+  const compressionRun = trailingCompressionRun(priorReturns, 0.012);
+  const compressionPersistence = priorReturns.length > 0 ? compressionRun / priorReturns.length : 0;
+  const rangeCompression = fullRangeWidth > 0 ? clamp(1 - priorRangeWidth / fullRangeWidth, 0, 1) : 0;
+  const compression = priorReturns.length >= 3 && priorVolatility < 0.025 && (compressionRun >= 3 || priorRangeWidth < 0.025) ? 1 : 0;
   const breakout = compression && Math.abs(latestMove) > 0.04 ? 1 : 0;
-  const score = breakout ? 78 : compression ? 64 : Math.max(20, 70 - volatility * 350);
-  const label: QuantSignalLabel = breakout ? "Watch" : volatility > 0.16 ? "Avoid / Distribution Risk" : "Experimental";
+  const highVolatilityRisk = volatility > 0.16 ? clamp((volatility - 0.16) / 0.2, 0, 1) : 0;
+  const priorEndIndex = Math.max(0, history.length - 2);
+  const compressionStartIndex = Math.max(0, priorEndIndex - compressionRun);
+  const compressionWindowHours = elapsedHours(history.slice(compressionStartIndex, priorEndIndex + 1));
+  const breakoutDirection = breakout ? latestMove > 0 ? "up" : "down" : "none";
+  const score = breakout
+    ? 72 + Math.min(Math.abs(latestMove), 0.2) * 100 + compressionPersistence * 8 + rangeCompression * 6 - highVolatilityRisk * 15
+    : compression
+      ? 58 + compressionPersistence * 12 + rangeCompression * 8 + asset.confidence * 4
+      : Math.max(20, 70 - volatility * 350 - highVolatilityRisk * 20);
+  const label: QuantSignalLabel = highVolatilityRisk > 0.35 && !breakout
+    ? "Avoid / Distribution Risk"
+    : breakout
+      ? "Watch"
+      : "Experimental";
   return baseSignal(asset, "volatility_breakout", label, score, asset.confidence, generatedAt, "short", {
     volatility,
     priorVolatility,
     latestMove,
     compression,
     breakout,
+    compressionRun,
+    compressionPersistence,
+    compressionWindowHours: round(compressionWindowHours, 2),
+    priorRangeWidth,
+    fullRangeWidth,
+    rangeCompression,
+    breakoutDirection,
+    highVolatilityRisk,
   }, [
     `Available return volatility is ${round(volatility * 100, 2)}%.`,
-    breakout ? "Breakout after compression needs follow-through confirmation." : "Volatility signal is exploratory until more history exists.",
+    compression
+      ? `Compression persisted for ${compressionRun} return windows across about ${round(compressionWindowHours, 1)} hours.`
+      : "No durable compression window is visible in available history.",
+    highVolatilityRisk > 0
+      ? `High-volatility risk penalty is ${round(highVolatilityRisk * 100, 2)}%.`
+      : breakout
+        ? `Breakout after compression is ${breakoutDirection}.`
+        : "Volatility signal is exploratory until more history exists.",
   ]);
 }
 
