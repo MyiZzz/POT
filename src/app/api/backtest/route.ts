@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { backtestMarkdown } from "@/lib/reports/markdown";
+import { backtestReplayMarkdown } from "@/lib/reports/markdown";
 import { runBacktest } from "@/lib/simulation/backtest";
 
 type BacktestOptions = NonNullable<Parameters<typeof runBacktest>[0]>;
@@ -107,30 +107,13 @@ function backtestParameters(params: URLSearchParams): BacktestParameters {
   };
 }
 
-function markdownWithParameters(result: ReturnType<typeof runBacktest>, parameters: BacktestParameters): string {
-  return [
-    "# Backtest Parameters",
-    `- from: ${result.from}`,
-    `- to: ${result.to}`,
-    `- league: ${result.league}`,
-    `- capital: ${parameters.capitalEx} Ex`,
-    `- scan top: ${parameters.scanTop}`,
-    `- min ROI: ${(parameters.minRoi * 100).toFixed(2)}%`,
-    `- min liquidity: ${parameters.minLiquidity}`,
-    `- max trades per window: ${parameters.maxTradesPerWindow}`,
-    `- max trades per type: ${parameters.maxTradesPerType}`,
-    "",
-    backtestMarkdown(result),
-  ].join("\n");
-}
-
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const parameters = backtestParameters(params);
   const result = runBacktest(parameters);
 
   if (backtestFormat(params.get("format")) === "markdown") {
-    return new NextResponse(markdownWithParameters(result, parameters), {
+    return new NextResponse(backtestReplayMarkdown(result, parameters), {
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"backtest-summary.md\"",

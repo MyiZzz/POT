@@ -1,6 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
-import { backtestMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, backtestReplayMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { toJson } from "@/lib/reports/json";
 import { ingestionStatusCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -85,9 +85,27 @@ loadEnv({ path: ".env", override: false, quiet: true });
 
 type Format = "markdown" | "json" | "csv";
 
+type BacktestOptions = NonNullable<Parameters<typeof runBacktest>[0]>;
+type BacktestCliParameters = Required<
+  Pick<
+    BacktestOptions,
+    "capitalEx" | "scanTop" | "minRoi" | "minLiquidity" | "maxTradesPerWindow" | "maxTradesPerType"
+  >
+> &
+  Pick<BacktestOptions, "from" | "to" | "league">;
+
 type PersistAttempt<T> = T | {
   skipped: true;
   reason: string;
+};
+
+const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
+  capitalEx: 1000,
+  scanTop: 50,
+  minRoi: 0.02,
+  minLiquidity: 10,
+  maxTradesPerWindow: 5,
+  maxTradesPerType: 1,
 };
 
 type BackfillPersistResult = PersistAttempt<{
@@ -126,8 +144,62 @@ function numberArg(args: string[], name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function firstArgValue(args: string[], names: string[]): string | undefined {
+  for (const name of names) {
+    const value = argValue(args, name);
+    if (value !== undefined) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function boundedNumberArg(
+  args: string[],
+  names: string[],
+  fallback: number,
+  min: number,
+  max: number,
+  integer = false,
+): number {
+  const value = Number(firstArgValue(args, names));
+  if (!Number.isFinite(value)) {
+    return fallback;
+  }
+  const bounded = Math.min(max, Math.max(min, value));
+  return integer ? Math.trunc(bounded) : bounded;
+}
+
 function topArg(args: string[], fallback: number): number {
   return Math.max(0, Math.floor(numberArg(args, "--top", fallback)));
+}
+
+function backtestParametersFromArgs(args: string[], league: string): BacktestCliParameters {
+  return {
+    from: argValue(args, "--from"),
+    to: argValue(args, "--to"),
+    league,
+    capitalEx: boundedNumberArg(args, ["--capital-ex"], DEFAULT_BACKTEST_PARAMETERS.capitalEx, 1, 1_000_000),
+    scanTop: boundedNumberArg(args, ["--scan-top", "--top"], DEFAULT_BACKTEST_PARAMETERS.scanTop, 1, 250, true),
+    minRoi: boundedNumberArg(args, ["--min-roi"], DEFAULT_BACKTEST_PARAMETERS.minRoi, 0, 1),
+    minLiquidity: boundedNumberArg(args, ["--min-liquidity"], DEFAULT_BACKTEST_PARAMETERS.minLiquidity, 0, 100),
+    maxTradesPerWindow: boundedNumberArg(
+      args,
+      ["--max-trades"],
+      DEFAULT_BACKTEST_PARAMETERS.maxTradesPerWindow,
+      1,
+      50,
+      true,
+    ),
+    maxTradesPerType: boundedNumberArg(
+      args,
+      ["--max-trades-per-type"],
+      DEFAULT_BACKTEST_PARAMETERS.maxTradesPerType,
+      1,
+      10,
+      true,
+    ),
+  };
 }
 
 function scannerFilterParamsFromArgs(args: string[]): Record<string, string | undefined> {
@@ -1062,14 +1134,14 @@ async function run(): Promise<void> {
   }
 
   if (group === "backtest") {
-    const result = runBacktest({
-      from: argValue(args, "--from"),
-      to: argValue(args, "--to"),
-      league,
-      capitalEx: numberArg(args, "--capital-ex", 1000),
-    });
+    const parameters = backtestParametersFromArgs(args, league);
+    const result = runBacktest(parameters);
     await saveLatestBacktest(result);
-    print(format === "json" ? toJson(result) : backtestMarkdown(result));
+    const output = {
+      ...result,
+      parameters: { ...parameters, from: result.from, to: result.to, league: result.league },
+    };
+    print(format === "json" ? toJson(output) : backtestReplayMarkdown(result, parameters));
     return;
   }
 
@@ -1395,7 +1467,7 @@ Usage:
   npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json
   npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
-  npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000
+  npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] --format markdown|json
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
   npm run cli -- report --refresh --top 20 --format markdown|json
 

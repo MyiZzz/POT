@@ -54,6 +54,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m]");
     expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
+    expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
@@ -223,5 +224,115 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
     expect(report.byFamily.trend_momentum.count).toBe(report.trades.length);
     expect(report.byLabel.Watch.count).toBe(report.trades.length);
+  }, 30_000);
+
+  it("passes bounded replay controls into backtest JSON output", () => {
+    const result = runCli([
+      "backtest",
+      "--capital-ex",
+      "500",
+      "--scan-top",
+      "20",
+      "--min-roi",
+      "0.04",
+      "--min-liquidity",
+      "20",
+      "--max-trades",
+      "3",
+      "--max-trades-per-type",
+      "1",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      capitalEx: number;
+      trades: unknown[];
+      parameters: {
+        capitalEx: number;
+        scanTop: number;
+        minRoi: number;
+        minLiquidity: number;
+        maxTradesPerWindow: number;
+        maxTradesPerType: number;
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.parameters).toMatchObject({
+      capitalEx: 500,
+      scanTop: 20,
+      minRoi: 0.04,
+      minLiquidity: 20,
+      maxTradesPerWindow: 3,
+      maxTradesPerType: 1,
+    });
+    expect(report.capitalEx).toBe(500);
+    expect(report.trades.length).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("clamps out-of-range backtest CLI replay controls", () => {
+    const result = runCli([
+      "backtest",
+      "--capital-ex",
+      "-10",
+      "--scan-top",
+      "9999",
+      "--min-roi",
+      "2",
+      "--min-liquidity",
+      "-1",
+      "--max-trades",
+      "0",
+      "--max-trades-per-type",
+      "99",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      parameters: {
+        capitalEx: number;
+        scanTop: number;
+        minRoi: number;
+        minLiquidity: number;
+        maxTradesPerWindow: number;
+        maxTradesPerType: number;
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.parameters).toMatchObject({
+      capitalEx: 1,
+      scanTop: 250,
+      minRoi: 1,
+      minLiquidity: 0,
+      maxTradesPerWindow: 1,
+      maxTradesPerType: 10,
+    });
+  }, 30_000);
+
+  it("renders backtest replay controls in Markdown output", () => {
+    const result = runCli([
+      "backtest",
+      "--capital-ex",
+      "750",
+      "--scan-top",
+      "30",
+      "--min-roi",
+      "0.03",
+      "--min-liquidity",
+      "10",
+      "--format",
+      "markdown",
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Backtest Parameters");
+    expect(result.stdout).toContain("- capital: 750 Ex");
+    expect(result.stdout).toContain("- scan top: 30");
+    expect(result.stdout).toContain("- min ROI: 3.00%");
+    expect(result.stdout).toContain("# Backtest Summary");
   }, 30_000);
 });

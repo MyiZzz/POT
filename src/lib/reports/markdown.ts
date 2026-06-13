@@ -622,6 +622,36 @@ export function backtestMarkdown(result: BacktestResult): string {
   ].join("\n");
 }
 
+export type BacktestReplayParameters = {
+  from?: string;
+  to?: string;
+  league?: string;
+  capitalEx: number;
+  scanTop: number;
+  minRoi: number;
+  minLiquidity: number;
+  maxTradesPerWindow: number;
+  maxTradesPerType: number;
+};
+
+export function backtestReplayMarkdown(result: BacktestResult, parameters: BacktestReplayParameters): string {
+  return [
+    "# Backtest Parameters",
+    "",
+    `- from: ${result.from}`,
+    `- to: ${result.to}`,
+    `- league: ${result.league}`,
+    `- capital: ${parameters.capitalEx} Ex`,
+    `- scan top: ${parameters.scanTop}`,
+    `- min ROI: ${(parameters.minRoi * 100).toFixed(2)}%`,
+    `- min liquidity: ${parameters.minLiquidity}`,
+    `- max trades per window: ${parameters.maxTradesPerWindow}`,
+    `- max trades per type: ${parameters.maxTradesPerType}`,
+    "",
+    backtestMarkdown(result),
+  ].join("\n");
+}
+
 export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): string {
   const drawdownCell = (family: StrategyBenchmarkReport["families"][number]) => {
     const evidence = family.drawdownEvidence;
