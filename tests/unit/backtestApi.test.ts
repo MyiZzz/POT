@@ -74,7 +74,7 @@ describe("backtest history API route", () => {
 
   it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
     const response = await backtestHistoryApiGET(
-      new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123"),
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&family=trend-momentum&label=Watch&category=runes"),
     );
     const body = await response.json() as {
       configured: boolean;
@@ -83,6 +83,11 @@ describe("backtest history API route", () => {
       reason: string;
       runId: string;
       tradeLimit: number;
+      filters: {
+        family: string;
+        label: string;
+        category: string;
+      };
       trades: unknown[];
     };
 
@@ -94,6 +99,11 @@ describe("backtest history API route", () => {
       reason: "DATABASE_URL is not configured.",
       runId: "backtest:abc123",
       tradeLimit: 12,
+      filters: {
+        family: "trend_momentum",
+        label: "watch",
+        category: "runes",
+      },
       trades: [],
     });
     expect(JSON.stringify(body)).not.toContain("postgres://");
@@ -102,7 +112,7 @@ describe("backtest history API route", () => {
 
   it("returns an ops-safe Markdown attachment for persisted backtest run detail", async () => {
     const response = await backtestHistoryApiGET(
-      new NextRequest("https://pot.test/api/backtest/history?includeTrades=1&format=markdown&target=local&tradeLimit=4&runId=quant-backtest%3Axyz789"),
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=1&format=markdown&target=local&tradeLimit=4&runId=quant-backtest%3Axyz789&family=relative_strength&category=currency"),
     );
     const body = await response.text();
 
@@ -113,6 +123,8 @@ describe("backtest history API route", () => {
     expect(body).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
     expect(body).toContain("- run id: quant-backtest:xyz789");
     expect(body).toContain("- trade limit: 4");
+    expect(body).toContain("- family filter: relative_strength");
+    expect(body).toContain("- category filter: currency");
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });

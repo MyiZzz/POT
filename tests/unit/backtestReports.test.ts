@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BacktestRunDetailReport } from "@/lib/reports/backtestHistory";
-import { summarizePersistedQuantBacktestDetail } from "@/lib/reports/backtestHistory";
+import { filterBacktestRunDetailTrades, summarizePersistedQuantBacktestDetail } from "@/lib/reports/backtestHistory";
 import { backtestRunDetailMarkdown } from "@/lib/reports/markdown";
 
 const quantSummary: NonNullable<BacktestRunDetailReport["summary"]> = {
@@ -116,6 +116,28 @@ describe("persisted backtest reports", () => {
     expect(summary).toBeUndefined();
   });
 
+  it("filters persisted quant detail trades by normalized family, label, and category payload fields", () => {
+    const filtered = filterBacktestRunDetailTrades(quantTrades, {
+      family: "trend-momentum",
+      label: "watch",
+      category: "runes",
+    });
+
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]).toMatchObject({
+      strategyId: "signal-a",
+      payload: {
+        family: "trend_momentum",
+        label: "Watch",
+        category: "runes",
+      },
+    });
+    expect(summarizePersistedQuantBacktestDetail(quantSummary, filtered)).toMatchObject({
+      tradesAnalyzed: 1,
+      byFamily: [{ group: "trend_momentum", count: 1, winRate: 1 }],
+    });
+  });
+
   it("renders persisted quant detail summaries in Markdown before raw trades", () => {
     const quantDetail = summarizePersistedQuantBacktestDetail(quantSummary, quantTrades);
     const markdown = backtestRunDetailMarkdown({
@@ -127,6 +149,10 @@ describe("persisted backtest reports", () => {
       runId: quantSummary.runId,
       tradeLimit: 500,
       truncated: false,
+      filters: {
+        family: "trend_momentum",
+        label: "watch",
+      },
       summary: quantSummary,
       trades: quantTrades,
       quantSummary: quantDetail,
@@ -134,6 +160,8 @@ describe("persisted backtest reports", () => {
 
     expect(markdown).toContain("## Quant Detail Summary");
     expect(markdown).toContain("- trades analyzed: 3");
+    expect(markdown).toContain("- family filter: trend_momentum");
+    expect(markdown).toContain("- label filter: watch");
     expect(markdown).toContain("### By Family");
     expect(markdown).toContain("| trend_momentum | 2 | 50.0% | 2.5% | 2.5% | 50.0% | 25.0% |");
     expect(markdown).toContain("### By Category");

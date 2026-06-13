@@ -38,6 +38,10 @@ function runTypeFilter(value: string | null): BacktestRunTypeFilter | undefined 
   return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
 }
 
+function detailFilter(value: string | null): string | undefined {
+  return value?.trim() || undefined;
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const target = databaseTarget(params.get("target") ?? params.get("dbTarget"));
@@ -49,6 +53,11 @@ export async function GET(request: Request) {
       target,
       runId,
       boundedTradeLimit(params.get("tradeLimit") ?? params.get("maxTrades")),
+      {
+        family: detailFilter(params.get("family")),
+        label: detailFilter(params.get("label")),
+        category: detailFilter(params.get("category")),
+      },
     );
     if (format === "markdown") {
       return new NextResponse(backtestRunDetailMarkdown(report), {

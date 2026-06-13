@@ -30,10 +30,17 @@ export type BacktestRunDetailReport = {
   reason?: string;
   runId: string;
   tradeLimit: number;
+  filters?: BacktestRunDetailFilters;
   truncated: boolean;
   summary: BacktestRunSummary | null;
   trades: BacktestRunDetail["trades"];
   quantSummary?: BacktestRunQuantDetailSummary;
+};
+
+export type BacktestRunDetailFilters = {
+  family?: string;
+  label?: string;
+  category?: string;
 };
 
 export type BacktestRunQuantDetailGroup = {
@@ -87,6 +94,37 @@ function payloadNumber(payload: Record<string, unknown> | null, key: string): nu
   }
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizedFilterValue(value: string | null | undefined): string | undefined {
+  const normalized = value?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return normalized || undefined;
+}
+
+function detailFilters(filters?: BacktestRunDetailFilters): BacktestRunDetailFilters | undefined {
+  const family = normalizedFilterValue(filters?.family);
+  const label = normalizedFilterValue(filters?.label);
+  const category = normalizedFilterValue(filters?.category);
+  return family || label || category ? { family, label, category } : undefined;
+}
+
+function payloadMatchesFilter(payload: Record<string, unknown> | null, key: keyof BacktestRunDetailFilters, value: string | undefined): boolean {
+  return !value || normalizedFilterValue(payloadString(payload, key)) === value;
+}
+
+export function filterBacktestRunDetailTrades(
+  trades: BacktestRunDetail["trades"],
+  filters?: BacktestRunDetailFilters,
+): BacktestRunDetail["trades"] {
+  const normalized = detailFilters(filters);
+  if (!normalized) {
+    return trades;
+  }
+  return trades.filter((trade) => (
+    payloadMatchesFilter(trade.payload, "family", normalized.family) &&
+    payloadMatchesFilter(trade.payload, "label", normalized.label) &&
+    payloadMatchesFilter(trade.payload, "category", normalized.category)
+  ));
 }
 
 function quantTradePayload(trade: BacktestRunDetail["trades"][number]): QuantTradePayload | null {
@@ -194,9 +232,11 @@ export async function buildBacktestRunDetailReport(
   target: DatabaseTarget,
   runId: string | undefined,
   tradeLimit: number,
+  filters?: BacktestRunDetailFilters,
 ): Promise<BacktestRunDetailReport> {
   const selectedRunId = runId?.trim() || "";
   const generatedAt = new Date().toISOString();
+  const selectedFilters = detailFilters(filters);
   if (!selectedRunId) {
     return {
       generatedAt,
@@ -207,6 +247,7 @@ export async function buildBacktestRunDetailReport(
       reason: "runId is required.",
       runId: selectedRunId,
       tradeLimit,
+      filters: selectedFilters,
       truncated: false,
       summary: null,
       trades: [],
@@ -222,6 +263,7 @@ export async function buildBacktestRunDetailReport(
       reason: `${databaseEnvVarForTarget(target)} is not configured.`,
       runId: selectedRunId,
       tradeLimit,
+      filters: selectedFilters,
       truncated: false,
       summary: null,
       trades: [],
@@ -233,6 +275,7 @@ export async function buildBacktestRunDetailReport(
     runId: selectedRunId,
     tradeLimit,
   });
+  const trades = filterBacktestRunDetailTrades(detail.trades, selectedFilters);
   return {
     generatedAt,
     target,
@@ -242,9 +285,10 @@ export async function buildBacktestRunDetailReport(
     reason: detail.summary ? undefined : "Backtest run was not found.",
     runId: selectedRunId,
     tradeLimit: detail.tradeLimit,
+    filters: selectedFilters,
     truncated: detail.truncated,
     summary: detail.summary,
-    trades: detail.trades,
-    quantSummary: summarizePersistedQuantBacktestDetail(detail.summary, detail.trades),
+    trades,
+    quantSummary: summarizePersistedQuantBacktestDetail(detail.summary, trades),
   };
 }

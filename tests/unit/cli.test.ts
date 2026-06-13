@@ -56,7 +56,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json");
-    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json");
+    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
@@ -391,6 +391,12 @@ describe("CLI Phase 1 audit output", () => {
       "--include-trades",
       "--trade-limit",
       "4",
+      "--family",
+      "trend-momentum",
+      "--label",
+      "Watch",
+      "--category",
+      "runes",
       "--format",
       "json",
     ]);
@@ -401,6 +407,11 @@ describe("CLI Phase 1 audit output", () => {
       reason: string;
       runId: string;
       tradeLimit: number;
+      filters: {
+        family: string;
+        label: string;
+        category: string;
+      };
       trades: unknown[];
     };
 
@@ -413,6 +424,11 @@ describe("CLI Phase 1 audit output", () => {
       reason: "DATABASE_URL is not configured.",
       runId: "backtest:abc123",
       tradeLimit: 4,
+      filters: {
+        family: "trend_momentum",
+        label: "watch",
+        category: "runes",
+      },
       trades: [],
     });
     expect(result.stdout).not.toContain("postgres://");
@@ -428,6 +444,10 @@ describe("CLI Phase 1 audit output", () => {
       "--detail",
       "--trade-limit",
       "3",
+      "--family",
+      "relative_strength",
+      "--category",
+      "currency",
       "--local",
       "--format",
       "markdown",
@@ -440,6 +460,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
     expect(result.stdout).toContain("- run id: quant-backtest:xyz789");
     expect(result.stdout).toContain("- trade limit: 3");
+    expect(result.stdout).toContain("- family filter: relative_strength");
+    expect(result.stdout).toContain("- category filter: currency");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
