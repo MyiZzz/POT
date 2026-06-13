@@ -1,7 +1,7 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
-import { backtestMarkdown, backtestReplayMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
-import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
+import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
 import { ingestionStatusCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
@@ -1419,7 +1419,14 @@ async function run(): Promise<void> {
 
   if (group === "report" && (action === "backtests" || action === "backtest-runs")) {
     const limit = boundedNumberArg(args, ["--limit", "--top"], 20, 1, 100, true);
-    const report = await buildBacktestRunHistoryReport(databaseTarget, limit);
+    const runId = argValue(args, "--run-id", argValue(args, "--runId"));
+    if (hasFlag(args, "--include-trades") || hasFlag(args, "--detail")) {
+      const tradeLimit = boundedNumberArg(args, ["--trade-limit", "--max-trades"], 500, 1, 1000, true);
+      const report = await buildBacktestRunDetailReport(databaseTarget, runId, tradeLimit);
+      print(format === "json" ? toJson(report) : backtestRunDetailMarkdown(report));
+      return;
+    }
+    const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId);
     print(format === "json" ? toJson(report) : backtestRunHistoryMarkdown(report));
     return;
   }
@@ -1504,7 +1511,7 @@ Usage:
   npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
   npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json
   npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
-  npm run cli -- report backtests [--limit 20] [--local|--db-target remote|local] --format markdown|json
+  npm run cli -- report backtests [--limit 20] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json
   npm run cli -- report --refresh --top 20 --format markdown|json
 
 All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);

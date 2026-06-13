@@ -56,7 +56,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json");
-    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--local|--db-target remote|local] --format markdown|json");
+    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-id id] [--include-trades --trade-limit 500] [--local|--db-target remote|local] --format markdown|json");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, and quant backtests");
@@ -354,6 +354,68 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
     expect(result.stdout).toContain("- limit: 7");
     expect(result.stdout).toContain("| none | n/a |");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("reports skipped persisted backtest detail JSON when no database URL is configured", () => {
+    const result = runCli([
+      "report",
+      "backtests",
+      "--run-id",
+      "backtest:abc123",
+      "--include-trades",
+      "--trade-limit",
+      "4",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      configured: boolean;
+      skipped: boolean;
+      found: boolean;
+      reason: string;
+      runId: string;
+      tradeLimit: number;
+      trades: unknown[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report).toMatchObject({
+      configured: false,
+      skipped: true,
+      found: false,
+      reason: "DATABASE_URL is not configured.",
+      runId: "backtest:abc123",
+      tradeLimit: 4,
+      trades: [],
+    });
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders persisted backtest detail Markdown from the CLI without credentials", () => {
+    const result = runCli([
+      "report",
+      "backtests",
+      "--run-id",
+      "quant-backtest:xyz789",
+      "--detail",
+      "--trade-limit",
+      "3",
+      "--local",
+      "--format",
+      "markdown",
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Backtest Run Detail");
+    expect(result.stdout).toContain("- target: local");
+    expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("- run id: quant-backtest:xyz789");
+    expect(result.stdout).toContain("- trade limit: 3");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
