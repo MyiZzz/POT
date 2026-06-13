@@ -491,35 +491,47 @@ describe("production deployment smoke", () => {
         "Run npm run cli -- db status --local after configuring the database URL.",
       ],
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "home")).toMatchObject({
+      path: "/",
+      status: 200,
+      ok: true,
+      contentType: "text/html; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "dashboard_page")).toMatchObject({
       path: "/dashboard",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "scanner_page")).toMatchObject({
       path: "/scanner",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_page")).toMatchObject({
       path: "/market",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "quant_page")).toMatchObject({
       path: "/quant",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_page")).toMatchObject({
       path: "/backtest",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "sources_page")).toMatchObject({
       path: "/sources",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
       path: "/api/ingestion?format=markdown",
@@ -561,6 +573,7 @@ describe("production deployment smoke", () => {
       path: "/market/poe2scout%3Adivine",
       status: 200,
       ok: true,
+      contentType: "text/html; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset")).toMatchObject({
       path: "/api/market/poe2scout%3Adivine",
@@ -688,6 +701,34 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
   });
 
+  it("fails page route smoke when required page content is missing", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/dashboard" && method === "GET") {
+        return htmlResponse("<html>blank shell</html>");
+      }
+      return completeSmokeResponse(url, method);
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      retryCount: 0,
+      fetcher,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.endpointOk).toBe(false);
+    expect(report.phase1Ready).toBe(false);
+    expect(report.endpoints.find((endpoint) => endpoint.id === "dashboard_page")).toMatchObject({
+      path: "/dashboard",
+      status: 200,
+      ok: false,
+      contentType: "text/html; charset=utf-8",
+      bodyPreview: "<html>blank shell</html>",
+    });
+  });
+
   it("surfaces production cache stale recovery action items in smoke evidence", async () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
@@ -772,6 +813,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
@@ -843,6 +888,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
@@ -914,6 +963,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
@@ -976,6 +1029,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
@@ -1077,6 +1134,10 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
+      const pageResponse = pageSmokeResponse(url, method);
+      if (pageResponse) {
+        return pageResponse;
+      }
       const sourceResponse = sourceSmokeResponse(url, method);
       if (sourceResponse) {
         return sourceResponse;
