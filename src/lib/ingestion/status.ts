@@ -86,6 +86,14 @@ export type IngestionStatus = {
   manualOnly: true;
 };
 
+type MaybePromise<T> = T | Promise<T>;
+
+export type IngestionStatusInput = {
+  cacheState?: MaybePromise<MarketState | null>;
+  latestStrategies?: MaybePromise<Strategy[] | null>;
+  latestBacktest?: MaybePromise<BacktestResult | null>;
+};
+
 export function toPublicDatabaseStatus(status: DatabaseStatus): PublicDatabaseStatus {
   return {
     configured: status.configured,
@@ -269,11 +277,15 @@ async function loadCacheState(): Promise<MarketState | null> {
   }
 }
 
-export async function getIngestionStatus(): Promise<IngestionStatus> {
+function resolveIngestionInput<T>(value: MaybePromise<T> | undefined, load: () => Promise<T>): Promise<T> {
+  return value === undefined ? load() : Promise.resolve(value);
+}
+
+export async function getIngestionStatus(input: IngestionStatusInput = {}): Promise<IngestionStatus> {
   const [state, strategies, backtest, remoteDatabase, localDatabase] = await Promise.all([
-    loadCacheState(),
-    loadLatestStrategies(),
-    loadLatestBacktest(),
+    resolveIngestionInput(input.cacheState, loadCacheState),
+    resolveIngestionInput(input.latestStrategies, loadLatestStrategies),
+    resolveIngestionInput(input.latestBacktest, loadLatestBacktest),
     getDatabaseStatus("remote"),
     getDatabaseStatus("local"),
   ]);

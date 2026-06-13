@@ -142,16 +142,21 @@ export function strategyHasExecutionEconomics(strategy: Strategy): boolean {
 }
 
 export async function getDashboardData() {
+  const statePromise = loadMarketState(true);
   const latestStrategiesPromise = loadLatestStrategies();
   const latestBacktestPromise = loadLatestBacktest();
-  const ingestionPromise = getIngestionStatus();
-  const state = await loadMarketState(true);
-  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
-  const [latestStrategies, latestBacktest, ingestion] = await Promise.all([
+  const ingestionPromise = getIngestionStatus({
+    cacheState: statePromise,
+    latestStrategies: latestStrategiesPromise,
+    latestBacktest: latestBacktestPromise,
+  });
+  const [state, latestStrategies, latestBacktest, ingestion] = await Promise.all([
+    statePromise,
     latestStrategiesPromise,
     latestBacktestPromise,
     ingestionPromise,
   ]);
+  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
   const strategies = latestStrategies?.every(strategyHasExecutionEconomics) ? latestStrategies : dryRun.strategies;
   const backtest = latestBacktest ?? runBacktest({ league: state.league });
   const quantReport = buildQuantSignalReport(state, { top: DASHBOARD_QUANT_SIGNAL_TOP });

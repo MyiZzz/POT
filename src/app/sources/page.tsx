@@ -26,8 +26,8 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const locale = resolveLocale(params);
   const state = await loadMarketState(true);
-  const audit = auditLocalMarketState(state);
-  const ingestion = await getIngestionStatus();
+  const ingestion = await getIngestionStatus({ cacheState: state });
+  const audit = ingestion.cache.audit ?? auditLocalMarketState(state);
   const remoteDatabase = ingestion.databaseTargets.remote;
   const localDatabase = ingestion.databaseTargets.local;
   const remoteRun = remoteDatabase.overview?.latestIngestionRun;
