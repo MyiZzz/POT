@@ -516,7 +516,81 @@ function printStrategies(format: Format, strategies: Strategy[]): void {
   }
 }
 
-function dbStatusMarkdown(status: DatabaseStatus): string {
+type DatabaseStatusCliReport = DatabaseStatus & {
+  actionItems: string[];
+  commands: string[];
+};
+
+function databaseTargetCliFlag(target: DatabaseTarget): string {
+  return target === "local" ? " --local" : "";
+}
+
+function dbStatusActionItems(status: DatabaseStatus): string[] {
+  const localFlag = databaseTargetCliFlag(status.target);
+  if (!status.configured) {
+    return [
+      `Set ${status.envVar} for the ${status.target} warehouse.`,
+      `Run npm run cli -- db preflight${localFlag} before applying migrations or persisting data.`,
+    ];
+  }
+  if (!status.connected) {
+    return [
+      `Check ${status.envVar} connectivity and permissions for the ${status.target} warehouse.`,
+      `Run npm run cli -- db preflight${localFlag} after updating the connection string.`,
+    ];
+  }
+  if (status.migrations.some((migration) => !migration.applied)) {
+    return [
+      `Run npm run cli -- db migrate --dry-run${localFlag} and review the planned SQL before applying migrations.`,
+      `Run npm run cli -- db migrate${localFlag} after the dry run matches the expected schema plan.`,
+    ];
+  }
+  if (status.overview?.missingTables.length) {
+    return [
+      `Run npm run cli -- db migrate --dry-run${localFlag}; warehouse tables are missing from ${status.target}.`,
+    ];
+  }
+  return [`No database status action is required for the ${status.target} warehouse.`];
+}
+
+function dbStatusCommands(status: DatabaseStatus): string[] {
+  const localFlag = databaseTargetCliFlag(status.target);
+  if (!status.configured) {
+    return [
+      `npm run cli -- db preflight${localFlag}`,
+      `npm run cli -- db migrate --dry-run${localFlag}`,
+      `npm run cli -- data refresh --persist-postgres${localFlag} --format markdown`,
+      `npm run cli -- data audit --${status.target} --format markdown`,
+    ];
+  }
+  if (!status.connected) {
+    return [
+      `npm run cli -- db preflight${localFlag}`,
+      `npm run cli -- db status${localFlag} --format markdown`,
+    ];
+  }
+  if (status.migrations.some((migration) => !migration.applied) || status.overview?.missingTables.length) {
+    return [
+      `npm run cli -- db migrate --dry-run${localFlag}`,
+      `npm run cli -- db migrate${localFlag}`,
+      `npm run cli -- db status${localFlag} --format markdown`,
+    ];
+  }
+  return [
+    `npm run cli -- data audit --${status.target} --format markdown`,
+    `npm run cli -- sync status --${status.target} --format markdown`,
+  ];
+}
+
+function databaseStatusReport(status: DatabaseStatus): DatabaseStatusCliReport {
+  return {
+    ...status,
+    actionItems: dbStatusActionItems(status),
+    commands: dbStatusCommands(status),
+  };
+}
+
+function dbStatusMarkdown(status: DatabaseStatusCliReport): string {
   const migrationLines = status.migrations.map(
     (migration) => `- ${migration.applied ? "applied" : "pending"} ${migration.id}: ${migration.title}`,
   );
@@ -567,6 +641,12 @@ function dbStatusMarkdown(status: DatabaseStatus): string {
     "",
     "## Migrations",
     ...(migrationLines.length ? migrationLines : ["- none"]),
+    "",
+    "## Action Items",
+    ...status.actionItems.map((item) => `- ${item}`),
+    "",
+    "## Next Commands",
+    ...status.commands.map((command) => `- ${command}`),
     ...overview,
   ]
     .filter((line): line is string => line !== null)
@@ -843,8 +923,8 @@ function dataAuditMarkdown(result: DataAuditResult): string {
     ? targetEntries.flatMap(([target, entry]) => comparisonMarkdownLines(warehouseTitle(target), entry.comparison))
     : comparison ? comparisonMarkdownLines("Warehouse", comparison) : [];
   const databaseLines = targetEntries.length
-    ? targetEntries.flatMap(([, entry]) => ["", dbStatusMarkdown(entry.database)])
-    : result.database ? ["", dbStatusMarkdown(result.database)] : [];
+    ? targetEntries.flatMap(([, entry]) => ["", dbStatusMarkdown(databaseStatusReport(entry.database))])
+    : result.database ? ["", dbStatusMarkdown(databaseStatusReport(result.database))] : [];
   return [
     "# Data Audit",
     "",
@@ -1352,7 +1432,8 @@ async function run(): Promise<void> {
 
   if (group === "db" && action === "status") {
     const status = await getDatabaseStatus(databaseTarget);
-    print(format === "json" ? toJson(status) : dbStatusMarkdown(status));
+    const report = databaseStatusReport(status);
+    print(format === "json" ? toJson(report) : dbStatusMarkdown(report));
     return;
   }
 

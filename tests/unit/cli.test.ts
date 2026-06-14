@@ -215,6 +215,47 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- database: DATABASE_URL not set");
     expect(result.stdout).toContain("- pending 0001_postgres_foundation");
     expect(result.stdout).toContain("- pending 0002_strategy_run_membership");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("Set DATABASE_URL for the remote warehouse.");
+    expect(result.stdout).toContain("Run npm run cli -- db preflight before applying migrations or persisting data.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("npm run cli -- db preflight");
+    expect(result.stdout).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders local database status JSON with recovery commands", () => {
+    const result = runCli(["db", "status", "--local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      target: string;
+      envVar: string;
+      configured: boolean;
+      connected: boolean;
+      actionItems: string[];
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report).toMatchObject({
+      target: "local",
+      envVar: "POT_LOCAL_DATABASE_URL",
+      configured: false,
+      connected: false,
+    });
+    expect(report.actionItems).toEqual([
+      "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+      "Run npm run cli -- db preflight --local before applying migrations or persisting data.",
+    ]);
+    expect(report.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight --local",
+      "npm run cli -- db migrate --dry-run --local",
+      "npm run cli -- data refresh --persist-postgres --local --format markdown",
+      "npm run cli -- data audit --local --format markdown",
+    ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("renders migration dry-run fingerprints without requiring credentials", () => {
