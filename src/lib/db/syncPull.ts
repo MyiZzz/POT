@@ -18,6 +18,8 @@ export type SyncPullResult = {
   comparison?: SyncPullComparison;
   comparisonErrorMessage?: string;
   errorMessage?: string;
+  actionItems?: string[];
+  commands?: string[];
 };
 
 export type SyncPullComparisonStatus =
@@ -67,6 +69,37 @@ export type RunSyncPullOptions = {
   mergeWithLocal?: boolean;
   saveMarketState?: (state: MarketState) => Promise<void>;
 };
+
+function sourceLocalFlag(source: DatabaseTarget): string {
+  return source === "local" ? " --local" : "";
+}
+
+function syncPullRecoveryCommands(source: DatabaseTarget): string[] {
+  const localFlag = sourceLocalFlag(source);
+  return [
+    `npm run cli -- db preflight${localFlag}`,
+    `npm run cli -- db status${localFlag}`,
+    `npm run cli -- db migrate --dry-run${localFlag}`,
+    `npm run cli -- db migrate${localFlag}`,
+    `npm run cli -- sync pull --from ${source} --format markdown`,
+  ];
+}
+
+function syncPullConfigurationActionItems(source: DatabaseTarget): string[] {
+  const envVar = databaseEnvVarForTarget(source);
+  const label = source === "local" ? "local warehouse" : "remote warehouse";
+  return [
+    `Set ${envVar} for the ${label}.`,
+    `Run npm run cli -- db preflight${sourceLocalFlag(source)} before retrying sync pull.`,
+  ];
+}
+
+function syncPullFailureActionItems(source: DatabaseTarget): string[] {
+  return [
+    `Run npm run cli -- db preflight${sourceLocalFlag(source)} and inspect source reachability.`,
+    `Run npm run cli -- db status${sourceLocalFlag(source)} before retrying sync pull.`,
+  ];
+}
 
 function latestHour(audit: LocalMarketAudit): string | null {
   return audit.snapshotHours.length ? audit.snapshotHours[audit.snapshotHours.length - 1] : null;
@@ -326,6 +359,8 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       source: options.source,
       wrote: false,
       errorMessage: `${databaseEnvVarForTarget(options.source)} is not configured.`,
+      actionItems: syncPullConfigurationActionItems(options.source),
+      commands: syncPullRecoveryCommands(options.source),
     };
   }
 
@@ -419,6 +454,8 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       source: options.source,
       wrote: false,
       errorMessage: syncPullErrorMessage(error),
+      actionItems: syncPullFailureActionItems(options.source),
+      commands: syncPullRecoveryCommands(options.source),
     };
   }
 }

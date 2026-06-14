@@ -1184,12 +1184,22 @@ describe("Postgres warehouse foundation", () => {
       hasDatabaseUrlForSource: () => false,
     });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: false,
       source: "remote",
       wrote: false,
       errorMessage: "DATABASE_URL is not configured.",
     });
+    expect(result.actionItems).toEqual([
+      "Set DATABASE_URL for the remote warehouse.",
+      "Run npm run cli -- db preflight before retrying sync pull.",
+    ]);
+    expect(result.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight",
+      "npm run cli -- sync pull --from remote --format markdown",
+    ]));
+    expect(JSON.stringify(result)).not.toContain("postgres://");
+    expect(JSON.stringify(result)).not.toContain("password");
   });
 
   it("returns a structured sync pull failure when the warehouse has no market snapshots", async () => {

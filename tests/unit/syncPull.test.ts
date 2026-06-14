@@ -151,6 +151,41 @@ describe("runSyncPull", () => {
       wrote: false,
       errorMessage: "DATABASE_URL is not configured.",
     });
+    expect(result.actionItems).toEqual([
+      "Set DATABASE_URL for the remote warehouse.",
+      "Run npm run cli -- db preflight before retrying sync pull.",
+    ]);
+    expect(result.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight",
+      "npm run cli -- sync pull --from remote --format markdown",
+    ]));
+    expect(JSON.stringify(result)).not.toContain("postgres://");
+    expect(JSON.stringify(result)).not.toContain("password");
+  });
+
+  it("uses local database recovery guidance when the local sync source is not configured", async () => {
+    const result = await runSyncPull({
+      source: "local",
+      write: false,
+      hasDatabaseUrlForSource: () => false,
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      source: "local",
+      wrote: false,
+      errorMessage: "POT_LOCAL_DATABASE_URL is not configured.",
+    });
+    expect(result.actionItems).toEqual([
+      "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+      "Run npm run cli -- db preflight --local before retrying sync pull.",
+    ]);
+    expect(result.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight --local",
+      "npm run cli -- sync pull --from local --format markdown",
+    ]));
+    expect(JSON.stringify(result)).not.toContain("postgres://");
+    expect(JSON.stringify(result)).not.toContain("password");
   });
 
   it("rejects unsafe replacement when comparison recommends merge", async () => {

@@ -223,6 +223,12 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- source: remote");
     expect(result.stdout).toContain("- wrote local cache: no");
     expect(result.stdout).toContain("- error: DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("Set DATABASE_URL for the remote warehouse.");
+    expect(result.stdout).toContain("Run npm run cli -- db preflight before retrying sync pull.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("npm run cli -- db preflight");
+    expect(result.stdout).toContain("npm run cli -- sync pull --from remote --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
