@@ -74,9 +74,16 @@ function sourceLocalFlag(source: DatabaseTarget): string {
   return source === "local" ? " --local" : "";
 }
 
+const LOCAL_SYNC_PULL_RUNTIME_COMMANDS = [
+  "npm run db:local:config",
+  "npm run db:local:up",
+  "npm run db:local:ps",
+] as const;
+
 function syncPullRecoveryCommands(source: DatabaseTarget): string[] {
   const localFlag = sourceLocalFlag(source);
   return [
+    ...(source === "local" ? LOCAL_SYNC_PULL_RUNTIME_COMMANDS : []),
     `npm run cli -- db preflight${localFlag}`,
     `npm run cli -- db status${localFlag}`,
     `npm run cli -- db migrate --dry-run${localFlag}`,
@@ -88,6 +95,14 @@ function syncPullRecoveryCommands(source: DatabaseTarget): string[] {
 function syncPullConfigurationActionItems(source: DatabaseTarget): string[] {
   const envVar = databaseEnvVarForTarget(source);
   const label = source === "local" ? "local warehouse" : "remote warehouse";
+  if (source === "local") {
+    return [
+      "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+      "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+      "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
+      `Run npm run cli -- db preflight${sourceLocalFlag(source)} before retrying sync pull.`,
+    ];
+  }
   return [
     `Set ${envVar} for the ${label}.`,
     `Run npm run cli -- db preflight${sourceLocalFlag(source)} before retrying sync pull.`,

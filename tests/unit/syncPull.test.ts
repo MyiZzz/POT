@@ -177,10 +177,15 @@ describe("runSyncPull", () => {
       errorMessage: "POT_LOCAL_DATABASE_URL is not configured.",
     });
     expect(result.actionItems).toEqual([
-      "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+      "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+      "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+      "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
       "Run npm run cli -- db preflight --local before retrying sync pull.",
     ]);
     expect(result.commands).toEqual(expect.arrayContaining([
+      "npm run db:local:config",
+      "npm run db:local:up",
+      "npm run db:local:ps",
       "npm run cli -- db preflight --local",
       "npm run cli -- sync pull --from local --format markdown",
     ]));

@@ -677,6 +677,39 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("renders local sync pull recovery commands in JSON", () => {
+    const result = runCli(["sync", "pull", "--from", "local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      ok: boolean;
+      source: string;
+      wrote: boolean;
+      errorMessage: string;
+      actionItems: string[];
+      commands: string[];
+    };
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(report).toMatchObject({
+      ok: false,
+      source: "local",
+      wrote: false,
+      errorMessage: "POT_LOCAL_DATABASE_URL is not configured.",
+    });
+    expect(report.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(report.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
+    expect(report.commands).toEqual(expect.arrayContaining([
+      "npm run db:local:config",
+      "npm run db:local:up",
+      "npm run db:local:ps",
+      "npm run cli -- db preflight --local",
+      "npm run cli -- sync pull --from local --format markdown",
+    ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("filters strategy scan JSON output by scanner filter arguments", () => {
     const result = runCli([
       "scan",
