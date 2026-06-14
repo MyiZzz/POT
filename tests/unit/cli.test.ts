@@ -169,9 +169,11 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.persistResult.actionItems).toContain("Set DATABASE_URL before rerunning with --persist-postgres.");
     expect(report.persistResult.commands).toContain("npm run cli -- db preflight");
     expect(report.persistResult.commands).toContain("npm run cli -- db migrate --dry-run");
-    expect(report.persistResult.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.persistResult.commands).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(report.persistResult.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(report.actionItems).toContain("Rerun data refresh without --dry-run only after dry-run output and preflight are acceptable.");
-    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.commands).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 60_000);
@@ -197,7 +199,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- npm run db:local:ps");
     expect(result.stdout).toContain("- npm run cli -- db preflight --local");
     expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run --local");
-    expect(result.stdout).toContain("- npm run cli -- data refresh --persist-postgres --local --format markdown");
+    expect(result.stdout).toContain("- npm run cli -- data audit --local --format markdown");
+    expect(result.stdout).not.toContain("- npm run cli -- data refresh --persist-postgres --local --format markdown");
     expect(result.stdout).toContain("## Postgres Persist");
     expect(result.stdout).toContain("- target: local");
     expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
@@ -233,8 +236,11 @@ describe("CLI Phase 1 audit output", () => {
       "npm run db:local:ps",
       "npm run cli -- db preflight --local",
       "npm run cli -- db migrate --dry-run --local",
+      "npm run cli -- data audit --local --format markdown",
     ]));
-    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
+    expect(report.persistResult.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
+    expect(report.commands).toContain("npm run cli -- data audit --local --format markdown");
+    expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");
     expect(result.stdout).not.toContain("password");
@@ -255,7 +261,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- npm run cli -- db preflight");
     expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run");
     expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
-    expect(result.stdout).toContain("- npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(result.stdout).not.toContain("- npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).toContain("Saved ");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
@@ -297,11 +303,13 @@ describe("CLI Phase 1 audit output", () => {
       target: "remote",
       reason: "DATABASE_URL is not configured.",
     });
-    expect(report.persistResult.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.persistResult.commands).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(report.persistResult.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(report.audit.marketSnapshots).toBeGreaterThan(0);
     expect(report.audit.exchangePairs).toBeGreaterThan(0);
     expect(report.audit.latestSnapshotHash).toEqual(expect.any(String));
-    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.commands).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(report.state).toBeUndefined();
     expect(result.stdout.length).toBeLessThan(200_000);
     expect(result.stdout).not.toContain("postgres://");

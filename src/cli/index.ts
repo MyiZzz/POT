@@ -1123,11 +1123,7 @@ function dataRefreshPersistCommand(target: DatabaseTarget): string {
 }
 
 function skippedDataRefreshPersist(target: DatabaseTarget): SkippedPersistAttempt {
-  const result = skippedPersist(target);
-  return {
-    ...result,
-    commands: [...new Set([...result.commands, dataRefreshPersistCommand(target)])],
-  };
+  return skippedPersist(target);
 }
 
 function skippedDryRunPersist(target: DatabaseTarget): SkippedPersistAttempt {
@@ -1143,7 +1139,7 @@ function skippedDryRunPersist(target: DatabaseTarget): SkippedPersistAttempt {
     commands: [
       `npm run cli -- db preflight${localFlag}`,
       `npm run cli -- db migrate --dry-run${localFlag}`,
-      dataRefreshPersistCommand(target),
+      `npm run cli -- data audit --${target} --format markdown`,
     ],
   };
 }
