@@ -111,6 +111,9 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
+    expect(report.checks.find((check) => check.id === "idempotent_upsert_test")?.actionItems).toContain(
+      "Run npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown before checkpointing Phase 1 changes.",
+    );
     expect(report.checks.find((check) => check.id === "row_count_audit")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "latest_snapshot_audit")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "local_cache_freshness")).toMatchObject({ status: "pass" });
@@ -181,6 +184,43 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
     expect(markdown).not.toContain("## Remote sync audit");
     expect(markdown).not.toContain("## Protected hourly cron readiness");
+  });
+
+  it("keeps missing unit-test evidence guidance scoped to local verification", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      scope: "local",
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "idempotent_upsert_test");
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.actionItems).toContain(
+      "Run npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown before checkpointing local Phase 1 changes.",
+    );
+    expect(check?.actionItems.join(" ")).not.toContain("--production-url");
   });
 
   it("records local Postgres setup readiness evidence when provided", () => {

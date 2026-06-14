@@ -895,7 +895,13 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
   ];
 }
 
-function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
+function unitTestCommand(scope: Phase1VerificationScope): string {
+  return scope === "local"
+    ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown"
+    : "npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown";
+}
+
+function unitTestEvidenceCheck(scope: Phase1VerificationScope, evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
     const testFiles = evidence.testFiles ?? [];
     const coverageNotes = evidence.coverageNotes ?? [];
@@ -918,7 +924,7 @@ function unitTestEvidenceCheck(evidence?: Phase1UnitTestEvidence): Phase1Verific
     label: "Bounded Phase 1 unit suite",
     summary: "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.",
     evidence: PHASE1_UNIT_COVERAGE_NOTES,
-    actionItems: ["Run npm.cmd run cli -- phase verify --include-unit-tests before checkpointing Phase 1 changes."],
+    actionItems: [`Run ${unitTestCommand(scope)} before checkpointing ${scope === "local" ? "local " : ""}Phase 1 changes.`],
   });
 }
 
@@ -942,7 +948,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
     refreshEndpointProtectionCheck(),
-    unitTestEvidenceCheck(input.unitTestEvidence),
+    unitTestEvidenceCheck("local", input.unitTestEvidence),
   ];
   const checks = scope === "local" ? baseChecks : [
     sourceValidationCheck(input.sourceHealth),
@@ -966,7 +972,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...githubActionsSchedulerCheck(input.schedulerAudit),
     ...deploymentEnvAuditCheck(input.deploymentEnvAudit),
     cronReadinessCheck(cron),
-    unitTestEvidenceCheck(input.unitTestEvidence),
+    unitTestEvidenceCheck("full", input.unitTestEvidence),
   ];
   const summary = {
     pass: checks.filter((item) => item.status === "pass").length,
