@@ -27,6 +27,13 @@ function htmlResponse(value: string, status = 200): Response {
   });
 }
 
+function ingestionCsvSmokeResponse(): Response {
+  return new Response("ok,cache_freshness,commands\ntrue,fresh,npm run cli -- ingestion status --format markdown\n", {
+    status: 200,
+    headers: { "content-type": "text/csv; charset=utf-8" },
+  });
+}
+
 function pageSmokeResponse(url: URL, method: string): Response | null {
   if (method !== "GET") {
     return null;
@@ -289,6 +296,9 @@ function completeSmokeResponse(url: URL, method: string): Response {
         headers: { "content-type": "text/markdown; charset=utf-8" },
       });
     }
+    if (url.searchParams.get("format") === "csv") {
+      return ingestionCsvSmokeResponse();
+    }
     return jsonResponse({
       cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
       database: { configured: true, connected: true, migrationsPending: 0 },
@@ -406,6 +416,9 @@ describe("production deployment smoke", () => {
             status: 200,
             headers: { "content-type": "text/markdown; charset=utf-8" },
           });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
         }
         return jsonResponse({
           ok: true,
@@ -538,6 +551,12 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: true,
       contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_csv")).toMatchObject({
+      path: "/api/ingestion?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "sources_markdown")).toMatchObject({
       path: "/api/sources?format=markdown",
@@ -689,6 +708,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
@@ -768,6 +788,9 @@ describe("production deployment smoke", () => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
       const response = completeSmokeResponse(url, method);
+      if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") === "csv") {
+        return ingestionCsvSmokeResponse();
+      }
       if (url.pathname === "/api/ingestion" && method === "GET" && url.searchParams.get("format") !== "markdown") {
         return jsonResponse({
           ok: true,
@@ -888,6 +911,9 @@ describe("production deployment smoke", () => {
             headers: { "content-type": "text/markdown; charset=utf-8" },
           });
         }
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
+        }
         return jsonResponse({
           cache: { freshness: { status: "fresh" }, audit: {} },
           database: { configured: true, connected: true, migrationsPending: 0 },
@@ -956,6 +982,9 @@ describe("production deployment smoke", () => {
             status: 200,
             headers: { "content-type": "text/markdown; charset=utf-8" },
           });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
         }
         ingestionAttempts += 1;
         if (ingestionAttempts === 1) {
@@ -1029,6 +1058,9 @@ describe("production deployment smoke", () => {
         return textResponse("<html>not the report</html>", 200);
       }
       if (url.pathname === "/api/ingestion" && method === "GET") {
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
+        }
         return jsonResponse({
           cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
           database: { configured: true, connected: true, migrationsPending: 0 },
@@ -1109,6 +1141,9 @@ describe("production deployment smoke", () => {
             status: 200,
             headers: { "content-type": "text/markdown; charset=utf-8" },
           });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
         }
         return jsonResponse({
           cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },
@@ -1214,6 +1249,9 @@ describe("production deployment smoke", () => {
             status: 200,
             headers: { "content-type": "text/markdown; charset=utf-8" },
           });
+        }
+        if (url.searchParams.get("format") === "csv") {
+          return ingestionCsvSmokeResponse();
         }
         return jsonResponse({
           cache: { freshness: { status: "fresh" }, audit: { sourceStatuses: {} } },

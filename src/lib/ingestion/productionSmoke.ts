@@ -20,6 +20,7 @@ export type ProductionSmokeEndpoint = {
     | "sources_csv"
     | "ingestion"
     | "ingestion_markdown"
+    | "ingestion_csv"
     | "market"
     | "market_markdown"
     | "market_csv"
@@ -229,6 +230,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/markdown",
     bodyIncludes: "# Ingestion Status",
+  },
+  {
+    id: "ingestion_csv",
+    method: "GET",
+    path: "/api/ingestion?format=csv",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: ["cache_freshness", "commands"],
   },
   {
     id: "market",
