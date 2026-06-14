@@ -119,6 +119,11 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "local_cache_freshness")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "remote_sync_audit")).toMatchObject({ status: "blocked" });
     expect(report.checks.find((check) => check.id === "local_sync_audit")).toMatchObject({ status: "blocked" });
+    expect(report.checks.find((check) => check.id === "local_sync_audit")?.actionItems).toEqual(expect.arrayContaining([
+      "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+      "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+      "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
+    ]));
     expect(report.checks.find((check) => check.id === "refresh_endpoint_protection")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "cron_readiness")?.actionItems).toContain(
       "Set DATABASE_URL in the Vercel production environment.",
@@ -179,6 +184,9 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
     expect(markdown).toContain("- scope: local");
     expect(markdown).toContain("## Local sync audit");
+    expect(markdown).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(markdown).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(markdown).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(markdown).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
     expect(markdown).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
     expect(markdown).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");

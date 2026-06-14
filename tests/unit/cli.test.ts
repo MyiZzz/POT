@@ -579,7 +579,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("## Cache / Remote Warehouse Comparison");
     expect(result.stdout).toContain("## Cache / Local Warehouse Comparison");
     expect(result.stdout).toContain("Set DATABASE_URL for the remote warehouse.");
-    expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(result.stdout).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(result.stdout).toContain("Run npm run cli -- db status after configuring the database URL.");
     expect(result.stdout).toContain("Run npm run cli -- db status --local after configuring the database URL.");
     expect(result.stdout).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
@@ -625,6 +627,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stderr).toBe("");
     expect(report.target).toBe("local");
     expect(report.comparison.status).toBe("not_configured");
+    expect(report.comparison.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(report.comparison.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(report.comparison.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(report.comparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
     expect(report.remoteComparison.status).toBe("not_configured");
     expect(report.remoteComparison.actionItems).toEqual(report.comparison.actionItems);
@@ -646,6 +651,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.target).toBe("local");
     expect(report.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
     expect(report.comparison.status).toBe("not_configured");
+    expect(report.comparison.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(report.comparison.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(report.comparison.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(report.comparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
     expect(report.comparison.actionItems).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
     expect(report.comparison.actionItems).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");

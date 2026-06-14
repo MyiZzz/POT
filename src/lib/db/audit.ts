@@ -132,20 +132,22 @@ function warehouseAuditActionItems(status: RemoteComparisonStatus, database: Dat
   const flag = targetFlag(database);
   const source = database.target;
   if (status === "not_configured") {
-    const baseActions = [
-      `Set ${database.envVar} for the ${warehouseLabel(database)}.`,
-      `Run npm run cli -- db status${flag} after configuring the database URL.`,
-    ];
     if (database.target === "local") {
       return [
-        ...baseActions,
+        "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+        "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+        "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
+        "Run npm run cli -- db status --local after configuring the database URL.",
         "Run npm run cli -- db preflight --local before any local warehouse write.",
         "Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.",
         "Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.",
         "After preflight and dry-run migration review, run npm run cli -- data refresh --persist-postgres --local --format markdown to seed the local warehouse from the current cache.",
       ];
     }
-    return baseActions;
+    return [
+      `Set ${database.envVar} for the ${warehouseLabel(database)}.`,
+      `Run npm run cli -- db status${flag} after configuring the database URL.`,
+    ];
   }
   if (status === "unreachable") {
     return [
