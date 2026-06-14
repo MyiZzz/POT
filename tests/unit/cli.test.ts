@@ -63,6 +63,38 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
+  it("reports source validation JSON with summary and recovery guidance", () => {
+    const result = runCli(["sources", "validate", "--format", "json"], 60_000);
+    const report = JSON.parse(result.stdout) as {
+      generatedAt: string;
+      ok: boolean;
+      summary: {
+        ok: number;
+        degraded: number;
+        down: number;
+        disabled: number;
+      };
+      sources: { sourceId: string; status: string }[];
+      actionItems: string[];
+      commands: string[];
+    };
+    const summaryTotal = report.summary.ok + report.summary.degraded + report.summary.down + report.summary.disabled;
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.generatedAt).toEqual(expect.any(String));
+    expect(typeof report.ok).toBe("boolean");
+    expect(report.sources.length).toBeGreaterThan(0);
+    expect(summaryTotal).toBe(report.sources.length);
+    expect(report.actionItems.length).toBeGreaterThan(0);
+    expect(report.commands).toContain("npm run cli -- sources validate --format markdown");
+    expect(report.commands).toContain("npm run cli -- data refresh --dry-run --format markdown");
+    expect(report.commands).toContain("npm run cli -- ingestion status --format markdown");
+    expect(Array.isArray(JSON.parse(result.stdout))).toBe(false);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
+
   it("renders top-level CLI help as a successful command", () => {
     const result = runCli(["--help"]);
 

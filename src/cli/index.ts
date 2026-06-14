@@ -86,7 +86,7 @@ import {
   saveMarketState,
 } from "@/lib/storage";
 import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm } from "@/lib/types";
-import type { Strategy } from "@/lib/types";
+import type { SourceHealth, Strategy } from "@/lib/types";
 
 loadEnv({ path: ".env.local", override: false, quiet: true });
 loadEnv({ path: ".env", override: false, quiet: true });
@@ -125,6 +125,15 @@ type IngestionRefreshCliReport = Omit<IngestionDryRunCliReport, "dryRun" | "loca
   localCacheWritten: true;
   postgresWritten: boolean;
   persistResult: PersistAttempt<PersistMarketStateResult> | null;
+};
+
+type SourceValidationCliReport = {
+  generatedAt: string;
+  ok: boolean;
+  summary: Record<SourceHealth["status"], number>;
+  sources: SourceHealth[];
+  actionItems: string[];
+  commands: string[];
 };
 
 const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
@@ -534,6 +543,49 @@ function printStrategies(format: Format, strategies: Strategy[]): void {
   } else {
     print(strategiesMarkdown(strategies));
   }
+}
+
+function sourceValidationSummary(sources: SourceHealth[]): SourceValidationCliReport["summary"] {
+  return {
+    ok: sources.filter((item) => item.status === "ok").length,
+    degraded: sources.filter((item) => item.status === "degraded").length,
+    down: sources.filter((item) => item.status === "down").length,
+    disabled: sources.filter((item) => item.status === "disabled").length,
+  };
+}
+
+function sourceValidationActionItems(sources: SourceHealth[]): string[] {
+  const problemSources = sources.filter((item) => item.status !== "ok");
+  if (!problemSources.length) {
+    return ["No source action is required."];
+  }
+  return problemSources.map((item) => {
+    if (item.status === "disabled") {
+      return `${item.sourceId} is disabled; leave it disabled unless credentials, access terms, and ingestion scope are approved.`;
+    }
+    const error = item.errorMessage ? `: ${item.errorMessage}` : ".";
+    return `Review ${item.sourceId} ${item.status} source health${error}`;
+  });
+}
+
+function sourceValidationCommands(): string[] {
+  return [
+    "npm run cli -- sources validate --format markdown",
+    "npm run cli -- data refresh --dry-run --format markdown",
+    "npm run cli -- ingestion status --format markdown",
+  ];
+}
+
+function sourceValidationCliReport(sources: SourceHealth[]): SourceValidationCliReport {
+  const summary = sourceValidationSummary(sources);
+  return {
+    generatedAt: new Date().toISOString(),
+    ok: summary.down === 0,
+    summary,
+    sources,
+    actionItems: sourceValidationActionItems(sources),
+    commands: sourceValidationCommands(),
+  };
 }
 
 type DatabaseStatusCliReport = DatabaseStatus & {
@@ -1708,7 +1760,7 @@ async function run(): Promise<void> {
   if (group === "sources" && action === "validate") {
     const health = await validateSources(league, realm);
     if (format === "json") {
-      print(toJson(health));
+      print(toJson(sourceValidationCliReport(health)));
     } else if (format === "csv") {
       print(sourceHealthCsv(health));
     } else {
