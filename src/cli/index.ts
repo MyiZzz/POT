@@ -940,6 +940,25 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
       : migrationsPending > 0
         ? [`Run npm run cli -- db migrate${flag} to apply pending migrations.`]
         : [`Run npm run cli -- data refresh --persist-postgres${flag} to write the next verified snapshot.`];
+  const runtimeCommands = status.target === "local"
+    ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps]
+    : [];
+  const verifyCommand = status.target === "local"
+    ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests"
+    : "npm run cli -- phase verify --refresh-cache --include-unit-tests";
+  const inspectionCommands = [
+    `npm run cli -- db status${flag}`,
+    `npm run cli -- db migrate --dry-run${flag}`,
+    `npm run cli -- data audit${flag}`,
+  ];
+  const writeCommands = !status.configured || !status.connected
+    ? []
+    : migrationsPending > 0
+      ? [
+          `npm run cli -- db migrate${flag}`,
+          `npm run cli -- data refresh --persist-postgres${flag}`,
+        ]
+      : [`npm run cli -- data refresh --persist-postgres${flag}`];
 
   return {
     target: status.target,
@@ -955,15 +974,10 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
       ...localRuntimeRecoveryActionItems(localRuntime),
     ],
     commands: [
-      ...(status.target === "local" ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps] : []),
-      `npm run cli -- db status${flag}`,
-      `npm run cli -- db migrate --dry-run${flag}`,
-      `npm run cli -- db migrate${flag}`,
-      `npm run cli -- data refresh --persist-postgres${flag}`,
-      `npm run cli -- data audit${flag}`,
-      status.target === "local"
-        ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests"
-        : "npm run cli -- phase verify --refresh-cache --include-unit-tests",
+      ...runtimeCommands,
+      ...inspectionCommands,
+      ...writeCommands,
+      verifyCommand,
     ],
     notes: [
       "This preflight does not apply migrations, refresh market data, write Postgres rows, or call Vercel.",
