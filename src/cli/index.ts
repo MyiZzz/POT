@@ -102,10 +102,15 @@ type BacktestCliParameters = Required<
 > &
   Pick<BacktestOptions, "from" | "to" | "league">;
 
-type PersistAttempt<T> = T | {
+type SkippedPersistAttempt = {
   skipped: true;
+  target: DatabaseTarget;
   reason: string;
+  actionItems: string[];
+  commands: string[];
 };
+
+type PersistAttempt<T> = T | SkippedPersistAttempt;
 
 const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
   capitalEx: 1000,
@@ -1104,7 +1109,7 @@ function historyBackfillMarkdown(
   const commands = historyBackfillCommands(result, persistResult, target);
   const persistLines = persistResult
     ? persistResult.skipped
-      ? ["", "## Postgres Persist", "", "- skipped: yes", `- reason: ${persistResult.reason}`]
+      ? ["", "## Postgres Persist", "", "- skipped: yes", `- target: ${persistResult.target}`, `- reason: ${persistResult.reason}`]
       : [
           "",
           "## Postgres Persist",
@@ -1157,10 +1162,30 @@ function shouldPersistPostgres(args: string[]): boolean {
   return hasFlag(args, "--persist-postgres") || process.env.POE2ARB_STORAGE === "postgres";
 }
 
+function skippedPersistActionItems(target: DatabaseTarget): string[] {
+  const localFlag = databaseTargetCliFlag(target);
+  return [
+    `Set ${databaseEnvVarForTarget(target)} before rerunning with --persist-postgres.`,
+    `Run npm run cli -- db preflight${localFlag} before retrying Postgres persistence.`,
+  ];
+}
+
+function skippedPersistCommands(target: DatabaseTarget): string[] {
+  const localFlag = databaseTargetCliFlag(target);
+  return [
+    `npm run cli -- db preflight${localFlag}`,
+    `npm run cli -- db migrate --dry-run${localFlag}`,
+    `npm run cli -- data audit --${target} --format markdown`,
+  ];
+}
+
 function skippedPersist(target: DatabaseTarget = "remote"): PersistAttempt<never> {
   return {
     skipped: true,
+    target,
     reason: `${databaseEnvVarForTarget(target)} is not configured.`,
+    actionItems: skippedPersistActionItems(target),
+    commands: skippedPersistCommands(target),
   };
 }
 
@@ -1207,8 +1232,7 @@ function persistAttemptMarkdown(
     return [
       `# ${label} Persist`,
       "",
-      "- skipped: yes",
-      `- reason: ${result.reason}`,
+      ...skippedPersistMarkdownLines(result),
     ].join("\n");
   }
   const rows = "signals" in result ? result.signals : result.trades;
@@ -1220,6 +1244,20 @@ function persistAttemptMarkdown(
     `- run id: ${result.runId}`,
     `- ${rowLabel}: ${rows}`,
   ].join("\n");
+}
+
+function skippedPersistMarkdownLines(result: SkippedPersistAttempt): string[] {
+  return [
+    "- skipped: yes",
+    `- target: ${result.target}`,
+    `- reason: ${result.reason}`,
+    "",
+    "## Action Items",
+    ...result.actionItems.map((item) => `- ${item}`),
+    "",
+    "## Next Commands",
+    ...result.commands.map((command) => `- ${command}`),
+  ];
 }
 
 function runPhase1UnitTests(): Phase1UnitTestEvidence {
@@ -1414,8 +1452,7 @@ function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResul
     return [
       "# Strategy Scan Persist",
       "",
-      "- skipped: yes",
-      `- reason: ${result.reason}`,
+      ...skippedPersistMarkdownLines(result),
     ].join("\n");
   }
   return [

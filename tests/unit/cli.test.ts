@@ -485,6 +485,53 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.strategies.every((strategy) => strategy.sourceRefs.some((ref) => ref.sourceId === "poe2scout"))).toBe(true);
   }, 30_000);
 
+  it("reports skipped strategy scan Postgres persistence with recovery guidance", () => {
+    const result = runCli(["scan", "--top", "5", "--persist-postgres", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      persistResult: {
+        skipped: boolean;
+        target: string;
+        reason: string;
+        actionItems: string[];
+        commands: string[];
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      target: "remote",
+      reason: "DATABASE_URL is not configured.",
+    });
+    expect(report.persistResult.actionItems).toContain("Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(report.persistResult.actionItems).toContain("Run npm run cli -- db preflight before retrying Postgres persistence.");
+    expect(report.persistResult.commands).toContain("npm run cli -- db preflight");
+    expect(report.persistResult.commands).toContain("npm run cli -- db migrate --dry-run");
+    expect(report.persistResult.commands).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders skipped strategy scan Postgres persistence guidance in Markdown", () => {
+    const result = runCli(["scan", "--top", "5", "--persist-postgres", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Strategy Scan Persist");
+    expect(result.stdout).toContain("- skipped: yes");
+    expect(result.stdout).toContain("- target: remote");
+    expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("- Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("- npm run cli -- db preflight");
+    expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run");
+    expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("filters quant scan CSV output by signal family", () => {
     const result = runCli(["quant", "scan", "--family", "trend_momentum", "--top", "5", "--format", "csv"]);
     const rows = result.stdout.trim().split("\n");
@@ -494,6 +541,25 @@ describe("CLI Phase 1 audit output", () => {
     expect(rows[0]).toContain("family,label");
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.slice(1).every((row) => row.includes(",trend_momentum,"))).toBe(true);
+  }, 30_000);
+
+  it("renders skipped quant scan Postgres persistence guidance in Markdown", () => {
+    const result = runCli(["quant", "scan", "--top", "5", "--persist-postgres", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Quant Signal Persist");
+    expect(result.stdout).toContain("- skipped: yes");
+    expect(result.stdout).toContain("- target: remote");
+    expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("- Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("- npm run cli -- db preflight");
+    expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run");
+    expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("filters quant backtest JSON output by family and label", () => {
@@ -626,7 +692,10 @@ describe("CLI Phase 1 audit output", () => {
     const report = JSON.parse(result.stdout) as {
       persistResult: {
         skipped: boolean;
+        target: string;
         reason: string;
+        actionItems: string[];
+        commands: string[];
       };
     };
 
@@ -634,8 +703,13 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stderr).toBe("");
     expect(report.persistResult).toMatchObject({
       skipped: true,
+      target: "remote",
       reason: "DATABASE_URL is not configured.",
     });
+    expect(report.persistResult.actionItems).toContain("Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(report.persistResult.commands).toContain("npm run cli -- db preflight");
+    expect(report.persistResult.commands).toContain("npm run cli -- db migrate --dry-run");
+    expect(report.persistResult.commands).toContain("npm run cli -- data audit --remote --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
