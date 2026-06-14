@@ -15,11 +15,43 @@ export function sourceHealthMarkdown(health: SourceHealth[]): string {
   const rows = health.map((item) =>
     `| ${item.sourceId} | ${item.status} | ${item.lastCheckedAt} | ${item.freshnessMinutes ?? "n/a"} | ${item.sampleItemCount} | ${item.errorMessage ?? ""} |`,
   );
+  const problemSources = health.filter((item) => item.status !== "ok");
+  const downSources = health.filter((item) => item.status === "down");
+  const degradedSources = health.filter((item) => item.status === "degraded");
+  const disabledSources = health.filter((item) => item.status === "disabled");
+  const actionItems = sourceHealthActionItems(problemSources);
   return [
     "| source | status | last_checked_at | freshness_min | sample_item_count | error |",
     "|---|---:|---|---:|---:|---|",
     ...rows,
+    "",
+    "## Summary",
+    `- ok: ${health.filter((item) => item.status === "ok").length}`,
+    `- degraded: ${degradedSources.length}`,
+    `- down: ${downSources.length}`,
+    `- disabled: ${disabledSources.length}`,
+    "",
+    "## Action Items",
+    ...actionItems.map((item) => `- ${item}`),
+    "",
+    "## Next Commands",
+    "- npm run cli -- sources validate --format markdown",
+    "- npm run cli -- data refresh --dry-run --format markdown",
+    "- npm run cli -- ingestion status --format markdown",
   ].join("\n");
+}
+
+function sourceHealthActionItems(problemSources: SourceHealth[]): string[] {
+  if (!problemSources.length) {
+    return ["No source action is required."];
+  }
+  return problemSources.map((item) => {
+    if (item.status === "disabled") {
+      return `${item.sourceId} is disabled; leave it disabled unless credentials, access terms, and ingestion scope are approved.`;
+    }
+    const error = item.errorMessage ? `: ${item.errorMessage}` : ".";
+    return `Review ${item.sourceId} ${item.status} source health${error}`;
+  });
 }
 
 export function marketAssetsMarkdown(input: {
