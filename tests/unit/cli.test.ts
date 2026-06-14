@@ -101,6 +101,81 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
 
+  it("renders data backfill preview as an audit-ready Markdown report", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-13",
+      "--to",
+      "2026-06-14",
+      "--max-hours",
+      "25",
+      "--format",
+      "markdown",
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Data Backfill");
+    expect(result.stdout).toContain("- persist requested: no");
+    expect(result.stdout).toContain("- Postgres written: no");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("Review the reconstructed hours before persisting.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("npm run cli -- db migrate --dry-run");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders data backfill preview JSON with write safety evidence", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-13",
+      "--to",
+      "2026-06-14",
+      "--max-hours",
+      "25",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      persistRequested: boolean;
+      postgresWritten: boolean;
+      persistResult: null;
+      actionItems: string[];
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.persistRequested).toBe(false);
+    expect(report.postgresWritten).toBe(false);
+    expect(report.persistResult).toBeNull();
+    expect(report.actionItems.join(" ")).toContain("Review the reconstructed hours");
+    expect(report.commands).toEqual(expect.arrayContaining([
+      expect.stringContaining("npm run cli -- data backfill --from"),
+      "npm run cli -- db migrate --dry-run",
+    ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders recoverable data backfill argument errors", () => {
+    const result = runCli(["data", "backfill", "--format", "markdown"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("data backfill requires --from and --to.");
+    expect(result.stdout).toContain("Usage for data:");
+    expect(result.stdout).toContain("Examples:");
+    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-13 --to 2026-06-14 --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders ingestion status as an ops-safe Markdown report", () => {
     const result = runCli(["ingestion", "status", "--format", "markdown"]);
 

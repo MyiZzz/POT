@@ -162,6 +162,14 @@ type BackfillPersistResult = PersistAttempt<{
   rowsSkipped: number;
 }>;
 
+type HistoryBackfillCliSummary = Omit<HistoryBackfillBuildResult, "states"> & {
+  persistRequested: boolean;
+  postgresWritten: boolean;
+  persistResult: BackfillPersistResult | null;
+  actionItems: string[];
+  commands: string[];
+};
+
 const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
 const PHASE_VERIFY_FETCH_RETRIES = 0;
 const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 120_000;
@@ -908,7 +916,58 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
   ].join("\n");
 }
 
-function historyBackfillSummary(result: HistoryBackfillBuildResult): Omit<HistoryBackfillBuildResult, "states"> {
+function dataBackfillCommand(result: HistoryBackfillBuildResult): string {
+  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --format markdown`;
+}
+
+function dataBackfillPersistCommand(result: HistoryBackfillBuildResult, target: DatabaseTarget): string {
+  const localFlag = target === "local" ? " --local" : "";
+  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --persist-postgres${localFlag} --format markdown`;
+}
+
+function historyBackfillActionItems(
+  result: HistoryBackfillBuildResult,
+  persistResult: BackfillPersistResult | null,
+  target: DatabaseTarget,
+): string[] {
+  if (persistResult?.skipped) {
+    return [
+      `Set ${databaseEnvVarForTarget(target)} before rerunning data backfill with --persist-postgres.`,
+      `Run npm run cli -- db migrate --dry-run${target === "local" ? " --local" : ""} before applying a backfill persist.`,
+    ];
+  }
+  if (persistResult && !persistResult.skipped) {
+    return [
+      `Run npm run cli -- data audit --${target} after the persisted backfill to compare warehouse row counts and latest snapshots.`,
+    ];
+  }
+  return [
+    "Review the reconstructed hours before persisting.",
+    "Rerun with --persist-postgres only after the target database URL is configured and migration dry-run output is acceptable.",
+  ];
+}
+
+function historyBackfillCommands(
+  result: HistoryBackfillBuildResult,
+  persistResult: BackfillPersistResult | null,
+  target: DatabaseTarget,
+): string[] {
+  if (persistResult && !persistResult.skipped) {
+    return [`npm run cli -- data audit --${target} --format markdown`];
+  }
+  const localFlag = target === "local" ? " --local" : "";
+  return [
+    dataBackfillCommand(result),
+    `npm run cli -- db migrate --dry-run${localFlag}`,
+    dataBackfillPersistCommand(result, target),
+  ];
+}
+
+function historyBackfillSummary(
+  result: HistoryBackfillBuildResult,
+  persistResult: BackfillPersistResult | null,
+  target: DatabaseTarget,
+): HistoryBackfillCliSummary {
   return {
     generatedAt: result.generatedAt,
     from: result.from,
@@ -920,13 +979,24 @@ function historyBackfillSummary(result: HistoryBackfillBuildResult): Omit<Histor
     totalSnapshots: result.totalSnapshots,
     hours: result.hours,
     notes: result.notes,
+    persistRequested: persistResult !== null,
+    postgresWritten: Boolean(persistResult && !persistResult.skipped),
+    persistResult,
+    actionItems: historyBackfillActionItems(result, persistResult, target),
+    commands: historyBackfillCommands(result, persistResult, target),
   };
 }
 
-function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResult: BackfillPersistResult | null): string {
+function historyBackfillMarkdown(
+  result: HistoryBackfillBuildResult,
+  persistResult: BackfillPersistResult | null,
+  target: DatabaseTarget,
+): string {
   const hourRows = result.hours.map((hour) =>
     `| ${hour.snapshotHour} | ${hour.snapshotCount} | ${hour.assetCount} | ${hour.sourceIds.join(", ")} | ${hour.volumeProxyEx.toFixed(2)} |`,
   );
+  const actionItems = historyBackfillActionItems(result, persistResult, target);
+  const commands = historyBackfillCommands(result, persistResult, target);
   const persistLines = persistResult
     ? persistResult.skipped
       ? ["", "## Postgres Persist", "", "- skipped: yes", `- reason: ${persistResult.reason}`]
@@ -959,6 +1029,8 @@ function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResu
     `- history points considered: ${result.candidateHistoryPoints}`,
     `- backfill hours: ${result.hours.length}`,
     `- reconstructed market snapshots: ${result.totalSnapshots}`,
+    `- persist requested: ${persistResult ? "yes" : "no"}`,
+    `- Postgres written: ${persistResult && !persistResult.skipped ? "yes" : "no"}`,
     "",
     "| snapshot hour | snapshots | assets | sources | volume proxy Ex |",
     "|---|---:|---:|---|---:|",
@@ -966,6 +1038,12 @@ function historyBackfillMarkdown(result: HistoryBackfillBuildResult, persistResu
     "",
     "## Notes",
     ...result.notes.map((note) => `- ${note}`),
+    "",
+    "## Action Items",
+    ...actionItems.map((item) => `- ${item}`),
+    "",
+    "## Next Commands",
+    ...commands.map((command) => `- ${command}`),
     ...persistLines,
   ].join("\n");
 }
@@ -1349,7 +1427,15 @@ async function run(): Promise<void> {
     const from = argValue(args, "--from");
     const to = argValue(args, "--to");
     if (!from || !to) {
-      print("data backfill requires --from and --to.");
+      print([
+        "data backfill requires --from and --to.",
+        "",
+        cliUsage("data"),
+        "",
+        "Examples:",
+        "  npm run cli -- data backfill --from 2026-06-13 --to 2026-06-14 --format markdown",
+        "  npm run cli -- data backfill --from 2026-06-13 --to 2026-06-14 --persist-postgres --local --format markdown",
+      ].join("\n"));
       process.exitCode = 1;
       return;
     }
@@ -1364,9 +1450,9 @@ async function run(): Promise<void> {
     });
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
     if (format === "json") {
-      print(toJson({ ...historyBackfillSummary(result), persistResult }));
+      print(toJson(historyBackfillSummary(result, persistResult, databaseTarget)));
     } else {
-      print(historyBackfillMarkdown(result, persistResult));
+      print(historyBackfillMarkdown(result, persistResult, databaseTarget));
     }
     return;
   }
