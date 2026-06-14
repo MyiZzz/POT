@@ -502,9 +502,13 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("## Local Runtime");
     expect(result.stdout).toContain("- compose file: present");
     expect(result.stdout).toContain("- config command: npm run db:local:config");
+    expect(result.stdout).toContain("- up command: npm run db:local:up");
+    expect(result.stdout).toContain("- ps command: npm run db:local:ps");
+    expect(result.stdout).toContain("- down command: npm run db:local:down");
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
     expect(result.stdout).toContain("npm run db:local:config");
     expect(result.stdout).toContain("npm run db:local:up");
+    expect(result.stdout).toContain("npm run db:local:ps");
     expect(result.stdout).toContain("npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
     expect(result.stdout).not.toContain("postgres://");
@@ -569,6 +573,7 @@ describe("CLI Phase 1 audit output", () => {
     }
     expect(report.commands).toContain("npm run db:local:config");
     expect(report.commands).toContain("npm run db:local:up");
+    expect(report.commands).toContain("npm run db:local:ps");
     expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");

@@ -955,7 +955,7 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
       ...localRuntimeRecoveryActionItems(localRuntime),
     ],
     commands: [
-      ...(status.target === "local" ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up] : []),
+      ...(status.target === "local" ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps] : []),
       `npm run cli -- db status${flag}`,
       `npm run cli -- db migrate --dry-run${flag}`,
       `npm run cli -- db migrate${flag}`,
@@ -984,6 +984,9 @@ function databasePreflightMarkdown(preflight: DatabasePreflight): string {
         `- docker compose: ${preflight.localRuntime.dockerComposeAvailable ? "available" : "missing"}`,
         `- compose config valid: ${preflightYesNo(preflight.localRuntime.composeConfigValid)}`,
         `- config command: ${preflight.localRuntime.commands.config}`,
+        `- up command: ${preflight.localRuntime.commands.up}`,
+        `- ps command: ${preflight.localRuntime.commands.ps}`,
+        `- down command: ${preflight.localRuntime.commands.down}`,
       ]
     : [];
   return [
