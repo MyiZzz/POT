@@ -225,6 +225,8 @@ function migrationDryRunCheck(target: DatabaseTarget, result: MigrationDryRunRes
       `configured: ${result.configured ? "yes" : "no"}`,
       `connection required: ${result.connectionRequired ? "yes" : "no"}`,
       `migrations: ${result.migrations.map((migration) => migration.id).join(", ") || "none"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+      `migration statements: ${result.migrations.map((migration) => `${migration.id}:${migration.statementCount}`).join(", ") || "none"}`,
     ],
     actionItems: ok ? [] : [`Run npm run cli -- db migrate --dry-run${target === "local" ? " --local" : ""}.`],
   });
@@ -248,6 +250,7 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
       `missing tables: ${missingTables.join(", ") || "none"}`,
       `hourly snapshot unique key: ${hasHourlySnapshotKey ? "yes" : "no"}`,
       `hourly exchange pair unique key: ${hasHourlyPairKey ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
     ],
     actionItems: ok ? [] : [
       "Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.",

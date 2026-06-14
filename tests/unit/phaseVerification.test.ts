@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
-import { buildMigrationPlan, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
+import { buildMigrationPlan, migrationSqlSha256, migrationStatementCount, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
 import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
@@ -31,7 +31,11 @@ function migrationDryRun(target: "remote" | "local"): MigrationDryRunResult {
     maskedUrl: null,
     connectionRequired: false,
     appliedStateKnown: false,
-    migrations: MIGRATIONS.map((migration) => ({ ...migration })),
+    migrations: MIGRATIONS.map((migration) => ({
+      ...migration,
+      sqlSha256: migrationSqlSha256(migration.sql),
+      statementCount: migrationStatementCount(migration.sql),
+    })),
   };
 }
 
@@ -1069,13 +1073,16 @@ describe("Phase 1 verification report", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
     const local = auditLocalMarketState(fixtureMarketState);
+    const brokenSql = "CREATE TABLE IF NOT EXISTS assets (canonical_asset_id text PRIMARY KEY);";
     const brokenMigration = {
       ...migrationDryRun("remote"),
       migrations: [
         {
           id: "0001_broken",
           title: "Broken warehouse schema",
-          sql: "CREATE TABLE IF NOT EXISTS assets (canonical_asset_id text PRIMARY KEY);",
+          sqlSha256: migrationSqlSha256(brokenSql),
+          statementCount: migrationStatementCount(brokenSql),
+          sql: brokenSql,
         },
       ],
     };

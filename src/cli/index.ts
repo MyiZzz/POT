@@ -557,6 +557,8 @@ function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
     `## ${migration.id}`,
     "",
     `- title: ${migration.title}`,
+    `- SQL SHA-256: ${migration.sqlSha256}`,
+    `- statement count: ${migration.statementCount}`,
     "",
     "```sql",
     migration.sql,

@@ -104,6 +104,21 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- pending 0002_strategy_run_membership");
   }, 30_000);
 
+  it("renders migration dry-run fingerprints without requiring credentials", () => {
+    const result = runCli(["db", "migrate", "--dry-run", "--local", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Database Migration Dry Run");
+    expect(result.stdout).toContain("- target: local");
+    expect(result.stdout).toContain("## 0001_postgres_foundation");
+    expect(result.stdout).toMatch(/- SQL SHA-256: [a-f0-9]{64}/);
+    expect(result.stdout).toMatch(/- statement count: [1-9][0-9]*/);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders local database preflight without requiring credentials", () => {
     const result = runCli(["db", "preflight", "--local", "--format", "markdown"]);
 

@@ -14,7 +14,7 @@ import {
   snapshotHour,
   sourceHealthRowsFromState,
 } from "@/lib/db/marketRows";
-import { applyMigrationsWithClient, buildMigrationDryRun, buildMigrationPlan, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
+import { applyMigrationsWithClient, buildMigrationDryRun, buildMigrationPlan, migrationSqlSha256, migrationStatementCount, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
 import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import {
@@ -567,7 +567,11 @@ describe("Postgres warehouse foundation", () => {
       expect(result.migrations[0]).toMatchObject({
         id: MIGRATIONS[0].id,
         title: MIGRATIONS[0].title,
+        sqlSha256: migrationSqlSha256(MIGRATIONS[0].sql),
+        statementCount: migrationStatementCount(MIGRATIONS[0].sql),
       });
+      expect(result.migrations[0].sqlSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(result.migrations[0].statementCount).toBeGreaterThan(0);
       expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS assets");
       expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS market_snapshots_hourly");
     } finally {

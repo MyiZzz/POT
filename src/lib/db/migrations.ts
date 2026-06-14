@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getDatabaseUrlSelection, withPgClient, type DatabaseTarget } from "@/lib/db/client";
 import { MIGRATIONS, REQUIRED_TABLES, type Migration } from "@/lib/db/schema";
 import {
@@ -24,6 +25,8 @@ export type MigrationApplyResult = {
 export type MigrationDryRunEntry = {
   id: string;
   title: string;
+  sqlSha256: string;
+  statementCount: number;
   sql: string;
 };
 
@@ -103,6 +106,18 @@ export function buildMigrationPlan(appliedIds: Set<string>, migrations: Migratio
     title: migration.title,
     applied: appliedIds.has(migration.id),
   }));
+}
+
+export function migrationSqlSha256(sql: string): string {
+  return createHash("sha256").update(sql.trim()).digest("hex");
+}
+
+export function migrationStatementCount(sql: string): number {
+  return sql
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean)
+    .length;
 }
 
 type DatabaseIngestionRunRow = {
@@ -216,6 +231,8 @@ export function buildMigrationDryRun(target: DatabaseTarget = "remote"): Migrati
     migrations: MIGRATIONS.map((migration) => ({
       id: migration.id,
       title: migration.title,
+      sqlSha256: migrationSqlSha256(migration.sql),
+      statementCount: migrationStatementCount(migration.sql),
       sql: migration.sql.trim(),
     })),
   };
