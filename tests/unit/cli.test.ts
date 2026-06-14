@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-function runCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
+function runCli(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
   const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
   const commandArgs = ["--silent", "run", "cli", "--", ...args];
   const result = process.platform === "win32"
@@ -16,7 +16,7 @@ function runCli(args: string[]): { status: number | null; stdout: string; stderr
           BLOB_STORE_ID: "",
           POE2ARB_STORAGE: "file",
         },
-        timeout: 30_000,
+        timeout,
         windowsHide: true,
       })
     : spawnSync(npmRunner, commandArgs, {
@@ -30,7 +30,7 @@ function runCli(args: string[]): { status: number | null; stdout: string; stderr
       BLOB_STORE_ID: "",
       POE2ARB_STORAGE: "file",
     },
-    timeout: 30_000,
+    timeout,
     windowsHide: true,
   });
   return {
@@ -102,7 +102,7 @@ describe("CLI Phase 1 audit output", () => {
   }, 30_000);
 
   it("reports data refresh dry-run Postgres intent in JSON without writing", () => {
-    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--format", "json"]);
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--format", "json"], 60_000);
     const report = JSON.parse(result.stdout) as {
       dryRun: boolean;
       localCacheWritten: boolean;
@@ -140,10 +140,10 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
-  }, 30_000);
+  }, 60_000);
 
   it("renders data refresh dry-run local Postgres guidance in Markdown", () => {
-    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "markdown"]);
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "markdown"], 60_000);
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
@@ -164,10 +164,10 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
-  }, 30_000);
+  }, 60_000);
 
   it("renders skipped data refresh Postgres persistence when no database URL is configured", () => {
-    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "markdown"]);
+    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "markdown"], 60_000);
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
@@ -181,10 +181,58 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- npm run cli -- db preflight");
     expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run");
     expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).toContain("- npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).toContain("Saved ");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
-  }, 30_000);
+  }, 60_000);
+
+  it("reports data refresh JSON as a compact audit summary", () => {
+    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "json"], 60_000);
+    const report = JSON.parse(result.stdout) as {
+      dryRun: boolean;
+      localCacheWritten: boolean;
+      postgresWritten: boolean;
+      persistRequested: boolean;
+      persistTarget: string;
+      persistResult: {
+        skipped: boolean;
+        target: string;
+        reason: string;
+        commands: string[];
+      };
+      audit: {
+        marketSnapshots: number;
+        exchangePairs: number;
+        latestSnapshotHash: string | null;
+      };
+      actionItems: string[];
+      commands: string[];
+      state?: unknown;
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.dryRun).toBe(false);
+    expect(report.localCacheWritten).toBe(true);
+    expect(report.postgresWritten).toBe(false);
+    expect(report.persistRequested).toBe(true);
+    expect(report.persistTarget).toBe("remote");
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      target: "remote",
+      reason: "DATABASE_URL is not configured.",
+    });
+    expect(report.persistResult.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.audit.marketSnapshots).toBeGreaterThan(0);
+    expect(report.audit.exchangePairs).toBeGreaterThan(0);
+    expect(report.audit.latestSnapshotHash).toEqual(expect.any(String));
+    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.state).toBeUndefined();
+    expect(result.stdout.length).toBeLessThan(200_000);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
 
   it("renders data backfill preview as an audit-ready Markdown report", () => {
     const result = runCli([

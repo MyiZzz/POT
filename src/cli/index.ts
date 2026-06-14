@@ -120,6 +120,13 @@ type IngestionDryRunCliReport = IngestionDryRunSummary & {
   commands: string[];
 };
 
+type IngestionRefreshCliReport = Omit<IngestionDryRunCliReport, "dryRun" | "localCacheWritten" | "postgresWritten" | "persistResult"> & {
+  dryRun: false;
+  localCacheWritten: true;
+  postgresWritten: boolean;
+  persistResult: PersistAttempt<PersistMarketStateResult> | null;
+};
+
 const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
   capitalEx: 1000,
   scanTop: 50,
@@ -1016,6 +1023,14 @@ function dataRefreshPersistCommand(target: DatabaseTarget): string {
   return `npm run cli -- data refresh --persist-postgres${databaseTargetCliFlag(target)} --format markdown`;
 }
 
+function skippedDataRefreshPersist(target: DatabaseTarget): SkippedPersistAttempt {
+  const result = skippedPersist(target);
+  return {
+    ...result,
+    commands: [...new Set([...result.commands, dataRefreshPersistCommand(target)])],
+  };
+}
+
 function skippedDryRunPersist(target: DatabaseTarget): SkippedPersistAttempt {
   const localFlag = databaseTargetCliFlag(target);
   return {
@@ -1041,11 +1056,7 @@ function ingestionDryRunPersistResult(persistRequested: boolean, target: Databas
   if (hasDatabaseUrl(target)) {
     return skippedDryRunPersist(target);
   }
-  const result = skippedPersist(target);
-  return {
-    ...result,
-    commands: [...result.commands, dataRefreshPersistCommand(target)],
-  };
+  return skippedDataRefreshPersist(target);
 }
 
 function ingestionDryRunActionItems(persistResult: SkippedPersistAttempt | null): string[] {
@@ -1087,6 +1098,69 @@ function ingestionDryRunCliReport(
     persistResult,
     actionItems: ingestionDryRunActionItems(persistResult),
     commands: ingestionDryRunCommands(target, persistResult),
+  };
+}
+
+function ingestionRefreshActionItems(
+  persistRequested: boolean,
+  persistResult: PersistAttempt<PersistMarketStateResult> | null,
+  target: DatabaseTarget,
+): string[] {
+  if (persistResult && "skipped" in persistResult) {
+    return [
+      ...persistResult.actionItems,
+      "Local cache was refreshed; rerun Postgres persistence after preflight is acceptable.",
+    ];
+  }
+  if (persistResult) {
+    return [`Run npm run cli -- data audit --${target} --format markdown after the persisted refresh.`];
+  }
+  if (persistRequested) {
+    return ["Local cache was refreshed, but no Postgres persistence result was produced."];
+  }
+  return [
+    "Local cache was refreshed.",
+    "Run data audit before enabling Postgres persistence.",
+  ];
+}
+
+function ingestionRefreshCommands(
+  persistRequested: boolean,
+  persistResult: PersistAttempt<PersistMarketStateResult> | null,
+  target: DatabaseTarget,
+): string[] {
+  if (persistResult && "skipped" in persistResult) {
+    return persistResult.commands;
+  }
+  if (persistResult) {
+    return [`npm run cli -- data audit --${target} --format markdown`];
+  }
+  const localFlag = databaseTargetCliFlag(target);
+  return [
+    "npm run cli -- data audit --format markdown",
+    `npm run cli -- db preflight${localFlag}`,
+    dataRefreshPersistCommand(target),
+    ...(persistRequested ? [`npm run cli -- data audit --${target} --format markdown`] : []),
+  ];
+}
+
+function ingestionRefreshCliReport(
+  result: IngestionDryRunSummary,
+  persistRequested: boolean,
+  target: DatabaseTarget,
+  persistResult: PersistAttempt<PersistMarketStateResult> | null,
+): IngestionRefreshCliReport {
+  const postgresWritten = Boolean(persistResult && !("skipped" in persistResult));
+  return {
+    ...result,
+    dryRun: false,
+    localCacheWritten: true,
+    postgresWritten,
+    persistRequested,
+    persistTarget: target,
+    persistResult,
+    actionItems: ingestionRefreshActionItems(persistRequested, persistResult, target),
+    commands: [...new Set(ingestionRefreshCommands(persistRequested, persistResult, target))],
   };
 }
 
@@ -1651,14 +1725,15 @@ async function run(): Promise<void> {
       return;
     }
     await saveMarketState(state);
+    const refreshSummary = buildIngestionDryRunSummary(state);
     let persistResult: PersistAttempt<PersistMarketStateResult> | null = null;
     if (shouldPersistPostgres(args)) {
       persistResult = hasDatabaseUrl(databaseTarget)
         ? await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget)
-        : skippedPersist(databaseTarget);
+        : skippedDataRefreshPersist(databaseTarget);
     }
     if (format === "json") {
-      print(toJson({ state, persistResult }));
+      print(toJson(ingestionRefreshCliReport(refreshSummary, shouldPersistPostgres(args), databaseTarget, persistResult)));
     } else {
       if (persistResult) {
         print(persistResultMarkdown(persistResult));
