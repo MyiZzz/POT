@@ -61,7 +61,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, route graph audits, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
