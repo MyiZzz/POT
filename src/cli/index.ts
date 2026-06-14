@@ -1402,6 +1402,14 @@ function shouldPersistPostgres(args: string[]): boolean {
 
 function skippedPersistActionItems(target: DatabaseTarget): string[] {
   const localFlag = databaseTargetCliFlag(target);
+  if (target === "local") {
+    return [
+      "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+      "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+      "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
+      `Run npm run cli -- db preflight${localFlag} before retrying Postgres persistence.`,
+    ];
+  }
   return [
     `Set ${databaseEnvVarForTarget(target)} before rerunning with --persist-postgres.`,
     `Run npm run cli -- db preflight${localFlag} before retrying Postgres persistence.`,
@@ -1410,7 +1418,11 @@ function skippedPersistActionItems(target: DatabaseTarget): string[] {
 
 function skippedPersistCommands(target: DatabaseTarget): string[] {
   const localFlag = databaseTargetCliFlag(target);
+  const localRuntimeCommands = target === "local"
+    ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps]
+    : [];
   return [
+    ...localRuntimeCommands,
     `npm run cli -- db preflight${localFlag}`,
     `npm run cli -- db migrate --dry-run${localFlag}`,
     `npm run cli -- data audit --${target} --format markdown`,

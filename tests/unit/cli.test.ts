@@ -188,8 +188,13 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- persist requested: yes");
     expect(result.stdout).toContain("- persist target: local");
     expect(result.stdout).toContain("## Action Items");
-    expect(result.stdout).toContain("- Set POT_LOCAL_DATABASE_URL before rerunning with --persist-postgres.");
+    expect(result.stdout).toContain("- Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("- Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(result.stdout).toContain("- Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("- npm run db:local:config");
+    expect(result.stdout).toContain("- npm run db:local:up");
+    expect(result.stdout).toContain("- npm run db:local:ps");
     expect(result.stdout).toContain("- npm run cli -- db preflight --local");
     expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain("- npm run cli -- data refresh --persist-postgres --local --format markdown");
@@ -197,6 +202,41 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- target: local");
     expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
     expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
+
+  it("reports data refresh dry-run local Postgres recovery commands in JSON", () => {
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "json"], 60_000);
+    const report = JSON.parse(result.stdout) as {
+      persistTarget: string;
+      persistResult: {
+        skipped: boolean;
+        target: string;
+        actionItems: string[];
+        commands: string[];
+      };
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.persistTarget).toBe("local");
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      target: "local",
+    });
+    expect(report.persistResult.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(report.persistResult.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
+    expect(report.persistResult.commands).toEqual(expect.arrayContaining([
+      "npm run db:local:config",
+      "npm run db:local:up",
+      "npm run db:local:ps",
+      "npm run cli -- db preflight --local",
+      "npm run cli -- db migrate --dry-run --local",
+    ]));
+    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
     expect(result.stdout).not.toContain("password");
   }, 60_000);
 
