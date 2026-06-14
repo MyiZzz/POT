@@ -441,6 +441,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("## Next Commands");
     expect(result.stdout).toContain("npm run cli -- db preflight");
     expect(result.stdout).toContain("npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
@@ -476,9 +477,9 @@ describe("CLI Phase 1 audit output", () => {
       "npm run db:local:ps",
       "npm run cli -- db preflight --local",
       "npm run cli -- db migrate --dry-run --local",
-      "npm run cli -- data refresh --persist-postgres --local --format markdown",
       "npm run cli -- data audit --local --format markdown",
     ]));
+    expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
@@ -631,6 +632,7 @@ describe("CLI Phase 1 audit output", () => {
       "npm run cli -- db preflight",
       "npm run cli -- data audit --remote --format markdown",
     ]));
+    expect(report.databaseTargets.remote.database.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(report.databaseTargets.local.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
     expect(report.databaseTargets.local.database.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
     expect(report.databaseTargets.local.database.commands).toEqual(expect.arrayContaining([
@@ -639,6 +641,7 @@ describe("CLI Phase 1 audit output", () => {
       "npm run cli -- db preflight --local",
       "npm run cli -- data audit --local --format markdown",
     ]));
+    expect(report.databaseTargets.local.database.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);

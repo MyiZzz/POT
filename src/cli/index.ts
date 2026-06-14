@@ -678,7 +678,6 @@ function dbStatusCommands(status: DatabaseStatus): string[] {
       ...localDbRuntimeCommands(status.target),
       `npm run cli -- db preflight${localFlag}`,
       `npm run cli -- db migrate --dry-run${localFlag}`,
-      `npm run cli -- data refresh --persist-postgres${localFlag} --format markdown`,
       `npm run cli -- data audit --${status.target} --format markdown`,
     ];
   }
