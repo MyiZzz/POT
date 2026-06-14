@@ -83,6 +83,7 @@ export type IngestionStatus = {
     remote: RemoteDataComparison | null;
     local: RemoteDataComparison | null;
   };
+  commands: string[];
   manualOnly: true;
 };
 
@@ -269,6 +270,48 @@ function backtestTradeCount(backtest: BacktestResult | null): number {
   return backtest?.trades.length ?? 0;
 }
 
+function databaseTargetFlag(target: DatabaseStatus["target"]): string {
+  return target === "local" ? " --local" : "";
+}
+
+function databaseStatusCommands(status: DatabaseStatus): string[] {
+  const flag = databaseTargetFlag(status.target);
+  if (!status.configured || !status.connected || status.migrations.some((migration) => !migration.applied)) {
+    return [
+      `npm run cli -- db preflight${flag}`,
+      `npm run cli -- db migrate --dry-run${flag}`,
+      `npm run cli -- data audit --${status.target} --format markdown`,
+    ];
+  }
+  return [`npm run cli -- data audit --${status.target} --format markdown`];
+}
+
+function ingestionStatusCommands(input: {
+  freshness: PublicCacheFreshness;
+  remoteDatabase: DatabaseStatus;
+  localDatabase: DatabaseStatus;
+  remoteSync: RemoteDataComparison | null;
+  localSync: RemoteDataComparison | null;
+}): string[] {
+  const commands = [
+    "npm run cli -- ingestion status --format markdown",
+    "npm run cli -- sources validate --format markdown",
+    "npm run cli -- data refresh --dry-run --format markdown",
+    ...databaseStatusCommands(input.remoteDatabase),
+    ...databaseStatusCommands(input.localDatabase),
+  ];
+  if (input.freshness.status !== "fresh") {
+    commands.push("npm run cli -- data refresh --format markdown");
+  }
+  if (input.remoteSync && input.remoteSync.status !== "in_sync") {
+    commands.push("npm run cli -- data audit --remote --format markdown");
+  }
+  if (input.localSync && input.localSync.status !== "in_sync") {
+    commands.push("npm run cli -- data audit --local --format markdown");
+  }
+  return [...new Set(commands)];
+}
+
 async function loadCacheState(): Promise<MarketState | null> {
   try {
     return await loadMarketState(false);
@@ -291,6 +334,7 @@ export async function getIngestionStatus(input: IngestionStatusInput = {}): Prom
   ]);
   const cacheAudit = state ? auditLocalMarketState(state) : null;
   const cacheAgeMinutes = state ? marketStateAgeMinutes(state) : null;
+  const cacheFreshness = buildCacheFreshness(state !== null, cacheAgeMinutes);
   const remoteSync = cacheAudit ? compareLocalToDatabase(cacheAudit, remoteDatabase) : null;
   const localSync = cacheAudit ? compareLocalToDatabase(cacheAudit, localDatabase) : null;
 
@@ -299,7 +343,7 @@ export async function getIngestionStatus(input: IngestionStatusInput = {}): Prom
     cache: {
       available: state !== null,
       ageMinutes: cacheAgeMinutes,
-      freshness: buildCacheFreshness(state !== null, cacheAgeMinutes),
+      freshness: cacheFreshness,
       audit: cacheAudit,
     },
     strategies: {
@@ -320,6 +364,13 @@ export async function getIngestionStatus(input: IngestionStatusInput = {}): Prom
       remote: remoteSync,
       local: localSync,
     },
+    commands: ingestionStatusCommands({
+      freshness: cacheFreshness,
+      remoteDatabase,
+      localDatabase,
+      remoteSync,
+      localSync,
+    }),
     manualOnly: true,
   };
 }

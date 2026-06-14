@@ -99,6 +99,11 @@ function statusFixture(): IngestionStatus {
       remote: null,
       local: null,
     },
+    commands: [
+      "npm run cli -- ingestion status --format markdown",
+      "npm run cli -- sources validate --format markdown",
+      "npm run cli -- data refresh --dry-run --format markdown",
+    ],
     manualOnly: true,
   };
 }
@@ -117,6 +122,7 @@ describe("ingestion API route", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(body.cache.freshness.status).toBe("fresh");
     expect(body.cron.missingRequirements).toContain("DATABASE_URL");
+    expect(body.commands).toContain("npm run cli -- ingestion status --format markdown");
   });
 
   it("returns an ops-safe Markdown attachment when requested", async () => {
@@ -129,6 +135,7 @@ describe("ingestion API route", () => {
     expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"ingestion-status.md\"");
     expect(body).toContain("# Ingestion Status");
     expect(body).toContain("## Cron Readiness");
+    expect(body).toContain("## Next Commands");
     expect(body).toContain("Set DATABASE_URL in the Vercel production environment.");
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");

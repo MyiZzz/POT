@@ -160,6 +160,17 @@ function sampleIngestionStatus(): IngestionStatus {
         ],
       },
     },
+    commands: [
+      "npm run cli -- ingestion status --format markdown",
+      "npm run cli -- sources validate --format markdown",
+      "npm run cli -- data refresh --dry-run --format markdown",
+      "npm run cli -- db preflight",
+      "npm run cli -- db migrate --dry-run",
+      "npm run cli -- data audit --remote --format markdown",
+      "npm run cli -- db preflight --local",
+      "npm run cli -- db migrate --dry-run --local",
+      "npm run cli -- data audit --local --format markdown",
+    ],
     manualOnly: true,
   };
 }
@@ -257,6 +268,9 @@ describe("ingestion status cache freshness", () => {
     expect(markdown).toContain("| poe2scout | degraded |");
     expect(markdown).toContain("Set DATABASE_URL for the remote warehouse.");
     expect(markdown).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(markdown).toContain("## Next Commands");
+    expect(markdown).toContain("npm run cli -- ingestion status --format markdown");
+    expect(markdown).toContain("npm run cli -- data audit --local --format markdown");
     expect(markdown).not.toContain("postgres://");
     expect(markdown).not.toContain("password");
   });
@@ -299,8 +313,10 @@ describe("ingestion status cache freshness", () => {
     const csv = ingestionStatusCsv(status);
 
     expect(csv.split("\n")[0]).toContain("remote_latest_ingestion_status");
+    expect(csv.split("\n")[0]).toContain("commands");
     expect(csv).toContain("failed");
     expect(csv).toContain("market snapshot upsert failed");
+    expect(csv).toContain("npm run cli -- data audit --local --format markdown");
     expect(csv).toContain("[redacted database url]");
     expect(csv).toContain("password=[redacted]");
     expect(csv).not.toContain("postgres://");

@@ -238,6 +238,9 @@ export function ingestionStatusMarkdown(status: IngestionStatus): string {
     "",
     "## Action Items",
     ...(uniqueActionItems.length ? uniqueActionItems.map((item) => `- ${item}`) : ["- none"]),
+    "",
+    "## Next Commands",
+    ...(status.commands.length ? status.commands.map((command) => `- ${command}`) : ["- none"]),
   ].filter((line): line is string => line !== null).join("\n");
 }
 

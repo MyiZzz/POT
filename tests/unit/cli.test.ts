@@ -351,6 +351,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("## Cron Readiness");
     expect(result.stdout).toContain("## Remote Warehouse");
     expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("npm run cli -- ingestion status --format markdown");
+    expect(result.stdout).toContain("npm run cli -- data refresh --dry-run --format markdown");
     expect(result.stdout).toContain("DATABASE_URL");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
@@ -364,6 +367,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout.split("\n")[0]).toContain("cache_freshness");
     expect(result.stdout).toContain("remote_latest_ingestion_status");
     expect(result.stdout).toContain("cron_production_ready");
+    expect(result.stdout.split("\n")[0]).toContain("commands");
+    expect(result.stdout).toContain("npm run cli -- ingestion status --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password=");
   }, 30_000);

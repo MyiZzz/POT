@@ -318,6 +318,7 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
     "remote_sync_status",
     "local_sync_status",
     "action_items",
+    "commands",
   ];
   const actionItems = [
     ...status.cache.freshness.actionItems,
@@ -371,6 +372,7 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
     status.syncTargets.remote?.status ?? "",
     status.syncTargets.local?.status ?? "",
     safeListCell([...new Set(actionItems)]),
+    safeListCell(status.commands),
   ];
   return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
 }
