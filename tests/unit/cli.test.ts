@@ -573,19 +573,43 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
-  it("renders sync status JSON with local database recovery commands", () => {
-    const result = runCli(["sync", "status", "--local", "--format", "json"]);
+  it("renders single-target data audit JSON with target-neutral comparison", () => {
+    const result = runCli(["data", "audit", "--local", "--format", "json"]);
     const report = JSON.parse(result.stdout) as {
-      database: { actionItems: string[]; commands: string[] };
-      remoteComparison: { actionItems: string[] };
+      target: string;
+      comparison: { status: string; actionItems: string[] };
+      remoteComparison: { status: string; actionItems: string[] };
     };
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
+    expect(report.target).toBe("local");
+    expect(report.comparison.status).toBe("not_configured");
+    expect(report.comparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
+    expect(report.remoteComparison.status).toBe("not_configured");
+    expect(report.remoteComparison.actionItems).toEqual(report.comparison.actionItems);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders sync status JSON with local database recovery commands", () => {
+    const result = runCli(["sync", "status", "--local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      target: string;
+      database: { actionItems: string[]; commands: string[] };
+      comparison: { status: string; actionItems: string[] };
+      remoteComparison: { status: string; actionItems: string[] };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.target).toBe("local");
     expect(report.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
-    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
-    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
-    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
+    expect(report.comparison.status).toBe("not_configured");
+    expect(report.comparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
+    expect(report.comparison.actionItems).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
+    expect(report.comparison.actionItems).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
+    expect(report.remoteComparison.actionItems).toEqual(report.comparison.actionItems);
     expect(report.database.commands).toEqual(expect.arrayContaining([
       "npm run cli -- db preflight --local",
       "npm run cli -- data audit --local --format markdown",

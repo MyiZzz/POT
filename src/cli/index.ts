@@ -594,6 +594,17 @@ type DatabaseStatusCliReport = DatabaseStatus & {
   commands: string[];
 };
 
+type DataAuditDatabaseTargets = NonNullable<DataAuditResult["databaseTargets"]>;
+type DataAuditTargetCliReport = Omit<NonNullable<DataAuditDatabaseTargets[DatabaseTarget]>, "database"> & {
+  database: DatabaseStatusCliReport;
+};
+type DataAuditCliReport = Omit<DataAuditResult, "database" | "databaseTargets"> & {
+  database?: DatabaseStatusCliReport;
+  target?: DatabaseTarget;
+  comparison?: DataAuditResult["remoteComparison"];
+  databaseTargets?: Partial<Record<DatabaseTarget, DataAuditTargetCliReport>>;
+};
+
 function databaseTargetCliFlag(target: DatabaseTarget): string {
   return target === "local" ? " --local" : "";
 }
@@ -1006,10 +1017,13 @@ function dataAuditMarkdown(result: DataAuditResult): string {
   ].join("\n");
 }
 
-function dataAuditCliReport(result: DataAuditResult) {
-  const databaseTargets = result.databaseTargets
+function dataAuditCliReport(result: DataAuditResult, target?: DatabaseTarget): DataAuditCliReport {
+  const baseResult: Omit<DataAuditResult, "database" | "databaseTargets"> = {
+    local: result.local,
+    ...(result.remoteComparison ? { remoteComparison: result.remoteComparison } : {}),
+  };
+  const databaseTargets: DataAuditCliReport["databaseTargets"] = result.databaseTargets
     ? {
-        ...result.databaseTargets,
         remote: result.databaseTargets.remote
           ? {
               ...result.databaseTargets.remote,
@@ -1025,8 +1039,9 @@ function dataAuditCliReport(result: DataAuditResult) {
       }
     : undefined;
   return {
-    ...result,
+    ...baseResult,
     database: result.database ? databaseStatusReport(result.database) : result.database,
+    ...(target && !databaseTargets ? { target, comparison: result.remoteComparison } : {}),
     ...(databaseTargets ? { databaseTargets } : {}),
   };
 }
@@ -1788,7 +1803,8 @@ async function run(): Promise<void> {
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
-    print(format === "json" ? toJson(dataAuditCliReport(result)) : dataAuditMarkdown(result));
+    const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
+    print(format === "json" ? toJson(dataAuditCliReport(result, reportTarget)) : dataAuditMarkdown(result));
     return;
   }
 
@@ -1832,7 +1848,8 @@ async function run(): Promise<void> {
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, true, databaseTarget);
-    print(format === "json" ? toJson(dataAuditCliReport(result)) : dataAuditMarkdown(result));
+    const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
+    print(format === "json" ? toJson(dataAuditCliReport(result, reportTarget)) : dataAuditMarkdown(result));
     return;
   }
 
