@@ -188,6 +188,32 @@ describe("runSyncPull", () => {
     expect(JSON.stringify(result)).not.toContain("password");
   });
 
+  it("rejects writes without a local cache reader unless replacement is forced", async () => {
+    let pulled = false;
+    let wrote = false;
+    const result = await runSyncPull({
+      source: "remote",
+      write: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => {
+        pulled = true;
+        return stateAt("2026-06-10T11:15:00.000Z");
+      },
+      saveMarketState: async () => {
+        wrote = true;
+      },
+    });
+
+    expect(pulled).toBe(false);
+    expect(wrote).toBe(false);
+    expect(result).toMatchObject({
+      ok: false,
+      source: "remote",
+      wrote: false,
+    });
+    expect(result.errorMessage).toContain("sync pull --write requires a local cache reader for write safety");
+  });
+
   it("rejects unsafe replacement when comparison recommends merge", async () => {
     let wrote = false;
     const result = await runSyncPull({
@@ -282,6 +308,32 @@ describe("runSyncPull", () => {
     expect(result.wrote).toBe(false);
     expect(result.comparisonErrorMessage).toBe("Postgres pull failed. Check database credentials and permissions.");
     expect(result.errorMessage).toContain("could not compare pulled data to the local cache");
+  });
+
+  it("does not force a merge when the local cache cannot be read", async () => {
+    let wrote = false;
+    const result = await runSyncPull({
+      source: "remote",
+      write: true,
+      mergeWithLocal: true,
+      forceWrite: true,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => stateAt("2026-06-10T11:15:00.000Z"),
+      loadLocalMarketState: async () => {
+        throw new Error("local cache unavailable");
+      },
+      saveMarketState: async () => {
+        wrote = true;
+      },
+    });
+
+    expect(wrote).toBe(false);
+    expect(result).toMatchObject({
+      ok: false,
+      wrote: false,
+      comparisonErrorMessage: "local cache unavailable",
+    });
+    expect(result.errorMessage).toContain("sync pull --write --merge could not read the local cache");
   });
 
   it("allows forced replacement after local comparison failure", async () => {

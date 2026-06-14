@@ -353,6 +353,7 @@ export function mergePulledMarketState(local: MarketState, pulled: MarketState):
 
 export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPullResult> {
   const sourceConfigured = options.hasDatabaseUrlForSource?.(options.source) ?? hasDatabaseUrl(options.source);
+  const saveMarketState = options.saveMarketState;
   if (!sourceConfigured) {
     return {
       ok: false,
@@ -361,6 +362,30 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       errorMessage: `${databaseEnvVarForTarget(options.source)} is not configured.`,
       actionItems: syncPullConfigurationActionItems(options.source),
       commands: syncPullRecoveryCommands(options.source),
+    };
+  }
+  if (options.write && !saveMarketState) {
+    return {
+      ok: false,
+      source: options.source,
+      wrote: false,
+      errorMessage: "sync pull --write requires a local cache writer.",
+    };
+  }
+  if (options.write && options.mergeWithLocal && !options.loadLocalMarketState) {
+    return {
+      ok: false,
+      source: options.source,
+      wrote: false,
+      errorMessage: "sync pull --write --merge requires a local cache reader before it can preserve local-only rows.",
+    };
+  }
+  if (options.write && !options.loadLocalMarketState && !options.forceWrite) {
+    return {
+      ok: false,
+      source: options.source,
+      wrote: false,
+      errorMessage: "sync pull --write requires a local cache reader for write safety. Re-run with --force only after confirming replacement is intentional.",
     };
   }
 
@@ -387,12 +412,16 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       }
     }
     if (options.write) {
-      if (!options.saveMarketState) {
+      if (options.mergeWithLocal && !localBeforeState) {
         return {
           ok: false,
           source: options.source,
           wrote: false,
-          errorMessage: "sync pull --write requires a local cache writer.",
+          localBeforeAudit,
+          audit,
+          comparison,
+          comparisonErrorMessage,
+          errorMessage: `sync pull --write --merge could not read the local cache: ${comparisonErrorMessage ?? "local cache reader did not return state."} Re-run without --merge to inspect the pull, or restore the local cache before merging.`,
         };
       }
       if (comparisonErrorMessage && !options.forceWrite) {
@@ -425,7 +454,7 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       const stateToSave = options.mergeWithLocal && localBeforeState
         ? mergePulledMarketState(localBeforeState, state)
         : state;
-      await options.saveMarketState(stateToSave);
+      await saveMarketState!(stateToSave);
       const mergedAudit = options.mergeWithLocal ? auditLocalMarketState(stateToSave) : undefined;
       return {
         ok: true,
