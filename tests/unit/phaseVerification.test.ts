@@ -260,7 +260,10 @@ describe("Phase 1 verification report", () => {
     expect(check?.evidence).toContain("runtime status: missing_docker");
     expect(check?.evidence).toContain("docker CLI available: no");
     expect(check?.evidence).toContain("compose config valid: skipped");
-    expect(check?.actionItems).toContain("Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up.");
+    expect(check?.actionItems).toContain("Install Docker Desktop or put docker on PATH before using the project local Postgres service.");
+    expect(check?.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+    expect(check?.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
+    expect(check?.actionItems).toContain("Use npm run db:local:down to stop the local service after verification.");
     expect(report.localRuntime?.status).toBe("missing_docker");
     expect(markdown).toContain("## Local runtime readiness");
   });

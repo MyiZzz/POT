@@ -517,6 +517,11 @@ describe("CLI Phase 1 audit output", () => {
     expect(typeof report.localRuntime?.dockerComposeAvailable).toBe("boolean");
     expect(["ready", "missing_compose_file", "missing_docker", "missing_compose", "invalid_compose_config"]).toContain(report.localRuntime?.status);
     expect([true, false, null]).toContain(report.localRuntime?.composeConfigValid ?? null);
+    if (report.localRuntime?.status === "missing_docker") {
+      expect(report.actionItems).toContain("Install Docker Desktop or put docker on PATH before using the project local Postgres service.");
+      expect(report.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
+      expect(report.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
+    }
     expect(report.commands).toContain("npm run db:local:config");
     expect(report.commands).toContain("npm run db:local:up");
     expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --local");

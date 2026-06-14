@@ -481,20 +481,35 @@ function localPostgresSetupCheck(setup?: Phase1LocalSetupEvidence): Phase1Verifi
   ];
 }
 
-function localRuntimeActionItem(runtime: Phase1LocalRuntimeEvidence): string | null {
-  if (runtime.status === "ready") {
-    return null;
+export function localRuntimeRecoveryActionItems(runtime?: Phase1LocalRuntimeEvidence): string[] {
+  if (!runtime || runtime.status === "ready") {
+    return [];
   }
   if (runtime.status === "missing_compose_file") {
-    return "Restore docker-compose.local.yml before using the project local Postgres service.";
+    return [
+      "Restore docker-compose.local.yml before using the project local Postgres service.",
+      `Run ${runtime.commands.config} to validate the restored compose file before starting Postgres.`,
+    ];
   }
   if (runtime.status === "missing_docker") {
-    return "Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up.";
+    return [
+      "Install Docker Desktop or put docker on PATH before using the project local Postgres service.",
+      `Run ${runtime.commands.config} after Docker is available to validate docker-compose.local.yml.`,
+      `Start local Postgres with ${runtime.commands.up}, then verify it with ${runtime.commands.ps}.`,
+      `Use ${runtime.commands.down} to stop the local service after verification.`,
+    ];
   }
   if (runtime.status === "missing_compose") {
-    return "Install the Docker Compose plugin before running npm run db:local:config.";
+    return [
+      "Install the Docker Compose plugin before using the project local Postgres service.",
+      `Run ${runtime.commands.config} after installing the plugin to validate docker-compose.local.yml.`,
+      `Start local Postgres with ${runtime.commands.up}, then verify it with ${runtime.commands.ps}.`,
+    ];
   }
-  return "Fix docker-compose.local.yml until npm run db:local:config succeeds.";
+  return [
+    `Run ${runtime.commands.config} and fix docker-compose.local.yml until it succeeds.`,
+    `Do not run ${runtime.commands.up} until the compose config validates.`,
+  ];
 }
 
 function yesNoSkipped(value: boolean | null): string {
@@ -509,7 +524,6 @@ function localRuntimeReadinessCheck(runtime?: Phase1LocalRuntimeEvidence): Phase
     return [];
   }
   const status: Phase1VerificationStatus = runtime.status === "ready" ? "pass" : "warning";
-  const actionItem = localRuntimeActionItem(runtime);
 
   return [
     check(status, {
@@ -526,7 +540,7 @@ function localRuntimeReadinessCheck(runtime?: Phase1LocalRuntimeEvidence): Phase
         `compose config valid: ${yesNoSkipped(runtime.composeConfigValid)}`,
         `commands: config ${runtime.commands.config}, up ${runtime.commands.up}, ps ${runtime.commands.ps}, down ${runtime.commands.down}`,
       ],
-      actionItems: actionItem ? [actionItem] : [],
+      actionItems: localRuntimeRecoveryActionItems(runtime),
     }),
   ];
 }

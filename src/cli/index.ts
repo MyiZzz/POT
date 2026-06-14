@@ -41,6 +41,7 @@ import {
 import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import {
   buildPhase1VerificationReport,
+  localRuntimeRecoveryActionItems,
   phase1VerificationMarkdown,
   type Phase1AssetCoverageEvidence,
   type Phase1BackfillPreviewEvidence,
@@ -867,22 +868,6 @@ function detectLocalRuntimePreflight(): LocalRuntimePreflight {
   };
 }
 
-function localRuntimeActionItems(runtime?: LocalRuntimePreflight): string[] {
-  if (!runtime || runtime.status === "ready") {
-    return [];
-  }
-  if (runtime.status === "missing_compose_file") {
-    return ["Restore docker-compose.local.yml before using the project local Postgres service."];
-  }
-  if (runtime.status === "missing_docker") {
-    return ["Install Docker Desktop or put docker on PATH before running npm run db:local:config and npm run db:local:up."];
-  }
-  if (runtime.status === "missing_compose") {
-    return ["Install the Docker Compose plugin before running npm run db:local:config."];
-  }
-  return ["Fix docker-compose.local.yml until npm run db:local:config succeeds."];
-}
-
 function preflightYesNo(value: boolean | null): string {
   if (value === null) {
     return "skipped";
@@ -926,7 +911,7 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
     localRuntime,
     actionItems: [
       ...databaseActionItems,
-      ...localRuntimeActionItems(localRuntime),
+      ...localRuntimeRecoveryActionItems(localRuntime),
     ],
     commands: [
       ...(status.target === "local" ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up] : []),
