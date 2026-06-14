@@ -166,6 +166,26 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("renders skipped data refresh Postgres persistence when no database URL is configured", () => {
+    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Postgres Persist Result");
+    expect(result.stdout).toContain("- skipped: yes");
+    expect(result.stdout).toContain("- target: remote");
+    expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("- Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("- npm run cli -- db preflight");
+    expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run");
+    expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
+    expect(result.stdout).toContain("Saved ");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders data backfill preview as an audit-ready Markdown report", () => {
     const result = runCli([
       "data",

@@ -987,7 +987,14 @@ function dataAuditCliReport(result: DataAuditResult) {
   };
 }
 
-function persistResultMarkdown(result: PersistMarketStateResult): string {
+function persistResultMarkdown(result: PersistAttempt<PersistMarketStateResult>): string {
+  if ("skipped" in result) {
+    return [
+      "# Postgres Persist Result",
+      "",
+      ...skippedPersistMarkdownLines(result),
+    ].join("\n");
+  }
   return [
     "# Postgres Persist Result",
     "",
@@ -1644,9 +1651,11 @@ async function run(): Promise<void> {
       return;
     }
     await saveMarketState(state);
-    let persistResult: PersistMarketStateResult | null = null;
+    let persistResult: PersistAttempt<PersistMarketStateResult> | null = null;
     if (shouldPersistPostgres(args)) {
-      persistResult = await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget);
+      persistResult = hasDatabaseUrl(databaseTarget)
+        ? await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget)
+        : skippedPersist(databaseTarget);
     }
     if (format === "json") {
       print(toJson({ state, persistResult }));
