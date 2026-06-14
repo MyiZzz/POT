@@ -176,6 +176,9 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
     expect(markdown).toContain("- scope: local");
     expect(markdown).toContain("## Local sync audit");
+    expect(markdown).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
+    expect(markdown).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
+    expect(markdown).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
     expect(markdown).not.toContain("## Remote sync audit");
     expect(markdown).not.toContain("## Protected hourly cron readiness");
   });

@@ -858,6 +858,14 @@ describe("Postgres warehouse foundation", () => {
       connected: false,
       overview: null,
     }));
+    const localNotConfigured = compareLocalToDatabase(local, databaseStatus({
+      target: "local",
+      envVar: "POT_LOCAL_DATABASE_URL",
+      configured: false,
+      maskedUrl: null,
+      connected: false,
+      overview: null,
+    }));
     const schemaIncomplete = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: 1,
@@ -922,6 +930,16 @@ describe("Postgres warehouse foundation", () => {
     expect(notConfigured).toMatchObject({
       status: "not_configured",
       actionItems: expect.arrayContaining([expect.stringContaining("Set DATABASE_URL")]),
+    });
+    expect(localNotConfigured).toMatchObject({
+      status: "not_configured",
+      actionItems: expect.arrayContaining([
+        "Set POT_LOCAL_DATABASE_URL for the local warehouse.",
+        "Run npm run cli -- db preflight --local before any local warehouse write.",
+        "Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.",
+        "Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.",
+        "After preflight and dry-run migration review, run npm run cli -- data refresh --persist-postgres --local --format markdown to seed the local warehouse from the current cache.",
+      ]),
     });
     expect(schemaIncomplete).toMatchObject({
       status: "schema_incomplete",

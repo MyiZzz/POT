@@ -537,6 +537,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
     expect(result.stdout).toContain("Run npm run cli -- db status after configuring the database URL.");
     expect(result.stdout).toContain("Run npm run cli -- db status --local after configuring the database URL.");
+    expect(result.stdout).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
+    expect(result.stdout).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
+    expect(result.stdout).toContain("After preflight and dry-run migration review, run npm run cli -- data refresh --persist-postgres --local --format markdown to seed the local warehouse from the current cache.");
     expect(result.stdout).not.toContain("postgres://");
   }, 30_000);
 
@@ -569,11 +572,15 @@ describe("CLI Phase 1 audit output", () => {
     const result = runCli(["sync", "status", "--local", "--format", "json"]);
     const report = JSON.parse(result.stdout) as {
       database: { actionItems: string[]; commands: string[] };
+      remoteComparison: { actionItems: string[] };
     };
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(report.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
+    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
+    expect(report.remoteComparison.actionItems).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
     expect(report.database.commands).toEqual(expect.arrayContaining([
       "npm run cli -- db preflight --local",
       "npm run cli -- data audit --local --format markdown",
