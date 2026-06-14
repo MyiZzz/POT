@@ -63,6 +63,44 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
+  it("renders top-level CLI help as a successful command", () => {
+    const result = runCli(["--help"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Usage:");
+    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
+    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
+    expect(result.stdout).toContain("All commands are analysis-only.");
+    expect(result.stdout).toContain("Supported formats:");
+    expect(result.stdout).not.toContain("Unknown command.");
+  }, 30_000);
+
+  it("renders group-specific CLI help without loading market data or credentials", () => {
+    const result = runCli(["data", "--help"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Usage for data:");
+    expect(result.stdout).toContain("npm run cli -- data refresh [--dry-run]");
+    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
+    expect(result.stdout).toContain("npm run cli -- data audit [--remote] [--local]");
+    expect(result.stdout).not.toContain("npm run cli -- deploy smoke");
+    expect(result.stdout).not.toContain("Unknown command.");
+  }, 30_000);
+
+  it("supports help subcommands for local sync workflows", () => {
+    const result = runCli(["sync", "pull", "--help"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Usage for sync:");
+    expect(result.stdout).toContain("npm run cli -- sync status [--remote] [--local]");
+    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
+    expect(result.stdout).not.toContain("npm run cli -- data refresh");
+    expect(result.stdout).not.toContain("Unknown command.");
+  }, 30_000);
+
   it("renders ingestion status as an ops-safe Markdown report", () => {
     const result = runCli(["ingestion", "status", "--format", "markdown"]);
 

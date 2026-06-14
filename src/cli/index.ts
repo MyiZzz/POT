@@ -116,6 +116,37 @@ const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
   maxTradesPerType: 1,
 };
 
+const CLI_USAGE_COMMANDS = [
+  "npm run cli -- ingestion status [--format markdown|json]",
+  "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- sources validate [--format markdown|json|csv]",
+  'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]',
+  "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]",
+  "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]",
+  "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
+  "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
+  "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json",
+  "npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json",
+  "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
+  "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
+  "npm run cli -- report --refresh --top 20 --format markdown|json",
+];
+
+const CLI_USAGE_FOOTER = [
+  "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, quant signals, quant backtests, and persisted backtest reports.",
+];
+
 type BackfillPersistResult = PersistAttempt<{
   skipped: false;
   runs: number;
@@ -145,6 +176,35 @@ function argValue(args: string[], name: string, fallback?: string): string | und
 
 function hasFlag(args: string[], name: string): boolean {
   return args.includes(name);
+}
+
+function isHelpRequest(args: string[]): boolean {
+  return args[0] === "help" || hasFlag(args, "--help") || hasFlag(args, "-h");
+}
+
+function helpGroupArg(args: string[]): string | undefined {
+  if (args[0] === "help") {
+    return args[1];
+  }
+  const group = args.find((arg) => !arg.startsWith("-"));
+  return group === "help" ? undefined : group;
+}
+
+function usageCommandGroup(command: string): string | undefined {
+  return command.match(/^npm run cli -- (\S+)/)?.[1];
+}
+
+function cliUsage(group?: string): string {
+  const groupCommands = group
+    ? CLI_USAGE_COMMANDS.filter((command) => usageCommandGroup(command) === group)
+    : CLI_USAGE_COMMANDS;
+  const commands = groupCommands.length ? groupCommands : CLI_USAGE_COMMANDS;
+  return [
+    group && groupCommands.length ? `Usage for ${group}:` : "Usage:",
+    ...commands.map((command) => `  ${command}`),
+    "",
+    ...CLI_USAGE_FOOTER,
+  ].join("\n");
 }
 
 function numberArg(args: string[], name: string, fallback: number): number {
@@ -1189,6 +1249,10 @@ function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResul
 
 async function run(): Promise<void> {
   const args = process.argv.slice(2);
+  if (isHelpRequest(args)) {
+    print(cliUsage(helpGroupArg(args)));
+    return;
+  }
   const group = args[0];
   const action = args[1];
   const league = argValue(args, "--league", DEFAULT_LEAGUE) ?? DEFAULT_LEAGUE;
@@ -1760,35 +1824,7 @@ async function run(): Promise<void> {
     return;
   }
 
-  print(`Unknown command.
-
-Usage:
-  npm run cli -- ingestion status [--format markdown|json]
-  npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- sources validate [--format markdown|json|csv]
-  npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]
-  npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]
-  npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]
-  npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]
-  npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]
-  npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]
-  npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv
-  npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv
-  npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv
-  npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv
-  npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
-  npm run cli -- deploy env --url https://pot.vercel.app [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json
-  npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json
-  npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json
-  npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json
-  npm run cli -- report graph-audit [--refresh] --format markdown|json|csv
-  npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv
-  npm run cli -- report --refresh --top 20 --format markdown|json
-
-All commands are analysis-only. No game input, clicking, order placement, or trading is performed.`);
-  print("Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, quant signals, quant backtests, and persisted backtest reports.");
+  print(`Unknown command.\n\n${cliUsage()}`);
   process.exitCode = 1;
 }
 
