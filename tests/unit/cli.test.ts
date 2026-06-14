@@ -47,6 +47,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache]");
     expect(result.stdout).toContain("npm run cli -- deploy env --url https://pot.vercel.app");
@@ -101,6 +102,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Usage:");
+    expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
     expect(result.stdout).toContain("All commands are analysis-only.");

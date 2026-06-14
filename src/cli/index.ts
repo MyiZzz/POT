@@ -146,7 +146,7 @@ const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
 };
 
 const CLI_USAGE_COMMANDS = [
-  "npm run cli -- ingestion status [--format markdown|json]",
+  "npm run cli -- ingestion status [--format markdown|json|csv]",
   "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
