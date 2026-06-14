@@ -368,6 +368,48 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("postgres://");
   }, 30_000);
 
+  it("renders data audit JSON with database recovery commands for both targets", () => {
+    const result = runCli(["data", "audit", "--remote", "--local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      databaseTargets: {
+        remote: { database: { actionItems: string[]; commands: string[] } };
+        local: { database: { actionItems: string[]; commands: string[] } };
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.databaseTargets.remote.database.actionItems).toContain("Set DATABASE_URL for the remote warehouse.");
+    expect(report.databaseTargets.remote.database.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight",
+      "npm run cli -- data audit --remote --format markdown",
+    ]));
+    expect(report.databaseTargets.local.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(report.databaseTargets.local.database.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight --local",
+      "npm run cli -- data audit --local --format markdown",
+    ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders sync status JSON with local database recovery commands", () => {
+    const result = runCli(["sync", "status", "--local", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      database: { actionItems: string[]; commands: string[] };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.database.actionItems).toContain("Set POT_LOCAL_DATABASE_URL for the local warehouse.");
+    expect(report.database.commands).toEqual(expect.arrayContaining([
+      "npm run cli -- db preflight --local",
+      "npm run cli -- data audit --local --format markdown",
+    ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders sync pull failures as ops-safe Markdown", () => {
     const result = runCli(["sync", "pull", "--from", "remote", "--format", "markdown"]);
 

@@ -949,6 +949,31 @@ function dataAuditMarkdown(result: DataAuditResult): string {
   ].join("\n");
 }
 
+function dataAuditCliReport(result: DataAuditResult) {
+  const databaseTargets = result.databaseTargets
+    ? {
+        ...result.databaseTargets,
+        remote: result.databaseTargets.remote
+          ? {
+              ...result.databaseTargets.remote,
+              database: databaseStatusReport(result.databaseTargets.remote.database),
+            }
+          : undefined,
+        local: result.databaseTargets.local
+          ? {
+              ...result.databaseTargets.local,
+              database: databaseStatusReport(result.databaseTargets.local.database),
+            }
+          : undefined,
+      }
+    : undefined;
+  return {
+    ...result,
+    database: result.database ? databaseStatusReport(result.database) : result.database,
+    ...(databaseTargets ? { databaseTargets } : {}),
+  };
+}
+
 function persistResultMarkdown(result: PersistMarketStateResult): string {
   return [
     "# Postgres Persist Result",
@@ -1500,7 +1525,7 @@ async function run(): Promise<void> {
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
-    print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
+    print(format === "json" ? toJson(dataAuditCliReport(result)) : dataAuditMarkdown(result));
     return;
   }
 
@@ -1544,7 +1569,7 @@ async function run(): Promise<void> {
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, true, databaseTarget);
-    print(format === "json" ? toJson(result) : dataAuditMarkdown(result));
+    print(format === "json" ? toJson(dataAuditCliReport(result)) : dataAuditMarkdown(result));
     return;
   }
 
