@@ -112,6 +112,14 @@ type SkippedPersistAttempt = {
 
 type PersistAttempt<T> = T | SkippedPersistAttempt;
 
+type IngestionDryRunCliReport = IngestionDryRunSummary & {
+  persistRequested: boolean;
+  persistTarget: DatabaseTarget;
+  persistResult: SkippedPersistAttempt | null;
+  actionItems: string[];
+  commands: string[];
+};
+
 const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
   capitalEx: 1000,
   scanTop: 50,
@@ -997,14 +1005,104 @@ function persistResultMarkdown(result: PersistMarketStateResult): string {
   ].join("\n");
 }
 
-function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
+function dataRefreshPersistCommand(target: DatabaseTarget): string {
+  return `npm run cli -- data refresh --persist-postgres${databaseTargetCliFlag(target)} --format markdown`;
+}
+
+function skippedDryRunPersist(target: DatabaseTarget): SkippedPersistAttempt {
+  const localFlag = databaseTargetCliFlag(target);
+  return {
+    skipped: true,
+    target,
+    reason: "dry run does not write Postgres.",
+    actionItems: [
+      "Review this dry-run output before rerunning without --dry-run.",
+      `Run npm run cli -- db preflight${localFlag} before enabling Postgres persistence.`,
+    ],
+    commands: [
+      `npm run cli -- db preflight${localFlag}`,
+      `npm run cli -- db migrate --dry-run${localFlag}`,
+      dataRefreshPersistCommand(target),
+    ],
+  };
+}
+
+function ingestionDryRunPersistResult(persistRequested: boolean, target: DatabaseTarget): SkippedPersistAttempt | null {
+  if (!persistRequested) {
+    return null;
+  }
+  if (hasDatabaseUrl(target)) {
+    return skippedDryRunPersist(target);
+  }
+  const result = skippedPersist(target);
+  return {
+    ...result,
+    commands: [...result.commands, dataRefreshPersistCommand(target)],
+  };
+}
+
+function ingestionDryRunActionItems(persistResult: SkippedPersistAttempt | null): string[] {
+  if (persistResult) {
+    return [
+      ...persistResult.actionItems,
+      "Rerun data refresh without --dry-run only after dry-run output and preflight are acceptable.",
+    ];
+  }
+  return [
+    "Review source counts and source status before writing cache or Postgres.",
+    "Rerun with --persist-postgres only after database preflight and migration dry-run output are acceptable.",
+  ];
+}
+
+function ingestionDryRunCommands(target: DatabaseTarget, persistResult: SkippedPersistAttempt | null): string[] {
+  const localFlag = databaseTargetCliFlag(target);
+  const commands = persistResult
+    ? persistResult.commands
+    : [
+        "npm run cli -- sources validate --format markdown",
+        `npm run cli -- db preflight${localFlag}`,
+        `npm run cli -- db migrate --dry-run${localFlag}`,
+        dataRefreshPersistCommand(target),
+      ];
+  return [...new Set(commands)];
+}
+
+function ingestionDryRunCliReport(
+  result: IngestionDryRunSummary,
+  persistRequested: boolean,
+  target: DatabaseTarget,
+): IngestionDryRunCliReport {
+  const persistResult = ingestionDryRunPersistResult(persistRequested, target);
+  return {
+    ...result,
+    persistRequested,
+    persistTarget: target,
+    persistResult,
+    actionItems: ingestionDryRunActionItems(persistResult),
+    commands: ingestionDryRunCommands(target, persistResult),
+  };
+}
+
+function ingestionDryRunMarkdown(result: IngestionDryRunCliReport): string {
   const sourceLines = Object.entries(result.audit.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
+  const persistLines = result.persistResult
+    ? [
+        "",
+        "## Postgres Persist",
+        "",
+        "- skipped: yes",
+        `- target: ${result.persistResult.target}`,
+        `- reason: ${result.persistResult.reason}`,
+      ]
+    : [];
   return [
     "# Ingestion Dry Run",
     "",
     `- dry run: ${result.dryRun ? "yes" : "no"}`,
     `- local cache written: ${result.localCacheWritten ? "yes" : "no"}`,
     `- Postgres written: ${result.postgresWritten ? "yes" : "no"}`,
+    `- persist requested: ${result.persistRequested ? "yes" : "no"}`,
+    `- persist target: ${result.persistTarget}`,
     `- refreshed at: ${result.refreshedAt}`,
     `- league: ${result.league}`,
     `- realm: ${result.realm}`,
@@ -1023,6 +1121,13 @@ function ingestionDryRunMarkdown(result: IngestionDryRunSummary): string {
     "",
     "## Notes",
     ...(result.notes.length ? result.notes.map((note) => `- ${note}`) : ["- none"]),
+    "",
+    "## Action Items",
+    ...result.actionItems.map((item) => `- ${item}`),
+    "",
+    "## Next Commands",
+    ...result.commands.map((command) => `- ${command}`),
+    ...persistLines,
   ].join("\n");
 }
 
@@ -1179,7 +1284,7 @@ function skippedPersistCommands(target: DatabaseTarget): string[] {
   ];
 }
 
-function skippedPersist(target: DatabaseTarget = "remote"): PersistAttempt<never> {
+function skippedPersist(target: DatabaseTarget = "remote"): SkippedPersistAttempt {
   return {
     skipped: true,
     target,
@@ -1534,7 +1639,7 @@ async function run(): Promise<void> {
   if (group === "data" && action === "refresh") {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     if (hasFlag(args, "--dry-run")) {
-      const dryRun = buildIngestionDryRunSummary(state);
+      const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), shouldPersistPostgres(args), databaseTarget);
       print(format === "json" ? toJson(dryRun) : ingestionDryRunMarkdown(dryRun));
       return;
     }

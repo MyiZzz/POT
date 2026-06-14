@@ -101,6 +101,71 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
 
+  it("reports data refresh dry-run Postgres intent in JSON without writing", () => {
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      dryRun: boolean;
+      localCacheWritten: boolean;
+      postgresWritten: boolean;
+      persistRequested: boolean;
+      persistTarget: string;
+      persistResult: {
+        skipped: boolean;
+        target: string;
+        reason: string;
+        actionItems: string[];
+        commands: string[];
+      };
+      actionItems: string[];
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.dryRun).toBe(true);
+    expect(report.localCacheWritten).toBe(false);
+    expect(report.postgresWritten).toBe(false);
+    expect(report.persistRequested).toBe(true);
+    expect(report.persistTarget).toBe("remote");
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      target: "remote",
+      reason: "DATABASE_URL is not configured.",
+    });
+    expect(report.persistResult.actionItems).toContain("Set DATABASE_URL before rerunning with --persist-postgres.");
+    expect(report.persistResult.commands).toContain("npm run cli -- db preflight");
+    expect(report.persistResult.commands).toContain("npm run cli -- db migrate --dry-run");
+    expect(report.persistResult.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(report.actionItems).toContain("Rerun data refresh without --dry-run only after dry-run output and preflight are acceptable.");
+    expect(report.commands).toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders data refresh dry-run local Postgres guidance in Markdown", () => {
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Ingestion Dry Run");
+    expect(result.stdout).toContain("- dry run: yes");
+    expect(result.stdout).toContain("- local cache written: no");
+    expect(result.stdout).toContain("- Postgres written: no");
+    expect(result.stdout).toContain("- persist requested: yes");
+    expect(result.stdout).toContain("- persist target: local");
+    expect(result.stdout).toContain("## Action Items");
+    expect(result.stdout).toContain("- Set POT_LOCAL_DATABASE_URL before rerunning with --persist-postgres.");
+    expect(result.stdout).toContain("## Next Commands");
+    expect(result.stdout).toContain("- npm run cli -- db preflight --local");
+    expect(result.stdout).toContain("- npm run cli -- db migrate --dry-run --local");
+    expect(result.stdout).toContain("- npm run cli -- data refresh --persist-postgres --local --format markdown");
+    expect(result.stdout).toContain("## Postgres Persist");
+    expect(result.stdout).toContain("- target: local");
+    expect(result.stdout).toContain("- reason: POT_LOCAL_DATABASE_URL is not configured.");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders data backfill preview as an audit-ready Markdown report", () => {
     const result = runCli([
       "data",
