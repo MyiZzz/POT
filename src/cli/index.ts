@@ -609,15 +609,49 @@ function databaseTargetCliFlag(target: DatabaseTarget): string {
   return target === "local" ? " --local" : "";
 }
 
+const LOCAL_DB_COMMANDS = {
+  config: "npm run db:local:config",
+  up: "npm run db:local:up",
+  ps: "npm run db:local:ps",
+  down: "npm run db:local:down",
+} as const;
+
+function localDbRuntimeActionItems(): string[] {
+  return [
+    "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
+    "Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.",
+  ];
+}
+
+function localDbRuntimeCommands(target: DatabaseTarget): string[] {
+  return target === "local"
+    ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps]
+    : [];
+}
+
 function dbStatusActionItems(status: DatabaseStatus): string[] {
   const localFlag = databaseTargetCliFlag(status.target);
   if (!status.configured) {
+    if (status.target === "local") {
+      return [
+        "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
+        ...localDbRuntimeActionItems(),
+        `Run npm run cli -- db preflight${localFlag} before applying migrations or persisting data.`,
+      ];
+    }
     return [
       `Set ${status.envVar} for the ${status.target} warehouse.`,
       `Run npm run cli -- db preflight${localFlag} before applying migrations or persisting data.`,
     ];
   }
   if (!status.connected) {
+    if (status.target === "local") {
+      return [
+        `Check ${status.envVar} connectivity and permissions for the ${status.target} warehouse.`,
+        ...localDbRuntimeActionItems(),
+        `Run npm run cli -- db preflight${localFlag} after updating the connection string or local service.`,
+      ];
+    }
     return [
       `Check ${status.envVar} connectivity and permissions for the ${status.target} warehouse.`,
       `Run npm run cli -- db preflight${localFlag} after updating the connection string.`,
@@ -641,6 +675,7 @@ function dbStatusCommands(status: DatabaseStatus): string[] {
   const localFlag = databaseTargetCliFlag(status.target);
   if (!status.configured) {
     return [
+      ...localDbRuntimeCommands(status.target),
       `npm run cli -- db preflight${localFlag}`,
       `npm run cli -- db migrate --dry-run${localFlag}`,
       `npm run cli -- data refresh --persist-postgres${localFlag} --format markdown`,
@@ -649,6 +684,7 @@ function dbStatusCommands(status: DatabaseStatus): string[] {
   }
   if (!status.connected) {
     return [
+      ...localDbRuntimeCommands(status.target),
       `npm run cli -- db preflight${localFlag}`,
       `npm run cli -- db status${localFlag} --format markdown`,
     ];
@@ -830,12 +866,6 @@ type DatabasePreflight = {
 };
 
 const LOCAL_RUNTIME_CHECK_TIMEOUT_MS = 5_000;
-const LOCAL_DB_COMMANDS = {
-  config: "npm run db:local:config",
-  up: "npm run db:local:up",
-  ps: "npm run db:local:ps",
-  down: "npm run db:local:down",
-} as const;
 
 function dbTargetFlag(target: DatabaseTarget): string {
   return target === "local" ? " --local" : "";
