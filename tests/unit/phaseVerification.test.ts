@@ -822,6 +822,7 @@ describe("Phase 1 verification report", () => {
     expect(check).toMatchObject({ status: "pass" });
     expect(check?.evidence).toContain("missing required categories: none");
     expect(check?.evidence).toContain("total categories observed: 3");
+    expect(check?.evidence).toContain("observed categories: currency, essences, runes");
     expect(check?.evidence).toContain("exchange pairs: 10");
     expect(report.marketScope?.presentRequiredCategories).toEqual(["currency", "essences", "runes"]);
     expect(phase1VerificationMarkdown(report)).toContain("## Market scope coverage");
@@ -870,7 +871,11 @@ describe("Phase 1 verification report", () => {
     const check = report.checks.find((item) => item.id === "market_scope_coverage");
     expect(check).toMatchObject({ status: "warning" });
     expect(check?.evidence).toContain("missing required categories: essences, runes");
+    expect(check?.evidence).toContain("observed categories: currency");
     expect(check?.actionItems).toContain("Inspect missing POE2Scout categories: essences, runes.");
+    expect(check?.actionItems).toContain("Run npm run cli -- data refresh --dry-run --format json and inspect marketScope.missingRequiredCategories plus source notes.");
+    expect(check?.actionItems).toContain("Run npm run cli -- sources validate --format markdown to confirm POE2Scout category discovery is not degraded.");
+    expect(check?.actionItems).toContain("If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.");
   });
 
   it("blocks when market scope lacks core exchange or history evidence", () => {

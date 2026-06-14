@@ -319,6 +319,18 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
     .slice(0, 10)
     .map((entry) => `${entry.category}:${entry.count}`)
     .join(", ");
+  const observedCategories = scope.categoryCounts
+    .map((entry) => entry.category)
+    .sort()
+    .join(", ");
+  const missingCategoryActionItems = scope.missingRequiredCategories.length
+    ? [
+        `Inspect missing POE2Scout categories: ${scope.missingRequiredCategories.join(", ")}.`,
+        "Run npm run cli -- data refresh --dry-run --format json and inspect marketScope.missingRequiredCategories plus source notes.",
+        "Run npm run cli -- sources validate --format markdown to confirm POE2Scout category discovery is not degraded.",
+        "If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.",
+      ]
+    : [];
 
   return [
     check(status, {
@@ -335,6 +347,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
         `missing required categories: ${scope.missingRequiredCategories.join(", ") || "none"}`,
         `total categories observed: ${scope.totalCategories}`,
         `top categories: ${topCategories || "none"}`,
+        `observed categories: ${observedCategories || "none"}`,
         `market snapshots: ${scope.marketSnapshots}`,
         `exchange pairs: ${scope.exchangePairs}`,
         `item history rows: ${scope.itemHistoryRows}`,
@@ -344,7 +357,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       actionItems: status === "pass"
         ? []
         : scope.missingRequiredCategories.length
-          ? [`Inspect missing POE2Scout categories: ${scope.missingRequiredCategories.join(", ")}.`]
+          ? missingCategoryActionItems
           : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout category or history coverage."],
     }),
   ];
