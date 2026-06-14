@@ -701,7 +701,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Run npm run cli -- db preflight before retrying sync pull.");
     expect(result.stdout).toContain("## Next Commands");
     expect(result.stdout).toContain("npm run cli -- db preflight");
+    expect(result.stdout).toContain("npm run cli -- data audit --remote --format markdown");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote --format markdown");
+    expect(result.stdout).not.toMatch(/- npm run cli -- db migrate\r?\n/);
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
@@ -732,8 +734,10 @@ describe("CLI Phase 1 audit output", () => {
       "npm run db:local:up",
       "npm run db:local:ps",
       "npm run cli -- db preflight --local",
+      "npm run cli -- data audit --local --format markdown",
       "npm run cli -- sync pull --from local --format markdown",
     ]));
+    expect(report.commands).not.toContain("npm run cli -- db migrate --local");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");
     expect(result.stdout).not.toContain("password");

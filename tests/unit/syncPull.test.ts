@@ -157,8 +157,10 @@ describe("runSyncPull", () => {
     ]);
     expect(result.commands).toEqual(expect.arrayContaining([
       "npm run cli -- db preflight",
+      "npm run cli -- data audit --remote --format markdown",
       "npm run cli -- sync pull --from remote --format markdown",
     ]));
+    expect(result.commands).not.toContain("npm run cli -- db migrate");
     expect(JSON.stringify(result)).not.toContain("postgres://");
     expect(JSON.stringify(result)).not.toContain("password");
   });
@@ -187,8 +189,10 @@ describe("runSyncPull", () => {
       "npm run db:local:up",
       "npm run db:local:ps",
       "npm run cli -- db preflight --local",
+      "npm run cli -- data audit --local --format markdown",
       "npm run cli -- sync pull --from local --format markdown",
     ]));
+    expect(result.commands).not.toContain("npm run cli -- db migrate --local");
     expect(JSON.stringify(result)).not.toContain("postgres://");
     expect(JSON.stringify(result)).not.toContain("password");
   });

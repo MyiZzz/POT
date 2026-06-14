@@ -82,12 +82,13 @@ const LOCAL_SYNC_PULL_RUNTIME_COMMANDS = [
 
 function syncPullRecoveryCommands(source: DatabaseTarget): string[] {
   const localFlag = sourceLocalFlag(source);
+  const auditFlag = source === "local" ? " --local" : " --remote";
   return [
     ...(source === "local" ? LOCAL_SYNC_PULL_RUNTIME_COMMANDS : []),
     `npm run cli -- db preflight${localFlag}`,
     `npm run cli -- db status${localFlag}`,
     `npm run cli -- db migrate --dry-run${localFlag}`,
-    `npm run cli -- db migrate${localFlag}`,
+    `npm run cli -- data audit${auditFlag} --format markdown`,
     `npm run cli -- sync pull --from ${source} --format markdown`,
   ];
 }
