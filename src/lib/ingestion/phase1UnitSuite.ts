@@ -15,7 +15,8 @@ export const PHASE1_UNIT_TEST_FILES = [
 export const PHASE1_UNIT_COVERAGE_NOTES = [
   "tests/unit/sources.test.ts covers POE2Scout and poe.ninja response-shape drift with fixtures.",
   "tests/unit/refresh.test.ts covers refresh persistence, cache writes, and source degradation behavior.",
-  "tests/unit/db.test.ts covers migration dry-runs, migration execution transactions, idempotent upserts, raw sample conflicts, warehouse audits, and sync pull merge behavior.",
+  "tests/unit/db.test.ts covers migration dry-runs, migration execution transactions, idempotent upserts, raw sample conflicts, and warehouse audits.",
+  "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
   "tests/unit/strategies.test.ts covers route math, fees, wear, liquidity filters, playbooks, benchmark evidence, and no-lookahead backtests.",
   "tests/unit/cli.test.ts covers credential-safe local/remote CLI reports and Phase 1 local preflight output.",
 ];

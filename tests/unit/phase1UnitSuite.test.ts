@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
+import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 
 describe("Phase 1 verifier unit suite", () => {
   it("covers production deployment, scheduler, warehouse, and sync guardrails", () => {
@@ -12,5 +12,11 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/ingestionStatus.test.ts",
       "tests/unit/phaseVerification.test.ts",
     ]));
+  });
+
+  it("keeps sync pull write-safety evidence visible in the verifier handoff", () => {
+    expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
+      "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
+    );
   });
 });

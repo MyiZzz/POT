@@ -1210,6 +1210,7 @@ describe("Phase 1 verification report", () => {
     expect(check?.evidence.join(" ")).toContain("Test Files 2 passed");
     expect(check?.evidence.join(" ")).toContain("test files: tests/unit/sources.test.ts");
     expect(check?.evidence.join(" ")).toContain("coverage: tests/unit/db.test.ts covers migration dry-runs, migration execution transactions");
+    expect(check?.evidence.join(" ")).toContain("coverage: tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety");
     expect(report.summary.warning).toBe(0);
   });
 
