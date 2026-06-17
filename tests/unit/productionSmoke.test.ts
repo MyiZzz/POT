@@ -1305,4 +1305,22 @@ describe("production deployment smoke", () => {
     expect(markdown).toContain("- Vercel deployment disabled");
     expect(markdown).toContain("Restore the Vercel project or account live state before rerunning production deployment checks.");
   });
+
+  it("reports Vercel fair-use blocks as the primary production blocker", async () => {
+    const fetcher: typeof fetch = async () => textResponse("Your Team exceeded our fair use limits and has been blocked.", 402);
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+      retryCount: 0,
+    });
+    const markdown = productionSmokeMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.endpointOk).toBe(false);
+    expect(report.phase1Ready).toBe(false);
+    expect(report.phase1Blockers).toEqual(["Vercel fair-use block"]);
+    expect(markdown).toContain("- Vercel fair-use block");
+    expect(markdown).toContain("Resolve the Vercel team fair-use block before rerunning production deployment checks.");
+  });
 });

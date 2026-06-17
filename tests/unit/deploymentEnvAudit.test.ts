@@ -160,4 +160,24 @@ describe("deployment environment audit", () => {
     expect(markdown).toContain("- blockers: Vercel deployment disabled");
     expect(markdown).toContain("Restore the Vercel project or account live state before rerunning production deployment checks.");
   });
+
+  it("reports Vercel fair-use blocks from production HTTP evidence", async () => {
+    const report = await runDeploymentEnvAudit({
+      baseUrl: "https://pot.example.test",
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: [],
+      vercelConfig: validVercelConfig,
+      retryCount: 0,
+      fetcher: async () => new Response("Your Team exceeded our fair use limits and has been blocked.", { status: 402 }),
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toContain("Vercel fair-use block");
+    expect(report.production.errorMessage).toContain("fair use limits");
+    expect(report.production.actionItems).toContain("Resolve the Vercel team fair-use block before rerunning production deployment checks.");
+    expect(markdown).toContain("- blockers: Vercel fair-use block");
+    expect(markdown).toContain("Resolve the Vercel team fair-use block before rerunning production deployment checks.");
+  });
 });

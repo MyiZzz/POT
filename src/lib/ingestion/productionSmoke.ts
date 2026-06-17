@@ -1,8 +1,7 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 import {
-  deploymentDisabledActionItem,
-  isVercelDeploymentDisabled,
-  VERCEL_DEPLOYMENT_DISABLED_BLOCKER,
+  vercelDeploymentBlockerActionItem,
+  vercelDeploymentBlockerFromText,
 } from "@/lib/ingestion/deploymentHttpStatus";
 
 export type ProductionSmokeEndpoint = {
@@ -802,9 +801,13 @@ function extractIngestionEvidence(value: unknown): ProductionIngestionEvidence |
 }
 
 function deploymentBlockers(endpoints: InternalEndpoint[]): string[] {
-  return endpoints.some((endpoint) => endpoint.status === 402 && isVercelDeploymentDisabled(endpoint.bodyPreview ?? endpoint.body))
-    ? [VERCEL_DEPLOYMENT_DISABLED_BLOCKER]
-    : [];
+  return [...new Set(endpoints.flatMap((endpoint) => {
+    if (endpoint.status !== 402) {
+      return [];
+    }
+    const blocker = vercelDeploymentBlockerFromText(endpoint.bodyPreview ?? endpoint.body);
+    return blocker ? [blocker] : [];
+  }))];
 }
 
 function phase1Blockers(ingestion: ProductionIngestionEvidence | null, endpoints: InternalEndpoint[] = []): string[] {
@@ -905,7 +908,7 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
   const endpointOk = allEndpoints.every((endpoint) => endpoint.ok);
   const blockers = phase1Blockers(ingestion, allEndpoints);
   const publicEndpoints = allEndpoints.map(toPublicEndpoint);
-  const deploymentDisabled = blockers.includes(VERCEL_DEPLOYMENT_DISABLED_BLOCKER);
+  const deploymentBlocker = deploymentBlockers(allEndpoints)[0];
 
   return {
     generatedAt: options.generatedAt ?? new Date().toISOString(),
@@ -920,7 +923,7 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
       "This smoke check is read-only and does not send refresh credentials.",
       "401 on refresh endpoints proves unauthorized callers cannot trigger production refresh.",
       "Phase 1 readiness still requires the ingestion endpoint to report a connected warehouse and in-sync remote audit.",
-      deploymentDisabled ? deploymentDisabledActionItem() : null,
+      deploymentBlocker ? vercelDeploymentBlockerActionItem(deploymentBlocker) : null,
     ].filter((note): note is string => note !== null),
   };
 }

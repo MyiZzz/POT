@@ -1,8 +1,7 @@
 import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 import {
-  deploymentDisabledActionItem,
-  isVercelDeploymentDisabled,
-  VERCEL_DEPLOYMENT_DISABLED_BLOCKER,
+  vercelDeploymentBlockerActionItem,
+  vercelDeploymentBlockerFromText,
 } from "@/lib/ingestion/deploymentHttpStatus";
 import {
   CRON_REFRESH_PATH,
@@ -245,10 +244,11 @@ export function buildDeploymentEnvAudit(input: {
     missingRequirements: stringArrayProp(cron, "missingRequirements"),
     actionItems: stringArrayProp(cron, "actionItems"),
   };
+  const productionDeploymentBlocker = vercelDeploymentBlockerFromText(input.productionErrorMessage);
   const blockers = [
     ...vercelCron.missingRequirements,
-    input.productionErrorMessage && isVercelDeploymentDisabled(input.productionErrorMessage)
-      ? VERCEL_DEPLOYMENT_DISABLED_BLOCKER
+    productionDeploymentBlocker
+      ? productionDeploymentBlocker
       : input.productionErrorMessage ? "production ingestion status unavailable" : null,
     productionDatabase.configured === false ? "DATABASE_URL" : null,
     productionDatabase.configured === true && productionDatabase.connected === false ? "DATABASE_URL connectivity" : null,
@@ -269,8 +269,8 @@ export function buildDeploymentEnvAudit(input: {
       cron: productionCron,
       actionItems: uniqueSorted([
         ...productionActionItems,
-        input.productionErrorMessage && isVercelDeploymentDisabled(input.productionErrorMessage)
-          ? deploymentDisabledActionItem()
+        productionDeploymentBlocker
+          ? vercelDeploymentBlockerActionItem(productionDeploymentBlocker)
           : null,
       ].filter((item): item is string => item !== null)),
       errorMessage: input.productionErrorMessage,
