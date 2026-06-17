@@ -378,6 +378,53 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("reports skipped data backfill Postgres persistence with safe recovery commands", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-13",
+      "--to",
+      "2026-06-14",
+      "--max-hours",
+      "25",
+      "--persist-postgres",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      persistRequested: boolean;
+      postgresWritten: boolean;
+      persistResult: {
+        skipped: boolean;
+        target: string;
+        reason: string;
+        commands: string[];
+      };
+      commands: string[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.persistRequested).toBe(true);
+    expect(report.postgresWritten).toBe(false);
+    expect(report.persistResult).toMatchObject({
+      skipped: true,
+      target: "remote",
+      reason: "DATABASE_URL is not configured.",
+    });
+    expect(report.commands).toEqual(expect.arrayContaining([
+      expect.stringContaining("npm run cli -- data backfill --from"),
+      "npm run cli -- db preflight",
+      "npm run cli -- db migrate --dry-run",
+      "npm run cli -- data audit --remote --format markdown",
+    ]));
+    expect(report.commands).not.toEqual(expect.arrayContaining([expect.stringContaining("--persist-postgres")]));
+    expect(report.persistResult.commands).not.toEqual(expect.arrayContaining([expect.stringContaining("--persist-postgres")]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders recoverable data backfill argument errors", () => {
     const result = runCli(["data", "backfill", "--format", "markdown"]);
 

@@ -1345,6 +1345,12 @@ function historyBackfillCommands(
   if (persistResult && !persistResult.skipped) {
     return [`npm run cli -- data audit --${target} --format markdown`];
   }
+  if (persistResult?.skipped) {
+    return [
+      dataBackfillCommand(result),
+      ...skippedPersistCommands(target),
+    ];
+  }
   const localFlag = target === "local" ? " --local" : "";
   return [
     dataBackfillCommand(result),
