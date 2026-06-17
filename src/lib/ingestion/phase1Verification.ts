@@ -641,6 +641,8 @@ function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison
       rowDeltaEvidence("daily market stats row delta", comparison.rowDeltas.dailyMarketStats),
       rowDeltaEvidence("raw sample row delta", comparison.rowDeltas.rawSamples),
       rowDeltaEvidence("source health row delta", comparison.rowDeltas.sourceHealth),
+      `missing tables: ${comparison.missingTables.join(", ") || "none"}`,
+      `warehouse audit notes: ${comparison.notes.join("; ") || "none"}`,
     ],
     actionItems: comparison.actionItems,
   });

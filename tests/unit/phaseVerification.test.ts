@@ -205,6 +205,8 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
     expect(markdown).toContain("Run npm run cli -- db migrate --dry-run --local to inspect pending local schema changes.");
     expect(markdown).toContain("Run npm run cli -- data audit --local --format markdown to verify local row counts and latest snapshot hash.");
+    expect(markdown).toContain("missing tables: none");
+    expect(markdown).toContain("warehouse audit notes: POT_LOCAL_DATABASE_URL is not configured, so local warehouse audit cannot run.");
     expect(markdown).not.toContain("## Remote sync audit");
     expect(markdown).not.toContain("## Protected hourly cron readiness");
   });
