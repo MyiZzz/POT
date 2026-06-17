@@ -85,6 +85,12 @@ export type Phase1MarketScopeEvidence = {
   requiredCategories: string[];
   presentRequiredCategories: string[];
   missingRequiredCategories: string[];
+  businessAreas?: Array<{
+    area: string;
+    categoryIds: string[];
+    presentCategoryIds: string[];
+    count: number;
+  }>;
   totalCategories: number;
   categoryCounts: Array<{ category: string; count: number }>;
   marketSnapshots: number;
@@ -304,6 +310,11 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
   if (!scope) {
     return [];
   }
+  const businessAreas = scope.businessAreas ?? [];
+  const businessAreaCovered = (area: NonNullable<Phase1MarketScopeEvidence["businessAreas"]>[number]) =>
+    area.count > 0 && (area.categoryIds.length === 0 || area.presentCategoryIds.length > 0);
+  const coveredBusinessAreas = businessAreas.filter(businessAreaCovered);
+  const missingBusinessAreas = businessAreas.filter((area) => !businessAreaCovered(area));
   const coreEvidenceOk =
     scope.marketSnapshots > 0 &&
     scope.exchangePairs > 0 &&
@@ -312,7 +323,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
     scope.rawSamples > 0;
   const status: Phase1VerificationStatus = !coreEvidenceOk
     ? "blocked"
-    : scope.missingRequiredCategories.length
+    : scope.missingRequiredCategories.length || missingBusinessAreas.length
       ? "warning"
       : "pass";
   const topCategories = scope.categoryCounts
@@ -331,6 +342,16 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
         "If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.",
       ]
     : [];
+  const missingBusinessAreaActionItems = missingBusinessAreas.length
+    ? [
+        `Inspect missing market business areas: ${missingBusinessAreas.map((area) => area.area).join(", ")}.`,
+        "Review buildPhaseMarketScopeEvidence category mappings before treating Phase 1 full-market ingestion as complete.",
+      ]
+    : [];
+  const businessAreaEvidence = businessAreas.map((area) => {
+    const categoryText = area.categoryIds.length ? area.presentCategoryIds.join(", ") || "none" : "n/a";
+    return `business area ${area.area}: ${businessAreaCovered(area) ? "yes" : "no"} (${categoryText}; rows: ${area.count})`;
+  });
 
   return [
     check(status, {
@@ -339,12 +360,15 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       summary: status === "pass"
         ? "Market ingestion covers the required POE2Scout category baseline plus exchange, history, daily stat, and raw sample evidence."
         : status === "warning"
-          ? "Market ingestion has broad exchange, history, daily stat, and raw sample evidence, but one or more baseline categories are missing."
+          ? "Market ingestion has broad exchange, history, daily stat, and raw sample evidence, but one or more baseline categories or business areas are missing."
           : "Market ingestion is missing required POE2Scout market coverage evidence.",
       evidence: [
         `required categories: ${scope.requiredCategories.length}`,
         `present required categories: ${scope.presentRequiredCategories.length}`,
         `missing required categories: ${scope.missingRequiredCategories.join(", ") || "none"}`,
+        `business areas covered: ${businessAreas.length ? `${coveredBusinessAreas.length}/${businessAreas.length}` : "not evaluated"}`,
+        `missing business areas: ${missingBusinessAreas.map((area) => area.area).join(", ") || "none"}`,
+        ...businessAreaEvidence,
         `total categories observed: ${scope.totalCategories}`,
         `top categories: ${topCategories || "none"}`,
         `observed categories: ${observedCategories || "none"}`,
@@ -356,8 +380,8 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       ],
       actionItems: status === "pass"
         ? []
-        : scope.missingRequiredCategories.length
-          ? missingCategoryActionItems
+        : scope.missingRequiredCategories.length || missingBusinessAreas.length
+          ? [...missingCategoryActionItems, ...missingBusinessAreaActionItems]
           : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout category or history coverage."],
     }),
   ];

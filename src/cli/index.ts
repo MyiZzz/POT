@@ -1688,10 +1688,36 @@ function buildPhaseMarketScopeEvidence(
     ...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES,
   ].sort();
   const presentRequiredCategories = requiredCategories.filter((category) => categoryCounts.has(category));
+  const businessArea = (
+    area: string,
+    categoryIds: string[],
+    count = categoryIds.reduce((total, category) => total + (categoryCounts.get(category) ?? 0), 0),
+  ): NonNullable<Phase1MarketScopeEvidence["businessAreas"]>[number] => ({
+    area,
+    categoryIds,
+    presentCategoryIds: categoryIds.filter((category) => categoryCounts.has(category)),
+    count,
+  });
   return {
     requiredCategories,
     presentRequiredCategories,
     missingRequiredCategories: requiredCategories.filter((category) => !categoryCounts.has(category)),
+    businessAreas: [
+      businessArea("currency categories", ["currency"]),
+      businessArea("exchange pairs", [], audit.exchangePairs),
+      businessArea("unique items", [...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES]),
+      businessArea("gems", ["uncutgems", "lineagesupportgems"]),
+      businessArea("stackable categories", [...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES]),
+      businessArea("crafting currencies", ["currency", "essences", "runes", "vaal", "incursion", "breach"]),
+      businessArea("omens", ["ritual"]),
+      businessArea("runes", ["runes"]),
+      businessArea("essences", ["essences"]),
+      businessArea("fragments", ["fragments"]),
+      businessArea("catalysts", ["breach"]),
+      businessArea("breach-related assets", ["breach"]),
+      businessArea("item history endpoints", [], audit.itemHistory),
+      businessArea("daily stats", [], audit.dailyMarketStats),
+    ],
     totalCategories: categoryCounts.size,
     categoryCounts: sortedCategoryCounts,
     marketSnapshots: audit.marketSnapshots,

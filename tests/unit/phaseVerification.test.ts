@@ -874,6 +874,11 @@ describe("Phase 1 verification report", () => {
         requiredCategories: ["currency", "essences", "runes"],
         presentRequiredCategories: ["currency", "essences", "runes"],
         missingRequiredCategories: [],
+        businessAreas: [
+          { area: "currency categories", categoryIds: ["currency"], presentCategoryIds: ["currency"], count: 8 },
+          { area: "exchange pairs", categoryIds: [], presentCategoryIds: [], count: 10 },
+          { area: "crafting currencies", categoryIds: ["currency", "essences", "runes"], presentCategoryIds: ["currency", "essences", "runes"], count: 17 },
+        ],
         totalCategories: 3,
         categoryCounts: [
           { category: "currency", count: 8 },
@@ -905,6 +910,9 @@ describe("Phase 1 verification report", () => {
     const check = report.checks.find((item) => item.id === "market_scope_coverage");
     expect(check).toMatchObject({ status: "pass" });
     expect(check?.evidence).toContain("missing required categories: none");
+    expect(check?.evidence).toContain("business areas covered: 3/3");
+    expect(check?.evidence).toContain("missing business areas: none");
+    expect(check?.evidence).toContain("business area crafting currencies: yes (currency, essences, runes; rows: 17)");
     expect(check?.evidence).toContain("total categories observed: 3");
     expect(check?.evidence).toContain("observed categories: currency, essences, runes");
     expect(check?.evidence).toContain("exchange pairs: 10");
@@ -960,6 +968,60 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems).toContain("Run npm run cli -- data refresh --dry-run --format json and inspect marketScope.missingRequiredCategories plus source notes.");
     expect(check?.actionItems).toContain("Run npm run cli -- sources validate --format markdown to confirm POE2Scout category discovery is not degraded.");
     expect(check?.actionItems).toContain("If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.");
+  });
+
+  it("warns when goal-level market business areas are not covered", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      marketScope: {
+        requiredCategories: ["currency"],
+        presentRequiredCategories: ["currency"],
+        missingRequiredCategories: [],
+        businessAreas: [
+          { area: "currency categories", categoryIds: ["currency"], presentCategoryIds: ["currency"], count: 8 },
+          { area: "catalysts", categoryIds: ["breach"], presentCategoryIds: [], count: 0 },
+          { area: "item history endpoints", categoryIds: [], presentCategoryIds: [], count: 20 },
+        ],
+        totalCategories: 1,
+        categoryCounts: [{ category: "currency", count: 8 }],
+        marketSnapshots: 8,
+        exchangePairs: 10,
+        itemHistoryRows: 20,
+        dailyMarketStats: 20,
+        rawSamples: 5,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "market_scope_coverage");
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("business areas covered: 2/3");
+    expect(check?.evidence).toContain("missing business areas: catalysts");
+    expect(check?.evidence).toContain("business area catalysts: no (none; rows: 0)");
+    expect(check?.actionItems).toContain("Inspect missing market business areas: catalysts.");
+    expect(check?.actionItems).toContain("Review buildPhaseMarketScopeEvidence category mappings before treating Phase 1 full-market ingestion as complete.");
   });
 
   it("blocks when market scope lacks core exchange or history evidence", () => {
