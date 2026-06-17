@@ -1122,6 +1122,100 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Asset metadata coverage");
   });
 
+  it("records secondary source comparison evidence when poe.ninja overlaps the primary source", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      sourceComparison: {
+        primarySourceId: "poe2scout",
+        secondarySourceId: "poe_ninja",
+        primarySnapshots: 100,
+        secondarySnapshots: 12,
+        overlappingAssets: 8,
+        sourceComparisonGroups: 8,
+        secondaryCategories: ["currency", "vaal"],
+        secondaryHealthStatus: "ok",
+        notes: [],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "secondary_source_comparison");
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("secondary health: ok");
+    expect(check?.evidence).toContain("overlapping assets: 8");
+    expect(check?.evidence).toContain("secondary categories: currency, vaal");
+    expect(report.sourceComparison?.secondarySnapshots).toBe(12);
+    expect(phase1VerificationMarkdown(report)).toContain("## Secondary source comparison");
+  });
+
+  it("warns when secondary source comparison is degraded without blocking primary ingestion", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      sourceComparison: {
+        primarySourceId: "poe2scout",
+        secondarySourceId: "poe_ninja",
+        primarySnapshots: 100,
+        secondarySnapshots: 0,
+        overlappingAssets: 0,
+        sourceComparisonGroups: 0,
+        secondaryCategories: [],
+        secondaryHealthStatus: "degraded",
+        notes: ["poe.ninja unavailable"],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "secondary_source_comparison");
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("secondary health: degraded");
+    expect(check?.evidence).toContain("notes: poe.ninja unavailable");
+    expect(check?.actionItems).toContain("Keep poe.ninja degraded-safe; do not block POE2Scout ingestion on secondary source instability.");
+  });
+
   it("warns when asset identity is complete but rich metadata coverage is low", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

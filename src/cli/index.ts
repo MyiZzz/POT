@@ -48,6 +48,7 @@ import {
   type Phase1LocalRuntimeEvidence,
   type Phase1LocalSetupEvidence,
   type Phase1MarketScopeEvidence,
+  type Phase1SourceComparisonEvidence,
   type Phase1UnitTestEvidence,
 } from "@/lib/ingestion/phase1Verification";
 import {
@@ -1747,6 +1748,38 @@ function buildPhaseAssetCoverageEvidence(state: Awaited<ReturnType<typeof loadMa
   };
 }
 
+function sourceComparisonKey(value: { assetName: string; category: string }): string {
+  return `${value.assetName.trim().toLowerCase().replace(/\s+/g, " ")}:${value.category}`;
+}
+
+function buildPhaseSourceComparisonEvidence(
+  state: Awaited<ReturnType<typeof loadMarketState>>,
+  primarySourceId = "poe2scout",
+  secondarySourceId = "poe_ninja",
+): Phase1SourceComparisonEvidence {
+  const primarySnapshots = state.snapshots.filter((snapshot) => snapshot.sourceId === primarySourceId);
+  const secondarySnapshots = state.snapshots.filter((snapshot) => snapshot.sourceId === secondarySourceId);
+  const primaryKeys = new Set(primarySnapshots.map(sourceComparisonKey));
+  const overlappingKeys = new Set(
+    secondarySnapshots
+      .map(sourceComparisonKey)
+      .filter((key) => primaryKeys.has(key)),
+  );
+  const secondaryHealth = state.sourceHealth.find((health) => health.sourceId === secondarySourceId);
+
+  return {
+    primarySourceId,
+    secondarySourceId,
+    primarySnapshots: primarySnapshots.length,
+    secondarySnapshots: secondarySnapshots.length,
+    overlappingAssets: overlappingKeys.size,
+    sourceComparisonGroups: overlappingKeys.size,
+    secondaryCategories: [...new Set(secondarySnapshots.map((snapshot) => snapshot.category))].sort(),
+    secondaryHealthStatus: secondaryHealth?.status ?? "missing",
+    notes: secondaryHealth?.errorMessage ? [secondaryHealth.errorMessage] : [],
+  };
+}
+
 function readRepoText(path: string): string {
   try {
     return readFileSync(path, "utf8");
@@ -2226,6 +2259,7 @@ async function run(): Promise<void> {
         backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
         marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
         assetCoverage: buildPhaseAssetCoverageEvidence(cachedState),
+        sourceComparison: buildPhaseSourceComparisonEvidence(cachedState),
         localSetup: buildPhaseLocalSetupEvidence(),
         localRuntime: detectLocalRuntimePreflight(),
         audit,

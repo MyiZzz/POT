@@ -42,6 +42,7 @@ export type Phase1VerificationReport = {
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
+  sourceComparison?: Phase1SourceComparisonEvidence;
   localSetup?: Phase1LocalSetupEvidence;
   localRuntime?: Phase1LocalRuntimeEvidence;
   audit: DataAuditResult;
@@ -115,6 +116,18 @@ export type Phase1AssetCoverageEvidence = {
   lastSeenRows: number;
 };
 
+export type Phase1SourceComparisonEvidence = {
+  primarySourceId: string;
+  secondarySourceId: string;
+  primarySnapshots: number;
+  secondarySnapshots: number;
+  overlappingAssets: number;
+  sourceComparisonGroups: number;
+  secondaryCategories: string[];
+  secondaryHealthStatus: string;
+  notes: string[];
+};
+
 export type Phase1LocalSetupEvidence = {
   composeFilePresent: boolean;
   composeServiceName: string | null;
@@ -159,6 +172,7 @@ export type Phase1VerificationInput = {
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
+  sourceComparison?: Phase1SourceComparisonEvidence;
   localSetup?: Phase1LocalSetupEvidence;
   localRuntime?: Phase1LocalRuntimeEvidence;
   audit: DataAuditResult;
@@ -442,6 +456,49 @@ function assetCoverageCheck(coverage?: Phase1AssetCoverageEvidence): Phase1Verif
         : identityComplete
           ? ["Inspect source adapters that do not provide icon URLs or subcategories and decide whether fallback metadata is acceptable."]
           : ["Fix asset row normalization so every persisted asset has canonical identity, source identity, category, metadata, and first/last seen timestamps."],
+    }),
+  ];
+}
+
+function sourceComparisonCoverageCheck(comparison?: Phase1SourceComparisonEvidence): Phase1VerificationCheck[] {
+  if (!comparison) {
+    return [];
+  }
+  const primaryAvailable = comparison.primarySnapshots > 0;
+  const hasComparisonRows = comparison.secondarySnapshots > 0 &&
+    comparison.overlappingAssets > 0 &&
+    comparison.sourceComparisonGroups > 0;
+  const status: Phase1VerificationStatus = !primaryAvailable ? "blocked" : hasComparisonRows ? "pass" : "warning";
+
+  return [
+    check(status, {
+      id: "secondary_source_comparison",
+      label: "Secondary source comparison",
+      summary: status === "pass"
+        ? "Secondary market source produced overlapping asset evidence for cross-source comparison."
+        : status === "warning"
+          ? "Primary market ingestion remains usable, but secondary source comparison is degraded or has no overlapping rows."
+          : "Primary market ingestion is unavailable, so secondary source comparison cannot be evaluated.",
+      evidence: [
+        `primary source: ${comparison.primarySourceId}`,
+        `secondary source: ${comparison.secondarySourceId}`,
+        `secondary health: ${comparison.secondaryHealthStatus}`,
+        `primary snapshots: ${comparison.primarySnapshots}`,
+        `secondary snapshots: ${comparison.secondarySnapshots}`,
+        `overlapping assets: ${comparison.overlappingAssets}`,
+        `source comparison groups: ${comparison.sourceComparisonGroups}`,
+        `secondary categories: ${comparison.secondaryCategories.join(", ") || "none"}`,
+        `notes: ${comparison.notes.join("; ") || "none"}`,
+      ],
+      actionItems: status === "pass"
+        ? []
+        : primaryAvailable
+          ? [
+              "Run npm run cli -- sources validate --format markdown and inspect poe.ninja health.",
+              "Run npm run cli -- data refresh --dry-run --format json and inspect sourceComparison plus source notes.",
+              "Keep poe.ninja degraded-safe; do not block POE2Scout ingestion on secondary source instability.",
+            ]
+          : ["Restore POE2Scout primary ingestion before relying on secondary comparison evidence."],
     }),
   ];
 }
@@ -979,6 +1036,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
+    ...sourceComparisonCoverageCheck(input.sourceComparison),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
@@ -998,6 +1056,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
+    ...sourceComparisonCoverageCheck(input.sourceComparison),
     ...activeCacheRefreshCheck(input.cacheRefresh),
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
@@ -1038,6 +1097,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     backfillPreview: input.backfillPreview,
     marketScope: input.marketScope,
     assetCoverage: input.assetCoverage,
+    sourceComparison: input.sourceComparison,
     localSetup: input.localSetup,
     localRuntime: input.localRuntime,
     audit: input.audit,
