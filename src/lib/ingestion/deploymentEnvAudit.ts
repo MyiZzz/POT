@@ -4,6 +4,10 @@ import {
   isVercelDeploymentDisabled,
   VERCEL_DEPLOYMENT_DISABLED_BLOCKER,
 } from "@/lib/ingestion/deploymentHttpStatus";
+import {
+  CRON_REFRESH_PATH,
+  CRON_REFRESH_TARGET_SCHEDULE,
+} from "@/lib/ingestion/status";
 
 export type DeploymentEnvProviderStatus = {
   configured: boolean | null;
@@ -30,10 +34,28 @@ export type DeploymentGithubStatus = {
   errorMessage?: string;
 };
 
+export type DeploymentVercelCronConfigStatus = {
+  route: typeof CRON_REFRESH_PATH;
+  targetSchedule: string;
+  configured: boolean;
+  schedule: string | null;
+  scheduleMatchesTarget: boolean;
+  entries: Array<{
+    path: string | null;
+    schedule: string | null;
+  }>;
+  missingRequirements: string[];
+  actionItems: string[];
+  errorMessage?: string;
+};
+
 export type DeploymentEnvAudit = {
   generatedAt: string;
   baseUrl: string;
   ok: boolean;
+  vercel: {
+    cron: DeploymentVercelCronConfigStatus;
+  };
   production: {
     databaseEnvVar: "DATABASE_URL";
     database: DeploymentEnvProviderStatus;
@@ -138,6 +160,52 @@ export function githubNamesFromJson(value: unknown): string[] {
   }));
 }
 
+function vercelCronEntries(value: unknown): DeploymentVercelCronConfigStatus["entries"] {
+  const root = asRecord(value);
+  const crons = root?.crons;
+  if (!Array.isArray(crons)) {
+    return [];
+  }
+  return crons.flatMap((item) => {
+    const record = asRecord(item);
+    if (!record) {
+      return [];
+    }
+    const path = typeof record.path === "string" ? record.path : null;
+    const schedule = typeof record.schedule === "string" ? record.schedule : null;
+    return [{ path, schedule }];
+  });
+}
+
+export function buildVercelCronConfigStatus(value: unknown, errorMessage?: string): DeploymentVercelCronConfigStatus {
+  const entries = errorMessage ? [] : vercelCronEntries(value);
+  const configuredEntry = entries.find((entry) => entry.path === CRON_REFRESH_PATH);
+  const configured = configuredEntry !== undefined;
+  const schedule = configuredEntry?.schedule ?? null;
+  const scheduleMatchesTarget = schedule === CRON_REFRESH_TARGET_SCHEDULE;
+  const missingRequirements = [
+    errorMessage ? "vercel.json cron configuration" : null,
+    !errorMessage && !configured ? `Vercel cron ${CRON_REFRESH_PATH}` : null,
+    configured && !scheduleMatchesTarget ? "hourly Vercel cron schedule" : null,
+  ].filter((item): item is string => item !== null);
+
+  return {
+    route: CRON_REFRESH_PATH,
+    targetSchedule: CRON_REFRESH_TARGET_SCHEDULE,
+    configured,
+    schedule,
+    scheduleMatchesTarget,
+    entries,
+    missingRequirements,
+    actionItems: [
+      errorMessage ? "Restore readable vercel.json cron configuration before production deployment." : null,
+      !errorMessage && !configured ? `Add ${CRON_REFRESH_PATH} to vercel.json crons.` : null,
+      configured && !scheduleMatchesTarget ? `Set ${CRON_REFRESH_PATH} schedule to ${CRON_REFRESH_TARGET_SCHEDULE}.` : null,
+    ].filter((item): item is string => item !== null),
+    errorMessage,
+  };
+}
+
 export function buildDeploymentEnvAudit(input: {
   generatedAt: string;
   baseUrl: string;
@@ -147,6 +215,8 @@ export function buildDeploymentEnvAudit(input: {
   githubVariables: string[];
   githubErrorMessage?: string;
   productionErrorMessage?: string;
+  vercelConfig?: unknown;
+  vercelConfigErrorMessage?: string;
 }): DeploymentEnvAudit {
   const root = asRecord(input.ingestionPayload);
   const database = objectProp(root, "database");
@@ -163,6 +233,7 @@ export function buildDeploymentEnvAudit(input: {
   const githubVariables = uniqueSorted(input.githubVariables);
   const missingRequiredSecrets = REQUIRED_GITHUB_SECRETS.filter((name) => !githubSecrets.includes(name));
   const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
+  const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
   const productionDatabase: DeploymentEnvProviderStatus = {
     configured: booleanProp(database, "configured"),
     connected: booleanProp(database, "connected"),
@@ -175,6 +246,7 @@ export function buildDeploymentEnvAudit(input: {
     actionItems: stringArrayProp(cron, "actionItems"),
   };
   const blockers = [
+    ...vercelCron.missingRequirements,
     input.productionErrorMessage && isVercelDeploymentDisabled(input.productionErrorMessage)
       ? VERCEL_DEPLOYMENT_DISABLED_BLOCKER
       : input.productionErrorMessage ? "production ingestion status unavailable" : null,
@@ -188,6 +260,9 @@ export function buildDeploymentEnvAudit(input: {
     generatedAt: input.generatedAt,
     baseUrl: input.baseUrl,
     ok: blockers.length === 0,
+    vercel: {
+      cron: vercelCron,
+    },
     production: {
       databaseEnvVar: "DATABASE_URL",
       database: productionDatabase,
@@ -234,6 +309,8 @@ export async function runDeploymentEnvAudit(options: {
   retryCount?: number;
   retryDelayMs?: number;
   fetcher?: EnvAuditFetch;
+  vercelConfig?: unknown;
+  vercelConfigErrorMessage?: string;
 }): Promise<DeploymentEnvAudit> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = envAuditFetch(options.proxyUrl, options.fetcher);
@@ -275,6 +352,8 @@ export async function runDeploymentEnvAudit(options: {
     githubVariables: options.githubVariables,
     githubErrorMessage: options.githubErrorMessage,
     productionErrorMessage,
+    vercelConfig: options.vercelConfig,
+    vercelConfigErrorMessage: options.vercelConfigErrorMessage,
   });
 }
 
@@ -301,6 +380,16 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     `- cron missing requirements: ${report.production.cron.missingRequirements.join(", ") || "none"}`,
     report.production.errorMessage ? `- error: ${report.production.errorMessage}` : null,
     "",
+    "## Vercel Project Configuration",
+    `- cron route: ${report.vercel.cron.route}`,
+    `- cron configured: ${report.vercel.cron.configured ? "yes" : "no"}`,
+    `- cron schedule: ${report.vercel.cron.schedule ?? "none"}`,
+    `- target schedule: ${report.vercel.cron.targetSchedule}`,
+    `- schedule matches target: ${report.vercel.cron.scheduleMatchesTarget ? "yes" : "no"}`,
+    `- cron entries: ${report.vercel.cron.entries.map((entry) => `${entry.path ?? "none"} ${entry.schedule ?? "none"}`).join(", ") || "none"}`,
+    `- missing requirements: ${report.vercel.cron.missingRequirements.join(", ") || "none"}`,
+    report.vercel.cron.errorMessage ? `- error: ${report.vercel.cron.errorMessage}` : null,
+    "",
     "## GitHub Actions Configuration",
     `- repo: ${report.github.repo ?? "unknown"}`,
     `- required secrets: ${report.github.requiredSecrets.join(", ")}`,
@@ -313,8 +402,8 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     "",
     "## Action Items",
     ...(
-      report.production.actionItems.length || report.github.actionItems.length
-        ? [...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
+      report.vercel.cron.actionItems.length || report.production.actionItems.length || report.github.actionItems.length
+        ? [...report.vercel.cron.actionItems, ...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
         : ["- none"]
     ),
     "",

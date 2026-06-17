@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDeploymentEnvAudit,
+  buildVercelCronConfigStatus,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
+
+const validVercelConfig = {
+  crons: [
+    {
+      path: "/api/cron/refresh",
+      schedule: "0 * * * *",
+    },
+  ],
+};
 
 describe("deployment environment audit", () => {
   it("extracts GitHub secret and variable names from JSON output", () => {
@@ -45,6 +55,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelConfig: validVercelConfig,
     });
     const markdown = deploymentEnvAuditMarkdown(report);
 
@@ -53,6 +64,8 @@ describe("deployment environment audit", () => {
     expect(report.github.missingRequiredSecrets).toEqual([]);
     expect(report.github.missingRecommendedVariables).toEqual(["REQUIRE_POSTGRES_REFRESH"]);
     expect(markdown).toContain("- database configured: no");
+    expect(markdown).toContain("- cron configured: yes");
+    expect(markdown).toContain("- schedule matches target: yes");
     expect(markdown).toContain("- cron protected: yes");
     expect(markdown).toContain("- present secrets: CRON_SECRET, REFRESH_URL");
     expect(markdown).toContain("Set DATABASE_URL in the Vercel production environment.");
@@ -80,6 +93,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelConfig: validVercelConfig,
     });
 
     expect(report.ok).toBe(true);
@@ -88,12 +102,52 @@ describe("deployment environment audit", () => {
     expect(deploymentEnvAuditMarkdown(report)).toContain("- missing recommended variables: none");
   });
 
+  it("blocks deployment readiness when vercel.json does not register the protected hourly cron", () => {
+    const cron = buildVercelCronConfigStatus({ crons: [{ path: "/api/other", schedule: "0 * * * *" }] });
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelConfig: { crons: [{ path: "/api/other", schedule: "0 * * * *" }] },
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(cron).toMatchObject({
+      configured: false,
+      schedule: null,
+      missingRequirements: ["Vercel cron /api/cron/refresh"],
+    });
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toContain("Vercel cron /api/cron/refresh");
+    expect(report.vercel.cron.actionItems).toContain("Add /api/cron/refresh to vercel.json crons.");
+    expect(markdown).toContain("## Vercel Project Configuration");
+    expect(markdown).toContain("- cron configured: no");
+    expect(markdown).toContain("- missing requirements: Vercel cron /api/cron/refresh");
+    expect(markdown).toContain("Add /api/cron/refresh to vercel.json crons.");
+  });
+
   it("reports Vercel deployment disabled from production HTTP evidence", async () => {
     const report = await runDeploymentEnvAudit({
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelConfig: validVercelConfig,
       retryCount: 0,
       fetcher: async () => new Response("Payment required\n\nDEPLOYMENT_DISABLED", { status: 402 }),
     });

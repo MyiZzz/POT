@@ -10,6 +10,15 @@ import { buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1L
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
+const validVercelConfig = {
+  crons: [
+    {
+      path: "/api/cron/refresh",
+      schedule: "0 * * * *",
+    },
+  ],
+};
+
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
   return {
     target,
@@ -580,6 +589,7 @@ describe("Phase 1 verification report", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelConfig: validVercelConfig,
     });
     const report = buildPhase1VerificationReport({
       generatedAt: "2026-06-12T14:30:00.000Z",
@@ -613,6 +623,12 @@ describe("Phase 1 verification report", () => {
     expect(envCheck?.evidence).toEqual(expect.arrayContaining([
       "url: https://pot.example.test",
       "blockers: DATABASE_URL",
+      "vercel cron route: /api/cron/refresh",
+      "vercel cron configured: yes",
+      "vercel cron schedule: 0 * * * *",
+      "vercel cron target schedule: 0 * * * *",
+      "vercel cron schedule matches target: yes",
+      "vercel cron missing requirements: none",
       "database configured: no",
       "cron protected: yes",
       "github present secrets: CRON_SECRET, REFRESH_URL",

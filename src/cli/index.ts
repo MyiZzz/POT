@@ -406,6 +406,15 @@ function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
 
+function readLocalVercelConfig(): { vercelConfig?: unknown; vercelConfigErrorMessage?: string } {
+  try {
+    return { vercelConfig: JSON.parse(readFileSync("vercel.json", "utf8")) as unknown };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { vercelConfigErrorMessage: `Unable to read vercel.json: ${message}` };
+  }
+}
+
 function refreshSecretFromEnv(): string {
   return process.env.CRON_SECRET ?? process.env.POE2ARB_REFRESH_SECRET ?? "";
 }
@@ -2118,6 +2127,7 @@ async function run(): Promise<void> {
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const envAuditSecrets = includeEnvAudit ? githubNameList(repo, "secret") : null;
     const envAuditVariables = includeEnvAudit ? githubNameList(repo, "variable") : null;
+    const localVercelConfig = includeEnvAudit ? readLocalVercelConfig() : {};
     const deploymentEnvAudit = includeEnvAudit && productionUrl
       ? await runDeploymentEnvAudit({
         baseUrl: productionUrl,
@@ -2125,6 +2135,7 @@ async function run(): Promise<void> {
         githubSecrets: envAuditSecrets?.names ?? [],
         githubVariables: envAuditVariables?.names ?? [],
         githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
+        ...localVercelConfig,
         proxyUrl: argValue(args, "--proxy"),
         timeoutMs: numberArg(args, "--timeout-ms", 20_000),
         retryCount: smokeRetryCountArg(args),
@@ -2222,12 +2233,14 @@ async function run(): Promise<void> {
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const secrets = githubNameList(repo, "secret");
     const variables = githubNameList(repo, "variable");
+    const localVercelConfig = readLocalVercelConfig();
     const report = await runDeploymentEnvAudit({
       baseUrl,
       githubRepo: repo,
       githubSecrets: secrets.names,
       githubVariables: variables.names,
       githubErrorMessage: secrets.errorMessage ?? variables.errorMessage,
+      ...localVercelConfig,
       proxyUrl: argValue(args, "--proxy"),
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),
       retryCount: smokeRetryCountArg(args),
