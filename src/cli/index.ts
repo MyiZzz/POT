@@ -415,6 +415,15 @@ function readLocalVercelConfig(): { vercelConfig?: unknown; vercelConfigErrorMes
   }
 }
 
+function readLocalVercelProject(): { vercelProject?: unknown; vercelProjectErrorMessage?: string } {
+  try {
+    return { vercelProject: JSON.parse(readFileSync(".vercel/project.json", "utf8")) as unknown };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { vercelProjectErrorMessage: `Unable to read .vercel/project.json: ${message}` };
+  }
+}
+
 function refreshSecretFromEnv(): string {
   return process.env.CRON_SECRET ?? process.env.POE2ARB_REFRESH_SECRET ?? "";
 }
@@ -2127,6 +2136,7 @@ async function run(): Promise<void> {
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const envAuditSecrets = includeEnvAudit ? githubNameList(repo, "secret") : null;
     const envAuditVariables = includeEnvAudit ? githubNameList(repo, "variable") : null;
+    const localVercelProject = includeEnvAudit ? readLocalVercelProject() : {};
     const localVercelConfig = includeEnvAudit ? readLocalVercelConfig() : {};
     const deploymentEnvAudit = includeEnvAudit && productionUrl
       ? await runDeploymentEnvAudit({
@@ -2135,6 +2145,7 @@ async function run(): Promise<void> {
         githubSecrets: envAuditSecrets?.names ?? [],
         githubVariables: envAuditVariables?.names ?? [],
         githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
+        ...localVercelProject,
         ...localVercelConfig,
         proxyUrl: argValue(args, "--proxy"),
         timeoutMs: numberArg(args, "--timeout-ms", 20_000),
@@ -2233,6 +2244,7 @@ async function run(): Promise<void> {
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const secrets = githubNameList(repo, "secret");
     const variables = githubNameList(repo, "variable");
+    const localVercelProject = readLocalVercelProject();
     const localVercelConfig = readLocalVercelConfig();
     const report = await runDeploymentEnvAudit({
       baseUrl,
@@ -2240,6 +2252,7 @@ async function run(): Promise<void> {
       githubSecrets: secrets.names,
       githubVariables: variables.names,
       githubErrorMessage: secrets.errorMessage ?? variables.errorMessage,
+      ...localVercelProject,
       ...localVercelConfig,
       proxyUrl: argValue(args, "--proxy"),
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),

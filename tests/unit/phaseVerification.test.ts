@@ -19,6 +19,12 @@ const validVercelConfig = {
   ],
 };
 
+const validVercelProject = {
+  projectId: "prj_example",
+  orgId: "team_example",
+  projectName: "pot",
+};
+
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
   return {
     target,
@@ -589,6 +595,7 @@ describe("Phase 1 verification report", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
     const report = buildPhase1VerificationReport({
@@ -623,6 +630,11 @@ describe("Phase 1 verification report", () => {
     expect(envCheck?.evidence).toEqual(expect.arrayContaining([
       "url: https://pot.example.test",
       "blockers: DATABASE_URL",
+      "vercel project linked: yes",
+      "vercel project id: prj_example",
+      "vercel org id: team_example",
+      "vercel project name: pot",
+      "vercel project missing requirements: none",
       "vercel cron route: /api/cron/refresh",
       "vercel cron configured: yes",
       "vercel cron schedule: 0 * * * *",

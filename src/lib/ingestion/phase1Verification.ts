@@ -877,6 +877,11 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
       evidence: [
         `url: ${envAudit.baseUrl}`,
         `blockers: ${envAudit.blockers.join(", ") || "none"}`,
+        `vercel project linked: ${envAudit.vercel.project.linked ? "yes" : "no"}`,
+        `vercel project id: ${envAudit.vercel.project.projectId ?? "none"}`,
+        `vercel org id: ${envAudit.vercel.project.orgId ?? "none"}`,
+        `vercel project name: ${envAudit.vercel.project.projectName ?? "none"}`,
+        `vercel project missing requirements: ${envAudit.vercel.project.missingRequirements.join(", ") || "none"}`,
         `vercel cron route: ${envAudit.vercel.cron.route}`,
         `vercel cron configured: ${envAudit.vercel.cron.configured ? "yes" : "no"}`,
         `vercel cron schedule: ${envAudit.vercel.cron.schedule ?? "none"}`,
@@ -894,6 +899,7 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
         `github missing recommended variables: ${envAudit.github.missingRecommendedVariables.join(", ") || "none"}`,
       ],
       actionItems: [
+        ...envAudit.vercel.project.actionItems,
         ...envAudit.vercel.cron.actionItems,
         ...envAudit.production.actionItems,
         ...envAudit.github.actionItems,

@@ -2,10 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   buildDeploymentEnvAudit,
   buildVercelCronConfigStatus,
+  buildVercelProjectLinkStatus,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
+
+const validVercelProject = {
+  projectId: "prj_example",
+  orgId: "team_example",
+  projectName: "pot",
+};
 
 const validVercelConfig = {
   crons: [
@@ -55,6 +62,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
     const markdown = deploymentEnvAuditMarkdown(report);
@@ -64,6 +72,8 @@ describe("deployment environment audit", () => {
     expect(report.github.missingRequiredSecrets).toEqual([]);
     expect(report.github.missingRecommendedVariables).toEqual(["REQUIRE_POSTGRES_REFRESH"]);
     expect(markdown).toContain("- database configured: no");
+    expect(markdown).toContain("- project linked: yes");
+    expect(markdown).toContain("- project name: pot");
     expect(markdown).toContain("- cron configured: yes");
     expect(markdown).toContain("- schedule matches target: yes");
     expect(markdown).toContain("- cron protected: yes");
@@ -93,6 +103,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
 
@@ -123,6 +134,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
       vercelConfig: { crons: [{ path: "/api/other", schedule: "0 * * * *" }] },
     });
     const markdown = deploymentEnvAuditMarkdown(report);
@@ -141,12 +153,54 @@ describe("deployment environment audit", () => {
     expect(markdown).toContain("Add /api/cron/refresh to vercel.json crons.");
   });
 
+  it("blocks deployment readiness when the local Vercel project link is missing", () => {
+    const project = buildVercelProjectLinkStatus(null, "Unable to read .vercel/project.json: missing");
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProjectErrorMessage: "Unable to read .vercel/project.json: missing",
+      vercelConfig: validVercelConfig,
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(project).toMatchObject({
+      linked: false,
+      projectId: null,
+      orgId: null,
+      projectName: null,
+      missingRequirements: [".vercel/project.json"],
+    });
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toContain(".vercel/project.json");
+    expect(report.vercel.project.actionItems).toContain("Restore readable .vercel/project.json by relinking the Vercel project.");
+    expect(markdown).toContain("- project linked: no");
+    expect(markdown).toContain("- project missing requirements: .vercel/project.json");
+    expect(markdown).toContain("Restore readable .vercel/project.json by relinking the Vercel project.");
+  });
+
   it("reports Vercel deployment disabled from production HTTP evidence", async () => {
     const report = await runDeploymentEnvAudit({
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       retryCount: 0,
       fetcher: async () => new Response("Payment required\n\nDEPLOYMENT_DISABLED", { status: 402 }),
@@ -167,6 +221,7 @@ describe("deployment environment audit", () => {
       githubRepo: "MyiZzz/POT",
       githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
       githubVariables: [],
+      vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       retryCount: 0,
       fetcher: async () => new Response("Your Team exceeded our fair use limits and has been blocked.", { status: 402 }),

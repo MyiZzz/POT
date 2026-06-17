@@ -48,11 +48,22 @@ export type DeploymentVercelCronConfigStatus = {
   errorMessage?: string;
 };
 
+export type DeploymentVercelProjectLinkStatus = {
+  linked: boolean;
+  projectId: string | null;
+  orgId: string | null;
+  projectName: string | null;
+  missingRequirements: string[];
+  actionItems: string[];
+  errorMessage?: string;
+};
+
 export type DeploymentEnvAudit = {
   generatedAt: string;
   baseUrl: string;
   ok: boolean;
   vercel: {
+    project: DeploymentVercelProjectLinkStatus;
     cron: DeploymentVercelCronConfigStatus;
   };
   production: {
@@ -109,6 +120,11 @@ function numberProp(parent: Record<string, unknown> | null, key: string): number
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function stringProp(parent: Record<string, unknown> | null, key: string): string | null {
+  const value = parent?.[key];
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 function stringArrayProp(parent: Record<string, unknown> | null, key: string): string[] {
   const value = parent?.[key];
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -157,6 +173,31 @@ export function githubNamesFromJson(value: unknown): string[] {
     const name = record && typeof record.name === "string" ? record.name : null;
     return name ? [name] : [];
   }));
+}
+
+export function buildVercelProjectLinkStatus(value: unknown, errorMessage?: string): DeploymentVercelProjectLinkStatus {
+  const root = errorMessage ? null : asRecord(value);
+  const projectId = stringProp(root, "projectId");
+  const orgId = stringProp(root, "orgId");
+  const projectName = stringProp(root, "projectName");
+  const linked = Boolean(!errorMessage && projectId && orgId && projectName);
+  const missingRequirements = [
+    errorMessage ? ".vercel/project.json" : null,
+    !errorMessage && !linked ? "Vercel project link" : null,
+  ].filter((item): item is string => item !== null);
+
+  return {
+    linked,
+    projectId,
+    orgId,
+    projectName,
+    missingRequirements,
+    actionItems: [
+      errorMessage ? "Restore readable .vercel/project.json by relinking the Vercel project." : null,
+      !errorMessage && !linked ? "Run vercel link --yes with the intended project and scope before deployment checks." : null,
+    ].filter((item): item is string => item !== null),
+    errorMessage,
+  };
 }
 
 function vercelCronEntries(value: unknown): DeploymentVercelCronConfigStatus["entries"] {
@@ -214,6 +255,8 @@ export function buildDeploymentEnvAudit(input: {
   githubVariables: string[];
   githubErrorMessage?: string;
   productionErrorMessage?: string;
+  vercelProject?: unknown;
+  vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
 }): DeploymentEnvAudit {
@@ -232,6 +275,7 @@ export function buildDeploymentEnvAudit(input: {
   const githubVariables = uniqueSorted(input.githubVariables);
   const missingRequiredSecrets = REQUIRED_GITHUB_SECRETS.filter((name) => !githubSecrets.includes(name));
   const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
+  const vercelProject = buildVercelProjectLinkStatus(input.vercelProject, input.vercelProjectErrorMessage);
   const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
   const productionDatabase: DeploymentEnvProviderStatus = {
     configured: booleanProp(database, "configured"),
@@ -246,6 +290,7 @@ export function buildDeploymentEnvAudit(input: {
   };
   const productionDeploymentBlocker = vercelDeploymentBlockerFromText(input.productionErrorMessage);
   const blockers = [
+    ...vercelProject.missingRequirements,
     ...vercelCron.missingRequirements,
     productionDeploymentBlocker
       ? productionDeploymentBlocker
@@ -261,6 +306,7 @@ export function buildDeploymentEnvAudit(input: {
     baseUrl: input.baseUrl,
     ok: blockers.length === 0,
     vercel: {
+      project: vercelProject,
       cron: vercelCron,
     },
     production: {
@@ -309,6 +355,8 @@ export async function runDeploymentEnvAudit(options: {
   retryCount?: number;
   retryDelayMs?: number;
   fetcher?: EnvAuditFetch;
+  vercelProject?: unknown;
+  vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
 }): Promise<DeploymentEnvAudit> {
@@ -352,6 +400,8 @@ export async function runDeploymentEnvAudit(options: {
     githubVariables: options.githubVariables,
     githubErrorMessage: options.githubErrorMessage,
     productionErrorMessage,
+    vercelProject: options.vercelProject,
+    vercelProjectErrorMessage: options.vercelProjectErrorMessage,
     vercelConfig: options.vercelConfig,
     vercelConfigErrorMessage: options.vercelConfigErrorMessage,
   });
@@ -381,6 +431,12 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     report.production.errorMessage ? `- error: ${report.production.errorMessage}` : null,
     "",
     "## Vercel Project Configuration",
+    `- project linked: ${report.vercel.project.linked ? "yes" : "no"}`,
+    `- project id: ${report.vercel.project.projectId ?? "none"}`,
+    `- org id: ${report.vercel.project.orgId ?? "none"}`,
+    `- project name: ${report.vercel.project.projectName ?? "none"}`,
+    `- project missing requirements: ${report.vercel.project.missingRequirements.join(", ") || "none"}`,
+    report.vercel.project.errorMessage ? `- project error: ${report.vercel.project.errorMessage}` : null,
     `- cron route: ${report.vercel.cron.route}`,
     `- cron configured: ${report.vercel.cron.configured ? "yes" : "no"}`,
     `- cron schedule: ${report.vercel.cron.schedule ?? "none"}`,
@@ -402,8 +458,8 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     "",
     "## Action Items",
     ...(
-      report.vercel.cron.actionItems.length || report.production.actionItems.length || report.github.actionItems.length
-        ? [...report.vercel.cron.actionItems, ...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
+      report.vercel.project.actionItems.length || report.vercel.cron.actionItems.length || report.production.actionItems.length || report.github.actionItems.length
+        ? [...report.vercel.project.actionItems, ...report.vercel.cron.actionItems, ...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
         : ["- none"]
     ),
     "",
