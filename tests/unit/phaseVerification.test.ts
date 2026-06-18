@@ -6,7 +6,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
-import { buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
+import { buildPhase1ApiSurfaceEvidence, buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1ApiSurfaceEvidence, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
@@ -132,6 +132,7 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "asset_identity_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "source_observability_contract")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "web_api_surface_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")?.actionItems).toContain(
       "Run npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown before checkpointing Phase 1 changes.",
@@ -159,9 +160,62 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Asset identity contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Ingestion run audit contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Source observability contract");
+    expect(phase1VerificationMarkdown(report)).toContain("## Web API surface contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
     expect(phase1VerificationMarkdown(report)).toContain(`source health rows: ${local.sourceHealth}`);
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable");
+  });
+
+  it("blocks when required Web API route coverage regresses", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const currentApiSurface = buildPhase1ApiSurfaceEvidence();
+    const regressedApiSurface: Phase1ApiSurfaceEvidence = {
+      routes: currentApiSurface.routes.map((route) => {
+        if (route.path === "/api/quant") {
+          return { ...route, present: false, exportedMethods: [], detectedFormats: [], protected: false };
+        }
+        if (route.path === "/api/market") {
+          return { ...route, detectedFormats: route.detectedFormats.filter((format) => format !== "csv") };
+        }
+        if (route.path === "/api/cron/refresh") {
+          return { ...route, protected: false };
+        }
+        return route;
+      }),
+    };
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      apiSurface: regressedApiSurface,
+    });
+    const check = report.checks.find((item) => item.id === "web_api_surface_contract");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence.join(" ")).toContain("quant signals: /api/quant; route file: missing");
+    expect(check?.actionItems).toContain("Add quant signals route at src/app/api/quant/route.ts.");
+    expect(check?.actionItems).toContain("Update src/app/api/market/route.ts for csv output.");
+    expect(check?.actionItems).toContain("Update src/app/api/cron/refresh/route.ts for refresh protection.");
   });
 
   it("can scope verification to local cache and local warehouse checks", () => {

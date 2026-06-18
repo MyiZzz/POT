@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DataAuditResult, DatabaseTarget, MigrationDryRunResult, RemoteDataComparison } from "@/lib/db";
 import { REQUIRED_TABLES } from "@/lib/db/schema";
 import type { DeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
@@ -12,6 +14,8 @@ import type { SourceHealth } from "@/lib/types";
 
 export type Phase1VerificationStatus = "pass" | "warning" | "blocked";
 export type Phase1VerificationScope = "full" | "local";
+export type Phase1ApiRouteMethod = "GET" | "POST";
+export type Phase1ApiRouteFormat = "json" | "markdown" | "csv";
 
 export type Phase1VerificationCheck = {
   id: string;
@@ -51,7 +55,28 @@ export type Phase1VerificationReport = {
   productionSmoke?: ProductionSmokeReport;
   schedulerAudit?: GithubActionsSchedulerAudit;
   deploymentEnvAudit?: DeploymentEnvAudit;
+  apiSurface: Phase1ApiSurfaceEvidence;
   notes: string[];
+};
+
+export type Phase1ApiRouteRequirement = {
+  capability: string;
+  path: string;
+  routeFile: string;
+  methods: Phase1ApiRouteMethod[];
+  formats: Phase1ApiRouteFormat[];
+  requiresProtection?: boolean;
+};
+
+export type Phase1ApiRouteEvidence = Phase1ApiRouteRequirement & {
+  present: boolean;
+  exportedMethods: Phase1ApiRouteMethod[];
+  detectedFormats: Phase1ApiRouteFormat[];
+  protected: boolean;
+};
+
+export type Phase1ApiSurfaceEvidence = {
+  routes: Phase1ApiRouteEvidence[];
 };
 
 export type Phase1UnitTestEvidence = {
@@ -180,10 +205,159 @@ export type Phase1VerificationInput = {
   productionSmoke?: ProductionSmokeReport;
   schedulerAudit?: GithubActionsSchedulerAudit;
   deploymentEnvAudit?: DeploymentEnvAudit;
+  apiSurface?: Phase1ApiSurfaceEvidence;
 };
 
 function check(status: Phase1VerificationStatus, value: Omit<Phase1VerificationCheck, "status">): Phase1VerificationCheck {
   return { status, ...value };
+}
+
+export const PHASE1_WEB_API_REQUIREMENTS: Phase1ApiRouteRequirement[] = [
+  {
+    capability: "source health",
+    path: "/api/sources",
+    routeFile: "src/app/api/sources/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "ingestion status",
+    path: "/api/ingestion",
+    routeFile: "src/app/api/ingestion/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "latest strategies",
+    path: "/api/strategies",
+    routeFile: "src/app/api/strategies/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "strategy detail",
+    path: "/api/strategies/[id]",
+    routeFile: "src/app/api/strategies/[id]/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown"],
+  },
+  {
+    capability: "market assets",
+    path: "/api/market",
+    routeFile: "src/app/api/market/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "asset detail",
+    path: "/api/market/[assetId]",
+    routeFile: "src/app/api/market/[assetId]/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown"],
+  },
+  {
+    capability: "asset history",
+    path: "/api/market/[assetId]/history",
+    routeFile: "src/app/api/market/[assetId]/history/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "quant signals",
+    path: "/api/quant",
+    routeFile: "src/app/api/quant/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "quant backtest",
+    path: "/api/quant/backtest",
+    routeFile: "src/app/api/quant/backtest/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "backtest summaries",
+    path: "/api/backtest",
+    routeFile: "src/app/api/backtest/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown"],
+  },
+  {
+    capability: "persisted backtest summaries",
+    path: "/api/backtest/history",
+    routeFile: "src/app/api/backtest/history/route.ts",
+    methods: ["GET"],
+    formats: ["json", "markdown", "csv"],
+  },
+  {
+    capability: "cron refresh",
+    path: "/api/cron/refresh",
+    routeFile: "src/app/api/cron/refresh/route.ts",
+    methods: ["GET"],
+    formats: ["json"],
+    requiresProtection: true,
+  },
+  {
+    capability: "manual refresh",
+    path: "/api/refresh",
+    routeFile: "src/app/api/refresh/route.ts",
+    methods: ["POST"],
+    formats: ["json"],
+    requiresProtection: true,
+  },
+];
+
+const API_ROUTE_METHODS: Phase1ApiRouteMethod[] = ["GET", "POST"];
+const API_ROUTE_FORMATS: Phase1ApiRouteFormat[] = ["json", "markdown", "csv"];
+
+function routeSource(rootDir: string, routeFile: string): string | null {
+  const routePath = join(rootDir, ...routeFile.split("/"));
+  if (!existsSync(routePath)) {
+    return null;
+  }
+  return readFileSync(routePath, "utf8");
+}
+
+function detectedRouteMethods(source: string | null): Phase1ApiRouteMethod[] {
+  if (!source) {
+    return [];
+  }
+  return API_ROUTE_METHODS.filter((method) => source.includes(`export async function ${method}`));
+}
+
+function detectedRouteFormats(source: string | null): Phase1ApiRouteFormat[] {
+  if (!source) {
+    return [];
+  }
+  return API_ROUTE_FORMATS.filter((format) => {
+    if (format === "json") {
+      return source.includes("NextResponse.json");
+    }
+    if (format === "markdown") {
+      return source.includes("text/markdown");
+    }
+    return source.includes("text/csv");
+  });
+}
+
+function detectedRouteProtection(source: string | null): boolean {
+  return Boolean(source?.includes("authorizeRefreshRequest("));
+}
+
+export function buildPhase1ApiSurfaceEvidence(rootDir = process.cwd()): Phase1ApiSurfaceEvidence {
+  return {
+    routes: PHASE1_WEB_API_REQUIREMENTS.map((requirement) => {
+      const source = routeSource(rootDir, requirement.routeFile);
+      return {
+        ...requirement,
+        present: source !== null,
+        exportedMethods: detectedRouteMethods(source),
+        detectedFormats: detectedRouteFormats(source),
+        protected: detectedRouteProtection(source),
+      };
+    }),
+  };
 }
 
 function sourceValidationCheck(sourceHealth: SourceHealth[]): Phase1VerificationCheck {
@@ -1337,6 +1511,52 @@ function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1Veri
   });
 }
 
+function routeEvidence(apiSurface: Phase1ApiSurfaceEvidence, requirement: Phase1ApiRouteRequirement): Phase1ApiRouteEvidence {
+  return apiSurface.routes.find((route) => route.path === requirement.path) ?? {
+    ...requirement,
+    present: false,
+    exportedMethods: [],
+    detectedFormats: [],
+    protected: false,
+  };
+}
+
+function missingRouteFeatures(route: Phase1ApiRouteEvidence): string[] {
+  const missingMethods = route.methods.filter((method) => !route.exportedMethods.includes(method));
+  const missingFormats = route.formats.filter((format) => !route.detectedFormats.includes(format));
+  return [
+    ...missingMethods.map((method) => `${method} method`),
+    ...missingFormats.map((format) => `${format} output`),
+    route.requiresProtection && !route.protected ? "refresh protection" : null,
+  ].filter((item): item is string => item !== null);
+}
+
+function webApiSurfaceContractCheck(apiSurface: Phase1ApiSurfaceEvidence): Phase1VerificationCheck {
+  const routes = PHASE1_WEB_API_REQUIREMENTS.map((requirement) => routeEvidence(apiSurface, requirement));
+  const missingRoutes = routes.filter((route) => !route.present);
+  const incompleteRoutes = routes.filter((route) => route.present && missingRouteFeatures(route).length > 0);
+  const ok = missingRoutes.length === 0 && incompleteRoutes.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "web_api_surface_contract",
+    label: "Web API surface contract",
+    summary: ok
+      ? "Web API routes cover source health, ingestion, strategies, market assets/history, quant signals, backtests, and protected refresh."
+      : "Web API routes are missing required Phase 1 API coverage.",
+    evidence: routes.map((route) => [
+      `${route.capability}: ${route.path}`,
+      `route file: ${route.present ? route.routeFile : "missing"}`,
+      `methods: ${route.exportedMethods.join(", ") || "none"} / required ${route.methods.join(", ")}`,
+      `formats: ${route.detectedFormats.join(", ") || "none"} / required ${route.formats.join(", ")}`,
+      route.requiresProtection ? `protected: ${route.protected ? "yes" : "no"}` : "protected: not required",
+    ].join("; ")),
+    actionItems: ok ? [] : [
+      ...missingRoutes.map((route) => `Add ${route.capability} route at ${route.routeFile}.`),
+      ...incompleteRoutes.map((route) => `Update ${route.routeFile} for ${missingRouteFeatures(route).join(", ")}.`),
+    ],
+  });
+}
+
 function cronActionItemsFromRequirements(cron: PublicCronReadiness, missingRequirements: string[]): string[] {
   const items = [
     missingRequirements.includes("CRON_SECRET or POE2ARB_REFRESH_SECRET")
@@ -1621,6 +1841,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
   const scope = input.scope ?? "full";
   const cacheFreshness = cacheFreshnessFromAudit(input.audit, input.generatedAt);
   const cron = cronWithProductionEvidence(input.cron, input.productionSmoke);
+  const apiSurface = input.apiSurface ?? buildPhase1ApiSurfaceEvidence();
   const baseChecks = [
     sourceValidationCheck(input.sourceHealth),
     ingestionDryRunCheck(input.ingestionDryRun),
@@ -1644,6 +1865,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
+    webApiSurfaceContractCheck(apiSurface),
     refreshEndpointProtectionCheck(),
     unitTestEvidenceCheck("local", input.unitTestEvidence),
   ];
@@ -1672,6 +1894,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
+    webApiSurfaceContractCheck(apiSurface),
     refreshEndpointProtectionCheck(),
     ...productionDeploymentSmokeCheck(input.productionSmoke),
     ...githubActionsSchedulerCheck(input.schedulerAudit),
@@ -1713,6 +1936,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     productionSmoke: input.productionSmoke,
     schedulerAudit: input.schedulerAudit,
     deploymentEnvAudit: input.deploymentEnvAudit,
+    apiSurface,
     notes: [
       input.cacheRefresh
         ? "This report refreshed active cache storage before audit; it still did not write Postgres rows."
