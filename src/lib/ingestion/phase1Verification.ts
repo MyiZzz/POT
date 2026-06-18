@@ -328,6 +328,78 @@ function ingestionRunAuditContractCheck(result: MigrationDryRunResult): Phase1Ve
   });
 }
 
+const SOURCE_HEALTH_AUDIT_FIELDS = [
+  "source_id text NOT NULL",
+  "checked_at timestamptz NOT NULL",
+  "status text NOT NULL",
+  "last_success_at timestamptz",
+  "last_failure_at timestamptz",
+  "freshness_minutes integer",
+  "rate_limit_policy text NOT NULL",
+  "sample_item_count integer NOT NULL DEFAULT 0",
+  "endpoint text",
+  "error_message text",
+  "raw_json jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "PRIMARY KEY (source_id, checked_at)",
+];
+
+const RAW_SAMPLE_AUDIT_FIELDS = [
+  "sample_hash text PRIMARY KEY",
+  "source_id text NOT NULL",
+  "captured_at timestamptz NOT NULL",
+  "endpoint text NOT NULL",
+  "status_code integer",
+  "excerpt text NOT NULL",
+  "created_at timestamptz NOT NULL DEFAULT now()",
+];
+
+function sourceObservabilityContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const hasSourceHealthTable = sql.includes("CREATE TABLE IF NOT EXISTS source_health");
+  const hasRawSamplesTable = sql.includes("CREATE TABLE IF NOT EXISTS raw_samples");
+  const missingSourceHealthFields = SOURCE_HEALTH_AUDIT_FIELDS.filter((field) => !sql.includes(field));
+  const missingRawSampleFields = RAW_SAMPLE_AUDIT_FIELDS.filter((field) => !sql.includes(field));
+  const hasSourceHealthPrimaryKey = sql.includes("PRIMARY KEY (source_id, checked_at)");
+  const hasRawSamplePrimaryKey = sql.includes("sample_hash text PRIMARY KEY");
+  const hasDegradationFields = sql.includes("status text NOT NULL") &&
+    sql.includes("error_message text") &&
+    sql.includes("rate_limit_policy text NOT NULL") &&
+    sql.includes("sample_item_count integer NOT NULL DEFAULT 0");
+  const hasRawSamplePayloadFields = sql.includes("endpoint text NOT NULL") &&
+    sql.includes("status_code integer") &&
+    sql.includes("excerpt text NOT NULL");
+  const ok = result.dryRun &&
+    hasSourceHealthTable &&
+    hasRawSamplesTable &&
+    missingSourceHealthFields.length === 0 &&
+    missingRawSampleFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "source_observability_contract",
+    label: "Source observability contract",
+    summary: ok
+      ? "Migration dry run covers source health and raw sample audit fields for source degradation evidence."
+      : "Migration dry run is missing source health or raw sample fields required for Phase 1 observability.",
+    evidence: [
+      `source_health table: ${hasSourceHealthTable ? "yes" : "no"}`,
+      `source_health required fields: ${SOURCE_HEALTH_AUDIT_FIELDS.length}`,
+      `source_health missing fields: ${missingSourceHealthFields.join(", ") || "none"}`,
+      `source_health primary key: ${hasSourceHealthPrimaryKey ? "yes" : "no"}`,
+      `source degradation fields: ${hasDegradationFields ? "yes" : "no"}`,
+      `raw_samples table: ${hasRawSamplesTable ? "yes" : "no"}`,
+      `raw_samples required fields: ${RAW_SAMPLE_AUDIT_FIELDS.length}`,
+      `raw_samples missing fields: ${missingRawSampleFields.join(", ") || "none"}`,
+      `raw_samples primary key: ${hasRawSamplePrimaryKey ? "yes" : "no"}`,
+      `raw sample payload fields: ${hasRawSamplePayloadFields ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update source_health and raw_samples migration coverage before treating source observability as Phase 1 ready.",
+      "Keep source status, rate limit, endpoint, error, raw JSON, sample hash, sample endpoint, status code, and excerpt fields available for source audits.",
+    ],
+  });
+}
+
 function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationCheck[] {
   const audit = dryRun.audit;
   const hasPhase1Rows = audit.marketSnapshots > 0 &&
@@ -1083,6 +1155,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
+    sourceObservabilityContractCheck(input.migrationDryRuns.local),
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
@@ -1104,6 +1177,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
+    sourceObservabilityContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
