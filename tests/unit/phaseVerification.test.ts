@@ -128,6 +128,7 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "market_persistence_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "history_persistence_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "strategy_research_contract")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "quant_backtest_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "asset_identity_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "source_observability_contract")).toMatchObject({ status: "pass" });
@@ -154,6 +155,7 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Market persistence contract");
     expect(phase1VerificationMarkdown(report)).toContain("## History persistence contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Strategy research contract");
+    expect(phase1VerificationMarkdown(report)).toContain("## Quant and backtest contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Asset identity contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Ingestion run audit contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Source observability contract");
@@ -1371,6 +1373,7 @@ describe("Phase 1 verification report", () => {
     const marketPersistenceCheck = report.checks.find((item) => item.id === "market_persistence_contract");
     const historyPersistenceCheck = report.checks.find((item) => item.id === "history_persistence_contract");
     const strategyResearchCheck = report.checks.find((item) => item.id === "strategy_research_contract");
+    const quantBacktestCheck = report.checks.find((item) => item.id === "quant_backtest_contract");
     const assetIdentityCheck = report.checks.find((item) => item.id === "asset_identity_contract");
     const ingestionRunCheck = report.checks.find((item) => item.id === "ingestion_run_audit_contract");
     const observabilityCheck = report.checks.find((item) => item.id === "source_observability_contract");
@@ -1400,6 +1403,14 @@ describe("Phase 1 verification report", () => {
     expect(strategyResearchCheck?.evidence.join(" ")).toContain("strategy_type text NOT NULL");
     expect(strategyResearchCheck?.evidence).toContain("strategy run membership migration: no");
     expect(strategyResearchCheck?.actionItems).toContain("Update strategy_runs, strategies, strategy_edges, and strategy_playbooks migration coverage before treating strategy persistence as ready.");
+    expect(quantBacktestCheck).toMatchObject({ status: "blocked" });
+    expect(quantBacktestCheck?.evidence).toContain("quant_signal_runs table: no");
+    expect(quantBacktestCheck?.evidence).toContain("quant_signals table: no");
+    expect(quantBacktestCheck?.evidence).toContain("backtest_runs table: no");
+    expect(quantBacktestCheck?.evidence).toContain("backtest_trades table: no");
+    expect(quantBacktestCheck?.evidence.join(" ")).toContain("label text NOT NULL");
+    expect(quantBacktestCheck?.evidence).toContain("backtest trade idempotency key: no");
+    expect(quantBacktestCheck?.actionItems).toContain("Update quant_signal_runs, quant_signals, backtest_runs, and backtest_trades migration coverage before treating quant or backtest persistence as ready.");
     expect(assetIdentityCheck).toMatchObject({ status: "blocked" });
     expect(assetIdentityCheck?.evidence).toContain("assets table: yes");
     expect(assetIdentityCheck?.evidence).toContain("asset_aliases table: no");

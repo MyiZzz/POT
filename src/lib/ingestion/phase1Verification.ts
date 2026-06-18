@@ -575,6 +575,115 @@ function strategyResearchContractCheck(result: MigrationDryRunResult): Phase1Ver
   });
 }
 
+const QUANT_SIGNAL_RUN_FIELDS = [
+  "run_id text PRIMARY KEY",
+  "generated_at timestamptz NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "payload jsonb NOT NULL DEFAULT '{}'::jsonb",
+];
+
+const QUANT_SIGNAL_FIELDS = [
+  "signal_id text PRIMARY KEY",
+  "run_id text NOT NULL REFERENCES quant_signal_runs(run_id) ON DELETE CASCADE",
+  "canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "label text NOT NULL",
+  "family text NOT NULL",
+  "score numeric NOT NULL",
+  "reasons jsonb NOT NULL DEFAULT '[]'::jsonb",
+  "generated_at timestamptz NOT NULL",
+];
+
+const BACKTEST_RUN_FIELDS = [
+  "run_id text PRIMARY KEY",
+  "generated_at timestamptz NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "from_time timestamptz",
+  "to_time timestamptz",
+  "payload jsonb NOT NULL",
+];
+
+const BACKTEST_TRADE_FIELDS = [
+  "run_id text NOT NULL REFERENCES backtest_runs(run_id) ON DELETE CASCADE",
+  "trade_index integer NOT NULL",
+  "strategy_id text NOT NULL",
+  "opened_at timestamptz NOT NULL",
+  "closed_at timestamptz NOT NULL",
+  "net_roi numeric NOT NULL",
+  "payload jsonb NOT NULL",
+  "PRIMARY KEY (run_id, trade_index)",
+];
+
+function quantBacktestContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const quantSignalRunsSql = migrationTableSql(sql, "quant_signal_runs");
+  const quantSignalsSql = migrationTableSql(sql, "quant_signals");
+  const backtestRunsSql = migrationTableSql(sql, "backtest_runs");
+  const backtestTradesSql = migrationTableSql(sql, "backtest_trades");
+  const hasQuantSignalRunsTable = quantSignalRunsSql.length > 0;
+  const hasQuantSignalsTable = quantSignalsSql.length > 0;
+  const hasBacktestRunsTable = backtestRunsSql.length > 0;
+  const hasBacktestTradesTable = backtestTradesSql.length > 0;
+  const missingQuantSignalRunFields = QUANT_SIGNAL_RUN_FIELDS.filter((field) => !quantSignalRunsSql.includes(field));
+  const missingQuantSignalFields = QUANT_SIGNAL_FIELDS.filter((field) => !quantSignalsSql.includes(field));
+  const missingBacktestRunFields = BACKTEST_RUN_FIELDS.filter((field) => !backtestRunsSql.includes(field));
+  const missingBacktestTradeFields = BACKTEST_TRADE_FIELDS.filter((field) => !backtestTradesSql.includes(field));
+  const hasSignalLabelFamilyFields = quantSignalsSql.includes("label text NOT NULL") &&
+    quantSignalsSql.includes("family text NOT NULL");
+  const hasSignalExplainabilityFields = quantSignalsSql.includes("score numeric NOT NULL") &&
+    quantSignalsSql.includes("reasons jsonb NOT NULL DEFAULT '[]'::jsonb");
+  const hasSignalAssetLink = quantSignalsSql.includes("canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE");
+  const hasBacktestWindowFields = backtestRunsSql.includes("from_time timestamptz") &&
+    backtestRunsSql.includes("to_time timestamptz");
+  const hasBacktestTradeOutcomeFields = backtestTradesSql.includes("opened_at timestamptz NOT NULL") &&
+    backtestTradesSql.includes("closed_at timestamptz NOT NULL") &&
+    backtestTradesSql.includes("net_roi numeric NOT NULL");
+  const hasBacktestTradeKey = backtestTradesSql.includes("PRIMARY KEY (run_id, trade_index)");
+  const ok = result.dryRun &&
+    hasQuantSignalRunsTable &&
+    hasQuantSignalsTable &&
+    hasBacktestRunsTable &&
+    hasBacktestTradesTable &&
+    missingQuantSignalRunFields.length === 0 &&
+    missingQuantSignalFields.length === 0 &&
+    missingBacktestRunFields.length === 0 &&
+    missingBacktestTradeFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "quant_backtest_contract",
+    label: "Quant and backtest contract",
+    summary: ok
+      ? "Migration dry run covers quant signal runs, signals, backtest runs, trades, labels, explanations, windows, outcomes, and idempotency keys."
+      : "Migration dry run is missing quant signal or backtest fields required for Phase 4 research persistence.",
+    evidence: [
+      `quant_signal_runs table: ${hasQuantSignalRunsTable ? "yes" : "no"}`,
+      `quant signal run fields: ${QUANT_SIGNAL_RUN_FIELDS.length}`,
+      `missing quant signal run fields: ${missingQuantSignalRunFields.join(", ") || "none"}`,
+      `quant_signals table: ${hasQuantSignalsTable ? "yes" : "no"}`,
+      `quant signal fields: ${QUANT_SIGNAL_FIELDS.length}`,
+      `missing quant signal fields: ${missingQuantSignalFields.join(", ") || "none"}`,
+      `backtest_runs table: ${hasBacktestRunsTable ? "yes" : "no"}`,
+      `backtest run fields: ${BACKTEST_RUN_FIELDS.length}`,
+      `missing backtest run fields: ${missingBacktestRunFields.join(", ") || "none"}`,
+      `backtest_trades table: ${hasBacktestTradesTable ? "yes" : "no"}`,
+      `backtest trade fields: ${BACKTEST_TRADE_FIELDS.length}`,
+      `missing backtest trade fields: ${missingBacktestTradeFields.join(", ") || "none"}`,
+      `signal label/family fields: ${hasSignalLabelFamilyFields ? "yes" : "no"}`,
+      `signal explainability fields: ${hasSignalExplainabilityFields ? "yes" : "no"}`,
+      `signal asset link: ${hasSignalAssetLink ? "yes" : "no"}`,
+      `backtest window fields: ${hasBacktestWindowFields ? "yes" : "no"}`,
+      `backtest trade outcome fields: ${hasBacktestTradeOutcomeFields ? "yes" : "no"}`,
+      `backtest trade idempotency key: ${hasBacktestTradeKey ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update quant_signal_runs, quant_signals, backtest_runs, and backtest_trades migration coverage before treating quant or backtest persistence as ready.",
+      "Keep signal label, family, score, reasons, asset link, backtest window, trade outcome, and idempotency key fields available for quant research writes.",
+    ],
+  });
+}
+
 const ASSET_IDENTITY_FIELDS = [
   "canonical_asset_id text PRIMARY KEY",
   "display_name text NOT NULL",
@@ -1520,6 +1629,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     marketPersistenceContractCheck(input.migrationDryRuns.local),
     historyPersistenceContractCheck(input.migrationDryRuns.local),
     strategyResearchContractCheck(input.migrationDryRuns.local),
+    quantBacktestContractCheck(input.migrationDryRuns.local),
     assetIdentityContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     sourceObservabilityContractCheck(input.migrationDryRuns.local),
@@ -1546,6 +1656,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     marketPersistenceContractCheck(input.migrationDryRuns.remote),
     historyPersistenceContractCheck(input.migrationDryRuns.remote),
     strategyResearchContractCheck(input.migrationDryRuns.remote),
+    quantBacktestContractCheck(input.migrationDryRuns.remote),
     assetIdentityContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     sourceObservabilityContractCheck(input.migrationDryRuns.remote),
