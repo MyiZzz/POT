@@ -125,6 +125,7 @@ describe("Phase 1 verification report", () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")?.actionItems).toContain(
       "Run npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown before checkpointing Phase 1 changes.",
@@ -145,6 +146,7 @@ describe("Phase 1 verification report", () => {
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
+    expect(phase1VerificationMarkdown(report)).toContain("## Ingestion run audit contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
     expect(phase1VerificationMarkdown(report)).toContain(`source health rows: ${local.sourceHealth}`);
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable");
@@ -1356,10 +1358,16 @@ describe("Phase 1 verification report", () => {
     });
 
     const check = report.checks.find((item) => item.id === "migration_schema_contract");
+    const ingestionRunCheck = report.checks.find((item) => item.id === "ingestion_run_audit_contract");
     expect(check).toMatchObject({ status: "blocked" });
     expect(check?.evidence.join(" ")).toContain("market_snapshots_hourly");
     expect(check?.evidence).toContain("hourly snapshot unique key: no");
     expect(check?.actionItems).toContain("Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.");
+    expect(ingestionRunCheck).toMatchObject({ status: "blocked" });
+    expect(ingestionRunCheck?.evidence).toContain("ingestion_runs table: no");
+    expect(ingestionRunCheck?.evidence.join(" ")).toContain("run_id text PRIMARY KEY");
+    expect(ingestionRunCheck?.evidence).toContain("row count fields: no");
+    expect(ingestionRunCheck?.actionItems).toContain("Update ingestion_runs migration coverage before treating persisted ingestion audits as Phase 1 ready.");
   });
 
   it("accepts bounded unit-test evidence for the idempotent upsert gate", () => {

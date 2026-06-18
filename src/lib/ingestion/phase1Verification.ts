@@ -279,6 +279,55 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
   });
 }
 
+const INGESTION_RUN_AUDIT_FIELDS = [
+  "run_id text PRIMARY KEY",
+  "mode text NOT NULL",
+  "source_id text",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "started_at timestamptz NOT NULL",
+  "finished_at timestamptz",
+  "status text NOT NULL",
+  "rows_inserted integer NOT NULL DEFAULT 0",
+  "rows_updated integer NOT NULL DEFAULT 0",
+  "errors jsonb NOT NULL DEFAULT '[]'::jsonb",
+  "notes text",
+];
+
+function ingestionRunAuditContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const hasTable = sql.includes("CREATE TABLE IF NOT EXISTS ingestion_runs");
+  const missingFields = INGESTION_RUN_AUDIT_FIELDS.filter((field) => !sql.includes(field));
+  const hasRowCountFields = sql.includes("rows_inserted integer NOT NULL DEFAULT 0") &&
+    sql.includes("rows_updated integer NOT NULL DEFAULT 0");
+  const hasErrorJson = sql.includes("errors jsonb NOT NULL DEFAULT '[]'::jsonb");
+  const hasStatusLifecycle = sql.includes("started_at timestamptz NOT NULL") &&
+    sql.includes("finished_at timestamptz") &&
+    sql.includes("status text NOT NULL");
+  const ok = result.dryRun && hasTable && missingFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "ingestion_run_audit_contract",
+    label: "Ingestion run audit contract",
+    summary: ok
+      ? "Migration dry run covers ingestion run identity, status, row-count, error, and note fields."
+      : "Migration dry run is missing ingestion run audit fields required for Phase 1 persistence evidence.",
+    evidence: [
+      `ingestion_runs table: ${hasTable ? "yes" : "no"}`,
+      `required audit fields: ${INGESTION_RUN_AUDIT_FIELDS.length}`,
+      `missing audit fields: ${missingFields.join(", ") || "none"}`,
+      `status lifecycle fields: ${hasStatusLifecycle ? "yes" : "no"}`,
+      `row count fields: ${hasRowCountFields ? "yes" : "no"}`,
+      `error json field: ${hasErrorJson ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update ingestion_runs migration coverage before treating persisted ingestion audits as Phase 1 ready.",
+      "Keep run_id, mode, source_id, status lifecycle, row count, errors, and notes fields available for cron/manual/backfill/sync writes.",
+    ],
+  });
+}
+
 function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationCheck[] {
   const audit = dryRun.audit;
   const hasPhase1Rows = audit.marketSnapshots > 0 &&
@@ -1033,6 +1082,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.local),
+    ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
@@ -1053,6 +1103,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
+    ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
