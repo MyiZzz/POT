@@ -279,6 +279,17 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
   });
 }
 
+function migrationTableSql(sql: string, table: string): string {
+  const start = sql.indexOf(`CREATE TABLE IF NOT EXISTS ${table}`);
+  if (start === -1) {
+    return "";
+  }
+
+  const tableSql = sql.slice(start);
+  const end = tableSql.indexOf("\n);");
+  return end === -1 ? tableSql : tableSql.slice(0, end + 3);
+}
+
 const MARKET_SNAPSHOT_FIELDS = [
   "source_id text NOT NULL",
   "league text NOT NULL",
@@ -368,6 +379,89 @@ function marketPersistenceContractCheck(result: MigrationDryRunResult): Phase1Ve
     actionItems: ok ? [] : [
       "Update market_snapshots_hourly and exchange_pairs_hourly migration coverage before treating Phase 1 market persistence as ready.",
       "Keep hourly price, liquidity, confidence, raw JSON, rate, reverse-rate, gold-cost, and idempotency key fields available for ingestion writes.",
+    ],
+  });
+}
+
+const ITEM_HISTORY_FIELDS = [
+  "source_id text NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "asset_id text NOT NULL",
+  "canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "snapshot_hour timestamptz NOT NULL",
+  "price_ex numeric",
+  "quantity numeric",
+  "raw_json jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "updated_at timestamptz NOT NULL DEFAULT now()",
+  "PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)",
+];
+
+const DAILY_MARKET_STAT_FIELDS = [
+  "source_id text NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "asset_id text NOT NULL",
+  "canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "market_date date NOT NULL",
+  "open_ex numeric",
+  "high_ex numeric",
+  "low_ex numeric",
+  "close_ex numeric",
+  "volume numeric",
+  "raw_json jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "updated_at timestamptz NOT NULL DEFAULT now()",
+  "PRIMARY KEY (source_id, league, realm, asset_id, market_date)",
+];
+
+function historyPersistenceContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const itemHistorySql = migrationTableSql(sql, "item_history_hourly");
+  const dailyStatsSql = migrationTableSql(sql, "daily_market_stats");
+  const hasItemHistoryTable = itemHistorySql.length > 0;
+  const hasDailyStatsTable = dailyStatsSql.length > 0;
+  const missingItemHistoryFields = ITEM_HISTORY_FIELDS.filter((field) => !itemHistorySql.includes(field));
+  const missingDailyStatFields = DAILY_MARKET_STAT_FIELDS.filter((field) => !dailyStatsSql.includes(field));
+  const hasHistoryPriceQuantityFields = itemHistorySql.includes("price_ex numeric") &&
+    itemHistorySql.includes("quantity numeric");
+  const hasDailyOhlcFields = dailyStatsSql.includes("open_ex numeric") &&
+    dailyStatsSql.includes("high_ex numeric") &&
+    dailyStatsSql.includes("low_ex numeric") &&
+    dailyStatsSql.includes("close_ex numeric");
+  const hasRawJsonFields = itemHistorySql.includes("raw_json jsonb NOT NULL DEFAULT '{}'::jsonb") &&
+    dailyStatsSql.includes("raw_json jsonb NOT NULL DEFAULT '{}'::jsonb");
+  const hasDailyVolumeField = dailyStatsSql.includes("volume numeric");
+  const hasHistoryKeys = itemHistorySql.includes("PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)") &&
+    dailyStatsSql.includes("PRIMARY KEY (source_id, league, realm, asset_id, market_date)");
+  const ok = result.dryRun &&
+    hasItemHistoryTable &&
+    hasDailyStatsTable &&
+    missingItemHistoryFields.length === 0 &&
+    missingDailyStatFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "history_persistence_contract",
+    label: "History persistence contract",
+    summary: ok
+      ? "Migration dry run covers hourly item history, daily market stats, OHLC, volume, raw JSON, and idempotency keys."
+      : "Migration dry run is missing item history or daily market stat fields required for Phase 1 historical persistence.",
+    evidence: [
+      `item_history_hourly table: ${hasItemHistoryTable ? "yes" : "no"}`,
+      `item history fields: ${ITEM_HISTORY_FIELDS.length}`,
+      `missing item history fields: ${missingItemHistoryFields.join(", ") || "none"}`,
+      `daily_market_stats table: ${hasDailyStatsTable ? "yes" : "no"}`,
+      `daily market stat fields: ${DAILY_MARKET_STAT_FIELDS.length}`,
+      `missing daily stat fields: ${missingDailyStatFields.join(", ") || "none"}`,
+      `history price/quantity fields: ${hasHistoryPriceQuantityFields ? "yes" : "no"}`,
+      `daily OHLC fields: ${hasDailyOhlcFields ? "yes" : "no"}`,
+      `daily volume field: ${hasDailyVolumeField ? "yes" : "no"}`,
+      `raw JSON fields: ${hasRawJsonFields ? "yes" : "no"}`,
+      `history idempotency keys: ${hasHistoryKeys ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update item_history_hourly and daily_market_stats migration coverage before treating Phase 1 historical persistence as ready.",
+      "Keep hourly price, quantity, raw JSON, daily OHLC, volume, and idempotency key fields available for history ingestion writes.",
     ],
   });
 }
@@ -1315,6 +1409,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.local),
     marketPersistenceContractCheck(input.migrationDryRuns.local),
+    historyPersistenceContractCheck(input.migrationDryRuns.local),
     assetIdentityContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     sourceObservabilityContractCheck(input.migrationDryRuns.local),
@@ -1339,6 +1434,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     marketPersistenceContractCheck(input.migrationDryRuns.remote),
+    historyPersistenceContractCheck(input.migrationDryRuns.remote),
     assetIdentityContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     sourceObservabilityContractCheck(input.migrationDryRuns.remote),
