@@ -466,6 +466,115 @@ function historyPersistenceContractCheck(result: MigrationDryRunResult): Phase1V
   });
 }
 
+const STRATEGY_RUN_FIELDS = [
+  "run_id text PRIMARY KEY",
+  "generated_at timestamptz NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "baseline_strategy_count integer NOT NULL DEFAULT 0",
+  "experimental_strategy_count integer NOT NULL DEFAULT 0",
+  "payload jsonb NOT NULL DEFAULT '{}'::jsonb",
+];
+
+const STRATEGY_FIELDS = [
+  "strategy_id text PRIMARY KEY",
+  "strategy_type text NOT NULL",
+  "label text NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "generated_at timestamptz NOT NULL",
+  "net_roi numeric NOT NULL",
+  "risk_level text NOT NULL",
+  "payload jsonb NOT NULL",
+];
+
+const STRATEGY_EDGE_FIELDS = [
+  "strategy_id text NOT NULL REFERENCES strategies(strategy_id) ON DELETE CASCADE",
+  "edge_index integer NOT NULL",
+  "from_asset_id text",
+  "to_asset_id text",
+  "rate numeric",
+  "payload jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "PRIMARY KEY (strategy_id, edge_index)",
+];
+
+const STRATEGY_PLAYBOOK_FIELDS = [
+  "strategy_id text PRIMARY KEY REFERENCES strategies(strategy_id) ON DELETE CASCADE",
+  "playbook jsonb NOT NULL",
+  "abort_conditions jsonb NOT NULL DEFAULT '[]'::jsonb",
+];
+
+function strategyResearchContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const strategyRunsSql = migrationTableSql(sql, "strategy_runs");
+  const strategiesSql = migrationTableSql(sql, "strategies");
+  const strategyEdgesSql = migrationTableSql(sql, "strategy_edges");
+  const strategyPlaybooksSql = migrationTableSql(sql, "strategy_playbooks");
+  const hasStrategyRunsTable = strategyRunsSql.length > 0;
+  const hasStrategiesTable = strategiesSql.length > 0;
+  const hasStrategyEdgesTable = strategyEdgesSql.length > 0;
+  const hasStrategyPlaybooksTable = strategyPlaybooksSql.length > 0;
+  const missingStrategyRunFields = STRATEGY_RUN_FIELDS.filter((field) => !strategyRunsSql.includes(field));
+  const missingStrategyFields = STRATEGY_FIELDS.filter((field) => !strategiesSql.includes(field));
+  const missingStrategyEdgeFields = STRATEGY_EDGE_FIELDS.filter((field) => !strategyEdgesSql.includes(field));
+  const missingStrategyPlaybookFields = STRATEGY_PLAYBOOK_FIELDS.filter((field) => !strategyPlaybooksSql.includes(field));
+  const hasBaselineExperimentalCounts = strategyRunsSql.includes("baseline_strategy_count integer NOT NULL DEFAULT 0") &&
+    strategyRunsSql.includes("experimental_strategy_count integer NOT NULL DEFAULT 0");
+  const hasRankingFields = strategiesSql.includes("strategy_type text NOT NULL") &&
+    strategiesSql.includes("net_roi numeric NOT NULL") &&
+    strategiesSql.includes("risk_level text NOT NULL");
+  const hasEdgePayloadFields = strategyEdgesSql.includes("from_asset_id text") &&
+    strategyEdgesSql.includes("to_asset_id text") &&
+    strategyEdgesSql.includes("rate numeric") &&
+    strategyEdgesSql.includes("payload jsonb NOT NULL DEFAULT '{}'::jsonb");
+  const hasPlaybookAbortFields = strategyPlaybooksSql.includes("playbook jsonb NOT NULL") &&
+    strategyPlaybooksSql.includes("abort_conditions jsonb NOT NULL DEFAULT '[]'::jsonb");
+  const hasRunMembershipMigration = sql.includes("ADD COLUMN IF NOT EXISTS run_id text") &&
+    sql.includes("ON strategies (run_id)");
+  const ok = result.dryRun &&
+    hasStrategyRunsTable &&
+    hasStrategiesTable &&
+    hasStrategyEdgesTable &&
+    hasStrategyPlaybooksTable &&
+    missingStrategyRunFields.length === 0 &&
+    missingStrategyFields.length === 0 &&
+    missingStrategyEdgeFields.length === 0 &&
+    missingStrategyPlaybookFields.length === 0 &&
+    hasRunMembershipMigration;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "strategy_research_contract",
+    label: "Strategy research contract",
+    summary: ok
+      ? "Migration dry run covers strategy runs, ranked strategies, route edges, playbooks, abort conditions, and run membership."
+      : "Migration dry run is missing strategy research fields required for Phase 2 strategy persistence.",
+    evidence: [
+      `strategy_runs table: ${hasStrategyRunsTable ? "yes" : "no"}`,
+      `strategy run fields: ${STRATEGY_RUN_FIELDS.length}`,
+      `missing strategy run fields: ${missingStrategyRunFields.join(", ") || "none"}`,
+      `strategies table: ${hasStrategiesTable ? "yes" : "no"}`,
+      `strategy fields: ${STRATEGY_FIELDS.length}`,
+      `missing strategy fields: ${missingStrategyFields.join(", ") || "none"}`,
+      `strategy_edges table: ${hasStrategyEdgesTable ? "yes" : "no"}`,
+      `strategy edge fields: ${STRATEGY_EDGE_FIELDS.length}`,
+      `missing strategy edge fields: ${missingStrategyEdgeFields.join(", ") || "none"}`,
+      `strategy_playbooks table: ${hasStrategyPlaybooksTable ? "yes" : "no"}`,
+      `strategy playbook fields: ${STRATEGY_PLAYBOOK_FIELDS.length}`,
+      `missing strategy playbook fields: ${missingStrategyPlaybookFields.join(", ") || "none"}`,
+      `baseline/experimental count fields: ${hasBaselineExperimentalCounts ? "yes" : "no"}`,
+      `ranking fields: ${hasRankingFields ? "yes" : "no"}`,
+      `edge payload fields: ${hasEdgePayloadFields ? "yes" : "no"}`,
+      `playbook/abort fields: ${hasPlaybookAbortFields ? "yes" : "no"}`,
+      `strategy run membership migration: ${hasRunMembershipMigration ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update strategy_runs, strategies, strategy_edges, and strategy_playbooks migration coverage before treating strategy persistence as ready.",
+      "Keep strategy family, ROI, risk, route edge, playbook, abort-condition, baseline/experimental count, and run membership fields available for scanner and research writes.",
+    ],
+  });
+}
+
 const ASSET_IDENTITY_FIELDS = [
   "canonical_asset_id text PRIMARY KEY",
   "display_name text NOT NULL",
@@ -1410,6 +1519,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationSchemaContractCheck(input.migrationDryRuns.local),
     marketPersistenceContractCheck(input.migrationDryRuns.local),
     historyPersistenceContractCheck(input.migrationDryRuns.local),
+    strategyResearchContractCheck(input.migrationDryRuns.local),
     assetIdentityContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     sourceObservabilityContractCheck(input.migrationDryRuns.local),
@@ -1435,6 +1545,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
     marketPersistenceContractCheck(input.migrationDryRuns.remote),
     historyPersistenceContractCheck(input.migrationDryRuns.remote),
+    strategyResearchContractCheck(input.migrationDryRuns.remote),
     assetIdentityContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     sourceObservabilityContractCheck(input.migrationDryRuns.remote),
