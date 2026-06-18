@@ -279,6 +279,73 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
   });
 }
 
+const ASSET_IDENTITY_FIELDS = [
+  "canonical_asset_id text PRIMARY KEY",
+  "display_name text NOT NULL",
+  "normalized_name text NOT NULL",
+  "category text NOT NULL",
+  "subcategory text",
+  "icon_url text",
+  "metadata jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "source_ids jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "first_seen_at timestamptz NOT NULL",
+  "last_seen_at timestamptz NOT NULL",
+];
+
+const ASSET_ALIAS_FIELDS = [
+  "alias_id text PRIMARY KEY",
+  "canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "source_id text NOT NULL",
+  "source_asset_id text NOT NULL",
+  "alias_name text NOT NULL",
+  "normalized_alias_name text NOT NULL",
+  "first_seen_at timestamptz NOT NULL",
+  "last_seen_at timestamptz NOT NULL",
+  "UNIQUE (source_id, source_asset_id)",
+];
+
+function assetIdentityContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const hasAssetsTable = sql.includes("CREATE TABLE IF NOT EXISTS assets");
+  const hasAssetAliasesTable = sql.includes("CREATE TABLE IF NOT EXISTS asset_aliases");
+  const missingAssetFields = ASSET_IDENTITY_FIELDS.filter((field) => !sql.includes(field));
+  const missingAliasFields = ASSET_ALIAS_FIELDS.filter((field) => !sql.includes(field));
+  const hasMetadataFields = sql.includes("metadata jsonb NOT NULL DEFAULT '{}'::jsonb") &&
+    sql.includes("source_ids jsonb NOT NULL DEFAULT '{}'::jsonb");
+  const hasSeenWindowFields = sql.includes("first_seen_at timestamptz NOT NULL") &&
+    sql.includes("last_seen_at timestamptz NOT NULL");
+  const hasAliasUniqueness = sql.includes("UNIQUE (source_id, source_asset_id)");
+  const ok = result.dryRun &&
+    hasAssetsTable &&
+    hasAssetAliasesTable &&
+    missingAssetFields.length === 0 &&
+    missingAliasFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "asset_identity_contract",
+    label: "Asset identity contract",
+    summary: ok
+      ? "Migration dry run covers canonical asset identity, source aliases, metadata, icon, and first/last seen fields."
+      : "Migration dry run is missing asset identity or alias fields required for Phase 1 market persistence.",
+    evidence: [
+      `assets table: ${hasAssetsTable ? "yes" : "no"}`,
+      `asset identity fields: ${ASSET_IDENTITY_FIELDS.length}`,
+      `missing asset fields: ${missingAssetFields.join(", ") || "none"}`,
+      `asset_aliases table: ${hasAssetAliasesTable ? "yes" : "no"}`,
+      `asset alias fields: ${ASSET_ALIAS_FIELDS.length}`,
+      `missing alias fields: ${missingAliasFields.join(", ") || "none"}`,
+      `metadata/source id fields: ${hasMetadataFields ? "yes" : "no"}`,
+      `first/last seen fields: ${hasSeenWindowFields ? "yes" : "no"}`,
+      `source alias uniqueness: ${hasAliasUniqueness ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update asset and asset_aliases migration coverage before treating Phase 1 asset persistence as ready.",
+      "Keep canonical asset ids, source ids, display/normalized names, categories, icons, metadata, source aliases, and first/last seen fields available for market warehouse writes.",
+    ],
+  });
+}
+
 const INGESTION_RUN_AUDIT_FIELDS = [
   "run_id text PRIMARY KEY",
   "mode text NOT NULL",
@@ -1154,6 +1221,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.local),
+    assetIdentityContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     sourceObservabilityContractCheck(input.migrationDryRuns.local),
     ...localAuditChecks(input.ingestionDryRun),
@@ -1176,6 +1244,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
+    assetIdentityContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     sourceObservabilityContractCheck(input.migrationDryRuns.remote),
     ...localAuditChecks(input.ingestionDryRun),

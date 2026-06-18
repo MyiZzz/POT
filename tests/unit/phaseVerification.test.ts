@@ -125,6 +125,7 @@ describe("Phase 1 verification report", () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "asset_identity_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "source_observability_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
@@ -147,6 +148,7 @@ describe("Phase 1 verification report", () => {
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
+    expect(phase1VerificationMarkdown(report)).toContain("## Asset identity contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Ingestion run audit contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Source observability contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
@@ -1360,12 +1362,19 @@ describe("Phase 1 verification report", () => {
     });
 
     const check = report.checks.find((item) => item.id === "migration_schema_contract");
+    const assetIdentityCheck = report.checks.find((item) => item.id === "asset_identity_contract");
     const ingestionRunCheck = report.checks.find((item) => item.id === "ingestion_run_audit_contract");
     const observabilityCheck = report.checks.find((item) => item.id === "source_observability_contract");
     expect(check).toMatchObject({ status: "blocked" });
     expect(check?.evidence.join(" ")).toContain("market_snapshots_hourly");
     expect(check?.evidence).toContain("hourly snapshot unique key: no");
     expect(check?.actionItems).toContain("Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.");
+    expect(assetIdentityCheck).toMatchObject({ status: "blocked" });
+    expect(assetIdentityCheck?.evidence).toContain("assets table: yes");
+    expect(assetIdentityCheck?.evidence).toContain("asset_aliases table: no");
+    expect(assetIdentityCheck?.evidence.join(" ")).toContain("display_name text NOT NULL");
+    expect(assetIdentityCheck?.evidence).toContain("metadata/source id fields: no");
+    expect(assetIdentityCheck?.actionItems).toContain("Update asset and asset_aliases migration coverage before treating Phase 1 asset persistence as ready.");
     expect(ingestionRunCheck).toMatchObject({ status: "blocked" });
     expect(ingestionRunCheck?.evidence).toContain("ingestion_runs table: no");
     expect(ingestionRunCheck?.evidence.join(" ")).toContain("run_id text PRIMARY KEY");
