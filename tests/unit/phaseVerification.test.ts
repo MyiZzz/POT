@@ -125,6 +125,7 @@ describe("Phase 1 verification report", () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
+    expect(report.checks.find((check) => check.id === "market_persistence_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "asset_identity_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "source_observability_contract")).toMatchObject({ status: "pass" });
@@ -148,6 +149,7 @@ describe("Phase 1 verification report", () => {
     );
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
+    expect(phase1VerificationMarkdown(report)).toContain("## Market persistence contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Asset identity contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Ingestion run audit contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Source observability contract");
@@ -1362,6 +1364,7 @@ describe("Phase 1 verification report", () => {
     });
 
     const check = report.checks.find((item) => item.id === "migration_schema_contract");
+    const marketPersistenceCheck = report.checks.find((item) => item.id === "market_persistence_contract");
     const assetIdentityCheck = report.checks.find((item) => item.id === "asset_identity_contract");
     const ingestionRunCheck = report.checks.find((item) => item.id === "ingestion_run_audit_contract");
     const observabilityCheck = report.checks.find((item) => item.id === "source_observability_contract");
@@ -1369,6 +1372,13 @@ describe("Phase 1 verification report", () => {
     expect(check?.evidence.join(" ")).toContain("market_snapshots_hourly");
     expect(check?.evidence).toContain("hourly snapshot unique key: no");
     expect(check?.actionItems).toContain("Update src/lib/db/schema.ts so migrations create every required Phase 1 warehouse table.");
+    expect(marketPersistenceCheck).toMatchObject({ status: "blocked" });
+    expect(marketPersistenceCheck?.evidence).toContain("market_snapshots_hourly table: no");
+    expect(marketPersistenceCheck?.evidence).toContain("exchange_pairs_hourly table: no");
+    expect(marketPersistenceCheck?.evidence.join(" ")).toContain("price_ex numeric");
+    expect(marketPersistenceCheck?.evidence).toContain("snapshot pricing fields: no");
+    expect(marketPersistenceCheck?.evidence).toContain("hourly idempotency keys: no");
+    expect(marketPersistenceCheck?.actionItems).toContain("Update market_snapshots_hourly and exchange_pairs_hourly migration coverage before treating Phase 1 market persistence as ready.");
     expect(assetIdentityCheck).toMatchObject({ status: "blocked" });
     expect(assetIdentityCheck?.evidence).toContain("assets table: yes");
     expect(assetIdentityCheck?.evidence).toContain("asset_aliases table: no");

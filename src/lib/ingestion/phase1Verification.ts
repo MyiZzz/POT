@@ -279,6 +279,99 @@ function migrationSchemaContractCheck(result: MigrationDryRunResult): Phase1Veri
   });
 }
 
+const MARKET_SNAPSHOT_FIELDS = [
+  "source_id text NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "asset_id text NOT NULL",
+  "canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "snapshot_hour timestamptz NOT NULL",
+  "captured_at timestamptz NOT NULL",
+  "price_ex numeric",
+  "price_div numeric",
+  "price_chaos numeric",
+  "volume numeric",
+  "stock numeric",
+  "demand numeric",
+  "confidence numeric NOT NULL",
+  "raw_json jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "updated_at timestamptz NOT NULL DEFAULT now()",
+  "PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)",
+];
+
+const EXCHANGE_PAIR_FIELDS = [
+  "source_id text NOT NULL",
+  "league text NOT NULL",
+  "realm text NOT NULL",
+  "from_asset_id text NOT NULL",
+  "to_asset_id text NOT NULL",
+  "from_canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "to_canonical_asset_id text NOT NULL REFERENCES assets(canonical_asset_id) ON DELETE CASCADE",
+  "snapshot_hour timestamptz NOT NULL",
+  "captured_at timestamptz NOT NULL",
+  "rate numeric NOT NULL",
+  "reverse_rate numeric",
+  "volume numeric",
+  "stock numeric",
+  "gold_cost numeric",
+  "confidence numeric NOT NULL",
+  "raw_json jsonb NOT NULL DEFAULT '{}'::jsonb",
+  "updated_at timestamptz NOT NULL DEFAULT now()",
+  "PRIMARY KEY (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)",
+];
+
+function marketPersistenceContractCheck(result: MigrationDryRunResult): Phase1VerificationCheck {
+  const sql = result.migrations.map((migration) => migration.sql).join("\n");
+  const hasMarketSnapshotsTable = sql.includes("CREATE TABLE IF NOT EXISTS market_snapshots_hourly");
+  const hasExchangePairsTable = sql.includes("CREATE TABLE IF NOT EXISTS exchange_pairs_hourly");
+  const missingSnapshotFields = MARKET_SNAPSHOT_FIELDS.filter((field) => !sql.includes(field));
+  const missingPairFields = EXCHANGE_PAIR_FIELDS.filter((field) => !sql.includes(field));
+  const hasSnapshotPricingFields = sql.includes("price_ex numeric") &&
+    sql.includes("price_div numeric") &&
+    sql.includes("price_chaos numeric");
+  const hasSnapshotLiquidityFields = sql.includes("volume numeric") &&
+    sql.includes("stock numeric") &&
+    sql.includes("demand numeric");
+  const hasPairRateCostFields = sql.includes("rate numeric NOT NULL") &&
+    sql.includes("reverse_rate numeric") &&
+    sql.includes("gold_cost numeric");
+  const hasConfidenceRawJsonFields = sql.includes("confidence numeric NOT NULL") &&
+    sql.includes("raw_json jsonb NOT NULL DEFAULT '{}'::jsonb");
+  const hasHourlyKeys = sql.includes("PRIMARY KEY (source_id, league, realm, asset_id, snapshot_hour)") &&
+    sql.includes("PRIMARY KEY (source_id, league, realm, from_asset_id, to_asset_id, snapshot_hour)");
+  const ok = result.dryRun &&
+    hasMarketSnapshotsTable &&
+    hasExchangePairsTable &&
+    missingSnapshotFields.length === 0 &&
+    missingPairFields.length === 0;
+
+  return check(ok ? "pass" : "blocked", {
+    id: "market_persistence_contract",
+    label: "Market persistence contract",
+    summary: ok
+      ? "Migration dry run covers hourly market snapshots, exchange pairs, pricing, liquidity, confidence, raw JSON, and idempotency keys."
+      : "Migration dry run is missing hourly market snapshot or exchange-pair fields required for Phase 1 persistence.",
+    evidence: [
+      `market_snapshots_hourly table: ${hasMarketSnapshotsTable ? "yes" : "no"}`,
+      `market snapshot fields: ${MARKET_SNAPSHOT_FIELDS.length}`,
+      `missing snapshot fields: ${missingSnapshotFields.join(", ") || "none"}`,
+      `exchange_pairs_hourly table: ${hasExchangePairsTable ? "yes" : "no"}`,
+      `exchange pair fields: ${EXCHANGE_PAIR_FIELDS.length}`,
+      `missing pair fields: ${missingPairFields.join(", ") || "none"}`,
+      `snapshot pricing fields: ${hasSnapshotPricingFields ? "yes" : "no"}`,
+      `snapshot liquidity fields: ${hasSnapshotLiquidityFields ? "yes" : "no"}`,
+      `exchange rate/cost fields: ${hasPairRateCostFields ? "yes" : "no"}`,
+      `confidence/raw json fields: ${hasConfidenceRawJsonFields ? "yes" : "no"}`,
+      `hourly idempotency keys: ${hasHourlyKeys ? "yes" : "no"}`,
+      `migration fingerprints: ${result.migrations.map((migration) => `${migration.id}:${migration.sqlSha256}`).join(", ") || "none"}`,
+    ],
+    actionItems: ok ? [] : [
+      "Update market_snapshots_hourly and exchange_pairs_hourly migration coverage before treating Phase 1 market persistence as ready.",
+      "Keep hourly price, liquidity, confidence, raw JSON, rate, reverse-rate, gold-cost, and idempotency key fields available for ingestion writes.",
+    ],
+  });
+}
+
 const ASSET_IDENTITY_FIELDS = [
   "canonical_asset_id text PRIMARY KEY",
   "display_name text NOT NULL",
@@ -1221,6 +1314,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ingestionDryRunCheck(input.ingestionDryRun),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.local),
+    marketPersistenceContractCheck(input.migrationDryRuns.local),
     assetIdentityContractCheck(input.migrationDryRuns.local),
     ingestionRunAuditContractCheck(input.migrationDryRuns.local),
     sourceObservabilityContractCheck(input.migrationDryRuns.local),
@@ -1244,6 +1338,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRunCheck("remote", input.migrationDryRuns.remote),
     migrationDryRunCheck("local", input.migrationDryRuns.local),
     migrationSchemaContractCheck(input.migrationDryRuns.remote),
+    marketPersistenceContractCheck(input.migrationDryRuns.remote),
     assetIdentityContractCheck(input.migrationDryRuns.remote),
     ingestionRunAuditContractCheck(input.migrationDryRuns.remote),
     sourceObservabilityContractCheck(input.migrationDryRuns.remote),
