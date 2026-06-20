@@ -103,6 +103,15 @@ type ScoutPairRates = {
   twoPriceEx?: number;
 };
 
+type ArrayShapeResult<T> = {
+  items: T[];
+  malformed: boolean;
+};
+
+type RecordArrayShapeResult<T> = ArrayShapeResult<T> & {
+  ignoredRows: number;
+};
+
 const BASE_URL = "https://api.poe2scout.com/api";
 export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
   "abyss",
@@ -187,6 +196,23 @@ function cleanOptionalNumber(value: unknown): { skipped: number; value?: number 
   }
   const normalized = Number(value);
   return Number.isFinite(normalized) && normalized >= 0 ? { skipped: 0, value: normalized } : { skipped: 1 };
+}
+
+function expectedArray<T>(value: unknown): ArrayShapeResult<T> {
+  if (Array.isArray(value)) {
+    return { items: value as T[], malformed: false };
+  }
+  return { items: [], malformed: value !== undefined && value !== null };
+}
+
+function expectedRecordArray<T extends object>(value: unknown): RecordArrayShapeResult<T> {
+  const rows = expectedArray<unknown>(value);
+  const items = rows.items.filter((item): item is T => Boolean(item) && typeof item === "object");
+  return {
+    items,
+    malformed: rows.malformed,
+    ignoredRows: rows.items.length - items.length,
+  };
 }
 
 function normalizedNonNegativeNumber(value: unknown): { skipped: number; value?: number } {
@@ -348,13 +374,15 @@ function normalizeItemMetadata(
   };
 }
 
-function categoryApiIds(categories?: ScoutCategoryRef[]): { ignored: number; duplicates: number; values: string[] } {
-  const ids = categories?.map((category) => cleanString(category.ApiId)) ?? [];
+function categoryApiIds(categories?: unknown): { ignored: number; duplicates: number; malformed: boolean; values: string[] } {
+  const categoryRows = expectedRecordArray<ScoutCategoryRef>(categories);
+  const ids = categoryRows.items.map((category) => cleanString(category.ApiId));
   const values = ids.filter((category): category is string => Boolean(category));
   const uniqueValues = [...new Set(values)].sort();
   return {
-    ignored: ids.length - values.length,
+    ignored: categoryRows.ignoredRows + ids.length - values.length,
     duplicates: values.length - uniqueValues.length,
+    malformed: categoryRows.malformed,
     values: uniqueValues,
   };
 }
@@ -572,8 +600,12 @@ async function fetchLeagueInfo(context: SourceContext): Promise<{ league?: Scout
   if (!result.ok || !result.data) {
     return { sample, error: result.errorMessage || "League endpoint failed" };
   }
+  const leagues = expectedRecordArray<ScoutLeague>(result.data);
+  if (leagues.malformed) {
+    return { sample, error: "League endpoint returned a non-array response." };
+  }
   return {
-    league: result.data.find((league) => league.Value === context.league) ?? result.data.find((league) => league.IsCurrent),
+    league: leagues.items.find((league) => league.Value === context.league) ?? leagues.items.find((league) => league.IsCurrent),
     sample,
   };
 }
@@ -599,6 +631,12 @@ async function fetchMarketCategories(context: SourceContext): Promise<{
   const notes: string[] = [];
   const currencyDiscovery = categoryApiIds(result.data.CurrencyCategories);
   const uniqueDiscovery = categoryApiIds(result.data.UniqueCategories);
+  if (currencyDiscovery.malformed) {
+    notes.push("POE2 Scout categories response had a non-array CurrencyCategories field.");
+  }
+  if (uniqueDiscovery.malformed) {
+    notes.push("POE2 Scout categories response had a non-array UniqueCategories field.");
+  }
   if (currencyDiscovery.ignored > 0) {
     notes.push(`POE2 Scout ignored ${currencyDiscovery.ignored} currency category rows without usable ApiId values.`);
   }
@@ -642,7 +680,11 @@ export const poe2ScoutAdapter: SourceAdapter = {
     if (!category.ok || !category.data) {
       return makeHealth(context, "degraded", 0, categoryUrl, category.errorMessage || "Category endpoint failed");
     }
-    return makeHealth(context, "ok", (category.data.Items?.length ?? 0) + categories.uniqueCategories.length, categoryUrl);
+    const validationItems = expectedRecordArray<ScoutCurrencyItem>(category.data.Items);
+    if (validationItems.malformed) {
+      return makeHealth(context, "degraded", categories.uniqueCategories.length, categoryUrl, "Category endpoint returned a non-array Items field.");
+    }
+    return makeHealth(context, "ok", validationItems.items.length + categories.uniqueCategories.length, categoryUrl);
   },
 
   async refresh(context: SourceContext): Promise<SourceRefreshResult> {
@@ -696,7 +738,13 @@ export const poe2ScoutAdapter: SourceAdapter = {
           break;
         }
         pages = Math.max(1, Math.min(25, Number(result.data.Pages) || 1));
-        for (const item of result.data.Items ?? []) {
+        const items = expectedRecordArray<ScoutCurrencyItem>(result.data.Items);
+        if (items.malformed) {
+          notes.push(`POE2 Scout category ${category} page ${page} returned a non-array Items field; skipped page.`);
+          break;
+        }
+        skippedCurrencyItems += items.ignoredRows;
+        for (const item of items.items) {
           const normalized = toSnapshot(
             item,
             context,
@@ -729,7 +777,13 @@ export const poe2ScoutAdapter: SourceAdapter = {
           break;
         }
         pages = Math.max(1, Math.min(25, Number(result.data.Pages) || 1));
-        for (const item of result.data.Items ?? []) {
+        const items = expectedRecordArray<ScoutUniqueItem>(result.data.Items);
+        if (items.malformed) {
+          notes.push(`POE2 Scout unique category ${category} page ${page} returned a non-array Items field; skipped page.`);
+          break;
+        }
+        skippedUniqueItems += items.ignoredRows;
+        for (const item of items.items) {
           const normalized = toUniqueSnapshot(
             item,
             context,
@@ -754,7 +808,12 @@ export const poe2ScoutAdapter: SourceAdapter = {
     const pairResult = await fetchJson<ScoutSnapshotPair[]>(pairUrl);
     rawSamples.push(rawSampleFromFetch("poe2scout", pairResult, context.capturedAt));
     if (pairResult.ok && pairResult.data) {
-      const pairs = [...pairResult.data]
+      const pairRows = expectedRecordArray<ScoutSnapshotPair>(pairResult.data);
+      if (pairRows.malformed) {
+        notes.push("POE2 Scout snapshot pairs endpoint returned a non-array response; skipped exchange pairs.");
+      }
+      skippedSnapshotPairs += pairRows.ignoredRows;
+      const pairs = [...pairRows.items]
         .sort((a, b) => (normalizedPairLiquidity(b).volume ?? 0) - (normalizedPairLiquidity(a).volume ?? 0));
       for (const pair of pairs) {
         const rates = normalizedPairRates(pair);

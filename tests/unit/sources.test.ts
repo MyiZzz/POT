@@ -210,6 +210,15 @@ describe("source registry", () => {
     expect(poe2ScoutCurrencyCategoriesFromResponse({ CurrencyCategories: [] })).toEqual([...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES]);
   });
 
+  it("falls back to built-in POE2Scout categories when discovery fields are not arrays", () => {
+    expect(poe2ScoutCurrencyCategoriesFromResponse({
+      CurrencyCategories: { ApiId: "currency", Label: "Currency", Icon: "" },
+    } as unknown as Parameters<typeof poe2ScoutCurrencyCategoriesFromResponse>[0])).toEqual([...FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES]);
+    expect(poe2ScoutUniqueCategoriesFromResponse({
+      UniqueCategories: { ApiId: "weapon", Label: "Weapons", Icon: "" },
+    } as unknown as Parameters<typeof poe2ScoutUniqueCategoriesFromResponse>[0])).toEqual([...FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES]);
+  });
+
   it("discovers POE2Scout unique item categories separately from currency surfaces", () => {
     expect(poe2ScoutUniqueCategoriesFromResponse({
       CurrencyCategories: [
@@ -911,6 +920,151 @@ describe("source registry", () => {
     expect(result.notes).toContain("POE2 Scout collapsed 1 duplicate currency category ApiId values.");
     expect(result.notes).toContain("POE2 Scout ignored 1 unique category rows without usable ApiId values.");
     expect(result.notes).toContain("POE2 Scout collapsed 1 duplicate unique category ApiId values.");
+  });
+
+  it("keeps POE2Scout refresh degraded when collection fields drift away from arrays", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+            { ApiId: "runes", Label: "Runes", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=currency")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            null,
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory") && href.includes("Category=runes")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: { ApiId: "storm-rune", Text: "Storm Rune" },
+        });
+      }
+
+      if (href.includes("/Uniques/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: { UniqueItemId: 300, Name: "Fixture Fang" },
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse({
+          CurrencyOne: { ApiId: "exalted-orb" },
+          CurrencyTwo: { ApiId: "storm-rune" },
+        });
+      }
+
+      throw new Error(`Unexpected POE2Scout array drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await poe2ScoutAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T06:30:00.000Z",
+    });
+
+    expect(result.health.status).toBe("degraded");
+    expect(result.snapshots.map((snapshot) => snapshot.assetId)).toEqual(["exalted-orb"]);
+    expect(result.exchangeEdges).toHaveLength(0);
+    expect(result.notes).toContain("POE2 Scout skipped 1 currency items with missing or non-positive prices.");
+    expect(result.notes).toContain("POE2 Scout category runes page 1 returned a non-array Items field; skipped page.");
+    expect(result.notes).toContain("POE2 Scout unique category weapon page 1 returned a non-array Items field; skipped page.");
+    expect(result.notes).toContain("POE2 Scout snapshot pairs endpoint returned a non-array response; skipped exchange pairs.");
+  });
+
+  it("keeps POE2Scout validation degraded when the probe category Items field is not an array", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: { ApiId: "exalted-orb", Text: "Exalted Orb" },
+        });
+      }
+
+      throw new Error(`Unexpected POE2Scout validation drift fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const health = await poe2ScoutAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T06:45:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe2scout",
+      status: "degraded",
+      sampleItemCount: 1,
+      errorMessage: "Category endpoint returned a non-array Items field.",
+    });
   });
 
   it("reports POE2Scout history field drift without dropping valid history points", async () => {
