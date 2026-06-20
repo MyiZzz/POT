@@ -116,12 +116,21 @@ No strategy generation, route math, playbook logic, scanner ranking, or backtest
 npm.cmd --silent run cli -- deploy env --url https://pot-puce-seven.vercel.app --format markdown
 ```
 
-Expected passing condition after Vercel picks up the pushed commit:
+Expected passing condition after Vercel picks up the pushed `origin/main` commit:
 
 ```text
-observed git sha: 418a508084032d38568d017e972c5d48ab3f7216
+observed git sha: <current origin/main sha>
 git sha in sync: yes
 ```
+
+Post-push Vercel check after pushing commit `5fea1df3c3e1bd8488621e8b3aa0be70cfa3cf33` and tag `phase-1-deployment-git-freshness`:
+
+- GitHub remote `main`: `5fea1df3c3e1bd8488621e8b3aa0be70cfa3cf33`
+- GitHub remote tag `phase-1-deployment-git-freshness`: `418a508084032d38568d017e972c5d48ab3f7216`
+- Vercel project `pot` still reports `live: false`.
+- Latest Vercel production deployment remains `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`.
+- Latest Vercel production deployment Git SHA remains `07a563becc295c98bfe24169713a226ae361996d`.
+- No new Vercel deployment for pushed commit `5fea1df3c3e1bd8488621e8b3aa0be70cfa3cf33` appeared in the deployment list after a short poll.
 
 ## Known Risks
 
@@ -132,7 +141,7 @@ git sha in sync: yes
 
 ## Next Checkpoint
 
-Push `main` and the `phase-1-deployment-git-freshness` tag, then inspect the connected Vercel deployment state. If Vercel starts a new deployment, rerun `deploy env` and record whether production observes commit `418a508084032d38568d017e972c5d48ab3f7216`.
+Investigate why the connected Vercel project did not create a new deployment for the pushed `main` commit, or retry direct production deployment only after the Vercel live/account blocker is resolved.
 
 ## Commit Hash
 
