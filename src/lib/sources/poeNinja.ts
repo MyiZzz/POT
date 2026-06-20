@@ -37,6 +37,12 @@ type NinjaResponse = {
   currencyDetails?: unknown[];
 };
 
+type RecordArrayShapeResult<T> = {
+  items: T[];
+  malformed: boolean;
+  ignoredRows: number;
+};
+
 const EXCHANGE_ENDPOINT = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
 
 function exchangeEndpoint(context: SourceContext): string {
@@ -59,6 +65,22 @@ function makeHealth(context: SourceContext, status: SourceHealth["status"], endp
     sampleItemCount,
     endpoint,
     errorMessage,
+  };
+}
+
+function expectedRecordArray<T extends object>(value: unknown): RecordArrayShapeResult<T> {
+  if (!Array.isArray(value)) {
+    return {
+      items: [],
+      malformed: value !== undefined && value !== null,
+      ignoredRows: 0,
+    };
+  }
+  const items = value.filter((item): item is T => Boolean(item) && typeof item === "object");
+  return {
+    items,
+    malformed: false,
+    ignoredRows: value.length - items.length,
   };
 }
 
@@ -114,7 +136,11 @@ export const poeNinjaAdapter: SourceAdapter = {
     const endpoint = exchangeEndpoint(context);
     const result = await fetchJson<NinjaResponse>(endpoint);
     if (result.ok) {
-      const count = result.data?.lines?.length ?? 0;
+      const lines = expectedRecordArray<NinjaLine>(result.data?.lines);
+      if (lines.malformed) {
+        return makeHealth(context, "degraded", endpoint, 0, "Endpoint returned a non-array lines field.");
+      }
+      const count = lines.items.length;
       return makeHealth(context, count > 0 ? "ok" : "degraded", endpoint, count, count > 0 ? undefined : "Endpoint returned no lines.");
     }
     return makeHealth(context, "degraded", endpoint, 0, result.errorMessage || String(result.status));
@@ -123,12 +149,27 @@ export const poeNinjaAdapter: SourceAdapter = {
   async refresh(context: SourceContext): Promise<SourceRefreshResult> {
     const rawSamples = [];
     const snapshots: MarketSnapshot[] = [];
+    const notes: string[] = [];
     const endpoint = exchangeEndpoint(context);
     const result = await fetchJson<NinjaResponse>(endpoint);
     rawSamples.push(rawSampleFromFetch("poe_ninja", result, context.capturedAt));
     if (result.ok && result.data) {
-      const itemsById = new Map((result.data.items ?? []).flatMap((item) => item.id ? [[item.id, item] as const] : []));
-      for (const line of result.data.lines ?? []) {
+      const itemRows = expectedRecordArray<NinjaItem>(result.data.items);
+      const lineRows = expectedRecordArray<NinjaLine>(result.data.lines);
+      if (itemRows.malformed) {
+        notes.push("poe.ninja exchange overview returned a non-array items field; item metadata lookup skipped.");
+      }
+      if (itemRows.ignoredRows > 0) {
+        notes.push(`poe.ninja exchange overview ignored ${itemRows.ignoredRows} item rows that were not objects.`);
+      }
+      if (lineRows.malformed) {
+        notes.push("poe.ninja exchange overview returned a non-array lines field; currency rows skipped.");
+      }
+      if (lineRows.ignoredRows > 0) {
+        notes.push(`poe.ninja exchange overview ignored ${lineRows.ignoredRows} line rows that were not objects.`);
+      }
+      const itemsById = new Map(itemRows.items.flatMap((item) => item.id ? [[item.id, item] as const] : []));
+      for (const line of lineRows.items) {
         const snapshot = normalizeNinjaLine(line, context, itemsById, result.data.core?.rates ?? {});
         if (snapshot) {
           snapshots.push(snapshot);
@@ -138,13 +179,13 @@ export const poeNinjaAdapter: SourceAdapter = {
 
     return {
       health: snapshots.length
-        ? makeHealth(context, "ok", endpoint, snapshots.length)
+        ? makeHealth(context, notes.length ? "degraded" : "ok", endpoint, snapshots.length, notes.join("; ") || undefined)
         : makeHealth(context, "degraded", endpoint, 0, result.errorMessage || String(result.status) || "No usable poe.ninja data."),
       snapshots,
       exchangeEdges: [],
       recipes: [],
       rawSamples,
-      notes: snapshots.length ? [] : ["poe.ninja exchange overview is unavailable or returned no usable currency rows; source kept degraded."],
+      notes: snapshots.length ? notes : [...notes, "poe.ninja exchange overview is unavailable or returned no usable currency rows; source kept degraded."],
     };
   },
 };

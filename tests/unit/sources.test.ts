@@ -173,6 +173,73 @@ describe("poe.ninja source adapter", () => {
     expect(result.rawSamples).toHaveLength(1);
     expect(result.notes.join(" ")).toContain("poe.ninja exchange overview is unavailable");
   });
+
+  it("keeps poe.ninja validation degraded when lines is not an array", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      core: {
+        rates: {
+          exalted: 100,
+        },
+      },
+      lines: { id: "alch", primaryValue: 0.025 },
+      items: [],
+    })));
+
+    const health = await poeNinjaAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:30:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "degraded",
+      sampleItemCount: 0,
+      errorMessage: "Endpoint returned a non-array lines field.",
+    });
+  });
+
+  it("keeps usable poe.ninja rows while degrading malformed collection fields", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      core: {
+        rates: {
+          exalted: 100,
+          chaos: 10,
+        },
+      },
+      items: { id: "alch", name: "Orb of Alchemy" },
+      lines: [
+        null,
+        {
+          id: "alch",
+          name: "Orb of Alchemy",
+          detailsId: "orb-of-alchemy",
+          primaryValue: 0.025,
+          volumePrimaryValue: 200,
+        },
+      ],
+    })));
+
+    const result = await poeNinjaAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:45:00.000Z",
+    });
+
+    expect(result.health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "degraded",
+      sampleItemCount: 1,
+    });
+    expect(result.snapshots).toHaveLength(1);
+    expect(result.snapshots[0]).toMatchObject({
+      assetName: "Orb of Alchemy",
+      assetId: "orb-of-alchemy",
+      priceEx: 2.5,
+    });
+    expect(result.notes).toContain("poe.ninja exchange overview returned a non-array items field; item metadata lookup skipped.");
+    expect(result.notes).toContain("poe.ninja exchange overview ignored 1 line rows that were not objects.");
+  });
 });
 
 describe("source registry", () => {
