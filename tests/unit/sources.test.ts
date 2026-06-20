@@ -7,6 +7,7 @@ import {
   poe2ScoutUniqueCategoriesFromResponse,
 } from "@/lib/sources/poe2scout";
 import { getFetchRetries, getFetchTimeoutMs } from "@/lib/sources/http";
+import { poe2DbAdapter } from "@/lib/sources/poe2db";
 import { poeNinjaAdapter } from "@/lib/sources/poeNinja";
 import { sourceRegistry } from "@/lib/sources/sourceRegistry";
 import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
@@ -245,6 +246,72 @@ describe("poe.ninja source adapter", () => {
 describe("source registry", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("validates PoE2DB only when the reforging reference page contains expected evidence", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      "<html><h1>Reforging Bench</h1><p>Use 3 to 1 adjacent item families as a conservative reference.</p></html>",
+      {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      },
+    )));
+
+    const health = await poe2DbAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T12:00:00.000Z",
+    });
+    const result = await poe2DbAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T12:00:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe2db",
+      status: "ok",
+      sampleItemCount: 1,
+    });
+    expect(result.health.status).toBe("ok");
+    expect(result.rawSamples).toHaveLength(1);
+    expect(result.notes.join(" ")).toContain("static recipe reference");
+  });
+
+  it("keeps PoE2DB degraded when an HTTP 200 page lacks reforging evidence", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      "<html><h1>Temporary edge page</h1><p>No reference content here.</p></html>",
+      {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      },
+    )));
+
+    const health = await poe2DbAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T12:15:00.000Z",
+    });
+    const result = await poe2DbAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T12:15:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe2db",
+      status: "degraded",
+      sampleItemCount: 0,
+      errorMessage: "PoE2DB reference page did not contain reforging bench evidence.",
+    });
+    expect(result.health).toMatchObject({
+      sourceId: "poe2db",
+      status: "degraded",
+      sampleItemCount: 0,
+      errorMessage: "PoE2DB reference page did not contain reforging bench evidence.",
+    });
+    expect(result.rawSamples).toHaveLength(1);
+    expect(result.notes).toContain("PoE2DB reference page did not contain reforging bench evidence. Recipe rules remain conservative local hypotheses.");
   });
 
   it("keeps reference and optional official sources out of automatic collection by default", () => {
