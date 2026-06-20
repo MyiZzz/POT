@@ -40,6 +40,10 @@ export type SyncPullRowDeltas = {
   sourceHealth: number;
 };
 
+export type SyncPullRowDeltaDirection = "matched" | "pulled_has_more" | "local_has_more";
+
+export type SyncPullRowDeltaDirections = Record<keyof SyncPullRowDeltas, SyncPullRowDeltaDirection>;
+
 export type SyncPullComparison = {
   status: SyncPullComparisonStatus;
   recommendedAction: SyncPullRecommendedAction;
@@ -52,6 +56,7 @@ export type SyncPullComparison = {
   pulledLatestSnapshotHash: string | null;
   latestSnapshotHashMatches: boolean | null;
   rowDeltas: SyncPullRowDeltas;
+  rowDeltaDirections: SyncPullRowDeltaDirections;
   notes: string[];
 };
 
@@ -133,6 +138,27 @@ function hasRowDelta(deltas: SyncPullRowDeltas): boolean {
   return Object.values(deltas).some((delta) => delta !== 0);
 }
 
+function rowDeltaDirection(delta: number): SyncPullRowDeltaDirection {
+  if (delta > 0) {
+    return "pulled_has_more";
+  }
+  if (delta < 0) {
+    return "local_has_more";
+  }
+  return "matched";
+}
+
+function syncPullRowDeltaDirections(deltas: SyncPullRowDeltas): SyncPullRowDeltaDirections {
+  return {
+    marketSnapshots: rowDeltaDirection(deltas.marketSnapshots),
+    exchangePairs: rowDeltaDirection(deltas.exchangePairs),
+    itemHistory: rowDeltaDirection(deltas.itemHistory),
+    dailyMarketStats: rowDeltaDirection(deltas.dailyMarketStats),
+    rawSamples: rowDeltaDirection(deltas.rawSamples),
+    sourceHealth: rowDeltaDirection(deltas.sourceHealth),
+  };
+}
+
 function syncPullRecommendation(status: SyncPullComparisonStatus): Pick<SyncPullComparison, "recommendedAction" | "recommendedWriteMode" | "recommendation"> {
   if (status === "pulled_ahead") {
     return {
@@ -195,6 +221,7 @@ export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMark
     rawSamples: pulled.rawSamples - local.rawSamples,
     sourceHealth: pulled.sourceHealth - local.sourceHealth,
   };
+  const rowDeltaDirections = syncPullRowDeltaDirections(rowDeltas);
   const notes = [
     latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0
       ? "Pulled warehouse latest snapshot hour is newer than the local cache."
@@ -227,6 +254,7 @@ export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMark
     pulledLatestSnapshotHash: pulled.latestSnapshotHash,
     latestSnapshotHashMatches,
     rowDeltas,
+    rowDeltaDirections,
     notes: notes.length ? notes : ["Pulled warehouse audit matches the local cache audit."],
   };
 }

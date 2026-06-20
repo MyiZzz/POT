@@ -297,12 +297,12 @@ export function syncPullMarkdown(result: SyncPullResult): string {
     : [];
   const rowDeltaRows = comparison
     ? [
-        `| market_snapshots | ${comparison.rowDeltas.marketSnapshots} |`,
-        `| exchange_pairs | ${comparison.rowDeltas.exchangePairs} |`,
-        `| item_history | ${comparison.rowDeltas.itemHistory} |`,
-        `| daily_market_stats | ${comparison.rowDeltas.dailyMarketStats} |`,
-        `| raw_samples | ${comparison.rowDeltas.rawSamples} |`,
-        `| source_health | ${comparison.rowDeltas.sourceHealth} |`,
+        `| market_snapshots | ${comparison.rowDeltas.marketSnapshots} | ${comparison.rowDeltaDirections.marketSnapshots} |`,
+        `| exchange_pairs | ${comparison.rowDeltas.exchangePairs} | ${comparison.rowDeltaDirections.exchangePairs} |`,
+        `| item_history | ${comparison.rowDeltas.itemHistory} | ${comparison.rowDeltaDirections.itemHistory} |`,
+        `| daily_market_stats | ${comparison.rowDeltas.dailyMarketStats} | ${comparison.rowDeltaDirections.dailyMarketStats} |`,
+        `| raw_samples | ${comparison.rowDeltas.rawSamples} | ${comparison.rowDeltaDirections.rawSamples} |`,
+        `| source_health | ${comparison.rowDeltas.sourceHealth} | ${comparison.rowDeltaDirections.sourceHealth} |`,
       ]
     : [];
 
@@ -337,8 +337,8 @@ export function syncPullMarkdown(result: SyncPullResult): string {
     comparison ? `- pulled latest snapshot hash: ${comparison.pulledLatestSnapshotHash ?? "none"}` : null,
     comparison ? "" : null,
     comparison ? "## Row Deltas" : null,
-    comparison ? "| row_set | pulled_minus_local |" : null,
-    comparison ? "|---|---:|" : null,
+    comparison ? "| row_set | pulled_minus_local | direction |" : null,
+    comparison ? "|---|---:|---|" : null,
     ...rowDeltaRows,
     comparison ? "" : null,
     comparison ? "## Recommended Next Step" : null,

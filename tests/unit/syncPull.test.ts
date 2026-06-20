@@ -112,6 +112,34 @@ describe("sync pull audit comparison", () => {
     expect(comparison.rowDeltas.sourceHealth).toBe(1);
   });
 
+  it("labels pulled and local row count advantages for operator review", () => {
+    const localBase = stateAt("2026-06-10T11:15:00.000Z");
+    const pulledBase = stateAt("2026-06-10T11:15:00.000Z");
+    const localState = {
+      ...localBase,
+      sourceHealth: [...localBase.sourceHealth, extraSourceHealth("2026-06-10T11:20:00.000Z")],
+    };
+    const pulledState = {
+      ...pulledBase,
+      rawSamples: [...pulledBase.rawSamples, extraRawSample("2026-06-10T11:20:00.000Z")],
+    };
+
+    const comparison = compareSyncPullAudits(auditLocalMarketState(localState), auditLocalMarketState(pulledState));
+
+    expect(comparison).toMatchObject({
+      status: "row_count_delta",
+      rowDeltas: {
+        rawSamples: 1,
+        sourceHealth: -1,
+      },
+      rowDeltaDirections: {
+        marketSnapshots: "matched",
+        rawSamples: "pulled_has_more",
+        sourceHealth: "local_has_more",
+      },
+    });
+  });
+
   it("requires investigation when same-hour hashes differ without row count changes", () => {
     const localState = stateAt("2026-06-10T11:15:00.000Z");
     const pulledState = stateAt("2026-06-10T11:15:00.000Z");
@@ -289,8 +317,9 @@ describe("runSyncPull", () => {
     expect(markdown).toContain("| recommended_write_mode | merge |");
     expect(markdown).toContain("| latest_snapshot_delta_minutes | 60 |");
     expect(markdown).toContain("## Row Deltas");
-    expect(markdown).toContain("| market_snapshots | 0 |");
-    expect(markdown).toContain("| source_health | 0 |");
+    expect(markdown).toContain("| row_set | pulled_minus_local | direction |");
+    expect(markdown).toContain("| market_snapshots | 0 | matched |");
+    expect(markdown).toContain("| source_health | 0 | matched |");
     expect(markdown).toContain("## Recommended Next Step");
     expect(markdown).toContain("Use sync pull --write --merge");
     expect(markdown).not.toContain("postgres://");
