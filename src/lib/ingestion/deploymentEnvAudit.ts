@@ -58,6 +58,21 @@ export type DeploymentVercelProjectLinkStatus = {
   errorMessage?: string;
 };
 
+export type DeploymentVercelControlPlaneStatus = {
+  projectLive: boolean | null;
+  latestDeploymentId: string | null;
+  latestDeploymentUrl: string | null;
+  latestDeploymentState: string | null;
+  latestDeploymentTarget: string | null;
+  latestDeploymentCreatedAt: number | null;
+  latestDeploymentCommitSha: string | null;
+  latestDeploymentCommitRef: string | null;
+  inSync: boolean | null;
+  missingRequirements: string[];
+  actionItems: string[];
+  errorMessage?: string;
+};
+
 export type DeploymentGitStatus = {
   expectedCommitSha: string | null;
   observedCommitSha: string | null;
@@ -76,6 +91,7 @@ export type DeploymentEnvAudit = {
   vercel: {
     project: DeploymentVercelProjectLinkStatus;
     cron: DeploymentVercelCronConfigStatus;
+    deployment: DeploymentVercelControlPlaneStatus;
   };
   production: {
     databaseEnvVar: "DATABASE_URL";
@@ -142,6 +158,13 @@ function stringArrayProp(parent: Record<string, unknown> | null, key: string): s
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+function objectArrayProp(parent: Record<string, unknown> | null, key: string): Record<string, unknown>[] {
+  const value = parent?.[key];
+  return Array.isArray(value)
+    ? value.map((item) => asRecord(item)).filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+}
+
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
 }
@@ -183,6 +206,87 @@ export function buildDeploymentGitStatus(
     inSync,
     missingRequirements,
     actionItems,
+  };
+}
+
+function vercelEvidenceProject(root: Record<string, unknown> | null): Record<string, unknown> | null {
+  const explicitProject = objectProp(root, "project");
+  if (explicitProject) {
+    return explicitProject;
+  }
+  return root && ("live" in root || "latestDeployment" in root) ? root : null;
+}
+
+function vercelEvidenceDeployments(root: Record<string, unknown> | null): Record<string, unknown>[] {
+  if (!root) {
+    return [];
+  }
+  const directDeployments = objectArrayProp(root, "deployments");
+  if (directDeployments.length > 0) {
+    return directDeployments;
+  }
+  return objectArrayProp(objectProp(root, "deployments"), "deployments");
+}
+
+export function buildVercelControlPlaneStatus(
+  evidence: unknown,
+  expectedCommitSha?: string,
+  errorMessage?: string,
+): DeploymentVercelControlPlaneStatus {
+  const expected = normalizeGitSha(expectedCommitSha);
+  const root = asRecord(evidence);
+  const hasEvidence = root !== null || Boolean(errorMessage);
+  const project = vercelEvidenceProject(root);
+  const projectLatestDeployment = objectProp(project, "latestDeployment");
+  const deployments = vercelEvidenceDeployments(root);
+  const projectLatestDeploymentId = stringProp(projectLatestDeployment, "id");
+  const latestDeployment = deployments.find((deployment) => stringProp(deployment, "id") === projectLatestDeploymentId)
+    ?? deployments.find((deployment) => stringProp(deployment, "target") === "production")
+    ?? projectLatestDeployment
+    ?? deployments[0]
+    ?? null;
+  const latestDeploymentMeta = objectProp(latestDeployment, "meta");
+  const latestDeploymentCommitSha = normalizeGitSha(
+    stringProp(latestDeploymentMeta, "githubCommitSha") ?? stringProp(latestDeployment, "githubCommitSha"),
+  );
+  const latestDeploymentCommitRef = stringProp(latestDeploymentMeta, "githubCommitRef")
+    ?? stringProp(latestDeployment, "githubCommitRef");
+  const latestDeploymentState = stringProp(latestDeployment, "state")
+    ?? stringProp(latestDeployment, "readyState");
+  const latestDeploymentTarget = stringProp(latestDeployment, "target");
+  const inSync = hasEvidence && expected ? latestDeploymentCommitSha ? gitShaMatches(expected, latestDeploymentCommitSha) : false : null;
+  const missingRequirements = [
+    errorMessage ? "Vercel control-plane evidence" : null,
+    booleanProp(project, "live") === false ? "Vercel project live state" : null,
+    latestDeploymentState && latestDeploymentState !== "READY" ? "Vercel latest deployment ready" : null,
+    hasEvidence && expected && !inSync ? "Vercel latest deployment git sha" : null,
+  ].filter((item): item is string => item !== null);
+  const actionItems = [
+    errorMessage ? "Provide readable Vercel control-plane evidence JSON before relying on deployment freshness checks." : null,
+    booleanProp(project, "live") === false ? "Restore the Vercel project live state so pushed main commits can create and serve production deployments." : null,
+    latestDeploymentState && latestDeploymentState !== "READY"
+      ? `Inspect Vercel build logs for deployment ${stringProp(latestDeployment, "id") ?? "unknown"} before treating production as updated.`
+      : null,
+    hasEvidence && expected && !inSync
+      ? latestDeploymentCommitSha
+        ? `Investigate Vercel Git integration or redeploy current main commit ${expected}; latest Vercel deployment reports ${latestDeploymentCommitSha}.`
+        : `Capture Vercel latest deployment metadata after push and verify it reports current main commit ${expected}.`
+      : null,
+  ].filter((item): item is string => item !== null);
+
+  return {
+    projectLive: booleanProp(project, "live"),
+    latestDeploymentId: stringProp(latestDeployment, "id"),
+    latestDeploymentUrl: stringProp(latestDeployment, "url"),
+    latestDeploymentState,
+    latestDeploymentTarget,
+    latestDeploymentCreatedAt: numberProp(latestDeployment, "created") ?? numberProp(latestDeployment, "createdAt"),
+    latestDeploymentCommitSha,
+    latestDeploymentCommitRef,
+    inSync,
+    missingRequirements,
+    actionItems,
+    errorMessage,
   };
 }
 
@@ -311,6 +415,8 @@ export function buildDeploymentEnvAudit(input: {
   vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
+  vercelDeploymentEvidence?: unknown;
+  vercelDeploymentEvidenceErrorMessage?: string;
   expectedGitSha?: string;
 }): DeploymentEnvAudit {
   const root = asRecord(input.ingestionPayload);
@@ -331,6 +437,11 @@ export function buildDeploymentEnvAudit(input: {
   const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
   const vercelProject = buildVercelProjectLinkStatus(input.vercelProject, input.vercelProjectErrorMessage);
   const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
+  const vercelDeployment = buildVercelControlPlaneStatus(
+    input.vercelDeploymentEvidence,
+    input.expectedGitSha,
+    input.vercelDeploymentEvidenceErrorMessage,
+  );
   const productionDatabase: DeploymentEnvProviderStatus = {
     configured: booleanProp(database, "configured"),
     connected: booleanProp(database, "connected"),
@@ -347,6 +458,7 @@ export function buildDeploymentEnvAudit(input: {
   const blockers = [
     ...vercelProject.missingRequirements,
     ...vercelCron.missingRequirements,
+    ...vercelDeployment.missingRequirements,
     ...productionDeployment.missingRequirements,
     productionDeploymentBlocker
       ? productionDeploymentBlocker
@@ -364,6 +476,7 @@ export function buildDeploymentEnvAudit(input: {
     vercel: {
       project: vercelProject,
       cron: vercelCron,
+      deployment: vercelDeployment,
     },
     production: {
       databaseEnvVar: "DATABASE_URL",
@@ -417,6 +530,8 @@ export async function runDeploymentEnvAudit(options: {
   vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
+  vercelDeploymentEvidence?: unknown;
+  vercelDeploymentEvidenceErrorMessage?: string;
   expectedGitSha?: string;
 }): Promise<DeploymentEnvAudit> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
@@ -463,6 +578,8 @@ export async function runDeploymentEnvAudit(options: {
     vercelProjectErrorMessage: options.vercelProjectErrorMessage,
     vercelConfig: options.vercelConfig,
     vercelConfigErrorMessage: options.vercelConfigErrorMessage,
+    vercelDeploymentEvidence: options.vercelDeploymentEvidence,
+    vercelDeploymentEvidenceErrorMessage: options.vercelDeploymentEvidenceErrorMessage,
     expectedGitSha: options.expectedGitSha,
   });
 }
@@ -499,6 +616,19 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     `- git sha in sync: ${yesNoUnknown(report.production.deployment.inSync)}`,
     `- missing requirements: ${report.production.deployment.missingRequirements.join(", ") || "none"}`,
     "",
+    "## Vercel Deployment Control Plane",
+    `- project live: ${yesNoUnknown(report.vercel.deployment.projectLive)}`,
+    `- latest deployment id: ${report.vercel.deployment.latestDeploymentId ?? "unavailable"}`,
+    `- latest deployment url: ${report.vercel.deployment.latestDeploymentUrl ?? "unavailable"}`,
+    `- latest deployment state: ${report.vercel.deployment.latestDeploymentState ?? "unavailable"}`,
+    `- latest deployment target: ${report.vercel.deployment.latestDeploymentTarget ?? "unavailable"}`,
+    `- latest deployment created at: ${report.vercel.deployment.latestDeploymentCreatedAt ?? "unavailable"}`,
+    `- latest deployment git sha: ${report.vercel.deployment.latestDeploymentCommitSha ?? "unavailable"}`,
+    `- latest deployment git ref: ${report.vercel.deployment.latestDeploymentCommitRef ?? "unavailable"}`,
+    `- latest deployment git sha in sync: ${yesNoUnknown(report.vercel.deployment.inSync)}`,
+    `- latest deployment missing requirements: ${report.vercel.deployment.missingRequirements.join(", ") || "none"}`,
+    report.vercel.deployment.errorMessage ? `- latest deployment evidence error: ${report.vercel.deployment.errorMessage}` : null,
+    "",
     "## Vercel Project Configuration",
     `- project linked: ${report.vercel.project.linked ? "yes" : "no"}`,
     `- project id: ${report.vercel.project.projectId ?? "none"}`,
@@ -527,8 +657,8 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     "",
     "## Action Items",
     ...(
-      report.vercel.project.actionItems.length || report.vercel.cron.actionItems.length || report.production.actionItems.length || report.github.actionItems.length
-        ? [...report.vercel.project.actionItems, ...report.vercel.cron.actionItems, ...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
+      report.vercel.project.actionItems.length || report.vercel.cron.actionItems.length || report.vercel.deployment.actionItems.length || report.production.actionItems.length || report.github.actionItems.length
+        ? [...report.vercel.project.actionItems, ...report.vercel.cron.actionItems, ...report.vercel.deployment.actionItems, ...report.production.actionItems, ...report.github.actionItems].map((item) => `- ${item}`)
         : ["- none"]
     ),
     "",

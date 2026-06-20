@@ -711,6 +711,14 @@ describe("Phase 1 verification report", () => {
       "vercel cron target schedule: 0 * * * *",
       "vercel cron schedule matches target: yes",
       "vercel cron missing requirements: none",
+      "vercel project live: unverified",
+      "vercel latest deployment id: unavailable",
+      "vercel latest deployment state: unavailable",
+      "vercel latest deployment target: unavailable",
+      "vercel latest deployment git sha: unavailable",
+      "vercel latest deployment git ref: unavailable",
+      "vercel latest deployment git sha in sync: unverified",
+      "vercel latest deployment missing requirements: none",
       "deployment expected git sha: unverified",
       "deployment observed git sha: unavailable",
       "deployment observed git ref: unavailable",
@@ -806,6 +814,110 @@ describe("Phase 1 verification report", () => {
     ]));
     expect(envCheck?.actionItems).toContain(
       `Redeploy the current main commit ${expectedSha} to Vercel; latest production reports ${observedSha}.`,
+    );
+  });
+
+  it("propagates Vercel control-plane deployment blockers into phase verification", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const observedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const deploymentEnvAudit = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: expectedSha,
+          commitRef: "main",
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      vercelDeploymentEvidence: {
+        project: {
+          live: false,
+          latestDeployment: {
+            id: "dpl_old",
+          },
+        },
+        deployments: {
+          deployments: [
+            {
+              id: "dpl_old",
+              state: "READY",
+              target: "production",
+              meta: {
+                githubCommitSha: observedSha,
+                githubCommitRef: "main",
+              },
+            },
+          ],
+        },
+      },
+      expectedGitSha: expectedSha,
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      deploymentEnvAudit,
+    });
+
+    const envCheck = report.checks.find((check) => check.id === "deployment_env_audit");
+
+    expect(report.deploymentEnvAudit?.blockers).toEqual([
+      "Vercel project live state",
+      "Vercel latest deployment git sha",
+    ]);
+    expect(envCheck).toMatchObject({ status: "blocked" });
+    expect(envCheck?.evidence).toEqual(expect.arrayContaining([
+      "vercel project live: no",
+      "vercel latest deployment id: dpl_old",
+      "vercel latest deployment state: READY",
+      "vercel latest deployment target: production",
+      `vercel latest deployment git sha: ${observedSha}`,
+      "vercel latest deployment git ref: main",
+      "vercel latest deployment git sha in sync: no",
+      "vercel latest deployment missing requirements: Vercel project live state, Vercel latest deployment git sha",
+    ]));
+    expect(envCheck?.actionItems).toContain(
+      "Restore the Vercel project live state so pushed main commits can create and serve production deployments.",
     );
   });
 

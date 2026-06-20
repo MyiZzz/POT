@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDeploymentEnvAudit,
   buildDeploymentGitStatus,
+  buildVercelControlPlaneStatus,
   buildVercelCronConfigStatus,
   buildVercelProjectLinkStatus,
   deploymentEnvAuditMarkdown,
@@ -217,6 +218,121 @@ describe("deployment environment audit", () => {
       `Redeploy the current main commit ${expectedSha} to Vercel; latest production reports ${observedSha}.`,
     );
     expect(markdown).toContain("- git sha in sync: no");
+  });
+
+  it("matches Vercel control-plane deployment evidence when latest production deployment is current", () => {
+    const status = buildVercelControlPlaneStatus({
+      project: {
+        live: true,
+        latestDeployment: {
+          id: "dpl_current",
+        },
+      },
+      deployments: {
+        deployments: [
+          {
+            id: "dpl_current",
+            url: "pot-current.example.test",
+            state: "READY",
+            target: "production",
+            created: 1781276282318,
+            meta: {
+              githubCommitSha: "1234567890abcdef1234567890abcdef12345678",
+              githubCommitRef: "main",
+            },
+          },
+        ],
+      },
+    }, "1234567");
+
+    expect(status).toMatchObject({
+      projectLive: true,
+      latestDeploymentId: "dpl_current",
+      latestDeploymentUrl: "pot-current.example.test",
+      latestDeploymentState: "READY",
+      latestDeploymentTarget: "production",
+      latestDeploymentCreatedAt: 1781276282318,
+      latestDeploymentCommitSha: "1234567890abcdef1234567890abcdef12345678",
+      latestDeploymentCommitRef: "main",
+      inSync: true,
+      missingRequirements: [],
+      actionItems: [],
+    });
+  });
+
+  it("blocks deployment readiness when Vercel control-plane evidence is stale or not live", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const observedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: expectedSha,
+          commitRef: "main",
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      vercelDeploymentEvidence: {
+        project: {
+          live: false,
+          latestDeployment: {
+            id: "dpl_old",
+          },
+        },
+        deployments: {
+          deployments: [
+            {
+              id: "dpl_old",
+              url: "pot-old.example.test",
+              state: "READY",
+              target: "production",
+              meta: {
+                githubCommitSha: observedSha,
+                githubCommitRef: "main",
+              },
+            },
+          ],
+        },
+      },
+      expectedGitSha: expectedSha,
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toEqual([
+      "Vercel project live state",
+      "Vercel latest deployment git sha",
+    ]);
+    expect(report.vercel.deployment.inSync).toBe(false);
+    expect(report.vercel.deployment.actionItems).toContain(
+      "Restore the Vercel project live state so pushed main commits can create and serve production deployments.",
+    );
+    expect(report.vercel.deployment.actionItems).toContain(
+      `Investigate Vercel Git integration or redeploy current main commit ${expectedSha}; latest Vercel deployment reports ${observedSha}.`,
+    );
+    expect(markdown).toContain("## Vercel Deployment Control Plane");
+    expect(markdown).toContain("- project live: no");
+    expect(markdown).toContain(`- latest deployment git sha: ${observedSha}`);
+    expect(markdown).toContain("- latest deployment git sha in sync: no");
   });
 
   it("blocks deployment readiness when vercel.json does not register the protected hourly cron", () => {

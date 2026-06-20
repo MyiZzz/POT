@@ -1784,6 +1784,16 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
         `vercel cron target schedule: ${envAudit.vercel.cron.targetSchedule}`,
         `vercel cron schedule matches target: ${envAudit.vercel.cron.scheduleMatchesTarget ? "yes" : "no"}`,
         `vercel cron missing requirements: ${envAudit.vercel.cron.missingRequirements.join(", ") || "none"}`,
+        `vercel project live: ${envAudit.vercel.deployment.projectLive === null ? "unverified" : envAudit.vercel.deployment.projectLive ? "yes" : "no"}`,
+        `vercel latest deployment id: ${envAudit.vercel.deployment.latestDeploymentId ?? "unavailable"}`,
+        `vercel latest deployment state: ${envAudit.vercel.deployment.latestDeploymentState ?? "unavailable"}`,
+        `vercel latest deployment target: ${envAudit.vercel.deployment.latestDeploymentTarget ?? "unavailable"}`,
+        `vercel latest deployment git sha: ${envAudit.vercel.deployment.latestDeploymentCommitSha ?? "unavailable"}`,
+        `vercel latest deployment git ref: ${envAudit.vercel.deployment.latestDeploymentCommitRef ?? "unavailable"}`,
+        `vercel latest deployment git sha in sync: ${
+          envAudit.vercel.deployment.inSync === null ? "unverified" : envAudit.vercel.deployment.inSync ? "yes" : "no"
+        }`,
+        `vercel latest deployment missing requirements: ${envAudit.vercel.deployment.missingRequirements.join(", ") || "none"}`,
         `deployment expected git sha: ${envAudit.production.deployment.expectedCommitSha ?? "unverified"}`,
         `deployment observed git sha: ${envAudit.production.deployment.observedCommitSha ?? "unavailable"}`,
         `deployment observed git ref: ${envAudit.production.deployment.observedCommitRef ?? "unavailable"}`,
@@ -1804,6 +1814,7 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
       actionItems: [
         ...envAudit.vercel.project.actionItems,
         ...envAudit.vercel.cron.actionItems,
+        ...envAudit.vercel.deployment.actionItems,
         ...envAudit.production.actionItems,
         ...envAudit.github.actionItems,
       ],

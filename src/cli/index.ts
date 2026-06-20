@@ -163,8 +163,8 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
-  "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--expected-git-sha HEAD_SHA] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
-  "npm run cli -- deploy env --url https://pot.vercel.app [--expected-git-sha HEAD_SHA] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
+  "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- deploy env --url https://pot.vercel.app [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json",
   "npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json",
@@ -422,6 +422,22 @@ function readLocalVercelProject(): { vercelProject?: unknown; vercelProjectError
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { vercelProjectErrorMessage: `Unable to read .vercel/project.json: ${message}` };
+  }
+}
+
+function readVercelDeploymentEvidence(args: string[]): {
+  vercelDeploymentEvidence?: unknown;
+  vercelDeploymentEvidenceErrorMessage?: string;
+} {
+  const evidencePath = argValue(args, "--vercel-evidence-json");
+  if (!evidencePath) {
+    return {};
+  }
+  try {
+    return { vercelDeploymentEvidence: JSON.parse(readFileSync(evidencePath, "utf8")) as unknown };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { vercelDeploymentEvidenceErrorMessage: `Unable to read Vercel evidence JSON from ${evidencePath}: ${message}` };
   }
 }
 
@@ -2213,6 +2229,7 @@ async function run(): Promise<void> {
     const envAuditVariables = includeEnvAudit ? githubNameList(repo, "variable") : null;
     const localVercelProject = includeEnvAudit ? readLocalVercelProject() : {};
     const localVercelConfig = includeEnvAudit ? readLocalVercelConfig() : {};
+    const vercelDeploymentEvidence = includeEnvAudit ? readVercelDeploymentEvidence(args) : {};
     const deploymentEnvAudit = includeEnvAudit && productionUrl
       ? await runDeploymentEnvAudit({
         baseUrl: productionUrl,
@@ -2222,13 +2239,14 @@ async function run(): Promise<void> {
         githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
         ...localVercelProject,
         ...localVercelConfig,
+        ...vercelDeploymentEvidence,
         proxyUrl: argValue(args, "--proxy"),
         timeoutMs: numberArg(args, "--timeout-ms", 20_000),
-      retryCount: smokeRetryCountArg(args),
-      retryDelayMs: smokeRetryDelayMsArg(args),
-      expectedGitSha: expectedGitShaArg(args),
-    })
-    : undefined;
+        retryCount: smokeRetryCountArg(args),
+        retryDelayMs: smokeRetryDelayMsArg(args),
+        expectedGitSha: expectedGitShaArg(args),
+      })
+      : undefined;
     const report = await withTemporaryEnv({
       POE2ARB_FETCH_TIMEOUT_MS: String(PHASE_VERIFY_FETCH_TIMEOUT_MS),
       POE2ARB_FETCH_RETRIES: String(PHASE_VERIFY_FETCH_RETRIES),
@@ -2323,6 +2341,7 @@ async function run(): Promise<void> {
     const variables = githubNameList(repo, "variable");
     const localVercelProject = readLocalVercelProject();
     const localVercelConfig = readLocalVercelConfig();
+    const vercelDeploymentEvidence = readVercelDeploymentEvidence(args);
     const report = await runDeploymentEnvAudit({
       baseUrl,
       githubRepo: repo,
@@ -2331,6 +2350,7 @@ async function run(): Promise<void> {
       githubErrorMessage: secrets.errorMessage ?? variables.errorMessage,
       ...localVercelProject,
       ...localVercelConfig,
+      ...vercelDeploymentEvidence,
       proxyUrl: argValue(args, "--proxy"),
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),
       retryCount: smokeRetryCountArg(args),
