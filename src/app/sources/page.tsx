@@ -11,11 +11,12 @@ function yesNo(value: boolean): string {
   return value ? "yes" : "no";
 }
 
-function formatDelta(value: number | null | undefined): string {
+function formatDelta(value: number | null | undefined, direction?: string): string {
   if (typeof value !== "number") {
-    return "n/a";
+    return `n/a (${direction ?? "unknown"})`;
   }
-  return value > 0 ? `+${value}` : String(value);
+  const formatted = value > 0 ? `+${value}` : String(value);
+  return `${formatted} (${direction ?? "unknown"})`;
 }
 
 function formatList(values: string[] | undefined): string {
@@ -168,21 +169,21 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>remote sync status</td><td>{remoteSync?.status ?? "n/a"}</td></tr>
                 <tr><td>remote sync action items</td><td>{formatList(remoteSync?.actionItems)}</td></tr>
                 <tr><td>remote warehouse latest hour</td><td>{remoteSync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
-                <tr><td>remote market row delta</td><td>{formatDelta(remoteSync?.rowDeltas.marketSnapshots)}</td></tr>
-                <tr><td>remote exchange row delta</td><td>{formatDelta(remoteSync?.rowDeltas.exchangePairs)}</td></tr>
-                <tr><td>remote history row delta</td><td>{formatDelta(remoteSync?.rowDeltas.itemHistory)}</td></tr>
-                <tr><td>remote daily stats delta</td><td>{formatDelta(remoteSync?.rowDeltas.dailyMarketStats)}</td></tr>
-                <tr><td>remote raw sample delta</td><td>{formatDelta(remoteSync?.rowDeltas.rawSamples)}</td></tr>
-                <tr><td>remote source health delta</td><td>{formatDelta(remoteSync?.rowDeltas.sourceHealth)}</td></tr>
+                <tr><td>remote market row delta</td><td>{formatDelta(remoteSync?.rowDeltas.marketSnapshots, remoteSync?.rowDeltaDirections?.marketSnapshots)}</td></tr>
+                <tr><td>remote exchange row delta</td><td>{formatDelta(remoteSync?.rowDeltas.exchangePairs, remoteSync?.rowDeltaDirections?.exchangePairs)}</td></tr>
+                <tr><td>remote history row delta</td><td>{formatDelta(remoteSync?.rowDeltas.itemHistory, remoteSync?.rowDeltaDirections?.itemHistory)}</td></tr>
+                <tr><td>remote daily stats delta</td><td>{formatDelta(remoteSync?.rowDeltas.dailyMarketStats, remoteSync?.rowDeltaDirections?.dailyMarketStats)}</td></tr>
+                <tr><td>remote raw sample delta</td><td>{formatDelta(remoteSync?.rowDeltas.rawSamples, remoteSync?.rowDeltaDirections?.rawSamples)}</td></tr>
+                <tr><td>remote source health delta</td><td>{formatDelta(remoteSync?.rowDeltas.sourceHealth, remoteSync?.rowDeltaDirections?.sourceHealth)}</td></tr>
                 <tr><td>local sync status</td><td>{localSync?.status ?? "n/a"}</td></tr>
                 <tr><td>local sync action items</td><td>{formatList(localSync?.actionItems)}</td></tr>
                 <tr><td>local warehouse latest hour</td><td>{localSync?.remoteLatestSnapshotHour ?? "n/a"}</td></tr>
-                <tr><td>local market row delta</td><td>{formatDelta(localSync?.rowDeltas.marketSnapshots)}</td></tr>
-                <tr><td>local exchange row delta</td><td>{formatDelta(localSync?.rowDeltas.exchangePairs)}</td></tr>
-                <tr><td>local history row delta</td><td>{formatDelta(localSync?.rowDeltas.itemHistory)}</td></tr>
-                <tr><td>local daily stats delta</td><td>{formatDelta(localSync?.rowDeltas.dailyMarketStats)}</td></tr>
-                <tr><td>local raw sample delta</td><td>{formatDelta(localSync?.rowDeltas.rawSamples)}</td></tr>
-                <tr><td>local source health delta</td><td>{formatDelta(localSync?.rowDeltas.sourceHealth)}</td></tr>
+                <tr><td>local market row delta</td><td>{formatDelta(localSync?.rowDeltas.marketSnapshots, localSync?.rowDeltaDirections?.marketSnapshots)}</td></tr>
+                <tr><td>local exchange row delta</td><td>{formatDelta(localSync?.rowDeltas.exchangePairs, localSync?.rowDeltaDirections?.exchangePairs)}</td></tr>
+                <tr><td>local history row delta</td><td>{formatDelta(localSync?.rowDeltas.itemHistory, localSync?.rowDeltaDirections?.itemHistory)}</td></tr>
+                <tr><td>local daily stats delta</td><td>{formatDelta(localSync?.rowDeltas.dailyMarketStats, localSync?.rowDeltaDirections?.dailyMarketStats)}</td></tr>
+                <tr><td>local raw sample delta</td><td>{formatDelta(localSync?.rowDeltas.rawSamples, localSync?.rowDeltaDirections?.rawSamples)}</td></tr>
+                <tr><td>local source health delta</td><td>{formatDelta(localSync?.rowDeltas.sourceHealth, localSync?.rowDeltaDirections?.sourceHealth)}</td></tr>
               </tbody>
             </table>
           </div>

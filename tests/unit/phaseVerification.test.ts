@@ -163,7 +163,7 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Web API surface contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
     expect(phase1VerificationMarkdown(report)).toContain(`source health rows: ${local.sourceHealth}`);
-    expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable");
+    expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable (unknown)");
   });
 
   it("blocks when required Web API route coverage regresses", () => {

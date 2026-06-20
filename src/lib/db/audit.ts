@@ -60,6 +60,10 @@ export type RemoteRowDeltas = {
   sourceHealth: number | null;
 };
 
+export type RemoteRowDeltaDirection = "matched" | "remote_has_more" | "local_has_more" | "unknown";
+
+export type RemoteRowDeltaDirections = Record<keyof RemoteRowDeltas, RemoteRowDeltaDirection>;
+
 export type RemoteDataComparison = {
   status: RemoteComparisonStatus;
   localLatestSnapshotHour: string | null;
@@ -69,6 +73,7 @@ export type RemoteDataComparison = {
   remoteLatestSnapshotHash: string | null;
   latestSnapshotHashMatches: boolean | null;
   rowDeltas: RemoteRowDeltas;
+  rowDeltaDirections?: RemoteRowDeltaDirections;
   missingTables: string[];
   notes: string[];
   actionItems: string[];
@@ -102,6 +107,30 @@ function latestHour(local: LocalMarketAudit): string | null {
 
 function rowDelta(remote: number | null | undefined, local: number): number | null {
   return typeof remote === "number" ? remote - local : null;
+}
+
+function rowDeltaDirection(delta: number | null): RemoteRowDeltaDirection {
+  if (delta === null) {
+    return "unknown";
+  }
+  if (delta > 0) {
+    return "remote_has_more";
+  }
+  if (delta < 0) {
+    return "local_has_more";
+  }
+  return "matched";
+}
+
+function rowDeltaDirections(deltas: RemoteRowDeltas): RemoteRowDeltaDirections {
+  return {
+    marketSnapshots: rowDeltaDirection(deltas.marketSnapshots),
+    exchangePairs: rowDeltaDirection(deltas.exchangePairs),
+    itemHistory: rowDeltaDirection(deltas.itemHistory),
+    dailyMarketStats: rowDeltaDirection(deltas.dailyMarketStats),
+    rawSamples: rowDeltaDirection(deltas.rawSamples),
+    sourceHealth: rowDeltaDirection(deltas.sourceHealth),
+  };
 }
 
 function latestDeltaMinutes(remote: string | null, local: string | null): number | null {
@@ -205,6 +234,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     rawSamples: null,
     sourceHealth: null,
   };
+  const unknownRowDeltaDirections = rowDeltaDirections(emptyDeltas);
 
   if (!database.configured) {
     return {
@@ -216,6 +246,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: null,
       latestSnapshotHashMatches: null,
       rowDeltas: emptyDeltas,
+      rowDeltaDirections: unknownRowDeltaDirections,
       missingTables: [],
       notes: [`${database.envVar} is not configured, so ${warehouse} audit cannot run.`],
       actionItems: warehouseAuditActionItems("not_configured", database),
@@ -232,6 +263,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: null,
       latestSnapshotHashMatches: null,
       rowDeltas: emptyDeltas,
+      rowDeltaDirections: unknownRowDeltaDirections,
       missingTables: [],
       notes: [`${database.envVar} is configured, but the ${warehouse} is not reachable.`],
       actionItems: warehouseAuditActionItems("unreachable", database),
@@ -248,6 +280,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: null,
       latestSnapshotHashMatches: null,
       rowDeltas: emptyDeltas,
+      rowDeltaDirections: unknownRowDeltaDirections,
       missingTables: [],
       notes: [`${warehouse} overview is unavailable.`],
       actionItems: warehouseAuditActionItems("unknown", database),
@@ -263,6 +296,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     rawSamples: rowDelta(overview.rawSampleRows, local.rawSamples),
     sourceHealth: rowDelta(overview.sourceHealthRows, local.sourceHealth),
   };
+  const directions = rowDeltaDirections(rowDeltas);
   const remoteLatestSnapshotHour = overview.latestSnapshotHour;
   const latestSnapshotDeltaMinutes = latestDeltaMinutes(remoteLatestSnapshotHour, localLatestSnapshotHour);
   const latestSnapshotHashMatches =
@@ -280,6 +314,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: overview.missingTables,
       notes: [`${warehouse} is reachable but required POT tables are missing.`],
       actionItems: warehouseAuditActionItems("schema_incomplete", database),
@@ -296,6 +331,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: [],
       notes: [`${warehouse} has schema but no market snapshots yet.`],
       actionItems: warehouseAuditActionItems("empty_remote", database),
@@ -312,6 +348,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: [],
       notes: [`${warehouse} latest snapshot hour is older than the local cache.`],
       actionItems: warehouseAuditActionItems("stale_remote", database),
@@ -328,6 +365,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: [],
       notes: [`${warehouse} has fewer rows than the local cache for at least one audited table.`],
       actionItems: warehouseAuditActionItems("behind_local", database),
@@ -344,6 +382,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: [],
       notes: [`${warehouse} has newer or more historical data than the local cache.`],
       actionItems: warehouseAuditActionItems("remote_ahead", database),
@@ -360,6 +399,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       remoteLatestSnapshotHash: overview.latestSnapshotHash,
       latestSnapshotHashMatches,
       rowDeltas,
+      rowDeltaDirections: directions,
       missingTables: [],
       notes: [`${warehouse} row counts and latest snapshot hour match, but latest snapshot hash differs.`],
       actionItems: warehouseAuditActionItems("snapshot_mismatch", database),
@@ -375,6 +415,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     remoteLatestSnapshotHash: overview.latestSnapshotHash,
     latestSnapshotHashMatches,
     rowDeltas,
+    rowDeltaDirections: directions,
     missingTables: [],
     notes: [`${warehouse} row counts, latest snapshot hour, and latest snapshot hash match the local cache audit.`],
     actionItems: warehouseAuditActionItems("in_sync", database),

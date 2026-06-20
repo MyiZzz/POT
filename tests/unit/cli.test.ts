@@ -652,6 +652,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("# Data Audit");
     expect(result.stdout).toContain("## Cache / Remote Warehouse Comparison");
     expect(result.stdout).toContain("## Cache / Local Warehouse Comparison");
+    expect(result.stdout).toContain("- market snapshot row delta: unavailable (unknown)");
+    expect(result.stdout).toContain("- source health row delta: unavailable (unknown)");
     expect(result.stdout).toContain("Set DATABASE_URL for the remote warehouse.");
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
     expect(result.stdout).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
@@ -698,19 +700,21 @@ describe("CLI Phase 1 audit output", () => {
     const result = runCli(["data", "audit", "--local", "--format", "json"]);
     const report = JSON.parse(result.stdout) as {
       target: string;
-      comparison: { status: string; actionItems: string[] };
-      remoteComparison: { status: string; actionItems: string[] };
+      comparison: { status: string; rowDeltaDirections?: { marketSnapshots: string }; actionItems: string[] };
+      remoteComparison: { status: string; rowDeltaDirections?: { marketSnapshots: string }; actionItems: string[] };
     };
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(report.target).toBe("local");
     expect(report.comparison.status).toBe("not_configured");
+    expect(report.comparison.rowDeltaDirections?.marketSnapshots).toBe("unknown");
     expect(report.comparison.actionItems).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
     expect(report.comparison.actionItems).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
     expect(report.comparison.actionItems).toContain("Start local Postgres with npm run db:local:up, then verify it with npm run db:local:ps.");
     expect(report.comparison.actionItems).toContain("Run npm run cli -- db preflight --local before any local warehouse write.");
     expect(report.remoteComparison.status).toBe("not_configured");
+    expect(report.remoteComparison.rowDeltaDirections?.marketSnapshots).toBe("unknown");
     expect(report.remoteComparison.actionItems).toEqual(report.comparison.actionItems);
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");

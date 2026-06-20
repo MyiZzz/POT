@@ -828,6 +828,7 @@ function warehouseTitle(target: DatabaseTarget): string {
 }
 
 function comparisonMarkdownLines(label: string, comparison: NonNullable<DataAuditResult["remoteComparison"]>): string[] {
+  const directions = comparison.rowDeltaDirections;
   return [
     "",
     `## Cache / ${label} Comparison`,
@@ -838,12 +839,12 @@ function comparisonMarkdownLines(label: string, comparison: NonNullable<DataAudi
     `- local latest snapshot hash: ${comparison.localLatestSnapshotHash ?? "none"}`,
     `- warehouse latest snapshot hash: ${comparison.remoteLatestSnapshotHash ?? "none"}`,
     `- latest snapshot hash matches: ${comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"}`,
-    `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"}`,
-    `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"}`,
-    `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"}`,
-    `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"}`,
-    `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"}`,
-    `- source health row delta: ${comparison.rowDeltas.sourceHealth ?? "unavailable"}`,
+    `- market snapshot row delta: ${comparison.rowDeltas.marketSnapshots ?? "unavailable"} (${directions?.marketSnapshots ?? "unknown"})`,
+    `- exchange pair row delta: ${comparison.rowDeltas.exchangePairs ?? "unavailable"} (${directions?.exchangePairs ?? "unknown"})`,
+    `- item history row delta: ${comparison.rowDeltas.itemHistory ?? "unavailable"} (${directions?.itemHistory ?? "unknown"})`,
+    `- daily market stats row delta: ${comparison.rowDeltas.dailyMarketStats ?? "unavailable"} (${directions?.dailyMarketStats ?? "unknown"})`,
+    `- raw sample row delta: ${comparison.rowDeltas.rawSamples ?? "unavailable"} (${directions?.rawSamples ?? "unknown"})`,
+    `- source health row delta: ${comparison.rowDeltas.sourceHealth ?? "unavailable"} (${directions?.sourceHealth ?? "unknown"})`,
     `- missing tables: ${comparison.missingTables.length ? comparison.missingTables.join(", ") : "none"}`,
     "",
     `## ${label} Comparison Notes`,

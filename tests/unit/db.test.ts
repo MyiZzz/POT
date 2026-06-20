@@ -929,6 +929,14 @@ describe("Postgres warehouse foundation", () => {
 
     expect(notConfigured).toMatchObject({
       status: "not_configured",
+      rowDeltaDirections: {
+        marketSnapshots: "unknown",
+        exchangePairs: "unknown",
+        itemHistory: "unknown",
+        dailyMarketStats: "unknown",
+        rawSamples: "unknown",
+        sourceHealth: "unknown",
+      },
       actionItems: expect.arrayContaining([expect.stringContaining("Set DATABASE_URL")]),
     });
     expect(localNotConfigured).toMatchObject({
@@ -950,6 +958,13 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(behindLocal).toMatchObject({
       status: "behind_local",
+      rowDeltas: {
+        marketSnapshots: -1,
+      },
+      rowDeltaDirections: {
+        marketSnapshots: "local_has_more",
+        exchangePairs: "matched",
+      },
       actionItems: expect.arrayContaining([expect.stringContaining("data refresh --persist-postgres")]),
     });
     expect(mismatch).toMatchObject({
@@ -965,6 +980,14 @@ describe("Postgres warehouse foundation", () => {
       localLatestSnapshotHash: local.latestSnapshotHash,
       remoteLatestSnapshotHash: local.latestSnapshotHash,
       latestSnapshotHashMatches: true,
+      rowDeltaDirections: {
+        marketSnapshots: "matched",
+        exchangePairs: "matched",
+        itemHistory: "matched",
+        dailyMarketStats: "matched",
+        rawSamples: "matched",
+        sourceHealth: "matched",
+      },
       actionItems: ["No warehouse repair action is required for this target."],
     });
   });
@@ -1001,7 +1024,7 @@ describe("Postgres warehouse foundation", () => {
         exchangePairRows: local.exchangePairs,
         itemHistoryRows: local.itemHistory,
         dailyMarketStatRows: local.dailyMarketStats,
-        rawSampleRows: local.rawSamples,
+        rawSampleRows: local.rawSamples + 1,
         sourceHealthRows: local.sourceHealth,
         latestSnapshotHour: newerThanLocal,
         latestSnapshotHash: local.latestSnapshotHash,
@@ -1041,6 +1064,13 @@ describe("Postgres warehouse foundation", () => {
     expect(remoteAhead).toMatchObject({
       status: "remote_ahead",
       latestSnapshotDeltaMinutes: 60,
+      rowDeltas: {
+        rawSamples: 1,
+      },
+      rowDeltaDirections: {
+        rawSamples: "remote_has_more",
+        sourceHealth: "matched",
+      },
       actionItems: expect.arrayContaining([expect.stringContaining("sync pull --from remote --format markdown")]),
     });
     expect(unknown).toMatchObject({

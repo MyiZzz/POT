@@ -1457,8 +1457,8 @@ function comparisonFor(audit: DataAuditResult, target: DatabaseTarget): RemoteDa
   return audit.databaseTargets?.[target]?.comparison ?? null;
 }
 
-function rowDeltaEvidence(label: string, value: number | null): string {
-  return `${label}: ${value ?? "unavailable"}`;
+function rowDeltaEvidence(label: string, value: number | null, direction: string | undefined): string {
+  return `${label}: ${value ?? "unavailable"} (${direction ?? "unknown"})`;
 }
 
 function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison | null): Phase1VerificationCheck {
@@ -1483,12 +1483,12 @@ function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison
       `latest snapshot hash matches: ${
         comparison.latestSnapshotHashMatches === null ? "unavailable" : comparison.latestSnapshotHashMatches ? "yes" : "no"
       }`,
-      rowDeltaEvidence("market snapshot row delta", comparison.rowDeltas.marketSnapshots),
-      rowDeltaEvidence("exchange pair row delta", comparison.rowDeltas.exchangePairs),
-      rowDeltaEvidence("item history row delta", comparison.rowDeltas.itemHistory),
-      rowDeltaEvidence("daily market stats row delta", comparison.rowDeltas.dailyMarketStats),
-      rowDeltaEvidence("raw sample row delta", comparison.rowDeltas.rawSamples),
-      rowDeltaEvidence("source health row delta", comparison.rowDeltas.sourceHealth),
+      rowDeltaEvidence("market snapshot row delta", comparison.rowDeltas.marketSnapshots, comparison.rowDeltaDirections?.marketSnapshots),
+      rowDeltaEvidence("exchange pair row delta", comparison.rowDeltas.exchangePairs, comparison.rowDeltaDirections?.exchangePairs),
+      rowDeltaEvidence("item history row delta", comparison.rowDeltas.itemHistory, comparison.rowDeltaDirections?.itemHistory),
+      rowDeltaEvidence("daily market stats row delta", comparison.rowDeltas.dailyMarketStats, comparison.rowDeltaDirections?.dailyMarketStats),
+      rowDeltaEvidence("raw sample row delta", comparison.rowDeltas.rawSamples, comparison.rowDeltaDirections?.rawSamples),
+      rowDeltaEvidence("source health row delta", comparison.rowDeltas.sourceHealth, comparison.rowDeltaDirections?.sourceHealth),
       `missing tables: ${comparison.missingTables.join(", ") || "none"}`,
       `warehouse audit notes: ${comparison.notes.join("; ") || "none"}`,
     ],
