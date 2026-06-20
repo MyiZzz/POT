@@ -711,6 +711,11 @@ describe("Phase 1 verification report", () => {
       "vercel cron target schedule: 0 * * * *",
       "vercel cron schedule matches target: yes",
       "vercel cron missing requirements: none",
+      "deployment expected git sha: unverified",
+      "deployment observed git sha: unavailable",
+      "deployment observed git ref: unavailable",
+      "deployment git sha in sync: unverified",
+      "deployment missing requirements: none",
       "database configured: no",
       "cron protected: yes",
       "github present secrets: CRON_SECRET, REFRESH_URL",
@@ -724,6 +729,84 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("Deployment environment evidence was read from https://pot.example.test");
     expect(phase1VerificationMarkdown(report)).toContain("## Deployment environment audit");
     expect(phase1VerificationMarkdown(report)).not.toContain("postgres://");
+  });
+
+  it("propagates stale production deployment git evidence into phase verification", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const observedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const deploymentEnvAudit = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: observedSha,
+          commitRef: "main",
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      expectedGitSha: expectedSha,
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      deploymentEnvAudit,
+    });
+
+    const envCheck = report.checks.find((check) => check.id === "deployment_env_audit");
+
+    expect(report.deploymentEnvAudit?.blockers).toEqual(["production deployment git sha"]);
+    expect(envCheck).toMatchObject({ status: "blocked" });
+    expect(envCheck?.evidence).toEqual(expect.arrayContaining([
+      `blockers: production deployment git sha`,
+      `deployment expected git sha: ${expectedSha}`,
+      `deployment observed git sha: ${observedSha}`,
+      "deployment observed git ref: main",
+      "deployment git sha in sync: no",
+      "deployment missing requirements: production deployment git sha",
+    ]));
+    expect(envCheck?.actionItems).toContain(
+      `Redeploy the current main commit ${expectedSha} to Vercel; latest production reports ${observedSha}.`,
+    );
   });
 
   it("records failed production smoke endpoints in verification evidence", () => {

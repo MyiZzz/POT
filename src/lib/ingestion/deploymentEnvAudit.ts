@@ -58,6 +58,17 @@ export type DeploymentVercelProjectLinkStatus = {
   errorMessage?: string;
 };
 
+export type DeploymentGitStatus = {
+  expectedCommitSha: string | null;
+  observedCommitSha: string | null;
+  observedCommitRef: string | null;
+  observedEnvironment: string | null;
+  observedUrl: string | null;
+  inSync: boolean | null;
+  missingRequirements: string[];
+  actionItems: string[];
+};
+
 export type DeploymentEnvAudit = {
   generatedAt: string;
   baseUrl: string;
@@ -70,6 +81,7 @@ export type DeploymentEnvAudit = {
     databaseEnvVar: "DATABASE_URL";
     database: DeploymentEnvProviderStatus;
     cron: DeploymentCronStatus;
+    deployment: DeploymentGitStatus;
     actionItems: string[];
     errorMessage?: string;
   };
@@ -132,6 +144,46 @@ function stringArrayProp(parent: Record<string, unknown> | null, key: string): s
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
+}
+
+function normalizeGitSha(value: string | null | undefined): string | null {
+  const normalized = value?.trim().toLowerCase();
+  return normalized && /^[0-9a-f]{7,40}$/.test(normalized) ? normalized : null;
+}
+
+function gitShaMatches(expected: string, observed: string): boolean {
+  const normalizedExpected = normalizeGitSha(expected);
+  const normalizedObserved = normalizeGitSha(observed);
+  if (!normalizedExpected || !normalizedObserved) {
+    return false;
+  }
+  return normalizedExpected.startsWith(normalizedObserved) || normalizedObserved.startsWith(normalizedExpected);
+}
+
+export function buildDeploymentGitStatus(
+  deployment: Record<string, unknown> | null,
+  expectedCommitSha?: string,
+): DeploymentGitStatus {
+  const expected = normalizeGitSha(expectedCommitSha);
+  const observed = normalizeGitSha(stringProp(deployment, "commitSha"));
+  const inSync = expected ? observed ? gitShaMatches(expected, observed) : false : null;
+  const missingRequirements = expected && !inSync ? ["production deployment git sha"] : [];
+  const actionItems = expected && !inSync
+    ? observed
+      ? [`Redeploy the current main commit ${expected} to Vercel; latest production reports ${observed}.`]
+      : [`Expose deployment.git commit metadata from /api/ingestion, then redeploy current main commit ${expected} to Vercel.`]
+    : [];
+
+  return {
+    expectedCommitSha: expected,
+    observedCommitSha: observed,
+    observedCommitRef: stringProp(deployment, "commitRef"),
+    observedEnvironment: stringProp(deployment, "environment"),
+    observedUrl: stringProp(deployment, "url"),
+    inSync,
+    missingRequirements,
+    actionItems,
+  };
 }
 
 function proxyUrlFromEnv(): string | undefined {
@@ -259,6 +311,7 @@ export function buildDeploymentEnvAudit(input: {
   vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
+  expectedGitSha?: string;
 }): DeploymentEnvAudit {
   const root = asRecord(input.ingestionPayload);
   const database = objectProp(root, "database");
@@ -266,6 +319,7 @@ export function buildDeploymentEnvAudit(input: {
   const sync = objectProp(root, "sync");
   const syncTargets = objectProp(root, "syncTargets");
   const localSync = objectProp(syncTargets, "local");
+  const deployment = objectProp(root, "deployment");
   const productionActionItems = uniqueSorted([
     ...stringArrayProp(cron, "actionItems"),
     ...stringArrayProp(sync, "actionItems"),
@@ -288,10 +342,12 @@ export function buildDeploymentEnvAudit(input: {
     missingRequirements: stringArrayProp(cron, "missingRequirements"),
     actionItems: stringArrayProp(cron, "actionItems"),
   };
+  const productionDeployment = buildDeploymentGitStatus(deployment, input.expectedGitSha);
   const productionDeploymentBlocker = vercelDeploymentBlockerFromText(input.productionErrorMessage);
   const blockers = [
     ...vercelProject.missingRequirements,
     ...vercelCron.missingRequirements,
+    ...productionDeployment.missingRequirements,
     productionDeploymentBlocker
       ? productionDeploymentBlocker
       : input.productionErrorMessage ? "production ingestion status unavailable" : null,
@@ -313,8 +369,10 @@ export function buildDeploymentEnvAudit(input: {
       databaseEnvVar: "DATABASE_URL",
       database: productionDatabase,
       cron: productionCron,
+      deployment: productionDeployment,
       actionItems: uniqueSorted([
         ...productionActionItems,
+        ...productionDeployment.actionItems,
         productionDeploymentBlocker
           ? vercelDeploymentBlockerActionItem(productionDeploymentBlocker)
           : null,
@@ -359,6 +417,7 @@ export async function runDeploymentEnvAudit(options: {
   vercelProjectErrorMessage?: string;
   vercelConfig?: unknown;
   vercelConfigErrorMessage?: string;
+  expectedGitSha?: string;
 }): Promise<DeploymentEnvAudit> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = envAuditFetch(options.proxyUrl, options.fetcher);
@@ -404,6 +463,7 @@ export async function runDeploymentEnvAudit(options: {
     vercelProjectErrorMessage: options.vercelProjectErrorMessage,
     vercelConfig: options.vercelConfig,
     vercelConfigErrorMessage: options.vercelConfigErrorMessage,
+    expectedGitSha: options.expectedGitSha,
   });
 }
 
@@ -429,6 +489,15 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     `- cron production ready: ${yesNoUnknown(report.production.cron.productionReady)}`,
     `- cron missing requirements: ${report.production.cron.missingRequirements.join(", ") || "none"}`,
     report.production.errorMessage ? `- error: ${report.production.errorMessage}` : null,
+    "",
+    "## Production Deployment",
+    `- expected git sha: ${report.production.deployment.expectedCommitSha ?? "unverified"}`,
+    `- observed git sha: ${report.production.deployment.observedCommitSha ?? "unavailable"}`,
+    `- observed git ref: ${report.production.deployment.observedCommitRef ?? "unavailable"}`,
+    `- observed environment: ${report.production.deployment.observedEnvironment ?? "unavailable"}`,
+    `- observed url: ${report.production.deployment.observedUrl ?? "unavailable"}`,
+    `- git sha in sync: ${yesNoUnknown(report.production.deployment.inSync)}`,
+    `- missing requirements: ${report.production.deployment.missingRequirements.join(", ") || "none"}`,
     "",
     "## Vercel Project Configuration",
     `- project linked: ${report.vercel.project.linked ? "yes" : "no"}`,

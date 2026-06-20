@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDeploymentEnvAudit,
+  buildDeploymentGitStatus,
   buildVercelCronConfigStatus,
   buildVercelProjectLinkStatus,
   deploymentEnvAuditMarkdown,
@@ -111,6 +112,111 @@ describe("deployment environment audit", () => {
     expect(report.blockers).toEqual([]);
     expect(deploymentEnvAuditMarkdown(report)).toContain("- environment ok: yes");
     expect(deploymentEnvAuditMarkdown(report)).toContain("- missing recommended variables: none");
+  });
+
+  it("matches deployment git status when expected sha is a short prefix", () => {
+    const deployment = buildDeploymentGitStatus({
+      commitSha: "1234567890abcdef1234567890abcdef12345678",
+      commitRef: "main",
+      environment: "production",
+      url: "pot.example.test",
+    }, "1234567");
+
+    expect(deployment).toMatchObject({
+      expectedCommitSha: "1234567",
+      observedCommitSha: "1234567890abcdef1234567890abcdef12345678",
+      observedCommitRef: "main",
+      observedEnvironment: "production",
+      observedUrl: "pot.example.test",
+      inSync: true,
+      missingRequirements: [],
+      actionItems: [],
+    });
+  });
+
+  it("passes deployment readiness when production reports the expected git commit", () => {
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: "1234567890abcdef1234567890abcdef12345678",
+          commitRef: "main",
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      expectedGitSha: "1234567",
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(report.ok).toBe(true);
+    expect(report.blockers).toEqual([]);
+    expect(report.production.deployment.inSync).toBe(true);
+    expect(report.production.deployment.missingRequirements).toEqual([]);
+    expect(markdown).toContain("## Production Deployment");
+    expect(markdown).toContain("- git sha in sync: yes");
+  });
+
+  it("blocks deployment readiness when production reports a stale git commit", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const observedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: observedSha,
+          commitRef: "main",
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      expectedGitSha: expectedSha,
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toEqual(["production deployment git sha"]);
+    expect(report.production.deployment.inSync).toBe(false);
+    expect(report.production.actionItems).toContain(
+      `Redeploy the current main commit ${expectedSha} to Vercel; latest production reports ${observedSha}.`,
+    );
+    expect(markdown).toContain("- git sha in sync: no");
   });
 
   it("blocks deployment readiness when vercel.json does not register the protected hourly cron", () => {

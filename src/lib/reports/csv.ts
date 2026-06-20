@@ -274,6 +274,11 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
   const remoteRun = status.databaseTargets.remote.overview?.latestIngestionRun;
   const header = [
     "ok",
+    "deployment_provider",
+    "deployment_environment",
+    "deployment_url",
+    "deployment_git_ref",
+    "deployment_git_commit_sha",
     "cache_available",
     "cache_freshness",
     "cache_age_minutes",
@@ -328,6 +333,11 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
   ];
   const row = [
     status.ok,
+    status.deployment.provider,
+    status.deployment.environment ?? "",
+    status.deployment.url ?? "",
+    status.deployment.commitRef ?? "",
+    status.deployment.commitSha ?? "",
     status.cache.available,
     status.cache.freshness.status,
     status.cache.ageMinutes ?? "",

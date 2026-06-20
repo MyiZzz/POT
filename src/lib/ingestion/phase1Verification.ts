@@ -1784,6 +1784,13 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
         `vercel cron target schedule: ${envAudit.vercel.cron.targetSchedule}`,
         `vercel cron schedule matches target: ${envAudit.vercel.cron.scheduleMatchesTarget ? "yes" : "no"}`,
         `vercel cron missing requirements: ${envAudit.vercel.cron.missingRequirements.join(", ") || "none"}`,
+        `deployment expected git sha: ${envAudit.production.deployment.expectedCommitSha ?? "unverified"}`,
+        `deployment observed git sha: ${envAudit.production.deployment.observedCommitSha ?? "unavailable"}`,
+        `deployment observed git ref: ${envAudit.production.deployment.observedCommitRef ?? "unavailable"}`,
+        `deployment git sha in sync: ${
+          envAudit.production.deployment.inSync === null ? "unverified" : envAudit.production.deployment.inSync ? "yes" : "no"
+        }`,
+        `deployment missing requirements: ${envAudit.production.deployment.missingRequirements.join(", ") || "none"}`,
         `database configured: ${envAudit.production.database.configured === null ? "unknown" : envAudit.production.database.configured ? "yes" : "no"}`,
         `database connected: ${envAudit.production.database.connected === null ? "unknown" : envAudit.production.database.connected ? "yes" : "no"}`,
         `migrations pending: ${envAudit.production.database.migrationsPending ?? "unknown"}`,

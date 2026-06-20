@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { buildCacheFreshness, type IngestionStatus } from "@/lib/ingestion/status";
+import { buildCacheFreshness, buildDeploymentStatus, type IngestionStatus } from "@/lib/ingestion/status";
 import { ingestionStatusCsv } from "@/lib/reports/csv";
 import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
 
 function sampleIngestionStatus(): IngestionStatus {
   return {
     ok: true,
+    deployment: {
+      provider: "vercel",
+      environment: "production",
+      url: "pot.example.test",
+      commitSha: "1234567890abcdef1234567890abcdef12345678",
+      commitRef: "main",
+    },
     cache: {
       available: true,
       ageMinutes: 195,
@@ -176,6 +183,22 @@ function sampleIngestionStatus(): IngestionStatus {
 }
 
 describe("ingestion status cache freshness", () => {
+  it("builds deployment metadata from safe Vercel environment variables", () => {
+    expect(buildDeploymentStatus({
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      VERCEL_URL: "pot.example.test",
+      VERCEL_GIT_COMMIT_SHA: "abcdef1234567890",
+      VERCEL_GIT_COMMIT_REF: "main",
+    })).toEqual({
+      provider: "vercel",
+      environment: "production",
+      url: "pot.example.test",
+      commitSha: "abcdef1234567890",
+      commitRef: "main",
+    });
+  });
+
   it("marks available cache fresh while it is inside the near-hourly target", () => {
     expect(buildCacheFreshness(true, 12, 60)).toMatchObject({
       status: "fresh",
@@ -254,6 +277,10 @@ describe("ingestion status cache freshness", () => {
     const markdown = ingestionStatusMarkdown(status);
 
     expect(markdown).toContain("# Ingestion Status");
+    expect(markdown).toContain("## Deployment");
+    expect(markdown).toContain("- provider: vercel");
+    expect(markdown).toContain("- git ref: main");
+    expect(markdown).toContain("- git commit sha: 1234567890abcdef1234567890abcdef12345678");
     expect(markdown).toContain("- cache freshness: stale");
     expect(markdown).toContain("## Cron Readiness");
     expect(markdown).toContain("- missing requirements: DATABASE_URL");
@@ -313,7 +340,9 @@ describe("ingestion status cache freshness", () => {
     const csv = ingestionStatusCsv(status);
 
     expect(csv.split("\n")[0]).toContain("remote_latest_ingestion_status");
+    expect(csv.split("\n")[0]).toContain("deployment_git_commit_sha");
     expect(csv.split("\n")[0]).toContain("commands");
+    expect(csv).toContain("1234567890abcdef1234567890abcdef12345678");
     expect(csv).toContain("failed");
     expect(csv).toContain("market snapshot upsert failed");
     expect(csv).toContain("npm run cli -- data audit --local --format markdown");

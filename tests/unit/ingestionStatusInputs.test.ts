@@ -53,6 +53,13 @@ describe("getIngestionStatus inputs", () => {
       cacheState: Promise.resolve(fixtureMarketState),
       latestStrategies: Promise.resolve([]),
       latestBacktest: Promise.resolve(null),
+      deploymentEnv: {
+        VERCEL: "1",
+        VERCEL_ENV: "preview",
+        VERCEL_URL: "pot-preview.example.test",
+        VERCEL_GIT_COMMIT_SHA: "abcdef1234567890abcdef1234567890abcdef12345678",
+        VERCEL_GIT_COMMIT_REF: "main",
+      },
     });
 
     expect(loadMarketStateMock).not.toHaveBeenCalled();
@@ -62,6 +69,13 @@ describe("getIngestionStatus inputs", () => {
     expect(getDatabaseStatusMock).toHaveBeenCalledWith("local");
     expect(status.cache.available).toBe(true);
     expect(status.cache.audit?.assets).toBeGreaterThan(0);
+    expect(status.deployment).toMatchObject({
+      provider: "vercel",
+      environment: "preview",
+      url: "pot-preview.example.test",
+      commitSha: "abcdef1234567890abcdef1234567890abcdef12345678",
+      commitRef: "main",
+    });
     expect(status.strategies.latestCount).toBe(0);
     expect(status.backtest.available).toBe(false);
   });

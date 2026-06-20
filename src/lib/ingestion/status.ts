@@ -57,8 +57,17 @@ export type PublicCacheFreshness = {
   actionItems: string[];
 };
 
+export type PublicDeploymentStatus = {
+  provider: "vercel" | "local";
+  environment: string | null;
+  url: string | null;
+  commitSha: string | null;
+  commitRef: string | null;
+};
+
 export type IngestionStatus = {
   ok: true;
+  deployment: PublicDeploymentStatus;
   cache: {
     available: boolean;
     ageMinutes: number | null;
@@ -93,7 +102,18 @@ export type IngestionStatusInput = {
   cacheState?: MaybePromise<MarketState | null>;
   latestStrategies?: MaybePromise<Strategy[] | null>;
   latestBacktest?: MaybePromise<BacktestResult | null>;
+  deploymentEnv?: Record<string, string | undefined>;
 };
+
+export function buildDeploymentStatus(env: Record<string, string | undefined> = process.env): PublicDeploymentStatus {
+  return {
+    provider: env.VERCEL === "1" ? "vercel" : "local",
+    environment: env.VERCEL_ENV?.trim() || null,
+    url: env.VERCEL_URL?.trim() || null,
+    commitSha: env.VERCEL_GIT_COMMIT_SHA?.trim() || null,
+    commitRef: env.VERCEL_GIT_COMMIT_REF?.trim() || null,
+  };
+}
 
 export function toPublicDatabaseStatus(status: DatabaseStatus): PublicDatabaseStatus {
   return {
@@ -340,6 +360,7 @@ export async function getIngestionStatus(input: IngestionStatusInput = {}): Prom
 
   return {
     ok: true,
+    deployment: buildDeploymentStatus(input.deploymentEnv),
     cache: {
       available: state !== null,
       ageMinutes: cacheAgeMinutes,

@@ -15,6 +15,13 @@ import { GET } from "@/app/api/ingestion/route";
 function statusFixture(): IngestionStatus {
   return {
     ok: true,
+    deployment: {
+      provider: "vercel",
+      environment: "production",
+      url: "pot.example.test",
+      commitSha: "abcdef1234567890abcdef1234567890abcdef12345678",
+      commitRef: "main",
+    },
     cache: {
       available: true,
       ageMinutes: 12,
@@ -120,6 +127,7 @@ describe("ingestion API route", () => {
     const body = await response.json();
 
     expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.deployment.commitSha).toBe("abcdef1234567890abcdef1234567890abcdef12345678");
     expect(body.cache.freshness.status).toBe("fresh");
     expect(body.cron.missingRequirements).toContain("DATABASE_URL");
     expect(body.commands).toContain("npm run cli -- ingestion status --format markdown");
