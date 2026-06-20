@@ -1500,13 +1500,23 @@ function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1Veri
   const statuses = Object.values(dryRun.audit.sourceStatuses);
   const degraded = statuses.filter((status) => status === "degraded" || status === "down" || status === "disabled").length;
   const ok = dryRun.audit.marketSnapshots > 0 && dryRun.audit.rawSamples > 0;
+  const sourceNotes = dryRun.notes.map((note) => note.trim()).filter(Boolean);
+  const noteEvidence = sourceNotes.length
+    ? [
+        ...sourceNotes.slice(0, 5).map((note) => `source note: ${note}`),
+        ...(sourceNotes.length > 5 ? [`source notes truncated: ${sourceNotes.length - 5} more`] : []),
+      ]
+    : ["source notes: none"];
   return check(ok ? "pass" : "blocked", {
     id: "degraded_source_handling",
     label: "Degraded source handling",
     summary: degraded
       ? `Dry run remained usable with ${degraded} degraded/down/disabled source status row(s).`
       : "Dry run remained usable; no degraded source status rows were present.",
-    evidence: Object.entries(dryRun.audit.sourceStatuses).map(([sourceId, status]) => `${sourceId}: ${status}`),
+    evidence: [
+      ...Object.entries(dryRun.audit.sourceStatuses).map(([sourceId, status]) => `${sourceId}: ${status}`),
+      ...noteEvidence,
+    ],
     actionItems: ok ? [] : ["Inspect dry-run notes and source validation output for source fallback failures."],
   });
 }

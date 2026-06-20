@@ -166,6 +166,60 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable (unknown)");
   });
 
+  it("includes dry-run source notes in degraded source handling evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const degradedState = {
+      ...fixtureMarketState,
+      sourceHealth: fixtureMarketState.sourceHealth.map((health) =>
+        health.sourceId === "poe2scout"
+          ? {
+              ...health,
+              status: "degraded" as const,
+              errorMessage: "Category discovery fell back to the built-in list.",
+            }
+          : health,
+      ),
+      notes: [
+        "POE2 Scout categories failed: Items categories endpoint failed; falling back to built-in categories.",
+        "POE2 Scout snapshot pairs failed: timeout.",
+      ],
+    };
+    const local = auditLocalMarketState(degradedState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: degradedState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(degradedState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "degraded_source_handling");
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.evidence).toContain("poe2scout: degraded");
+    expect(check?.evidence).toContain("source note: POE2 Scout categories failed: Items categories endpoint failed; falling back to built-in categories.");
+    expect(check?.evidence).toContain("source note: POE2 Scout snapshot pairs failed: timeout.");
+    expect(markdown).toContain("## Degraded source handling");
+    expect(markdown).toContain("- source note: POE2 Scout categories failed: Items categories endpoint failed; falling back to built-in categories.");
+  });
+
   it("blocks when required Web API route coverage regresses", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
