@@ -163,6 +163,9 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Web API surface contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Refresh endpoint protection");
     expect(phase1VerificationMarkdown(report)).toContain(`source health rows: ${local.sourceHealth}`);
+    expect(phase1VerificationMarkdown(report)).toContain("raw sample sources: poe2db:1, poe2scout:1");
+    expect(phase1VerificationMarkdown(report)).toContain("primary source raw samples: yes");
+    expect(phase1VerificationMarkdown(report)).toContain("sources without raw samples: poe_ninja");
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable (unknown)");
   });
 

@@ -1046,6 +1046,11 @@ function sourceObservabilityContractCheck(result: MigrationDryRunResult): Phase1
   });
 }
 
+function formatSourceCounts(counts: Record<string, number>): string {
+  const entries = Object.entries(counts);
+  return entries.length ? entries.map(([sourceId, count]) => `${sourceId}:${count}`).join(", ") : "none";
+}
+
 function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationCheck[] {
   const audit = dryRun.audit;
   const hasPhase1Rows = audit.marketSnapshots > 0 &&
@@ -1053,6 +1058,10 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
     audit.itemHistory > 0 &&
     audit.dailyMarketStats > 0 &&
     audit.sourceHealth > 0;
+  const sourceIds = Object.keys(audit.sourceStatuses).sort();
+  const missingRawSampleSources = sourceIds.filter((sourceId) => (audit.rawSampleSourceCounts[sourceId] ?? 0) === 0);
+  const hasPrimaryRawSamples = (audit.rawSampleSourceCounts.poe2scout ?? 0) > 0;
+  const rawSampleAuditOk = audit.rawSamples > 0 && hasPrimaryRawSamples;
   return [
     check(hasPhase1Rows ? "pass" : "blocked", {
       id: "row_count_audit",
@@ -1077,12 +1086,19 @@ function localAuditChecks(dryRun: IngestionDryRunSummary): Phase1VerificationChe
       ],
       actionItems: audit.latestSnapshotHash ? [] : ["Inspect market snapshot and exchange pair rows for hashable latest-hour data."],
     }),
-    check(audit.rawSamples > 0 ? "pass" : "blocked", {
+    check(rawSampleAuditOk ? "pass" : "blocked", {
       id: "raw_sample_audit",
       label: "Raw sample audit",
-      summary: "Dry-run audit includes raw source samples.",
-      evidence: [`raw samples: ${audit.rawSamples}`],
-      actionItems: audit.rawSamples > 0 ? [] : ["Inspect SourceAdapter.refresh rawSamples output."],
+      summary: rawSampleAuditOk
+        ? "Dry-run audit includes raw source samples with primary source coverage."
+        : "Dry-run audit is missing raw sample evidence for the primary source.",
+      evidence: [
+        `raw samples: ${audit.rawSamples}`,
+        `raw sample sources: ${formatSourceCounts(audit.rawSampleSourceCounts)}`,
+        `primary source raw samples: ${hasPrimaryRawSamples ? "yes" : "no"}`,
+        `sources without raw samples: ${missingRawSampleSources.join(", ") || "none"}`,
+      ],
+      actionItems: rawSampleAuditOk ? [] : ["Inspect SourceAdapter.refresh rawSamples output for poe2scout."],
     }),
   ];
 }

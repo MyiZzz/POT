@@ -827,6 +827,10 @@ describe("Postgres warehouse foundation", () => {
     expect(audit.itemHistory).toBe(itemHistoryRowsFromState(fixtureMarketState).length);
     expect(audit.dailyMarketStats).toBe(dailyMarketStatRowsFromState(fixtureMarketState).length);
     expect(audit.rawSamples).toBe(fixtureMarketState.rawSamples.length);
+    expect(audit.rawSampleSourceCounts).toEqual({
+      poe2db: 1,
+      poe2scout: 1,
+    });
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
     expect(audit.latestSnapshotHash).toMatch(/^[a-f0-9]{64}$/);
   });

@@ -34,6 +34,10 @@ function sampleIngestionStatus(): IngestionStatus {
           poe2scout: "degraded",
           poe_ninja: "ok",
         },
+        rawSampleSourceCounts: {
+          poe2scout: 28,
+          poe_ninja: 1,
+        },
       },
     },
     strategies: {

@@ -25,6 +25,7 @@ export type LocalMarketAudit = {
   snapshotHours: string[];
   latestSnapshotHash: string | null;
   sourceStatuses: Record<string, string>;
+  rawSampleSourceCounts: Record<string, number>;
 };
 
 export type DataAuditTargetResult = {
@@ -82,6 +83,7 @@ export type RemoteDataComparison = {
 export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
   const marketRows = marketSnapshotRowsFromState(state);
   const exchangeRows = exchangePairRowsFromState(state);
+  const rawSampleRows = rawSampleRowsFromState(state);
   const snapshotHours = [...new Set(marketRows.map((row) => row.snapshotHour))].sort();
   const latestSnapshotHour = snapshotHours.length ? snapshotHours[snapshotHours.length - 1] : null;
   return {
@@ -93,11 +95,17 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
     exchangePairs: exchangeRows.length,
     itemHistory: itemHistoryRowsFromState(state).length,
     dailyMarketStats: dailyMarketStatRowsFromState(state).length,
-    rawSamples: rawSampleRowsFromState(state).length,
+    rawSamples: rawSampleRows.length,
     sourceHealth: state.sourceHealth.length,
     snapshotHours,
     latestSnapshotHash: latestSnapshotHashFromRows(marketRows, exchangeRows, latestSnapshotHour),
     sourceStatuses: Object.fromEntries(state.sourceHealth.map((health) => [health.sourceId, health.status])),
+    rawSampleSourceCounts: Object.fromEntries(
+      [...rawSampleRows.reduce((counts, sample) => {
+        counts.set(sample.sourceId, (counts.get(sample.sourceId) ?? 0) + 1);
+        return counts;
+      }, new Map<string, number>())].sort(([left], [right]) => left.localeCompare(right)),
+    ),
   };
 }
 
