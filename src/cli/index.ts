@@ -409,9 +409,13 @@ function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
 
+function parseCliJson(text: string): unknown {
+  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as unknown;
+}
+
 function readLocalVercelConfig(): { vercelConfig?: unknown; vercelConfigErrorMessage?: string } {
   try {
-    return { vercelConfig: JSON.parse(readFileSync("vercel.json", "utf8")) as unknown };
+    return { vercelConfig: parseCliJson(readFileSync("vercel.json", "utf8")) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { vercelConfigErrorMessage: `Unable to read vercel.json: ${message}` };
@@ -420,7 +424,7 @@ function readLocalVercelConfig(): { vercelConfig?: unknown; vercelConfigErrorMes
 
 function readLocalVercelProject(): { vercelProject?: unknown; vercelProjectErrorMessage?: string } {
   try {
-    return { vercelProject: JSON.parse(readFileSync(".vercel/project.json", "utf8")) as unknown };
+    return { vercelProject: parseCliJson(readFileSync(".vercel/project.json", "utf8")) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { vercelProjectErrorMessage: `Unable to read .vercel/project.json: ${message}` };
@@ -436,7 +440,7 @@ function readVercelDeploymentEvidence(args: string[]): {
     return {};
   }
   try {
-    return { vercelDeploymentEvidence: JSON.parse(readFileSync(evidencePath, "utf8")) as unknown };
+    return { vercelDeploymentEvidence: parseCliJson(readFileSync(evidencePath, "utf8")) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { vercelDeploymentEvidenceErrorMessage: `Unable to read Vercel evidence JSON from ${evidencePath}: ${message}` };
