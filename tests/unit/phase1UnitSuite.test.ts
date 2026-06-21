@@ -11,12 +11,19 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/githubActionsScheduler.test.ts",
       "tests/unit/ingestionStatus.test.ts",
       "tests/unit/phaseVerification.test.ts",
+      "tests/unit/strategyFilters.test.ts",
     ]));
   });
 
   it("keeps sync pull write-safety evidence visible in the verifier handoff", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
       "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
+    );
+  });
+
+  it("keeps scanner filter evidence visible in the verifier handoff", () => {
+    expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
+      "tests/unit/strategyFilters.test.ts covers scanner query parsing, bounded filters, source facets, freshness windows, and combined scanner filters.",
     );
   });
 });
