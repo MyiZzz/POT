@@ -33,5 +33,8 @@ describe("scanner page", () => {
     expect(html).toContain("retained graph edges");
     expect(html).toContain("Manual playbook");
     expect(html).toContain("Top manual strategy candidates");
+    expect(html).toContain("FP proxy");
+    expect(html).toContain("benchmark triangular");
+    expect(html).toContain("Experimental candidates need stronger fill");
   }, 30_000);
 });

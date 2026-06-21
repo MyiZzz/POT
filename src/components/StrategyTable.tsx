@@ -56,6 +56,12 @@ function scannerPreviewHref(strategyId: string, locale: Locale): string {
   return `/scanner?${search.toString()}#strategy-detail-panel`;
 }
 
+function benchmarkBaselineLabel(baselines: Strategy["type"][], locale: Locale): string {
+  return baselines.length
+    ? baselines.map((type) => strategyTypeLabel(type, locale)).join(", ")
+    : "n/a";
+}
+
 export function StrategyTable({
   strategies,
   locale,
@@ -164,10 +170,15 @@ export function StrategyTable({
       {filtered.length ? (
         <div className="familyComparisonStrip" aria-label={t.family}>
           {familySummary.families.map((family) => (
-            <span key={family.label}>
+            <span
+              key={family.label}
+              title={`${family.reason} ${family.liquidityProfile} ${family.fillRiskProfile}`}
+            >
               <small>{uiText[locale][family.label]}</small>
               <strong>{family.candidateCount} / {percent(family.medianNetRoi)}</strong>
               <small>{t.fillProbability} {percent(family.averageFillProbability)} / {t.risk} {percent(family.highRiskShare)}</small>
+              <small><b>{family.recommendation}</b> / benchmark {benchmarkBaselineLabel(family.benchmarkBaselines, locale)}</small>
+              <small>FP proxy {percent(family.falsePositiveProxy)} / cap {ex(family.volumeMinMedianEx)}</small>
             </span>
           ))}
         </div>

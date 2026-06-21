@@ -871,6 +871,9 @@ td a:hover {
 
 .familyComparisonStrip span {
   padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .familyComparisonStrip strong {
@@ -878,6 +881,11 @@ td a:hover {
   color: var(--ink-strong);
   font-family: Consolas, "Courier New", monospace;
   overflow-wrap: anywhere;
+}
+
+.familyComparisonStrip b {
+  color: var(--ink-strong);
+  font-weight: 900;
 }
 
 .routeGraphGuide {
