@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
-import { backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
+import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -170,7 +170,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json",
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
-  "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json",
+  "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
   "npm run cli -- report --refresh --top 20 --format markdown|json|csv",
@@ -178,7 +178,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, manual arbitrage reports, route graph audits, quant signals, quant backtests, and persisted backtest reports.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -2169,6 +2169,8 @@ async function run(): Promise<void> {
     };
     if (format === "json") {
       print(toJson(output));
+    } else if (format === "csv") {
+      print(backtestReplayCsv(result, parameters));
     } else {
       print(backtestReplayMarkdown(result, parameters));
       if (persistResult) {
