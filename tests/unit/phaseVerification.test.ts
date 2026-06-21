@@ -152,7 +152,7 @@ describe("Phase 1 verification report", () => {
       "Set DATABASE_URL in the Vercel production environment.",
     );
     expect(report.notes.join(" ")).toContain("--production-url, POT_PRODUCTION_URL, or REFRESH_URL to include production deployment evidence");
-    expect(report.notes.join(" ")).toContain("--production-url, POT_PRODUCTION_URL, or REFRESH_URL to include deployment environment");
+    expect(report.notes.join(" ")).toContain("--include-env to include Vercel/GitHub deployment environment configuration evidence");
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Market persistence contract");

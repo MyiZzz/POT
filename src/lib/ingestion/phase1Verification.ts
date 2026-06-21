@@ -2004,7 +2004,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
               : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
             input.deploymentEnvAudit
               ? `Deployment environment evidence was read from ${input.deploymentEnvAudit.baseUrl} and GitHub repository ${input.deploymentEnvAudit.github.repo ?? "unknown"}.`
-              : "Pass --include-env with --production-url, POT_PRODUCTION_URL, or REFRESH_URL to include deployment environment and GitHub scheduler configuration evidence.",
+              : "Pass --include-env to include Vercel/GitHub deployment environment configuration evidence; add --production-url, POT_PRODUCTION_URL, or REFRESH_URL to fetch production runtime evidence.",
             cronReadinessNote,
           ]),
     ],

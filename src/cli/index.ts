@@ -58,6 +58,7 @@ import {
   parseGithubRepositoryFromRemoteUrl,
 } from "@/lib/ingestion/githubActionsScheduler";
 import {
+  buildDeploymentEnvAudit,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
   runDeploymentEnvAudit,
@@ -2225,29 +2226,46 @@ async function run(): Promise<void> {
     const productionUrl = localOnly ? undefined : productionUrlFromSources(argValue(args, "--production-url"));
     const refreshCache = hasFlag(args, "--refresh-cache");
     const schedulerAudit = !localOnly && hasFlag(args, "--include-scheduler") ? runGithubActionsSchedulerAudit(args) : undefined;
-    const includeEnvAudit = !localOnly && hasFlag(args, "--include-env") && Boolean(productionUrl);
+    const includeEnvAudit = !localOnly && hasFlag(args, "--include-env");
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const envAuditSecrets = includeEnvAudit ? githubNameList(repo, "secret") : null;
     const envAuditVariables = includeEnvAudit ? githubNameList(repo, "variable") : null;
     const localVercelProject = includeEnvAudit ? readLocalVercelProject() : {};
     const localVercelConfig = includeEnvAudit ? readLocalVercelConfig() : {};
     const vercelDeploymentEvidence = includeEnvAudit ? readVercelDeploymentEvidence(args) : {};
-    const deploymentEnvAudit = includeEnvAudit && productionUrl
-      ? await runDeploymentEnvAudit({
-        baseUrl: productionUrl,
-        githubRepo: repo,
-        githubSecrets: envAuditSecrets?.names ?? [],
-        githubVariables: envAuditVariables?.names ?? [],
-        githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
-        ...localVercelProject,
-        ...localVercelConfig,
-        ...vercelDeploymentEvidence,
-        proxyUrl: argValue(args, "--proxy"),
-        timeoutMs: numberArg(args, "--timeout-ms", 20_000),
-        retryCount: smokeRetryCountArg(args),
-        retryDelayMs: smokeRetryDelayMsArg(args),
-        expectedGitSha: expectedGitShaArg(args),
-      })
+    const generatedAt = new Date().toISOString();
+    const envAuditExpectedGitSha = includeEnvAudit ? expectedGitShaArg(args) : undefined;
+    const deploymentEnvAudit = includeEnvAudit
+      ? productionUrl
+        ? await runDeploymentEnvAudit({
+          baseUrl: productionUrl,
+          githubRepo: repo,
+          githubSecrets: envAuditSecrets?.names ?? [],
+          githubVariables: envAuditVariables?.names ?? [],
+          githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
+          ...localVercelProject,
+          ...localVercelConfig,
+          ...vercelDeploymentEvidence,
+          proxyUrl: argValue(args, "--proxy"),
+          timeoutMs: numberArg(args, "--timeout-ms", 20_000),
+          retryCount: smokeRetryCountArg(args),
+          retryDelayMs: smokeRetryDelayMsArg(args),
+          expectedGitSha: envAuditExpectedGitSha,
+        })
+        : buildDeploymentEnvAudit({
+          generatedAt,
+          baseUrl: "not configured",
+          ingestionPayload: null,
+          githubRepo: repo,
+          githubSecrets: envAuditSecrets?.names ?? [],
+          githubVariables: envAuditVariables?.names ?? [],
+          githubErrorMessage: envAuditSecrets?.errorMessage ?? envAuditVariables?.errorMessage,
+          productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+          ...localVercelProject,
+          ...localVercelConfig,
+          ...vercelDeploymentEvidence,
+          expectedGitSha: envAuditExpectedGitSha,
+        })
       : undefined;
     const report = await withTemporaryEnv({
       POE2ARB_FETCH_TIMEOUT_MS: String(PHASE_VERIFY_FETCH_TIMEOUT_MS),
@@ -2272,7 +2290,6 @@ async function run(): Promise<void> {
         await saveMarketState(dryRunState);
       }
       const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
-      const generatedAt = new Date().toISOString();
       const ingestionDryRun = buildIngestionDryRunSummary(dryRunState);
       const audit = await auditMarketStateTargets(cachedState, localOnly ? ["local"] : ["remote", "local"]);
       return buildPhase1VerificationReport({

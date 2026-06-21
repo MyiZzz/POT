@@ -335,6 +335,48 @@ describe("deployment environment audit", () => {
     expect(markdown).toContain("- latest deployment git sha in sync: no");
   });
 
+  it("keeps Vercel control-plane blockers visible when production URL is not configured", () => {
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "not configured",
+      ingestionPayload: null,
+      productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      vercelDeploymentEvidence: {
+        project: {
+          live: false,
+          latestDeployment: {
+            id: "dpl_disabled",
+          },
+        },
+        deployments: [
+          {
+            id: "dpl_disabled",
+            url: "pot-disabled.example.test",
+            readyState: "READY",
+            target: "production",
+          },
+        ],
+      },
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toEqual([
+      "Vercel project live state",
+      "production ingestion status unavailable",
+    ]);
+    expect(report.vercel.deployment.projectLive).toBe(false);
+    expect(report.production.errorMessage).toContain("Production URL is not configured");
+    expect(markdown).toContain("- url: not configured");
+    expect(markdown).toContain("- project live: no");
+    expect(markdown).toContain("Production URL is not configured; runtime /api/ingestion was not fetched.");
+  });
+
   it("blocks deployment readiness when vercel.json does not register the protected hourly cron", () => {
     const cron = buildVercelCronConfigStatus({ crons: [{ path: "/api/other", schedule: "0 * * * *" }] });
     const report = buildDeploymentEnvAudit({
