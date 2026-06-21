@@ -684,7 +684,20 @@ export const poe2ScoutAdapter: SourceAdapter = {
     if (validationItems.malformed) {
       return makeHealth(context, "degraded", categories.uniqueCategories.length, categoryUrl, "Category endpoint returned a non-array Items field.");
     }
-    return makeHealth(context, "ok", validationItems.items.length + categories.uniqueCategories.length, categoryUrl);
+    const pairUrl = apiUrl(context, "/SnapshotPairs");
+    const pairResult = await fetchJson<ScoutSnapshotPair[]>(pairUrl);
+    const sampleItemCount = validationItems.items.length + categories.uniqueCategories.length;
+    if (!pairResult.ok || !pairResult.data) {
+      return makeHealth(context, "degraded", sampleItemCount, pairUrl, pairResult.errorMessage || "SnapshotPairs endpoint failed");
+    }
+    const pairRows = expectedRecordArray<ScoutSnapshotPair>(pairResult.data);
+    if (pairRows.malformed) {
+      return makeHealth(context, "degraded", sampleItemCount, pairUrl, "SnapshotPairs endpoint returned a non-array response.");
+    }
+    if (!pairRows.items.length) {
+      return makeHealth(context, "degraded", sampleItemCount, pairUrl, "SnapshotPairs endpoint returned no exchange pair rows.");
+    }
+    return makeHealth(context, "ok", sampleItemCount + pairRows.items.length, pairUrl);
   },
 
   async refresh(context: SourceContext): Promise<SourceRefreshResult> {

@@ -1201,6 +1201,78 @@ describe("source registry", () => {
     });
   });
 
+  it("keeps POE2Scout validation degraded when SnapshotPairs is not an array", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      const href = String(url);
+
+      if (href.endsWith("/poe2/Leagues")) {
+        return jsonResponse([
+          {
+            Value: DEFAULT_LEAGUE,
+            IsCurrent: true,
+            DivinePrice: 100,
+            ChaosDivinePrice: 150,
+          },
+        ]);
+      }
+
+      if (href.includes("/Items/Categories")) {
+        return jsonResponse({
+          CurrencyCategories: [
+            { ApiId: "currency", Label: "Currency", Icon: "" },
+          ],
+          UniqueCategories: [
+            { ApiId: "weapon", Label: "Weapons", Icon: "" },
+          ],
+        });
+      }
+
+      if (href.includes("/Currencies/ByCategory")) {
+        return jsonResponse({
+          CurrentPage: 1,
+          Pages: 1,
+          Total: 1,
+          Items: [
+            {
+              CurrencyItemId: 1,
+              ItemId: 10,
+              CurrencyCategoryId: 100,
+              ApiId: "exalted-orb",
+              Text: "Exalted Orb",
+              CategoryApiId: "currency",
+              CurrentPrice: 1,
+              CurrentQuantity: 120,
+            },
+          ],
+        });
+      }
+
+      if (href.includes("/SnapshotPairs")) {
+        return jsonResponse({
+          CurrencyOne: { ApiId: "exalted-orb" },
+          CurrencyTwo: { ApiId: "storm-rune" },
+        });
+      }
+
+      throw new Error(`Unexpected POE2Scout validation pair fixture URL: ${href}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const health = await poe2ScoutAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T06:50:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe2scout",
+      status: "degraded",
+      sampleItemCount: 2,
+      endpoint: expect.stringContaining("/SnapshotPairs"),
+      errorMessage: "SnapshotPairs endpoint returned a non-array response.",
+    });
+  });
+
   it("reports POE2Scout history field drift without dropping valid history points", async () => {
     const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
       const href = String(url);
