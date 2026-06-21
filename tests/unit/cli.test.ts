@@ -50,7 +50,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache]");
-    expect(result.stdout).toContain("npm run cli -- deploy env --url https://pot.vercel.app");
+    expect(result.stdout).toContain("npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL]");
     expect(result.stdout).toContain("[--vercel-evidence-json path]");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name]");
     expect(result.stdout).toContain("npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15]");

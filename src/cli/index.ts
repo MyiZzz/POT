@@ -63,6 +63,7 @@ import {
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
+import { productionUrlFromSources } from "@/lib/ingestion/productionUrl";
 import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -163,10 +164,10 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
-  "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
-  "npm run cli -- deploy env --url https://pot.vercel.app [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
+  "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json",
-  "npm run cli -- deploy smoke --url https://pot.vercel.app [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json",
   "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
@@ -2221,7 +2222,7 @@ async function run(): Promise<void> {
   if (group === "phase" && action === "verify") {
     const unitTestEvidence = hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const localOnly = hasFlag(args, "--local-only");
-    const productionUrl = localOnly ? undefined : argValue(args, "--production-url", process.env.POT_PRODUCTION_URL);
+    const productionUrl = localOnly ? undefined : productionUrlFromSources(argValue(args, "--production-url"));
     const refreshCache = hasFlag(args, "--refresh-cache");
     const schedulerAudit = !localOnly && hasFlag(args, "--include-scheduler") ? runGithubActionsSchedulerAudit(args) : undefined;
     const includeEnvAudit = !localOnly && hasFlag(args, "--include-env") && Boolean(productionUrl);
@@ -2331,9 +2332,9 @@ async function run(): Promise<void> {
   }
 
   if (group === "deploy" && action === "env") {
-    const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
+    const baseUrl = productionUrlFromSources(argValue(args, "--url"));
     if (!baseUrl) {
-      print("deploy env requires --url or POT_PRODUCTION_URL.");
+      print("deploy env requires --url, POT_PRODUCTION_URL, or REFRESH_URL.");
       process.exitCode = 1;
       return;
     }
@@ -2366,9 +2367,9 @@ async function run(): Promise<void> {
   }
 
   if (group === "deploy" && action === "smoke") {
-    const baseUrl = argValue(args, "--url", process.env.POT_PRODUCTION_URL ?? process.env.REFRESH_URL);
+    const baseUrl = productionUrlFromSources(argValue(args, "--url"));
     if (!baseUrl) {
-      print("deploy smoke requires --url or POT_PRODUCTION_URL.");
+      print("deploy smoke requires --url, POT_PRODUCTION_URL, or REFRESH_URL.");
       process.exitCode = 1;
       return;
     }
