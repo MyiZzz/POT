@@ -55,6 +55,162 @@ function strategyIconUrls(strategy: Strategy): string[] {
   ].filter((url): url is string => Boolean(url)))].sort();
 }
 
+type ManualArbitrageReportCsvRow = {
+  rowType: string;
+  section: string;
+  name?: string;
+  value?: unknown;
+  strategyId?: string;
+  strategyType?: string;
+  title?: string;
+  grossRoi?: number;
+  netRoi?: number;
+  expectedNextHourNetRoi?: number;
+  netProfitEx?: number;
+  volumeMinEx?: number;
+  maxSizeEx?: number;
+  riskLevel?: string;
+  sourceIds?: string;
+  sourceStatus?: string;
+  freshnessMinutes?: number | null;
+  count?: number;
+  winRate?: number;
+  notes?: string;
+};
+
+function manualArbitrageReportRow(row: ManualArbitrageReportCsvRow): unknown[] {
+  return [
+    row.rowType,
+    row.section,
+    row.name ?? "",
+    row.value ?? "",
+    row.strategyId ?? "",
+    row.strategyType ?? "",
+    row.title ?? "",
+    row.grossRoi ?? "",
+    row.netRoi ?? "",
+    row.expectedNextHourNetRoi ?? "",
+    row.netProfitEx ?? "",
+    row.volumeMinEx ?? "",
+    row.maxSizeEx ?? "",
+    row.riskLevel ?? "",
+    row.sourceIds ?? "",
+    row.sourceStatus ?? "",
+    row.freshnessMinutes ?? "",
+    row.count ?? "",
+    row.winRate ?? "",
+    "research-only; does not execute trades, clicks, orders, or game input",
+    safeText(row.notes),
+  ];
+}
+
+export function manualArbitrageReportCsv(report: {
+  generatedAt: string;
+  sourceHealth: SourceHealth[];
+  graphAudit: ExchangeGraphAudit;
+  graphAuditGuide: ExchangeGraphAuditGuide;
+  strategies: Strategy[];
+  backtest: BacktestResult;
+}): string {
+  const header = [
+    "row_type",
+    "section",
+    "name",
+    "value",
+    "strategy_id",
+    "strategy_type",
+    "title",
+    "gross_roi",
+    "net_roi",
+    "expected_next_hour_net_roi",
+    "net_profit_ex",
+    "volume_min_ex",
+    "max_size_ex",
+    "risk_level",
+    "source_ids",
+    "source_status",
+    "freshness_minutes",
+    "count",
+    "win_rate",
+    "manual_boundary",
+    "notes",
+  ];
+  const rows: ManualArbitrageReportCsvRow[] = [
+    { rowType: "summary", section: "report", name: "generated_at", value: report.generatedAt },
+    { rowType: "summary", section: "report", name: "strategy_count", value: report.strategies.length },
+    { rowType: "summary", section: "report", name: "backtest_trades", value: report.backtest.trades.length },
+    {
+      rowType: "graph_metric",
+      section: "route_graph",
+      name: "retained_edges",
+      value: report.graphAudit.retainedEdges,
+      count: report.graphAudit.eligibleEdges,
+      notes: `pressure: ${report.graphAuditGuide.pressure}`,
+    },
+    {
+      rowType: "graph_metric",
+      section: "route_graph",
+      name: "dropped_edges",
+      value: report.graphAudit.maxEdgesDropped + report.graphAudit.maxOutgoingDropped,
+      notes: report.graphAuditGuide.summary,
+    },
+    ...report.graphAuditGuide.items.map((item) => ({
+      rowType: "graph_metric",
+      section: "route_graph",
+      name: item.label,
+      value: item.value,
+      notes: `${item.meaning} ${item.action}`,
+    })),
+    ...report.sourceHealth.map((source) => ({
+      rowType: "source_health",
+      section: "sources",
+      name: source.sourceId,
+      value: source.sampleItemCount,
+      sourceStatus: source.status,
+      freshnessMinutes: source.freshnessMinutes,
+      notes: source.errorMessage ?? source.rateLimitPolicy,
+    })),
+    ...report.strategies.map((strategy) => ({
+      rowType: "strategy",
+      section: "strategies",
+      strategyId: strategy.id,
+      strategyType: strategy.type,
+      title: strategy.title,
+      grossRoi: strategy.grossRoi,
+      netRoi: strategy.netRoi,
+      expectedNextHourNetRoi: strategy.expectedNetRoiNext1h,
+      netProfitEx: strategy.netProfitEx,
+      volumeMinEx: strategy.volumeMinEx,
+      maxSizeEx: strategy.maxRecommendedSizeEx,
+      riskLevel: strategy.riskLevel,
+      sourceIds: listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
+      freshnessMinutes: strategy.freshnessMinutes,
+      notes: listCell([...strategy.riskReasons, ...strategy.rejectConditions]),
+    })),
+    { rowType: "backtest_summary", section: "backtest", name: "total_net_roi", value: report.backtest.totalNetRoi },
+    { rowType: "backtest_summary", section: "backtest", name: "average_net_roi", value: report.backtest.averageNetRoi },
+    { rowType: "backtest_summary", section: "backtest", name: "median_net_roi", value: report.backtest.medianNetRoi },
+    { rowType: "backtest_summary", section: "backtest", name: "max_drawdown", value: report.backtest.maxDrawdown },
+    { rowType: "backtest_summary", section: "backtest", name: "false_positive_proxy", value: report.backtest.falsePositiveRateProxy },
+    ...Object.entries(report.backtest.byType).map(([type, stats]) => ({
+      rowType: "backtest_by_type",
+      section: "backtest",
+      name: type,
+      value: stats.netRoi,
+      count: stats.count,
+      winRate: stats.winRate,
+    })),
+    ...Object.entries(report.backtest.failureReasons).map(([reason, count]) => ({
+      rowType: "backtest_failure",
+      section: "backtest",
+      name: reason,
+      count,
+    })),
+  ];
+
+  return [header, ...rows.map(manualArbitrageReportRow)].map((row) => row.map(cell).join(",")).join("\n");
+}
+
 export function strategiesCsv(strategies: Strategy[]): string {
   const header = [
     "id",

@@ -60,9 +60,10 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json");
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, route graph audits, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, manual arbitrage reports, route graph audits, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -135,6 +136,24 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("npm run cli -- data refresh");
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
+
+  it("renders the manual arbitrage report as a portable CSV handoff", () => {
+    const result = runCli(["report", "--top", "5", "--format", "csv"], 60_000);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toContain("row_type,section,name,value,strategy_id,strategy_type,title");
+    expect(result.stdout).toContain("summary,report,generated_at");
+    expect(result.stdout).toContain("source_health,sources");
+    expect(result.stdout).toContain("graph_metric,route_graph");
+    expect(result.stdout).toContain("strategy,strategies");
+    expect(result.stdout).toContain("backtest_summary,backtest,total_net_roi");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# PoE2 Manual Arbitrage Dry Run");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
 
   it("reports data refresh dry-run Postgres intent in JSON without writing", () => {
     const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--format", "json"], 60_000);
