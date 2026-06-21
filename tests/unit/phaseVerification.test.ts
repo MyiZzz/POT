@@ -223,6 +223,51 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("- source note: POE2 Scout categories failed: Items categories endpoint failed; falling back to built-in categories.");
   });
 
+  it("includes dry-run notes when ingestion dry-run evidence is incomplete", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const incompleteState = {
+      ...fixtureMarketState,
+      exchangeEdges: [],
+      notes: [
+        "POE2 Scout SnapshotPairs failed: fetch failed.",
+        "POE2 Scout skipped exchange reconstruction because no pair rows were usable.",
+      ],
+    };
+    const local = auditLocalMarketState(incompleteState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: incompleteState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(incompleteState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "ingestion_dry_run");
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("exchange pairs: 0");
+    expect(check?.evidence).toContain("dry-run note: POE2 Scout SnapshotPairs failed: fetch failed.");
+    expect(check?.evidence).toContain("dry-run note: POE2 Scout skipped exchange reconstruction because no pair rows were usable.");
+    expect(markdown).toContain("- dry-run note: POE2 Scout SnapshotPairs failed: fetch failed.");
+  });
+
   it("blocks when required Web API route coverage regresses", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
