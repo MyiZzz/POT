@@ -124,6 +124,26 @@ describe("market asset API route", () => {
     expect(body).not.toContain("password");
   });
 
+  it("exports asset research as CSV when requested", async () => {
+    const asset = firstStormRune();
+    const response = await assetApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}?format=csv`),
+      assetParams(asset.assetKey),
+    );
+    const body = await response.text();
+
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"storm-rune-research.csv\"");
+    expect(body).toContain("asset_key,asset_name,category,latest_captured_at,row_type");
+    expect(body).toContain("Storm Rune");
+    expect(body).toContain("source_comparison");
+    expect(body).toContain("source_spread");
+    expect(body).toContain("quant_signal");
+    expect(body).toContain("raw_source_ref");
+    expect(body).not.toMatch(/postgres:\/\//);
+    expect(body).not.toContain("password");
+  });
+
   it("keeps missing assets as JSON 404 responses", async () => {
     const response = await assetApiGET(
       new NextRequest("https://pot.test/api/market/missing?format=markdown"),
@@ -133,6 +153,20 @@ describe("market asset API route", () => {
 
     expect(response.status).toBe(404);
     expect(body).toEqual({ ok: false, error: "Asset not found." });
+  });
+
+  it("keeps missing asset CSV requests in CSV form", async () => {
+    const response = await assetApiGET(
+      new NextRequest("https://pot.test/api/market/missing?format=csv"),
+      assetParams("missing"),
+    );
+    const body = await response.text();
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"asset-research-not-found.csv\"");
+    expect(body).toContain("ok,error,asset_id,notes");
+    expect(body).toContain("asset_not_found");
   });
 });
 

@@ -39,6 +39,7 @@ export type ProductionSmokeEndpoint = {
     | "strategy_detail_csv"
     | "market_asset"
     | "market_asset_markdown"
+    | "market_asset_csv"
     | "market_asset_history"
     | "market_asset_history_markdown"
     | "market_asset_history_csv"
@@ -575,7 +576,7 @@ function normalizedConcurrency(value: number | undefined): number {
   return Math.max(1, Math.floor(value));
 }
 
-function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown", path: string): InternalEndpoint {
+function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown" | "market_asset_csv", path: string): InternalEndpoint {
   return {
     id,
     method: "GET",
@@ -648,6 +649,7 @@ async function probeMarketAssetEndpoints(
       missingMarketAssetPageEndpoint("/market/{assetKey}"),
       missingMarketAssetEndpoint("market_asset", "/api/market/{assetKey}"),
       missingMarketAssetEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown"),
+      missingMarketAssetEndpoint("market_asset_csv", "/api/market/{assetKey}?format=csv"),
       missingMarketAssetHistoryEndpoint("market_asset_history", "/api/market/{assetKey}/history"),
       missingMarketAssetHistoryEndpoint("market_asset_history_markdown", "/api/market/{assetKey}/history?format=markdown"),
       missingMarketAssetHistoryEndpoint("market_asset_history_csv", "/api/market/{assetKey}/history?format=csv"),
@@ -679,6 +681,14 @@ async function probeMarketAssetEndpoints(
       expectedStatus: 200,
       expectedContentType: "text/markdown",
       bodyIncludes: "# Asset Research:",
+    },
+    {
+      id: "market_asset_csv",
+      method: "GET",
+      path: `/api/market/${encodedAssetKey}?format=csv`,
+      expectedStatus: 200,
+      expectedContentType: "text/csv",
+      bodyIncludes: "asset_key",
     },
     {
       id: "market_asset_history",

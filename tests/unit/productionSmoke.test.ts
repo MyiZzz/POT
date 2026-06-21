@@ -117,6 +117,12 @@ function marketSmokeResponse(url: URL, method: string): Response | null {
         headers: { "content-type": "text/markdown; charset=utf-8" },
       });
     }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("asset_key,asset_name,row_type\npoe2scout:divine,Divine Orb,summary\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
     return jsonResponse({
       ok: true,
       asset: {
@@ -621,6 +627,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_csv")).toMatchObject({
+      path: "/api/market/poe2scout%3Adivine?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_history")).toMatchObject({
       path: "/api/market/poe2scout%3Adivine/history",
       status: 200,
@@ -747,6 +759,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
     expect(productionSmokeMarkdown(report)).not.toContain("## Endpoint Failure Details");
   });
@@ -1208,6 +1221,11 @@ describe("production deployment smoke", () => {
       errorMessage: "No assetKey was available in /api/market response.",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No assetKey was available in /api/market response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "market_asset_csv")).toMatchObject({
       status: null,
       ok: false,
       errorMessage: "No assetKey was available in /api/market response.",

@@ -283,7 +283,7 @@ describe("Phase 1 verification report", () => {
         if (route.path === "/api/market") {
           return { ...route, detectedFormats: route.detectedFormats.filter((format) => format !== "csv") };
         }
-        if (route.path === "/api/backtest" || route.path === "/api/strategies/[id]") {
+        if (route.path === "/api/backtest" || route.path === "/api/strategies/[id]" || route.path === "/api/market/[assetId]") {
           return { ...route, detectedFormats: route.detectedFormats.filter((format) => format !== "csv") };
         }
         if (route.path === "/api/cron/refresh") {
@@ -322,6 +322,7 @@ describe("Phase 1 verification report", () => {
     expect(check?.evidence.join(" ")).toContain("quant signals: /api/quant; route file: missing");
     expect(check?.actionItems).toContain("Add quant signals route at src/app/api/quant/route.ts.");
     expect(check?.actionItems).toContain("Update src/app/api/market/route.ts for csv output.");
+    expect(check?.actionItems).toContain("Update src/app/api/market/[assetId]/route.ts for csv output.");
     expect(check?.actionItems).toContain("Update src/app/api/backtest/route.ts for csv output.");
     expect(check?.actionItems).toContain("Update src/app/api/strategies/[id]/route.ts for csv output.");
     expect(check?.actionItems).toContain("Update src/app/api/cron/refresh/route.ts for refresh protection.");

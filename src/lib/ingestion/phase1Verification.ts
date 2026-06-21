@@ -262,7 +262,7 @@ export const PHASE1_WEB_API_REQUIREMENTS: Phase1ApiRouteRequirement[] = [
     path: "/api/market/[assetId]",
     routeFile: "src/app/api/market/[assetId]/route.ts",
     methods: ["GET"],
-    formats: ["json", "markdown"],
+    formats: ["json", "markdown", "csv"],
   },
   {
     capability: "asset history",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildAssetResearch, dailyOhlcFromHistory } from "@/lib/market/assetResearch";
 import { quantSignalDrilldownGroups } from "@/lib/quant/view";
+import { assetResearchCsv } from "@/lib/reports/csv";
 import { assetResearchMarkdown } from "@/lib/reports/markdown";
 import {
   filterMarketAssets,
@@ -140,6 +141,34 @@ describe("market browser", () => {
     expect(markdown).not.toContain("- price Div: 2.000 Ex");
     expect(markdown).not.toContain("- price Chaos: 50.000 Ex");
     expect(markdown).toContain("Manual boundary");
+  });
+
+  it("renders asset research as a portable csv report", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
+
+    expect(stormRune).toBeDefined();
+    const research = buildAssetResearch(fixtureMarketState, stormRune!.assetKey);
+    const csv = assetResearchCsv(research!);
+    const header = csv.split("\n")[0];
+
+    expect(header).toContain("row_type");
+    expect(header).toContain("source_price_ex");
+    expect(header).toContain("spread_percent");
+    expect(header).toContain("signal_family");
+    expect(header).toContain("raw_excerpt");
+    expect(csv).toContain("summary");
+    expect(csv).toContain("source_comparison");
+    expect(csv).toContain("source_spread");
+    expect(csv).toContain("quant_signal");
+    expect(csv).toContain("daily_ohlc");
+    expect(csv).toContain("volume_point");
+    expect(csv).toContain("related_strategy");
+    expect(csv).toContain("raw_source_ref");
+    expect(csv).toContain("Storm Rune");
+    expect(csv).toContain("research-only");
+    expect(csv).not.toMatch(/postgres:\/\//);
+    expect(csv).not.toContain("password");
   });
 
   it("aggregates hourly asset history into daily OHLC bars", () => {
