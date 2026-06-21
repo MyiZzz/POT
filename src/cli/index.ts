@@ -159,8 +159,8 @@ const CLI_USAGE_COMMANDS = [
   'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]',
   "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]",
-  "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json]",
-  "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
+  "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]",
   "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
@@ -178,7 +178,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -1122,6 +1122,289 @@ function dataAuditMarkdown(result: DataAuditResult): string {
   ].join("\n");
 }
 
+type DataAuditCsvRow = {
+  rowType: string;
+  target: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  status?: unknown;
+  localValue?: unknown;
+  warehouseValue?: unknown;
+  direction?: unknown;
+  actionItems?: string[];
+  commands?: string[];
+  notes?: string[] | string;
+};
+
+const DATA_AUDIT_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
+
+function safeCsvText(value: unknown): string {
+  const text = String(value ?? "");
+  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function csvCell(value: unknown): string {
+  const text = safeCsvText(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvList(values: string[]): string {
+  return values.map(safeCsvText).join("; ");
+}
+
+function dataAuditCsvRow(row: DataAuditCsvRow): unknown[] {
+  const notes = Array.isArray(row.notes) ? csvList(row.notes) : row.notes ?? "";
+  return [
+    row.rowType,
+    row.target,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.status ?? "",
+    row.localValue ?? "",
+    row.warehouseValue ?? "",
+    row.direction ?? "",
+    csvList(row.actionItems ?? []),
+    csvList(row.commands ?? []),
+    DATA_AUDIT_MANUAL_BOUNDARY,
+    notes,
+  ];
+}
+
+function dataAuditComparisonCsvRows(
+  target: string,
+  comparison: DataAuditResult["remoteComparison"] | undefined,
+): DataAuditCsvRow[] {
+  if (!comparison) {
+    return [];
+  }
+  const directions = comparison.rowDeltaDirections as Record<string, string> | undefined;
+  return [
+    {
+      rowType: "comparison",
+      target,
+      section: "warehouse",
+      name: "status",
+      status: comparison.status,
+      localValue: comparison.localLatestSnapshotHour ?? "",
+      warehouseValue: comparison.remoteLatestSnapshotHour ?? "",
+      actionItems: comparison.actionItems,
+      notes: comparison.notes,
+    },
+    {
+      rowType: "comparison",
+      target,
+      section: "warehouse",
+      name: "latest_snapshot_delta_minutes",
+      value: comparison.latestSnapshotDeltaMinutes ?? "",
+      status: comparison.status,
+    },
+    {
+      rowType: "comparison",
+      target,
+      section: "warehouse",
+      name: "latest_snapshot_hash_matches",
+      value: comparison.latestSnapshotHashMatches ?? "",
+      status: comparison.status,
+      localValue: comparison.localLatestSnapshotHash ?? "",
+      warehouseValue: comparison.remoteLatestSnapshotHash ?? "",
+    },
+    ...Object.entries(comparison.rowDeltas).map(([name, value]) => ({
+      rowType: "row_delta",
+      target,
+      section: "warehouse",
+      name,
+      value: value ?? "",
+      direction: directions?.[name] ?? "",
+    })),
+    ...comparison.missingTables.map((table) => ({
+      rowType: "missing_table",
+      target,
+      section: "warehouse",
+      name: table,
+      status: "missing",
+    })),
+    ...comparison.actionItems.map((item, index) => ({
+      rowType: "action_item",
+      target,
+      section: "warehouse",
+      name: `action_${index + 1}`,
+      value: item,
+    })),
+  ];
+}
+
+function dataAuditDatabaseCsvRows(target: string, database: DatabaseStatusCliReport): DataAuditCsvRow[] {
+  const migrationsApplied = database.migrations.filter((migration) => migration.applied).length;
+  const migrationsPending = database.migrations.length - migrationsApplied;
+  const overview = database.overview;
+  const overviewRows = overview
+    ? [
+        ["table_count", overview.tableCount],
+        ["latest_snapshot_hour", overview.latestSnapshotHour ?? ""],
+        ["latest_snapshot_hash", overview.latestSnapshotHash ?? ""],
+        ["market_snapshot_rows", overview.marketSnapshotRows ?? ""],
+        ["exchange_pair_rows", overview.exchangePairRows ?? ""],
+        ["item_history_rows", overview.itemHistoryRows ?? ""],
+        ["daily_market_stat_rows", overview.dailyMarketStatRows ?? ""],
+        ["raw_sample_rows", overview.rawSampleRows ?? ""],
+        ["source_health_rows", overview.sourceHealthRows ?? ""],
+        ["strategy_run_rows", overview.strategyRunRows ?? ""],
+        ["strategy_rows", overview.strategyRows ?? ""],
+        ["quant_signal_run_rows", overview.quantSignalRunRows ?? ""],
+        ["quant_signal_rows", overview.quantSignalRows ?? ""],
+        ["backtest_run_rows", overview.backtestRunRows ?? ""],
+        ["backtest_trade_rows", overview.backtestTradeRows ?? ""],
+        ["latest_ingestion_run", overview.latestIngestionRun?.runId ?? ""],
+        ["latest_ingestion_status", overview.latestIngestionRun?.status ?? ""],
+      ].map(([name, value]) => ({
+        rowType: "database_metric",
+        target,
+        section: "database",
+        name: String(name),
+        value,
+      }))
+    : [];
+  return [
+    {
+      rowType: "database_status",
+      target,
+      section: "database",
+      name: "configured",
+      value: database.configured,
+      status: database.configured ? "configured" : "not_configured",
+    },
+    {
+      rowType: "database_status",
+      target,
+      section: "database",
+      name: "connected",
+      value: database.connected,
+      status: database.connected ? "connected" : "not_connected",
+      notes: database.errorMessage,
+    },
+    {
+      rowType: "database_status",
+      target,
+      section: "database",
+      name: "migrations_applied",
+      value: migrationsApplied,
+    },
+    {
+      rowType: "database_status",
+      target,
+      section: "database",
+      name: "migrations_pending",
+      value: migrationsPending,
+      status: migrationsPending ? "pending" : "none",
+    },
+    ...overviewRows,
+    ...(overview?.missingTables ?? []).map((table) => ({
+      rowType: "database_missing_table",
+      target,
+      section: "database",
+      name: table,
+      status: "missing",
+    })),
+    ...database.actionItems.map((item, index) => ({
+      rowType: "action_item",
+      target,
+      section: "database",
+      name: `action_${index + 1}`,
+      value: item,
+    })),
+    ...database.commands.map((command, index) => ({
+      rowType: "command",
+      target,
+      section: "database",
+      name: `command_${index + 1}`,
+      value: command,
+    })),
+  ];
+}
+
+function dataAuditTargetCsvRows(report: DataAuditCliReport): DataAuditCsvRow[] {
+  if (report.databaseTargets) {
+    return (["remote", "local"] as const).flatMap((target) => {
+      const entry = report.databaseTargets?.[target];
+      return entry
+        ? [
+            ...dataAuditComparisonCsvRows(target, entry.comparison),
+            ...dataAuditDatabaseCsvRows(target, entry.database),
+          ]
+        : [];
+    });
+  }
+  const comparison = report.comparison ?? report.remoteComparison;
+  const target = report.target ?? report.database?.target ?? "remote";
+  return [
+    ...dataAuditComparisonCsvRows(target, comparison),
+    ...(report.database ? dataAuditDatabaseCsvRows(target, report.database) : []),
+  ];
+}
+
+function dataAuditCsv(report: DataAuditCliReport): string {
+  const local = report.local;
+  const header = [
+    "row_type",
+    "target",
+    "section",
+    "name",
+    "value",
+    "status",
+    "local_value",
+    "warehouse_value",
+    "direction",
+    "action_items",
+    "commands",
+    "manual_boundary",
+    "notes",
+  ];
+  const localMetricRows: DataAuditCsvRow[] = [
+    ["refreshed_at", local.refreshedAt],
+    ["league", local.league],
+    ["realm", local.realm],
+    ["assets", local.assets],
+    ["market_snapshots", local.marketSnapshots],
+    ["exchange_pairs", local.exchangePairs],
+    ["item_history", local.itemHistory],
+    ["daily_market_stats", local.dailyMarketStats],
+    ["raw_samples", local.rawSamples],
+    ["source_health", local.sourceHealth],
+    ["snapshot_hours", csvList(local.snapshotHours)],
+    ["latest_snapshot_hash", local.latestSnapshotHash ?? ""],
+  ].map(([name, value]) => ({
+    rowType: "local_metric",
+    target: "local",
+    section: "cache",
+    name: String(name),
+    value,
+  }));
+  const sourceRows = Object.entries(local.sourceStatuses).map(([sourceId, status]) => ({
+    rowType: "source_status",
+    target: "local",
+    section: "source_health",
+    name: sourceId,
+    status,
+  }));
+  const rawSampleRows = Object.entries(local.rawSampleSourceCounts).map(([sourceId, count]) => ({
+    rowType: "raw_sample_source",
+    target: "local",
+    section: "raw_samples",
+    name: sourceId,
+    value: count,
+  }));
+  const rows = [
+    ...localMetricRows,
+    ...sourceRows,
+    ...rawSampleRows,
+    ...dataAuditTargetCsvRows(report),
+  ];
+  return [header, ...rows.map(dataAuditCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function dataAuditCliReport(result: DataAuditResult, target?: DatabaseTarget): DataAuditCliReport {
   const baseResult: Omit<DataAuditResult, "database" | "databaseTargets"> = {
     local: result.local,
@@ -2017,7 +2300,8 @@ async function run(): Promise<void> {
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
-    print(format === "json" ? toJson(dataAuditCliReport(result, reportTarget)) : dataAuditMarkdown(result));
+    const report = dataAuditCliReport(result, reportTarget);
+    print(format === "json" ? toJson(report) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
     return;
   }
 
@@ -2062,7 +2346,8 @@ async function run(): Promise<void> {
       ? await auditMarketStateTargets(state, comparisonTargets)
       : await auditMarketState(state, true, databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
-    print(format === "json" ? toJson(dataAuditCliReport(result, reportTarget)) : dataAuditMarkdown(result));
+    const report = dataAuditCliReport(result, reportTarget);
+    print(format === "json" ? toJson(report) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
     return;
   }
 

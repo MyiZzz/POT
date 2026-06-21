@@ -63,7 +63,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -739,6 +739,22 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("renders data audit CSV with local cache and warehouse targets", () => {
+    const result = runCli(["data", "audit", "--remote", "--local", "--format", "csv"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n")[0]).toContain("row_type,target,section,name,value,status,local_value,warehouse_value");
+    expect(result.stdout).toContain("local_metric,local,cache,market_snapshots");
+    expect(result.stdout).toContain("source_status,local,source_health");
+    expect(result.stdout).toContain("comparison,remote,warehouse,status");
+    expect(result.stdout).toContain("database_status,local,database,configured,false,not_configured");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Data Audit");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("renders sync status JSON with local database recovery commands", () => {
     const result = runCli(["sync", "status", "--local", "--format", "json"]);
     const report = JSON.parse(result.stdout) as {
@@ -765,6 +781,22 @@ describe("CLI Phase 1 audit output", () => {
       "npm run cli -- db preflight --local",
       "npm run cli -- data audit --local --format markdown",
     ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders sync status CSV with local recovery commands", () => {
+    const result = runCli(["sync", "status", "--local", "--format", "csv"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n")[0]).toContain("row_type,target,section,name,value,status,local_value,warehouse_value");
+    expect(result.stdout).toContain("comparison,local,warehouse,status");
+    expect(result.stdout).toContain("action_item,local,warehouse");
+    expect(result.stdout).toContain("command,local,database");
+    expect(result.stdout).toContain("npm run cli -- data audit --local --format markdown");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Data Audit");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
