@@ -27,6 +27,7 @@ export type ProductionSmokeEndpoint = {
     | "strategies_markdown"
     | "strategies_csv"
     | "backtest_markdown"
+    | "backtest_csv"
     | "quant_signals_markdown"
     | "quant_signals_csv"
     | "quant_backtest_markdown"
@@ -35,6 +36,7 @@ export type ProductionSmokeEndpoint = {
     | "strategy_benchmark_csv"
     | "strategy_detail"
     | "strategy_detail_markdown"
+    | "strategy_detail_csv"
     | "market_asset"
     | "market_asset_markdown"
     | "market_asset_history"
@@ -293,6 +295,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/markdown",
     bodyIncludes: "# Backtest Summary",
+  },
+  {
+    id: "backtest_csv",
+    method: "GET",
+    path: "/api/backtest?format=csv",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "row_type",
   },
   {
     id: "quant_signals_markdown",
@@ -607,7 +617,10 @@ function missingMarketAssetHistoryEndpoint(
   };
 }
 
-function missingStrategyEndpoint(id: "strategy_detail" | "strategy_detail_markdown", path: string): InternalEndpoint {
+function missingStrategyEndpoint(
+  id: "strategy_detail" | "strategy_detail_markdown" | "strategy_detail_csv",
+  path: string,
+): InternalEndpoint {
   return {
     id,
     method: "GET",
@@ -720,6 +733,7 @@ async function probeStrategyDetailEndpoints(
     return [
       missingStrategyEndpoint("strategy_detail", "/api/strategies/{id}"),
       missingStrategyEndpoint("strategy_detail_markdown", "/api/strategies/{id}?format=markdown"),
+      missingStrategyEndpoint("strategy_detail_csv", "/api/strategies/{id}?format=csv"),
     ];
   }
 
@@ -740,6 +754,14 @@ async function probeStrategyDetailEndpoints(
       expectedStatus: 200,
       expectedContentType: "text/markdown",
       bodyIncludes: "# Strategy Detail:",
+    },
+    {
+      id: "strategy_detail_csv",
+      method: "GET",
+      path: `/api/strategies/${encodedStrategyId}?format=csv`,
+      expectedStatus: 200,
+      expectedContentType: "text/csv",
+      bodyIncludes: "strategy_id",
     },
   ];
   return mapWithConcurrency(

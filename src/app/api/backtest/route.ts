@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { backtestReplayCsv } from "@/lib/reports/csv";
 import { backtestReplayMarkdown } from "@/lib/reports/markdown";
 import { runBacktest } from "@/lib/simulation/backtest";
 
@@ -22,9 +23,12 @@ const DEFAULT_PARAMETERS: BacktestParameters = {
   maxTradesPerType: 1,
 };
 
-function backtestFormat(value: string | null): "json" | "markdown" {
+function backtestFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
-  return normalized === "markdown" || normalized === "md" ? "markdown" : "json";
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
 }
 
 function firstQueryValue(params: URLSearchParams, keys: string[]): string | null {
@@ -111,12 +115,22 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const parameters = backtestParameters(params);
   const result = runBacktest(parameters);
+  const format = backtestFormat(params.get("format"));
 
-  if (backtestFormat(params.get("format")) === "markdown") {
+  if (format === "markdown") {
     return new NextResponse(backtestReplayMarkdown(result, parameters), {
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"backtest-summary.md\"",
+      },
+    });
+  }
+
+  if (format === "csv") {
+    return new NextResponse(backtestReplayCsv(result, parameters), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=\"backtest-summary.csv\"",
       },
     });
   }

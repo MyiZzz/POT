@@ -172,13 +172,22 @@ function benchmarkSmokeResponse(url: URL, method: string): Response | null {
 }
 
 function backtestSmokeResponse(url: URL, method: string): Response | null {
-  if (url.pathname !== "/api/backtest" || method !== "GET" || url.searchParams.get("format") !== "markdown") {
+  if (url.pathname !== "/api/backtest" || method !== "GET") {
     return null;
   }
-  return new Response("# Backtest Summary\n\n## By Strategy Type\n", {
-    status: 200,
-    headers: { "content-type": "text/markdown; charset=utf-8" },
-  });
+  if (url.searchParams.get("format") === "markdown") {
+    return new Response("# Backtest Summary\n\n## By Strategy Type\n", {
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8" },
+    });
+  }
+  if (url.searchParams.get("format") === "csv") {
+    return new Response("row_type,total_net_roi,trade_strategy_id\nsummary,0.1,\ntrade,0.1,fixture-strategy\n", {
+      status: 200,
+      headers: { "content-type": "text/csv; charset=utf-8" },
+    });
+  }
+  return null;
 }
 
 function quantSmokeResponse(url: URL, method: string): Response | null {
@@ -247,6 +256,12 @@ function strategySmokeResponse(url: URL, method: string): Response | null {
       return new Response("# Strategy Detail: Fixture Strategy\n\n## Strategy Evidence\n", {
         status: 200,
         headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("strategy_id,type,title\nfixture-strategy,triangular,Fixture Strategy\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
       });
     }
     return jsonResponse({
@@ -654,6 +669,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/markdown; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail_csv")).toMatchObject({
+      path: "/api/strategies/fixture-strategy?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark_markdown")).toMatchObject({
       path: "/api/strategies/benchmark?format=markdown&backtest=false&top=50",
       status: 200,
@@ -671,6 +692,12 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: true,
       contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_csv")).toMatchObject({
+      path: "/api/backtest?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals_markdown")).toMatchObject({
       path: "/api/quant?format=markdown&top=50",
@@ -710,10 +737,12 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
@@ -1282,6 +1311,11 @@ describe("production deployment smoke", () => {
       errorMessage: "No strategy id was available in /api/strategies response.",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail_markdown")).toMatchObject({
+      status: null,
+      ok: false,
+      errorMessage: "No strategy id was available in /api/strategies response.",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_detail_csv")).toMatchObject({
       status: null,
       ok: false,
       errorMessage: "No strategy id was available in /api/strategies response.",

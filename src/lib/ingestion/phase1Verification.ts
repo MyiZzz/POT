@@ -248,7 +248,7 @@ export const PHASE1_WEB_API_REQUIREMENTS: Phase1ApiRouteRequirement[] = [
     path: "/api/strategies/[id]",
     routeFile: "src/app/api/strategies/[id]/route.ts",
     methods: ["GET"],
-    formats: ["json", "markdown"],
+    formats: ["json", "markdown", "csv"],
   },
   {
     capability: "market assets",
@@ -290,7 +290,7 @@ export const PHASE1_WEB_API_REQUIREMENTS: Phase1ApiRouteRequirement[] = [
     path: "/api/backtest",
     routeFile: "src/app/api/backtest/route.ts",
     methods: ["GET"],
-    formats: ["json", "markdown"],
+    formats: ["json", "markdown", "csv"],
   },
   {
     capability: "persisted backtest summaries",

@@ -2,9 +2,10 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import type { BacktestReplayParameters } from "@/lib/reports/markdown";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
-import type { SourceHealth, Strategy } from "@/lib/types";
+import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 function cell(value: unknown): string {
   const text = String(value ?? "");
@@ -243,6 +244,120 @@ export function strategyDetailNotFoundCsv(id: string, recipe: { inputAssetName: 
     "The strategy id is not present in the current scan.",
   ];
   return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+}
+
+export function backtestReplayCsv(result: BacktestResult, parameters: BacktestReplayParameters): string {
+  const header = [
+    "row_type",
+    "from",
+    "to",
+    "league",
+    "parameter_capital_ex",
+    "scan_top",
+    "min_roi",
+    "min_liquidity",
+    "max_trades_per_window",
+    "max_trades_per_type",
+    "replay_capital_ex",
+    "total_gross_roi",
+    "total_net_roi",
+    "average_net_roi",
+    "median_net_roi",
+    "win_rate",
+    "false_positive_proxy",
+    "max_drawdown",
+    "capital_utilization",
+    "gold_consumed",
+    "strategies_generated",
+    "strategies_rejected",
+    "strategy_type",
+    "type_trade_count",
+    "type_net_roi",
+    "type_win_rate",
+    "failure_reason",
+    "failure_count",
+    "trade_index",
+    "trade_strategy_id",
+    "trade_type",
+    "opened_at",
+    "closed_at",
+    "trade_net_roi",
+    "trade_net_profit_ex",
+    "trade_capital_used_ex",
+    "trade_gold_consumed",
+    "trade_outcome",
+    "trade_reason",
+    "manual_boundary",
+  ];
+  const shared = [
+    result.from,
+    result.to,
+    result.league,
+    parameters.capitalEx,
+    parameters.scanTop,
+    parameters.minRoi,
+    parameters.minLiquidity,
+    parameters.maxTradesPerWindow,
+    parameters.maxTradesPerType,
+    result.capitalEx,
+    result.totalGrossRoi,
+    result.totalNetRoi,
+    result.averageNetRoi,
+    result.medianNetRoi,
+    result.winRate,
+    result.falsePositiveRateProxy,
+    result.maxDrawdown,
+    result.capitalUtilization,
+    result.goldConsumed,
+    result.strategiesGenerated,
+    result.strategiesRejected,
+  ];
+  const manualBoundary = "research-only; does not execute trades, clicks, orders, or game input";
+  const emptyTypeColumns = ["", "", "", ""];
+  const emptyFailureColumns = ["", ""];
+  const emptyTradeColumns = ["", "", "", "", "", "", "", "", "", "", ""];
+  const rows = [
+    ["summary", ...shared, ...emptyTypeColumns, ...emptyFailureColumns, ...emptyTradeColumns, manualBoundary],
+    ...Object.entries(result.byType).map(([type, stats]) => [
+      "by_type",
+      ...shared,
+      type,
+      stats.count,
+      stats.netRoi,
+      stats.winRate,
+      ...emptyFailureColumns,
+      ...emptyTradeColumns,
+      manualBoundary,
+    ]),
+    ...Object.entries(result.failureReasons).map(([reason, count]) => [
+      "failure_reason",
+      ...shared,
+      ...emptyTypeColumns,
+      safeText(reason),
+      count,
+      ...emptyTradeColumns,
+      manualBoundary,
+    ]),
+    ...result.trades.map((trade, index) => [
+      "trade",
+      ...shared,
+      ...emptyTypeColumns,
+      ...emptyFailureColumns,
+      index + 1,
+      safeText(trade.strategyId),
+      trade.type,
+      trade.openedAt,
+      trade.closedAt,
+      trade.netRoi,
+      trade.netProfitEx,
+      trade.capitalUsedEx,
+      trade.goldConsumed,
+      trade.outcome,
+      safeText(trade.reason),
+      manualBoundary,
+    ]),
+  ];
+  return [header, ...rows].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
 }
 
 export function sourceHealthCsv(health: SourceHealth[]): string {

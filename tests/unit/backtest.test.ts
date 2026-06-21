@@ -62,11 +62,13 @@ describe("fixture backtest", () => {
     expect(markdown).toContain("## Failure Reasons");
   });
 
-  it("exposes backtest summaries through the read-only API as JSON and markdown", async () => {
+  it("exposes backtest summaries through the read-only API as JSON, markdown, and csv", async () => {
     const jsonResponse = await backtestApiGET(new Request("https://pot.test/api/backtest"));
     const json = await jsonResponse.json();
     const markdownResponse = await backtestApiGET(new Request("https://pot.test/api/backtest?format=markdown"));
     const markdown = await markdownResponse.text();
+    const csvResponse = await backtestApiGET(new Request("https://pot.test/api/backtest?format=csv"));
+    const csv = await csvResponse.text();
 
     expect(jsonResponse.status).toBe(200);
     expect(json.trades.length).toBeGreaterThan(0);
@@ -76,6 +78,16 @@ describe("fixture backtest", () => {
     expect(markdownResponse.headers.get("content-disposition")).toContain("backtest-summary.md");
     expect(markdown).toContain("# Backtest Summary");
     expect(markdown).toContain("## By Strategy Type");
+    expect(csvResponse.status).toBe(200);
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("backtest-summary.csv");
+    const csvHeader = csv.split("\n")[0];
+    expect(csvHeader).toContain("row_type");
+    expect(csvHeader).toContain("false_positive_proxy");
+    expect(csvHeader).toContain("trade_strategy_id");
+    expect(csv).toContain("summary");
+    expect(csv).toContain("by_type");
+    expect(csv).toContain("trade");
   });
 
   it("passes bounded query parameters from the backtest API into the replay", async () => {
