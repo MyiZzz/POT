@@ -502,6 +502,9 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("family label:");
     expect(markdown).toContain("asset_icon");
     expect(markdown).toContain("## Benchmark Family");
+    expect(markdown).toContain("### Promotion Gate Audit");
+    expect(markdown).toContain("| median_roi_gate |");
+    expect(markdown).toContain("| false_positive_proxy |");
     expect(markdown).toContain("Manual boundary:");
   }, 15_000);
 

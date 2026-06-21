@@ -462,6 +462,18 @@ export function strategyDetailMarkdown(
   },
 ): string {
   const benchmark = options.benchmarkFamily;
+  const gate = benchmark?.promotionGate ?? null;
+  const gateRows = benchmark && gate
+    ? [
+        `| benchmark_baseline | ${benchmark.benchmarkBaseline ?? "n/a"} |`,
+        `| median_roi_gate | ${gate.medianRoiPass ? "pass" : "fail"} / ${percent(gate.minimumMedianNetRoi)} |`,
+        `| liquidity_gate | ${gate.liquidityPass ? "pass" : "fail"} / ${score(gate.minimumAverageLiquidityScore)} |`,
+        `| fill_gate | ${gate.fillPass ? "pass" : "fail"} / ${percent(gate.minimumAverageFillProbability)} |`,
+        `| risk_gate | ${gate.highRiskPass ? "pass" : "fail"} / max ${percent(gate.maximumHighRiskShare)} |`,
+        `| false_positive_proxy | ${percent(benchmark.falsePositiveProxy)} |`,
+        `| median_roi_ratio | ${percent(gate.medianNetRoiRatio)} |`,
+      ]
+    : [];
   return [
     `# Strategy Detail: ${strategy.title}`,
     "",
@@ -490,6 +502,12 @@ export function strategyDetailMarkdown(
     benchmark ? `- gate failures: ${benchmark.promotionGate.failures.join(", ") || "none"}` : null,
     benchmark ? `- drawdown evidence: ${benchmark.drawdownEvidence.status}` : null,
     benchmark ? `- persistence evidence: ${benchmark.persistenceEvidence.status}` : null,
+    benchmark ? "" : null,
+    benchmark ? "### Promotion Gate Audit" : null,
+    benchmark ? "" : null,
+    benchmark ? "| gate | status_or_threshold |" : null,
+    benchmark ? "|---|---|" : null,
+    ...gateRows,
     "",
     "Manual boundary: this strategy detail is research-only. It does not execute trades, clicks, orders, or game input.",
   ].filter((line): line is string => line !== null).join("\n");
