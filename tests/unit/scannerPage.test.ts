@@ -36,5 +36,8 @@ describe("scanner page", () => {
     expect(html).toContain("FP proxy");
     expect(html).toContain("benchmark triangular");
     expect(html).toContain("Experimental candidates need stronger fill");
+    expect(html).toContain("Promotion gate audit");
+    expect(html).toContain("median ROI gate");
+    expect(html).toContain("false-positive proxy");
   }, 30_000);
 });

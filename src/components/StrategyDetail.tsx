@@ -41,6 +41,14 @@ function persistenceLabel(family: StrategyBenchmarkFamily): string {
   return `${evidence.status.replaceAll("_", " ")} / ${evidence.observedWindows}/${evidence.requiredWindows} windows`;
 }
 
+function gateStatusLabel(pass: boolean): string {
+  return pass ? "pass" : "fail";
+}
+
+function benchmarkBaselineLabel(family: StrategyBenchmarkFamily, locale: Locale): string {
+  return family.benchmarkBaseline ? strategyTypeLabel(family.benchmarkBaseline, locale) : "n/a";
+}
+
 function AssetIcon({ iconUrl, label }: { iconUrl?: string; label: string }) {
   return (
     <span
@@ -184,6 +192,33 @@ export function StrategyDetail({
               <span>
                 <small>recommendation</small>
                 <strong>{benchmarkFamily.recommendation}</strong>
+              </span>
+            </div>
+            <h3>Promotion gate audit</h3>
+            <div className="benchmarkEvidenceGrid">
+              <span>
+                <small>benchmark baseline</small>
+                <strong>{benchmarkBaselineLabel(benchmarkFamily, locale)}</strong>
+              </span>
+              <span>
+                <small>median ROI gate</small>
+                <strong>{gateStatusLabel(benchmarkFamily.promotionGate.medianRoiPass)} / {percent(benchmarkFamily.promotionGate.minimumMedianNetRoi)}</strong>
+              </span>
+              <span>
+                <small>liquidity gate</small>
+                <strong>{gateStatusLabel(benchmarkFamily.promotionGate.liquidityPass)} / {score(benchmarkFamily.promotionGate.minimumAverageLiquidityScore)}</strong>
+              </span>
+              <span>
+                <small>fill gate</small>
+                <strong>{gateStatusLabel(benchmarkFamily.promotionGate.fillPass)} / {percent(benchmarkFamily.promotionGate.minimumAverageFillProbability)}</strong>
+              </span>
+              <span>
+                <small>risk gate</small>
+                <strong>{gateStatusLabel(benchmarkFamily.promotionGate.highRiskPass)} / max {percent(benchmarkFamily.promotionGate.maximumHighRiskShare)}</strong>
+              </span>
+              <span>
+                <small>false-positive proxy</small>
+                <strong>{percent(benchmarkFamily.falsePositiveProxy)}</strong>
               </span>
             </div>
             <ul className="plainList">
