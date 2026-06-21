@@ -46,6 +46,15 @@ vi.mock("@/lib/simulation/backtest", () => ({
 
 vi.mock("@/lib/quant/signals", () => ({
   buildQuantSignalReport: buildQuantSignalReportMock,
+  QUANT_SIGNAL_FAMILIES: [
+    "trend_momentum",
+    "mean_reversion",
+    "volume_expansion",
+    "relative_strength",
+    "volatility_breakout",
+    "season_phase",
+    "cross_source_disagreement",
+  ],
 }));
 
 vi.mock("@/lib/quant/backtest", () => ({

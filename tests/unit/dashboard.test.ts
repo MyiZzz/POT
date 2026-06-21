@@ -223,6 +223,13 @@ describe("dashboard summaries", () => {
     const report = buildQuantSignalReport(fixtureMarketState, { top: 90 });
     const alerts = dashboardSignalAlerts(report);
 
+    expect(DASHBOARD_SIGNAL_FAMILIES).toEqual(QUANT_SIGNAL_FAMILIES);
+    expect(DASHBOARD_SIGNAL_FAMILIES).toEqual(expect.arrayContaining([
+      "relative_strength",
+      "volatility_breakout",
+      "season_phase",
+      "cross_source_disagreement",
+    ]));
     expect(alerts.length).toBeGreaterThan(0);
     expect(alerts.every((signal) => DASHBOARD_SIGNAL_FAMILIES.includes(signal.family))).toBe(true);
     for (const family of DASHBOARD_SIGNAL_FAMILIES) {
@@ -264,6 +271,7 @@ describe("dashboard summaries", () => {
     const families = dashboardQuantReplayFamilies(report);
 
     expect(families.map((row) => row.family)).toEqual(DASHBOARD_SIGNAL_FAMILIES);
+    expect(families.map((row) => row.family)).toEqual(QUANT_SIGNAL_FAMILIES);
     expect(families.every((row) => Number.isFinite(row.count))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.winRate))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.averageReturn))).toBe(true);

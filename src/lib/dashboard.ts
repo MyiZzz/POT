@@ -4,6 +4,7 @@ import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
 import { QUANT_SIGNAL_FILTER_PRESETS, type QuantSignalFilterPreset } from "@/lib/quant/view";
 import {
   buildQuantSignalReport,
+  QUANT_SIGNAL_FAMILIES,
   type QuantSignal,
   type QuantSignalFamily,
   type QuantSignalLabel,
@@ -34,11 +35,7 @@ export type DashboardIngestionErrorSummary = {
   errors: string[];
 };
 
-export const DASHBOARD_SIGNAL_FAMILIES: QuantSignalFamily[] = [
-  "trend_momentum",
-  "mean_reversion",
-  "volume_expansion",
-];
+export const DASHBOARD_SIGNAL_FAMILIES: QuantSignalFamily[] = [...QUANT_SIGNAL_FAMILIES];
 
 export const DASHBOARD_LEADER_LABELS: QuantSignalLabel[] = [
   "Accumulate Candidate",
