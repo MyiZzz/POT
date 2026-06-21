@@ -43,6 +43,7 @@ export type Phase1VerificationReport = {
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
+  checkpointDocs?: Phase1CheckpointDocsEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
@@ -93,6 +94,13 @@ export type Phase1CacheRefreshEvidence = {
   marketSnapshots: number;
   exchangePairs: number;
   rawSamples: number;
+};
+
+export type Phase1CheckpointDocsEvidence = {
+  tags: string[];
+  docs: string[];
+  missingDocs: string[];
+  errorMessage?: string;
 };
 
 export type Phase1BackfillPreviewEvidence = {
@@ -194,6 +202,7 @@ export type Phase1VerificationInput = {
   migrationDryRuns: Record<DatabaseTarget, MigrationDryRunResult>;
   unitTestEvidence?: Phase1UnitTestEvidence;
   cacheRefresh?: Phase1CacheRefreshEvidence;
+  checkpointDocs?: Phase1CheckpointDocsEvidence;
   backfillPreview?: Phase1BackfillPreviewEvidence;
   marketScope?: Phase1MarketScopeEvidence;
   assetCoverage?: Phase1AssetCoverageEvidence;
@@ -1859,6 +1868,41 @@ function unitTestCommand(scope: Phase1VerificationScope): string {
     : "npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown";
 }
 
+function checkpointDocsCheck(evidence?: Phase1CheckpointDocsEvidence): Phase1VerificationCheck[] {
+  if (!evidence) {
+    return [];
+  }
+  if (evidence.errorMessage) {
+    return [check("warning", {
+      id: "checkpoint_docs_coverage",
+      label: "Checkpoint document coverage",
+      summary: "Checkpoint document coverage could not be verified.",
+      evidence: [
+        `phase tags: ${evidence.tags.length}`,
+        `checkpoint docs: ${evidence.docs.length}`,
+        `missing docs: ${evidence.missingDocs.join(", ") || "unverified"}`,
+        `error: ${evidence.errorMessage}`,
+      ],
+      actionItems: ["Rerun phase verify from a Git checkout so phase tags can be compared with docs/checkpoints/*.md."],
+    })];
+  }
+  const missingDocPaths = evidence.missingDocs.map((tag) => `docs/checkpoints/${tag}.md`);
+  return [check(evidence.missingDocs.length === 0 ? "pass" : "blocked", {
+    id: "checkpoint_docs_coverage",
+    label: "Checkpoint document coverage",
+    summary: evidence.missingDocs.length === 0
+      ? "Every phase tag has a matching checkpoint document."
+      : "Some phase tags are missing checkpoint documents.",
+    evidence: [
+      `phase tags: ${evidence.tags.length}`,
+      `checkpoint docs: ${evidence.docs.length}`,
+      `missing docs: ${missingDocPaths.join(", ") || "none"}`,
+      `recent tags: ${evidence.tags.slice(-8).join(", ") || "none"}`,
+    ],
+    actionItems: missingDocPaths.map((path) => `Add ${path} before checkpointing or pushing the tag.`),
+  })];
+}
+
 function unitTestEvidenceCheck(scope: Phase1VerificationScope, evidence?: Phase1UnitTestEvidence): Phase1VerificationCheck {
   if (evidence) {
     const testFiles = evidence.testFiles ?? [];
@@ -1911,6 +1955,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),
+    ...checkpointDocsCheck(input.checkpointDocs),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
@@ -1939,6 +1984,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),
+    ...checkpointDocsCheck(input.checkpointDocs),
     localCacheFreshnessCheck(cacheFreshness),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
@@ -1973,6 +2019,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     migrationDryRuns: input.migrationDryRuns,
     unitTestEvidence: input.unitTestEvidence,
     cacheRefresh: input.cacheRefresh,
+    checkpointDocs: input.checkpointDocs,
     backfillPreview: input.backfillPreview,
     marketScope: input.marketScope,
     assetCoverage: input.assetCoverage,

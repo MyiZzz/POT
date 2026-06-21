@@ -1829,6 +1829,123 @@ describe("Phase 1 verification report", () => {
     expect(report.summary.warning).toBe(0);
   });
 
+  it("passes checkpoint document coverage when every phase tag has a document", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T12:45:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      checkpointDocs: {
+        tags: ["phase-1-alpha", "phase-1-beta"],
+        docs: ["phase-1-alpha", "phase-1-beta"],
+        missingDocs: [],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "checkpoint_docs_coverage");
+
+    expect(check).toMatchObject({ status: "pass" });
+    expect(check?.summary).toBe("Every phase tag has a matching checkpoint document.");
+    expect(check?.evidence).toContain("missing docs: none");
+  });
+
+  it("blocks checkpoint document coverage when a phase tag has no document", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T12:45:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      checkpointDocs: {
+        tags: ["phase-1-alpha", "phase-1-missing"],
+        docs: ["phase-1-alpha"],
+        missingDocs: ["phase-1-missing"],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "checkpoint_docs_coverage");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("missing docs: docs/checkpoints/phase-1-missing.md");
+    expect(check?.actionItems).toContain("Add docs/checkpoints/phase-1-missing.md before checkpointing or pushing the tag.");
+  });
+
+  it("warns when checkpoint document coverage cannot read phase tags", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T12:45:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      checkpointDocs: {
+        tags: [],
+        docs: ["phase-1-alpha"],
+        missingDocs: [],
+        errorMessage: "git tag --list failed",
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "checkpoint_docs_coverage");
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("error: git tag --list failed");
+  });
+
   it("warns when the saved local cache is older than the near-hourly target", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

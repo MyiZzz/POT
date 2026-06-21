@@ -1,6 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
@@ -45,6 +45,7 @@ import {
   phase1VerificationMarkdown,
   type Phase1AssetCoverageEvidence,
   type Phase1BackfillPreviewEvidence,
+  type Phase1CheckpointDocsEvidence,
   type Phase1LocalRuntimeEvidence,
   type Phase1LocalSetupEvidence,
   type Phase1MarketScopeEvidence,
@@ -1861,6 +1862,42 @@ function buildPhaseLocalSetupEvidence(): Phase1LocalSetupEvidence {
   };
 }
 
+function buildPhaseCheckpointDocsEvidence(): Phase1CheckpointDocsEvidence {
+  const docs = existsSync("docs/checkpoints")
+    ? readdirSync("docs/checkpoints")
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => name.slice(0, -3))
+      .sort()
+    : [];
+  const result = spawnSync("git", ["tag", "--list", "phase-*", "--sort=creatordate"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) {
+    return {
+      tags: [],
+      docs,
+      missingDocs: [],
+      errorMessage: (result.stderr || result.stdout || "git tag --list failed").trim(),
+    };
+  }
+  const tags = result.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((tag) => /^phase-\d-/.test(tag));
+  const docNames = new Set(docs);
+  return {
+    tags,
+    docs,
+    missingDocs: tags.filter((tag) => !docNames.has(tag) && !docNames.has(canonicalCheckpointTag(tag))),
+  };
+}
+
+function canonicalCheckpointTag(tag: string): string {
+  return tag.replace(/-(?:prod|local)(?:-v\d+)?$/, "");
+}
+
 function strategyPersistMarkdown(result: PersistAttempt<PersistStrategyScanResult>): string {
   if ("skipped" in result) {
     return [
@@ -2314,6 +2351,7 @@ async function run(): Promise<void> {
               rawSamples: dryRunState.rawSamples.length,
             }
           : undefined,
+        checkpointDocs: buildPhaseCheckpointDocsEvidence(),
         backfillPreview: buildPhaseBackfillPreview(cachedState, generatedAt),
         marketScope: buildPhaseMarketScopeEvidence(cachedState, audit.local),
         assetCoverage: buildPhaseAssetCoverageEvidence(cachedState),
