@@ -151,7 +151,8 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "cron_readiness")?.actionItems).toContain(
       "Set DATABASE_URL in the Vercel production environment.",
     );
-    expect(report.notes.join(" ")).toContain("--production-url, POT_PRODUCTION_URL, or REFRESH_URL");
+    expect(report.notes.join(" ")).toContain("--production-url, POT_PRODUCTION_URL, or REFRESH_URL to include production deployment evidence");
+    expect(report.notes.join(" ")).toContain("--production-url, POT_PRODUCTION_URL, or REFRESH_URL to include deployment environment");
     expect(phase1VerificationMarkdown(report)).toContain("# Phase 1 Verification");
     expect(phase1VerificationMarkdown(report)).toContain("## Migration schema contract");
     expect(phase1VerificationMarkdown(report)).toContain("## Market persistence contract");

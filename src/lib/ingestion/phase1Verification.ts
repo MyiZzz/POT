@@ -1998,7 +1998,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
         : [
             input.productionSmoke
               ? `Production deployment evidence was read from ${input.productionSmoke.baseUrl}.`
-              : "Pass --production-url or set POT_PRODUCTION_URL to include production deployment evidence.",
+              : "Pass --production-url, POT_PRODUCTION_URL, or REFRESH_URL to include production deployment evidence.",
             input.schedulerAudit
               ? `GitHub Actions scheduler evidence was read for ${input.schedulerAudit.repo ?? "unknown repo"} ${input.schedulerAudit.workflow}.`
               : "Pass --include-scheduler to include GitHub Actions scheduler recency evidence.",
