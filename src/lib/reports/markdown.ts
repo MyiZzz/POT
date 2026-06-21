@@ -357,8 +357,23 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   }
   const familySummary = summarizeStrategyFamilies(strategies);
   const familyRows = familySummary.families.map((family) =>
-    `| ${family.label} | ${family.candidateCount} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${percent(family.highRiskShare)} | ${family.bestStrategyTitle ?? "n/a"} |`,
+    `| ${family.label} | ${family.strategyTypes.join(", ")} | ${family.candidateCount} | ${percent(family.netRoiMin)} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${percent(family.falsePositiveProxy)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${family.recommendation} | ${family.benchmarkBaselines.join(", ") || "n/a"} | ${family.bestStrategyTitle ?? "n/a"} |`,
   );
+  const familyResearchLines = familySummary.families.flatMap((family) => [
+    `## ${family.label} Research Notes`,
+    "",
+    `- strategy types: ${family.strategyTypes.join(", ")}`,
+    `- benchmark baseline: ${family.benchmarkBaselines.join(", ") || "n/a"}`,
+    `- recommendation: ${family.recommendation}`,
+    `- reason: ${family.reason}`,
+    `- liquidity profile: ${family.liquidityProfile}`,
+    `- fill risk profile: ${family.fillRiskProfile}`,
+    "- hypotheses:",
+    ...family.hypotheses.map((hypothesis) => `  - ${hypothesis}`),
+    "- expected edges:",
+    ...family.expectedEdges.map((edge) => `  - ${edge}`),
+    "",
+  ]);
   const rows = strategies.map((strategy, index) =>
     `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
@@ -419,9 +434,13 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     `- experimental candidates: ${familySummary.experimentalCandidateCount}`,
     `- experimental share: ${percent(familySummary.experimentalShare)}`,
     "",
-    "| family | candidates | median_net_roi | max_net_roi | avg_wear | avg_fill | avg_liquidity | avg_prediction | high_risk_share | best_candidate |",
-    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    "| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy | avg_wear | avg_fill | avg_liquidity | avg_prediction | recommendation | benchmark_baseline | best_candidate |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
     ...familyRows,
+    "",
+    "# Research Benchmark Notes",
+    "",
+    ...familyResearchLines,
     "",
     "| rank | type | family | route | net_roi | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
     "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|",

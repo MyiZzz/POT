@@ -202,7 +202,14 @@ describe("dry-run strategy scanner", () => {
 
     expect(markdown).toContain("# Execution Playbooks");
     expect(markdown).toContain("# Family Comparison");
-    expect(markdown).toContain("| family | candidates | median_net_roi | max_net_roi |");
+    expect(markdown).toContain("| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy |");
+    expect(markdown).toContain("# Research Benchmark Notes");
+    expect(markdown).toContain("## experimental Research Notes");
+    expect(markdown).toContain("- recommendation:");
+    expect(markdown).toContain("- liquidity profile:");
+    expect(markdown).toContain("- fill risk profile:");
+    expect(markdown).toContain("- hypotheses:");
+    expect(markdown).toContain("- expected edges:");
     expect(markdown).toContain("| rank | type | family | route |");
     expect(markdown).toContain("family label:");
     expect(markdown).toContain("### Manual Playbook");
@@ -350,8 +357,19 @@ describe("dry-run strategy scanner", () => {
     expect(summary.baselineCandidateCount).toBeGreaterThan(0);
     expect(summary.experimentalCandidateCount).toBeGreaterThan(0);
     expect(experimental?.highRiskShare).toBeGreaterThanOrEqual(0);
+    expect(experimental?.falsePositiveProxy).toBe(experimental?.highRiskShare);
+    expect(experimental?.strategyTypes).toEqual(["quadrilateral", "multi_hop"]);
+    expect(experimental?.benchmarkBaselines).toEqual(["triangular"]);
+    expect(experimental?.hypotheses.join(" ")).toContain("Four-leg cycles");
+    expect(experimental?.expectedEdges.join(" ")).toContain("constrained cycle");
     expect(experimental?.averageTotalWearEx).toBeGreaterThan(0);
+    expect(experimental?.volumeMinMedianEx).toBeGreaterThan(0);
+    expect(experimental?.liquidityProfile).toContain("liquidity");
+    expect(experimental?.fillRiskProfile).toContain("fill risk");
+    expect(experimental?.recommendation).toMatch(/watch|reject/);
+    expect(experimental?.reason).toContain("Experimental");
     expect(experimental?.bestStrategyId).toBeTruthy();
+    expect(baseline?.recommendation).toBe("baseline");
     expect(baseline?.bestStrategyId).toBeTruthy();
   });
 
