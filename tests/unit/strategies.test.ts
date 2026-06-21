@@ -484,7 +484,7 @@ describe("dry-run strategy scanner", () => {
     expect(csv).toContain("https://web.poecdn.com/");
   }, 15_000);
 
-  it("exports strategy detail from the API route as markdown", async () => {
+  it("exports strategy detail from the API route as markdown and csv", async () => {
     const listResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=1"));
     const list = await listResponse.json();
     const id = list.strategies[0].id as string;
@@ -492,7 +492,12 @@ describe("dry-run strategy scanner", () => {
       new Request(`https://pot.test/api/strategies/${encodeURIComponent(id)}?format=markdown`),
       { params: Promise.resolve({ id }) },
     );
+    const csvResponse = await strategyDetailApiGET(
+      new Request(`https://pot.test/api/strategies/${encodeURIComponent(id)}?format=csv`),
+      { params: Promise.resolve({ id }) },
+    );
     const markdown = await response.text();
+    const csv = await csvResponse.text();
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/markdown");
@@ -506,6 +511,29 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("| median_roi_gate |");
     expect(markdown).toContain("| false_positive_proxy |");
     expect(markdown).toContain("Manual boundary:");
+    expect(csvResponse.status).toBe(200);
+    expect(csvResponse.headers.get("content-type")).toContain("text/csv");
+    expect(csvResponse.headers.get("content-disposition")).toContain("strategy-detail.csv");
+    const csvHeader = csv.split("\n")[0];
+    expect(csvHeader).toContain("strategy_id");
+    expect(csvHeader).toContain("benchmark_baseline");
+    expect(csvHeader).toContain("promotion_gate_failures");
+    expect(csvHeader).toContain("median_roi_gate");
+    expect(csvHeader).toContain("false_positive_proxy");
+    expect(csv).toContain(id);
+    expect(csv).toContain("research-only; does not execute trades");
+
+    const missingResponse = await strategyDetailApiGET(
+      new Request("https://pot.test/api/strategies/missing-strategy?format=csv"),
+      { params: Promise.resolve({ id: "missing-strategy" }) },
+    );
+    const missingCsv = await missingResponse.text();
+
+    expect(missingResponse.status).toBe(404);
+    expect(missingResponse.headers.get("content-type")).toContain("text/csv");
+    expect(missingResponse.headers.get("content-disposition")).toContain("strategy-detail.csv");
+    expect(missingCsv.split("\n")[0]).toContain("error");
+    expect(missingCsv).toContain("strategy_not_found");
   }, 15_000);
 
   it("looks up benchmark family evidence for strategy detail panels", () => {

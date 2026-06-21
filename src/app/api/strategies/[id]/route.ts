@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import { strategyDetailCsv, strategyDetailNotFoundCsv } from "@/lib/reports/csv";
 import { strategyDetailMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 
-function strategyDetailFormat(value: string | null): "json" | "markdown" {
+function strategyDetailFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
-  return normalized === "markdown" || normalized === "md" ? "markdown" : "json";
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
 }
 
 export async function GET(
@@ -38,6 +42,15 @@ export async function GET(
         headers: {
           "content-type": "text/markdown; charset=utf-8",
           "content-disposition": "attachment; filename=\"strategy-detail.md\"",
+        },
+      });
+    }
+    if (format === "csv") {
+      return new NextResponse(strategyDetailNotFoundCsv(id, lookup.recipe), {
+        status: 404,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=\"strategy-detail.csv\"",
         },
       });
     }
@@ -76,6 +89,19 @@ export async function GET(
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"strategy-detail.md\"",
+      },
+    });
+  }
+
+  if (format === "csv") {
+    return new NextResponse(strategyDetailCsv(lookup.strategy, {
+      generatedAt: result.generatedAt,
+      nextValidationTarget: result.nextValidationTarget,
+      benchmarkFamily,
+    }), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": "attachment; filename=\"strategy-detail.csv\"",
       },
     });
   }

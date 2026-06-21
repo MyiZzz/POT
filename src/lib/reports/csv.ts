@@ -2,6 +2,7 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { SourceHealth, Strategy } from "@/lib/types";
 
@@ -117,6 +118,131 @@ export function strategiesCsv(strategies: Strategy[]): string {
     listCell(strategyIconUrls(strategy)),
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+}
+
+export function strategyDetailCsv(
+  strategy: Strategy,
+  options: {
+    generatedAt: string;
+    nextValidationTarget: string;
+    benchmarkFamily?: StrategyBenchmarkReport["families"][number] | null;
+  },
+): string {
+  const benchmark = options.benchmarkFamily;
+  const gate = benchmark?.promotionGate ?? null;
+  const header = [
+    "generated_at",
+    "next_validation_target",
+    "strategy_id",
+    "type",
+    "family_label",
+    "title",
+    "risk_level",
+    "gross_roi",
+    "net_roi",
+    "expected_next_hour_net_roi",
+    "gross_profit_ex",
+    "net_profit_ex",
+    "capital_required_ex",
+    "volume_min_ex",
+    "max_recommended_size_ex",
+    "fill_probability",
+    "liquidity_score",
+    "prediction_score",
+    "freshness_minutes",
+    "source_ids",
+    "asset_icon_urls",
+    "risk_reasons",
+    "abort_conditions",
+    "benchmark_type",
+    "benchmark_label",
+    "benchmark_recommendation",
+    "benchmark_reason",
+    "benchmark_baseline",
+    "benchmark_candidate_count",
+    "benchmark_promoted_count",
+    "benchmark_rejected_count",
+    "benchmark_net_roi_median",
+    "benchmark_average_fill_probability",
+    "benchmark_average_liquidity_score",
+    "false_positive_proxy",
+    "drawdown_status",
+    "drawdown_trade_count",
+    "persistence_status",
+    "persistence_observed_windows",
+    "promotion_gate_failures",
+    "baseline_median_net_roi",
+    "minimum_median_net_roi",
+    "median_roi_ratio",
+    "median_roi_gate",
+    "liquidity_gate",
+    "fill_gate",
+    "risk_gate",
+    "manual_boundary",
+  ];
+  const row = [
+    options.generatedAt,
+    options.nextValidationTarget,
+    strategy.id,
+    strategy.type,
+    strategy.familyLabel,
+    strategy.title,
+    strategy.riskLevel,
+    strategy.grossRoi,
+    strategy.netRoi,
+    strategy.expectedNetRoiNext1h,
+    strategy.grossProfitEx,
+    strategy.netProfitEx,
+    strategy.capitalRequiredEx,
+    strategy.volumeMinEx,
+    strategy.maxRecommendedSizeEx,
+    strategy.fillProbabilityEstimate,
+    strategy.liquidityScore,
+    strategy.predictionScore,
+    strategy.freshnessMinutes,
+    listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
+    listCell(strategyIconUrls(strategy)),
+    listCell(strategy.riskReasons),
+    listCell(strategy.rejectConditions),
+    benchmark?.type ?? "",
+    benchmark?.label ?? "",
+    benchmark?.recommendation ?? "",
+    benchmark?.reason ?? "",
+    benchmark?.benchmarkBaseline ?? "",
+    benchmark?.candidateCount ?? "",
+    benchmark?.promotedCount ?? "",
+    benchmark?.rejectedCount ?? "",
+    benchmark?.netRoiMedian ?? "",
+    benchmark?.averageFillProbability ?? "",
+    benchmark?.averageLiquidityScore ?? "",
+    benchmark?.falsePositiveProxy ?? "",
+    benchmark?.drawdownEvidence.status ?? "",
+    benchmark?.drawdownEvidence.tradeCount ?? "",
+    benchmark?.persistenceEvidence.status ?? "",
+    benchmark?.persistenceEvidence.observedWindows ?? "",
+    gate ? listCell(gate.failures) : "",
+    gate?.baselineMedianNetRoi ?? "",
+    gate?.minimumMedianNetRoi ?? "",
+    gate?.medianNetRoiRatio ?? "",
+    gate ? (gate.medianRoiPass ? "pass" : "fail") : "",
+    gate ? (gate.liquidityPass ? "pass" : "fail") : "",
+    gate ? (gate.fillPass ? "pass" : "fail") : "",
+    gate ? (gate.highRiskPass ? "pass" : "fail") : "",
+    "research-only; does not execute trades, clicks, orders, or game input",
+  ];
+  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+}
+
+export function strategyDetailNotFoundCsv(id: string, recipe: { inputAssetName: string; outputAssetName: string } | undefined): string {
+  const header = ["ok", "error", "strategy_id", "recipe", "notes"];
+  const row = [
+    "false",
+    "strategy_not_found",
+    id,
+    recipe ? `${recipe.inputAssetName} -> ${recipe.outputAssetName}` : "",
+    "The strategy id is not present in the current scan.",
+  ];
+  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
 }
 
 export function sourceHealthCsv(health: SourceHealth[]): string {
