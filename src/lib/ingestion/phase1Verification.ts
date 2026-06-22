@@ -2091,3 +2091,91 @@ export function phase1VerificationMarkdown(report: Phase1VerificationReport): st
     ...checkLines,
   ].join("\n");
 }
+
+const PHASE1_VERIFICATION_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
+
+function phase1VerificationCsvText(value: unknown): string {
+  const text = String(value ?? "");
+  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function phase1VerificationCsvCell(value: unknown): string {
+  const text = phase1VerificationCsvText(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function phase1VerificationCsvList(values: string[]): string {
+  return values.map(phase1VerificationCsvText).join("; ");
+}
+
+export function phase1VerificationCsv(report: Phase1VerificationReport): string {
+  const header = [
+    "row_type",
+    "id",
+    "label",
+    "status",
+    "summary",
+    "evidence",
+    "action_items",
+    "generated_at",
+    "league",
+    "realm",
+    "scope",
+    "ok",
+    "pass",
+    "warning",
+    "blocked",
+    "notes",
+    "manual_boundary",
+  ];
+  const common = [
+    report.generatedAt,
+    report.league,
+    report.realm,
+    report.scope,
+    report.ok ? "yes" : "no",
+    report.summary.pass,
+    report.summary.warning,
+    report.summary.blocked,
+  ];
+  const summaryRow = [
+    "summary",
+    "phase_1_verification",
+    "Phase 1 Verification",
+    report.ok ? "pass" : "blocked",
+    `pass=${report.summary.pass}; warning=${report.summary.warning}; blocked=${report.summary.blocked}`,
+    "",
+    "",
+    ...common,
+    phase1VerificationCsvList(report.notes),
+    PHASE1_VERIFICATION_MANUAL_BOUNDARY,
+  ];
+  const noteRows = report.notes.map((note, index) => [
+    "note",
+    `note_${index + 1}`,
+    "Notes",
+    "",
+    note,
+    "",
+    "",
+    ...common,
+    "",
+    PHASE1_VERIFICATION_MANUAL_BOUNDARY,
+  ]);
+  const checkRows = report.checks.map((item) => [
+    "check",
+    item.id,
+    item.label,
+    item.status,
+    item.summary,
+    phase1VerificationCsvList(item.evidence),
+    phase1VerificationCsvList(item.actionItems),
+    ...common,
+    "",
+    PHASE1_VERIFICATION_MANUAL_BOUNDARY,
+  ]);
+  return [header, summaryRow, ...noteRows, ...checkRows]
+    .map((row) => row.map(phase1VerificationCsvCell).join(","))
+    .join("\n");
+}

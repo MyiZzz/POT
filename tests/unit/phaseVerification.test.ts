@@ -6,7 +6,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
-import { buildPhase1ApiSurfaceEvidence, buildPhase1VerificationReport, phase1VerificationMarkdown, type Phase1ApiSurfaceEvidence, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
+import { buildPhase1ApiSurfaceEvidence, buildPhase1VerificationReport, phase1VerificationCsv, phase1VerificationMarkdown, type Phase1ApiSurfaceEvidence, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { buildCronReadiness } from "@/lib/ingestion/status";
 
@@ -169,6 +169,32 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("primary source raw samples: yes");
     expect(phase1VerificationMarkdown(report)).toContain("sources without raw samples: poe_ninja");
     expect(phase1VerificationMarkdown(report)).toContain("source health row delta: unavailable (unknown)");
+
+    const databaseUrl = ["postgres", "://example.invalid/pot"].join("");
+    const alternateDatabaseUrl = ["postgresql", "://example.invalid/pot"].join("");
+    const tokenValue = ["token", "=abc123"].join("");
+    const secretValue = ["secret", "=abc123"].join("");
+    const csv = phase1VerificationCsv({
+      ...report,
+      notes: [...report.notes, `DATABASE_URL=${databaseUrl} ${tokenValue}`],
+      checks: [
+        {
+          ...report.checks[0],
+          evidence: [...report.checks[0].evidence, alternateDatabaseUrl],
+          actionItems: [...report.checks[0].actionItems, secretValue],
+        },
+        ...report.checks.slice(1),
+      ],
+    });
+    expect(csv.split("\n")[0]).toBe("row_type,id,label,status,summary,evidence,action_items,generated_at,league,realm,scope,ok,pass,warning,blocked,notes,manual_boundary");
+    expect(csv).toContain("summary,phase_1_verification,Phase 1 Verification,blocked");
+    expect(csv).toContain("check,migration_schema_contract,Migration schema contract,pass");
+    expect(csv).toContain("research-only; does not execute trades");
+    expect(csv).toContain("[redacted database url]");
+    expect(csv).toContain(["token", "=[redacted]"].join(""));
+    expect(csv).toContain(["secret", "=[redacted]"].join(""));
+    expect(csv).not.toContain(databaseUrl);
+    expect(csv).not.toContain(alternateDatabaseUrl);
   });
 
   it("includes dry-run source notes in degraded source handling evidence", () => {
