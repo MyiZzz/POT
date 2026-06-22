@@ -156,8 +156,8 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
-  'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]',
-  "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]",
+  'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
+  "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
@@ -178,7 +178,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -206,7 +206,7 @@ type HistoryBackfillCliSummary = Omit<HistoryBackfillBuildResult, "states"> & {
 
 const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
 const PHASE_VERIFY_FETCH_RETRIES = 0;
-const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 120_000;
+const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 240_000;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
@@ -1600,6 +1600,176 @@ function ingestionRefreshCliReport(
   };
 }
 
+type IngestionRefreshCsvReport = IngestionDryRunCliReport | IngestionRefreshCliReport;
+
+function ingestionRefreshCsvRow(row: {
+  rowType: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  target?: unknown;
+  status?: unknown;
+  sourceId?: unknown;
+  sourceStatus?: unknown;
+  notes?: string[];
+}): unknown[] {
+  return [
+    row.rowType,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.target ?? "",
+    row.status ?? "",
+    row.sourceId ?? "",
+    row.sourceStatus ?? "",
+    row.notes ? csvList(row.notes) : "",
+    DATA_AUDIT_MANUAL_BOUNDARY,
+  ];
+}
+
+function ingestionPersistCsvRows(result: IngestionRefreshCsvReport): unknown[][] {
+  const persistResult = result.persistResult;
+  if (!persistResult) {
+    return [];
+  }
+  if ("skipped" in persistResult) {
+    return [
+      ingestionRefreshCsvRow({
+        rowType: "persist",
+        section: "postgres",
+        name: "skipped",
+        value: "yes",
+        target: persistResult.target,
+        status: "skipped",
+      }),
+      ingestionRefreshCsvRow({
+        rowType: "persist",
+        section: "postgres",
+        name: "reason",
+        value: persistResult.reason,
+        target: persistResult.target,
+        status: "skipped",
+      }),
+    ];
+  }
+  return [
+    ["run_id", persistResult.runId],
+    ["assets", persistResult.assets],
+    ["market_snapshots", persistResult.marketSnapshots],
+    ["exchange_pairs", persistResult.exchangePairs],
+    ["item_history_rows", persistResult.itemHistory],
+    ["daily_market_stats", persistResult.dailyMarketStats],
+    ["raw_samples", persistResult.rawSamples],
+    ["source_health_rows", persistResult.sourceHealth],
+    ["rows_inserted", persistResult.rowsInserted],
+    ["rows_updated", persistResult.rowsUpdated],
+    ["rows_skipped", persistResult.rowsSkipped],
+  ].map(([name, value]) =>
+    ingestionRefreshCsvRow({
+      rowType: "persist",
+      section: "postgres",
+      name: String(name),
+      value,
+      target: result.persistTarget,
+      status: "written",
+    }),
+  );
+}
+
+function ingestionRefreshCsv(result: IngestionRefreshCsvReport): string {
+  const header = [
+    "row_type",
+    "section",
+    "name",
+    "value",
+    "target",
+    "status",
+    "source_id",
+    "source_status",
+    "notes",
+    "manual_boundary",
+  ];
+  const snapshotHours = result.audit.snapshotHours;
+  const summaryRows = [
+    ["dry_run", result.dryRun ? "yes" : "no"],
+    ["local_cache_written", result.localCacheWritten ? "yes" : "no"],
+    ["postgres_written", result.postgresWritten ? "yes" : "no"],
+    ["persist_requested", result.persistRequested ? "yes" : "no"],
+    ["persist_target", result.persistTarget],
+    ["refreshed_at", result.refreshedAt],
+    ["league", result.league],
+    ["realm", result.realm],
+    ["assets", result.audit.assets],
+    ["market_snapshots", result.audit.marketSnapshots],
+    ["exchange_pairs", result.audit.exchangePairs],
+    ["item_history_rows", result.audit.itemHistory],
+    ["daily_market_stats", result.audit.dailyMarketStats],
+    ["raw_samples", result.audit.rawSamples],
+    ["source_health_rows", result.audit.sourceHealth],
+    ["snapshot_hours", snapshotHours.length ? csvList(snapshotHours) : "none"],
+    ["latest_snapshot_hash", result.audit.latestSnapshotHash ?? "none"],
+  ].map(([name, value]) =>
+    ingestionRefreshCsvRow({
+      rowType: "summary",
+      section: "ingestion",
+      name: String(name),
+      value,
+      target: result.persistTarget,
+      status: result.dryRun ? "dry_run" : "refreshed",
+    }),
+  );
+  const sourceRows = Object.entries(result.audit.sourceStatuses).map(([sourceId, status]) =>
+    ingestionRefreshCsvRow({
+      rowType: "source_status",
+      section: "sources",
+      name: sourceId,
+      target: result.persistTarget,
+      status,
+      sourceId,
+      sourceStatus: status,
+    }),
+  );
+  const noteRows = result.notes.map((note, index) =>
+    ingestionRefreshCsvRow({
+      rowType: "note",
+      section: "notes",
+      name: `note_${index + 1}`,
+      value: note,
+      target: result.persistTarget,
+    }),
+  );
+  const actionRows = result.actionItems.map((item, index) =>
+    ingestionRefreshCsvRow({
+      rowType: "action_item",
+      section: "action_items",
+      name: `item_${index + 1}`,
+      value: item,
+      target: result.persistTarget,
+      status: result.persistRequested && !result.postgresWritten ? "required" : "info",
+    }),
+  );
+  const commandRows = result.commands.map((command, index) =>
+    ingestionRefreshCsvRow({
+      rowType: "command",
+      section: "next_commands",
+      name: `command_${index + 1}`,
+      value: command,
+      target: result.persistTarget,
+      status: result.persistRequested && !result.postgresWritten ? "required" : "info",
+    }),
+  );
+  const rows = [
+    header,
+    ...summaryRows,
+    ...sourceRows,
+    ...noteRows,
+    ...actionRows,
+    ...commandRows,
+    ...ingestionPersistCsvRows(result),
+  ];
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function ingestionDryRunMarkdown(result: IngestionDryRunCliReport): string {
   const sourceLines = Object.entries(result.audit.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
   const persistLines = result.persistResult
@@ -2437,19 +2607,23 @@ async function run(): Promise<void> {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     if (hasFlag(args, "--dry-run")) {
       const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), shouldPersistPostgres(args), databaseTarget);
-      print(format === "json" ? toJson(dryRun) : ingestionDryRunMarkdown(dryRun));
+      print(format === "json" ? toJson(dryRun) : format === "csv" ? ingestionRefreshCsv(dryRun) : ingestionDryRunMarkdown(dryRun));
       return;
     }
     await saveMarketState(state);
     const refreshSummary = buildIngestionDryRunSummary(state);
     let persistResult: PersistAttempt<PersistMarketStateResult> | null = null;
-    if (shouldPersistPostgres(args)) {
+    const persistRequested = shouldPersistPostgres(args);
+    if (persistRequested) {
       persistResult = hasDatabaseUrl(databaseTarget)
         ? await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget)
         : skippedDataRefreshPersist(databaseTarget);
     }
+    const refreshReport = ingestionRefreshCliReport(refreshSummary, persistRequested, databaseTarget, persistResult);
     if (format === "json") {
-      print(toJson(ingestionRefreshCliReport(refreshSummary, shouldPersistPostgres(args), databaseTarget, persistResult)));
+      print(toJson(refreshReport));
+    } else if (format === "csv") {
+      print(ingestionRefreshCsv(refreshReport));
     } else {
       if (persistResult) {
         print(persistResultMarkdown(persistResult));

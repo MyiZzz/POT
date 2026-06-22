@@ -49,6 +49,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
+    expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
+    expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache]");
     expect(result.stdout).toContain("npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL]");
@@ -64,7 +66,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -120,6 +122,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Usage for data:");
     expect(result.stdout).toContain("npm run cli -- data refresh [--dry-run]");
+    expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
     expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data audit [--remote] [--local]");
@@ -269,6 +272,29 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 60_000);
 
+  it("renders data refresh dry-run local Postgres recovery as CSV", () => {
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "csv"], 60_000);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,section,name,value,target,status,source_id,source_status,notes,manual_boundary");
+    expect(result.stdout).toContain("summary,ingestion,dry_run,yes,local,dry_run");
+    expect(result.stdout).toContain("summary,ingestion,local_cache_written,no,local,dry_run");
+    expect(result.stdout).toContain("summary,ingestion,postgres_written,no,local,dry_run");
+    expect(result.stdout).toContain("summary,ingestion,persist_requested,yes,local,dry_run");
+    expect(result.stdout).toContain("source_status,sources,poe2scout,,local");
+    expect(result.stdout).toContain("action_item,action_items,item_1,Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.,local,required");
+    expect(result.stdout).toContain("command,next_commands,command_4,npm run cli -- db preflight --local,local,required");
+    expect(result.stdout).toContain("persist,postgres,skipped,yes,local,skipped");
+    expect(result.stdout).toContain("persist,postgres,reason,POT_LOCAL_DATABASE_URL is not configured.,local,skipped");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Ingestion Dry Run");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
+
   it("renders skipped data refresh Postgres persistence when no database URL is configured", () => {
     const result = runCli(["data", "refresh", "--persist-postgres", "--format", "markdown"], 60_000);
 
@@ -286,6 +312,26 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- npm run cli -- data audit --remote --format markdown");
     expect(result.stdout).not.toContain("- npm run cli -- data refresh --persist-postgres --format markdown");
     expect(result.stdout).toContain("Saved ");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 60_000);
+
+  it("renders skipped data refresh Postgres persistence as CSV", () => {
+    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "csv"], 60_000);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n")[0]).toBe("row_type,section,name,value,target,status,source_id,source_status,notes,manual_boundary");
+    expect(result.stdout).toContain("summary,ingestion,dry_run,no,remote,refreshed");
+    expect(result.stdout).toContain("summary,ingestion,local_cache_written,yes,remote,refreshed");
+    expect(result.stdout).toContain("summary,ingestion,postgres_written,no,remote,refreshed");
+    expect(result.stdout).toContain("summary,ingestion,persist_requested,yes,remote,refreshed");
+    expect(result.stdout).toContain("action_item,action_items,item_1,Set DATABASE_URL before rerunning with --persist-postgres.,remote,required");
+    expect(result.stdout).toContain("command,next_commands,command_1,npm run cli -- db preflight,remote,required");
+    expect(result.stdout).toContain("persist,postgres,skipped,yes,remote,skipped");
+    expect(result.stdout).toContain("persist,postgres,reason,DATABASE_URL is not configured.,remote,skipped");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Postgres Persist Result");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 60_000);
