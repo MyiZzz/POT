@@ -59,6 +59,11 @@ export type StrategyBenchmarkFamily = {
   averagePredictionScore: number;
   volumeMinMedianEx: number;
   maxRecommendedSizeMedianEx: number;
+  routeEvaluatedSizeCountMedian: number;
+  routeSelectedSizeMedianEx: number;
+  routeSizingNetRoiMin: number;
+  routeSizingNetRoiMax: number;
+  routeSizingProfile: string;
   liquidityProfile: string;
   fillRiskProfile: string;
   highRiskCount: number;
@@ -308,6 +313,23 @@ function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: numb
   return `${profile} fill risk: average fill ${round(averageFillProbability * 100)}%, high-risk proxy ${round(falsePositiveProxy * 100)}%.`;
 }
 
+function routeSizingProfileFor(
+  strategies: Strategy[],
+  evaluatedSizeCountMedian: number,
+  selectedSizeMedianEx: number,
+  sizingNetRoiMin: number,
+  sizingNetRoiMax: number,
+): string {
+  if (strategies.length === 0) {
+    return "No capital sizing evidence because no candidates survived filters.";
+  }
+  const sizedStrategies = strategies.filter((strategy) => strategy.routeEvaluatedSizeCount !== undefined);
+  if (sizedStrategies.length === 0) {
+    return "No graph route capital sizing evidence is attached to this family.";
+  }
+  return `capital-aware sizing: median ${round(evaluatedSizeCountMedian)} candidate sizes, median selected size ${round(selectedSizeMedianEx)} Ex, sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`;
+}
+
 function recommendationFor(
   type: StrategyType,
   strategies: Strategy[],
@@ -364,6 +386,22 @@ function summarizeFamily(
   const falsePositiveProxy = strategies.length ? highRiskCount / strategies.length : 0;
   const volumeMinMedianEx = median(strategies.map((strategy) => strategy.volumeMinEx));
   const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
+  const routeEvaluatedSizeCounts = strategies
+    .map((strategy) => strategy.routeEvaluatedSizeCount)
+    .filter((value): value is number => value !== undefined);
+  const routeSelectedSizes = strategies
+    .map((strategy) => strategy.routeSelectedSizeEx)
+    .filter((value): value is number => value !== undefined);
+  const routeSizingMins = strategies
+    .map((strategy) => strategy.routeSizingNetRoiMin)
+    .filter((value): value is number => value !== undefined);
+  const routeSizingMaxes = strategies
+    .map((strategy) => strategy.routeSizingNetRoiMax)
+    .filter((value): value is number => value !== undefined);
+  const routeEvaluatedSizeCountMedian = median(routeEvaluatedSizeCounts);
+  const routeSelectedSizeMedianEx = median(routeSelectedSizes);
+  const routeSizingNetRoiMin = routeSizingMins.length ? Math.min(...routeSizingMins) : 0;
+  const routeSizingNetRoiMax = routeSizingMaxes.length ? Math.max(...routeSizingMaxes) : 0;
   const promotionGate = promotionGateFor(strategies, baselineMedian);
   const drawdownEvidence = drawdownEvidenceFor(type, backtest, backtestEvidenceSource);
   const persistenceEvidence = persistenceEvidenceFor(type, backtest, backtestEvidenceSource, minimumPersistenceWindows);
@@ -387,6 +425,17 @@ function summarizeFamily(
     averagePredictionScore: round(average(strategies.map((strategy) => strategy.predictionScore))),
     volumeMinMedianEx: round(volumeMinMedianEx),
     maxRecommendedSizeMedianEx: round(maxRecommendedSizeMedianEx),
+    routeEvaluatedSizeCountMedian: round(routeEvaluatedSizeCountMedian),
+    routeSelectedSizeMedianEx: round(routeSelectedSizeMedianEx),
+    routeSizingNetRoiMin: round(routeSizingNetRoiMin),
+    routeSizingNetRoiMax: round(routeSizingNetRoiMax),
+    routeSizingProfile: routeSizingProfileFor(
+      strategies,
+      routeEvaluatedSizeCountMedian,
+      routeSelectedSizeMedianEx,
+      routeSizingNetRoiMin,
+      routeSizingNetRoiMax,
+    ),
     liquidityProfile: liquidityProfileFor(strategies, averageLiquidityScore, volumeMinMedianEx),
     fillRiskProfile: fillRiskProfileFor(strategies, averageFillProbability, falsePositiveProxy),
     highRiskCount,

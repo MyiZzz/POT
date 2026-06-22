@@ -368,6 +368,10 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.averageTotalWearEx).toBeGreaterThan(0);
     expect(byType.quadrilateral.recommendation).not.toBe("promote");
     expect(byType.quadrilateral.expectedEdge).toContain("fourth exchange leg");
+    expect(byType.quadrilateral.routeEvaluatedSizeCountMedian).toBeGreaterThan(0);
+    expect(byType.quadrilateral.routeSelectedSizeMedianEx).toBeGreaterThan(0);
+    expect(byType.quadrilateral.routeSizingNetRoiMin).toBeLessThanOrEqual(byType.quadrilateral.routeSizingNetRoiMax);
+    expect(byType.quadrilateral.routeSizingProfile).toContain("capital-aware sizing");
     expect(byType.quadrilateral.liquidityProfile).toContain("liquidity");
     expect(byType.quadrilateral.fillRiskProfile).toContain("fill risk");
     expect(byType.quadrilateral.drawdownEvidence.status).toBe("backtested");
@@ -426,12 +430,21 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Strategy Benchmark");
     expect(markdown).toContain("quadrilateral");
     expect(markdown).toContain("avg wear");
+    expect(markdown).toContain("size candidates");
+    expect(markdown).toContain("selected size");
+    expect(markdown).toContain("sizing ROI range");
+    expect(markdown).toContain("capital-aware sizing");
     expect(markdown).toContain("gate failures");
     expect(markdown).toContain("Expected edge:");
     expect(markdown).toContain("backtested");
     expect(markdown).toContain("persistence");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
+    expect(csv.split("\n")[0]).toContain("route_evaluated_size_count_median");
+    expect(csv.split("\n")[0]).toContain("route_selected_size_median_ex");
+    expect(csv.split("\n")[0]).toContain("route_sizing_net_roi_min");
+    expect(csv.split("\n")[0]).toContain("route_sizing_net_roi_max");
+    expect(csv.split("\n")[0]).toContain("route_sizing_profile");
     expect(csv.split("\n")[0]).toContain("expected_edge");
     expect(csv.split("\n")[0]).toContain("promotion_gate_failures");
     expect(csv.split("\n")[0]).toContain("drawdown_status");
@@ -446,12 +459,16 @@ describe("dry-run strategy scanner", () => {
     const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10&minPersistenceWindows=1"));
     const body = await response.json();
     const quadrilateral = body.report.families.find((family: { type: string }) => family.type === "quadrilateral");
+    const sizedFamily = body.report.families.find((family: { routeSizingProfile: string }) =>
+      family.routeSizingProfile.includes("capital-aware sizing"),
+    );
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.report.benchmarkBaseline).toBe("triangular");
     expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
     expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
+    expect(sizedFamily).toBeTruthy();
   });
 
   it("renders strategy benchmark API evidence as markdown and csv", async () => {
