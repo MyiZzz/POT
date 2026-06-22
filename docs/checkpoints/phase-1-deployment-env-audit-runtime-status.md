@@ -67,7 +67,7 @@ Continue Phase 1 deployment readiness after secrets and production URL are confi
 
 ## Commit Hash
 
-Code checkpoint commit: pending until commit is created.
+Code checkpoint commit: `4ead3eaf43074fa86e8853882b3546c61c18384c`
 
 ## Git Tag
 
