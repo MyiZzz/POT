@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
-import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv } from "@/lib/reports/csv";
+import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -161,7 +161,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
-  "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]",
+  "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json|csv]",
   "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
@@ -178,7 +178,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data backfills, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -2544,7 +2544,7 @@ async function run(): Promise<void> {
       forceWrite,
       saveMarketState,
     });
-    print(format === "json" ? toJson(result) : syncPullMarkdown(result));
+    print(format === "json" ? toJson(result) : format === "csv" ? syncPullCsv(result) : syncPullMarkdown(result));
     if (!result.ok) {
       process.exitCode = 1;
     }

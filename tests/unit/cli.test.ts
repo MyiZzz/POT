@@ -64,7 +64,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, data backfills, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -107,7 +107,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage:");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
-    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
+    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json|csv]");
     expect(result.stdout).toContain("All commands are analysis-only.");
     expect(result.stdout).toContain("Supported formats:");
     expect(result.stdout).not.toContain("Unknown command.");
@@ -135,6 +135,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage for sync:");
     expect(result.stdout).toContain("npm run cli -- sync status [--remote] [--local]");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
+    expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).not.toContain("npm run cli -- data refresh");
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
@@ -876,6 +877,24 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- data audit --remote --format markdown");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote --format markdown");
     expect(result.stdout).not.toMatch(/- npm run cli -- db migrate\r?\n/);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders sync pull failures as a portable CSV recovery handoff", () => {
+    const result = runCli(["sync", "pull", "--from", "remote", "--format", "csv"]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,source,section,name,value,status,local_value,pulled_value,merged_value,write_mode,recommended_action,recommended_write_mode,notes,manual_boundary");
+    expect(result.stdout).toContain("summary,remote,result,ok,no,failed");
+    expect(result.stdout).toContain("summary,remote,error,error,DATABASE_URL is not configured.,failed");
+    expect(result.stdout).toContain("action_item,remote,recovery,item_1,Set DATABASE_URL for the remote warehouse.,required");
+    expect(result.stdout).toContain("command,remote,next_commands,command_1,npm run cli -- db preflight,required");
+    expect(result.stdout).toContain("command,remote,next_commands,command_5,npm run cli -- sync pull --from remote --format markdown,required");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Sync Pull");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);

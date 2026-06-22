@@ -3,6 +3,7 @@ import type { MarketAssetSummary } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import type { BacktestReplayParameters } from "@/lib/reports/markdown";
+import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
@@ -16,10 +17,22 @@ function listCell(values: string[]): string {
   return values.join("; ");
 }
 
+function boolCell(value: boolean): string {
+  return value ? "yes" : "no";
+}
+
+function nullableBoolCell(value: boolean | null | undefined): string {
+  return value === null || value === undefined ? "unknown" : boolCell(value);
+}
+
 function safeText(value: string | null | undefined): string {
   const text = value ?? "";
   const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
   return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function safeCell(value: unknown): string {
+  return cell(safeText(value === null || value === undefined ? "" : String(value)));
 }
 
 function safeListCell(values: string[]): string {
@@ -1119,6 +1132,303 @@ export function assetResearchNotFoundCsv(id: string): string {
     "The asset id is not present in the current market browser state.",
   ];
   return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+}
+
+type SyncPullCsvRow = {
+  rowType: string;
+  source: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  status?: unknown;
+  localValue?: unknown;
+  pulledValue?: unknown;
+  mergedValue?: unknown;
+  writeMode?: unknown;
+  recommendedAction?: unknown;
+  recommendedWriteMode?: unknown;
+  notes?: string[];
+};
+
+const SYNC_PULL_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
+
+function syncPullCsvRow(row: SyncPullCsvRow): unknown[] {
+  return [
+    row.rowType,
+    row.source,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.status ?? "",
+    row.localValue ?? "",
+    row.pulledValue ?? "",
+    row.mergedValue ?? "",
+    row.writeMode ?? "",
+    row.recommendedAction ?? "",
+    row.recommendedWriteMode ?? "",
+    row.notes ? safeListCell(row.notes) : "",
+    SYNC_PULL_MANUAL_BOUNDARY,
+  ];
+}
+
+function syncPullAuditValue(section: string, value: unknown): Partial<SyncPullCsvRow> {
+  if (section === "local_before") {
+    return { localValue: value };
+  }
+  if (section === "merged") {
+    return { mergedValue: value };
+  }
+  return { pulledValue: value };
+}
+
+function syncPullAuditCsvRows(
+  source: string,
+  section: "local_before" | "pulled" | "merged",
+  audit: SyncPullResult["audit"],
+): unknown[][] {
+  if (!audit) {
+    return [];
+  }
+  const snapshotHours = audit.snapshotHours;
+  return [
+    ["refreshed_at", audit.refreshedAt],
+    ["league", audit.league],
+    ["realm", audit.realm],
+    ["assets", audit.assets],
+    ["market_snapshots", audit.marketSnapshots],
+    ["exchange_pairs", audit.exchangePairs],
+    ["item_history_rows", audit.itemHistory],
+    ["daily_market_stats", audit.dailyMarketStats],
+    ["raw_samples", audit.rawSamples],
+    ["source_health_rows", audit.sourceHealth],
+    ["snapshot_hours", snapshotHours.length],
+    ["first_snapshot_hour", snapshotHours[0] ?? "none"],
+    ["latest_snapshot_hour", snapshotHours[snapshotHours.length - 1] ?? "none"],
+    ["latest_snapshot_hash", audit.latestSnapshotHash ?? "none"],
+  ].map(([name, value]) =>
+    syncPullCsvRow({
+      rowType: "audit",
+      source,
+      section,
+      name: String(name),
+      status: "present",
+      ...syncPullAuditValue(section, value),
+    }),
+  );
+}
+
+export function syncPullCsv(result: SyncPullResult): string {
+  const source = result.source;
+  const comparison = result.comparison;
+  const header = [
+    "row_type",
+    "source",
+    "section",
+    "name",
+    "value",
+    "status",
+    "local_value",
+    "pulled_value",
+    "merged_value",
+    "write_mode",
+    "recommended_action",
+    "recommended_write_mode",
+    "notes",
+    "manual_boundary",
+  ];
+  const summaryRows = [
+    syncPullCsvRow({
+      rowType: "summary",
+      source,
+      section: "result",
+      name: "ok",
+      value: boolCell(result.ok),
+      status: result.ok ? "ok" : "failed",
+    }),
+    syncPullCsvRow({
+      rowType: "summary",
+      source,
+      section: "result",
+      name: "source",
+      value: source,
+      status: result.ok ? "ok" : "failed",
+    }),
+    syncPullCsvRow({
+      rowType: "summary",
+      source,
+      section: "result",
+      name: "wrote_local_cache",
+      value: boolCell(result.wrote),
+      status: result.wrote ? "written" : "not_written",
+      writeMode: result.writeMode ?? "",
+    }),
+  ];
+  const optionalSummaryRows = [
+    result.writeMode
+      ? syncPullCsvRow({
+          rowType: "summary",
+          source,
+          section: "result",
+          name: "actual_write_mode",
+          value: result.writeMode,
+          status: "written",
+          writeMode: result.writeMode,
+        })
+      : null,
+    result.errorMessage
+      ? syncPullCsvRow({
+          rowType: "summary",
+          source,
+          section: "error",
+          name: "error",
+          value: result.errorMessage,
+          status: "failed",
+        })
+      : null,
+    result.comparisonErrorMessage
+      ? syncPullCsvRow({
+          rowType: "summary",
+          source,
+          section: "error",
+          name: "comparison_error",
+          value: result.comparisonErrorMessage,
+          status: "warning",
+        })
+      : null,
+  ].filter((row): row is unknown[] => row !== null);
+  const actionRows = (result.actionItems ?? []).map((item, index) =>
+    syncPullCsvRow({
+      rowType: "action_item",
+      source,
+      section: "recovery",
+      name: `item_${index + 1}`,
+      value: item,
+      status: result.ok ? "info" : "required",
+    }),
+  );
+  const commandRows = (result.commands ?? []).map((command, index) =>
+    syncPullCsvRow({
+      rowType: "command",
+      source,
+      section: "next_commands",
+      name: `command_${index + 1}`,
+      value: command,
+      status: result.ok ? "info" : "required",
+    }),
+  );
+  const comparisonRows = comparison
+    ? [
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "write_safety",
+          name: "status",
+          value: comparison.status,
+          status: comparison.status,
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "write_safety",
+          name: "recommended_action",
+          value: comparison.recommendedAction,
+          status: comparison.status,
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "write_safety",
+          name: "recommended_write_mode",
+          value: comparison.recommendedWriteMode ?? "none",
+          status: comparison.status,
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "write_safety",
+          name: "wrote_local_cache",
+          value: boolCell(result.wrote),
+          status: comparison.status,
+          writeMode: result.writeMode ?? "",
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "snapshot",
+          name: "latest_snapshot_delta_minutes",
+          value: comparison.latestSnapshotDeltaMinutes ?? "unavailable",
+          status: comparison.status,
+          localValue: comparison.localLatestSnapshotHour ?? "none",
+          pulledValue: comparison.pulledLatestSnapshotHour ?? "none",
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        syncPullCsvRow({
+          rowType: "comparison",
+          source,
+          section: "snapshot",
+          name: "latest_snapshot_hash_matches",
+          value: nullableBoolCell(comparison.latestSnapshotHashMatches),
+          status: comparison.status,
+          localValue: comparison.localLatestSnapshotHash ?? "none",
+          pulledValue: comparison.pulledLatestSnapshotHash ?? "none",
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        ...Object.entries(comparison.rowDeltas).map(([name, value]) =>
+          syncPullCsvRow({
+            rowType: "row_delta",
+            source,
+            section: "rows",
+            name,
+            value,
+            status: comparison.rowDeltaDirections[name as keyof typeof comparison.rowDeltaDirections],
+            recommendedAction: comparison.recommendedAction,
+            recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+          }),
+        ),
+        syncPullCsvRow({
+          rowType: "recommendation",
+          source,
+          section: "next_step",
+          name: "recommended_next_step",
+          value: comparison.recommendation,
+          status: comparison.status,
+          recommendedAction: comparison.recommendedAction,
+          recommendedWriteMode: comparison.recommendedWriteMode ?? "none",
+        }),
+        ...comparison.notes.map((note, index) =>
+          syncPullCsvRow({
+            rowType: "note",
+            source,
+            section: "comparison_notes",
+            name: `note_${index + 1}`,
+            value: note,
+            status: comparison.status,
+          }),
+        ),
+      ]
+    : [];
+  const rows = [
+    header,
+    ...summaryRows,
+    ...optionalSummaryRows,
+    ...actionRows,
+    ...commandRows,
+    ...syncPullAuditCsvRows(source, "local_before", result.localBeforeAudit),
+    ...syncPullAuditCsvRows(source, "pulled", result.audit),
+    ...syncPullAuditCsvRows(source, "merged", result.mergedAudit),
+    ...comparisonRows,
+  ];
+  return rows.map((row) => row.map(safeCell).join(",")).join("\n");
 }
 
 export function routeGraphAuditCsv(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {

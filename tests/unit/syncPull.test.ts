@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditLocalMarketState } from "@/lib/db/audit";
 import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { syncPullCsv } from "@/lib/reports/csv";
 import { syncPullMarkdown } from "@/lib/reports/markdown";
 import type { MarketState, RawSample, SourceHealth } from "@/lib/types";
 
@@ -324,6 +325,31 @@ describe("runSyncPull", () => {
     expect(markdown).toContain("Use sync pull --write --merge");
     expect(markdown).not.toContain("postgres://");
     expect(markdown).not.toContain("password");
+  });
+
+  it("renders sync pull write safety and row deltas as a portable CSV handoff", async () => {
+    const result = await runSyncPull({
+      source: "remote",
+      write: false,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async () => stateAt("2026-06-10T11:15:00.000Z"),
+      loadLocalMarketState: async () => stateAt("2026-06-10T10:15:00.000Z"),
+    });
+    const csv = syncPullCsv(result);
+    const rows = csv.split("\n");
+
+    expect(rows[0]).toBe("row_type,source,section,name,value,status,local_value,pulled_value,merged_value,write_mode,recommended_action,recommended_write_mode,notes,manual_boundary");
+    expect(csv).toContain("summary,remote,result,ok,yes,ok");
+    expect(csv).toContain("audit,remote,local_before,latest_snapshot_hour,,present,2026-06-10T10:00:00.000Z");
+    expect(csv).toContain("audit,remote,pulled,latest_snapshot_hour,,present,,2026-06-10T11:00:00.000Z");
+    expect(csv).toContain("comparison,remote,write_safety,recommended_action,merge,pulled_ahead");
+    expect(csv).toContain("comparison,remote,snapshot,latest_snapshot_delta_minutes,60,pulled_ahead,2026-06-10T10:00:00.000Z,2026-06-10T11:00:00.000Z");
+    expect(csv).toContain("row_delta,remote,rows,marketSnapshots,0,matched");
+    expect(csv).toContain("recommendation,remote,next_step,recommended_next_step,Use sync pull --write --merge");
+    expect(csv).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(csv).not.toContain("# Sync Pull");
+    expect(csv).not.toContain("postgres://");
+    expect(csv).not.toContain("password");
   });
 
   it("blocks writes when local cache comparison fails unless force is explicit", async () => {
