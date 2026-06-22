@@ -131,6 +131,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     })),
     manualExecution,
     rejectConditions: [
+      ...execution.abortConditions,
       "Any route leg is missing current visible liquidity.",
       "Net ROI is below fees and wear.",
       "The route requires automated clicking or order placement.",

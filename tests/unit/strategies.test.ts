@@ -272,6 +272,10 @@ describe("dry-run strategy scanner", () => {
     expect(numberedSteps[0]).toContain("verify the visible quote");
     expect(numberedSteps[numberedSteps.length - 1]).toContain(`close back into ${cycle[0].fromAssetName}`);
     expect(plan.manualExecution.join(" ")).toContain("Expected integer loop output");
+    expect(plan.abortConditions).toHaveLength(cycle.length + 2);
+    expect(plan.abortConditions[0]).toContain("returns fewer than");
+    expect(plan.abortConditions.join(" ")).toContain("final loop output");
+    expect(plan.abortConditions.join(" ")).toContain("route dust");
   });
 
   it("charges graph strategies for integer route dust instead of hiding rounding loss", () => {
@@ -291,6 +295,9 @@ describe("dry-run strategy scanner", () => {
       expect(playbook).toContain("Expected net profit");
       expect(playbook).toContain("total gold cost");
       expect(playbook).toContain("rounding loss");
+      expect(strategy.rejectConditions.some((condition) => condition.includes("returns fewer than"))).toBe(true);
+      expect(strategy.rejectConditions.some((condition) => condition.includes("final loop output"))).toBe(true);
+      expect(strategy.rejectConditions.some((condition) => condition.includes("route dust"))).toBe(true);
     }
   });
 

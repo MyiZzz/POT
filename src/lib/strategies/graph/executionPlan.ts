@@ -22,6 +22,7 @@ export type RouteExecutionPlan = {
   legs: RouteExecutionLeg[];
   steps: StrategyStep[];
   manualExecution: string[];
+  abortConditions: string[];
   rejectionReason?: string;
 };
 
@@ -82,6 +83,7 @@ function infeasiblePlan(reason: string, idealProduct: number): RouteExecutionPla
     legs: [],
     steps: [],
     manualExecution: [],
+    abortConditions: [reason],
     rejectionReason: reason,
   };
 }
@@ -136,6 +138,13 @@ export function buildRouteExecutionPlan(
   const idealFinalQuantity = startingQuantity * idealProduct;
   const realizedProduct = finalQuantity / startingQuantity;
   const roundingLossEx = Math.max(0, legs.reduce((sum, leg) => sum + leg.dustEx, 0));
+  const abortConditions = [
+    ...legs.map((leg, index) =>
+      `Step ${index + 1}: abort if ${leg.edge.fromAssetName} -> ${leg.edge.toAssetName} returns fewer than ${round(leg.outputQuantity)} ${leg.edge.toAssetName} from ${round(leg.inputQuantity)} ${leg.edge.fromAssetName}.`,
+    ),
+    `Abort if final loop output is below ${round(startingQuantity)} ${edges[0].fromAssetName}; expected integer loop output is ${round(finalQuantity)} ${edges[0].fromAssetName}.`,
+    `Abort if route dust exceeds the estimated ${round(roundingLossEx)} Ex rounding loss before gold and wear.`,
+  ];
   const manualExecution = [
     ...legs.map((leg, index) => {
       const closesLoop = index === legs.length - 1;
@@ -169,5 +178,6 @@ export function buildRouteExecutionPlan(
       notes: `Step ${index + 1}: manually convert ${round(leg.inputQuantity)} ${leg.edge.fromAssetName}; expected integer output ${round(leg.outputQuantity)} ${leg.edge.toAssetName} at source rate ${leg.edge.rate.toFixed(5)}. Estimated dust ${round(leg.dustQuantity)} ${leg.edge.toAssetName}.`,
     })),
     manualExecution,
+    abortConditions,
   };
 }
