@@ -49,7 +49,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]");
-    expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
+    expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
     expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
@@ -68,7 +68,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -784,6 +784,29 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.commands).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
     expect(report.commands).not.toContain("npm run cli -- db migrate --local");
     expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders local database preflight as a portable CSV recovery handoff", () => {
+    const result = runCli(["db", "preflight", "--local", "--format", "csv"]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,target,section,name,value,status,local_value,warehouse_value,direction,action_items,commands,manual_boundary,notes");
+    expect(result.stdout).toContain("preflight_status,local,database,status,not_configured,not_configured");
+    expect(result.stdout).toContain("preflight_status,local,database,env_var,POT_LOCAL_DATABASE_URL");
+    expect(result.stdout).toContain("preflight_metric,local,database,migrations_pending,2,pending");
+    expect(result.stdout).toContain("local_runtime,local,local_runtime,status,");
+    expect(result.stdout).toContain("local_runtime,local,local_runtime,config_command,npm run db:local:config");
+    expect(result.stdout).toContain("action_item,local,preflight,action_1,Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("command,local,preflight,command_1,npm run db:local:config");
+    expect(result.stdout).toContain("command,local,preflight,command_5,npm run cli -- db migrate --dry-run --local");
+    expect(result.stdout).toContain('note,local,preflight,note_1,"This preflight does not apply migrations');
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Database Preflight");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");
     expect(result.stdout).not.toContain("password");

@@ -155,7 +155,7 @@ const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
 const CLI_USAGE_COMMANDS = [
   "npm run cli -- ingestion status [--format markdown|json|csv]",
   "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]",
-  "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
   'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
@@ -180,7 +180,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -1084,6 +1084,115 @@ function databasePreflightMarkdown(preflight: DatabasePreflight): string {
     "## Notes",
     ...preflight.notes.map((note) => `- ${note}`),
   ].join("\n");
+}
+
+function databasePreflightCsv(preflight: DatabasePreflight): string {
+  const header = [
+    "row_type",
+    "target",
+    "section",
+    "name",
+    "value",
+    "status",
+    "local_value",
+    "warehouse_value",
+    "direction",
+    "action_items",
+    "commands",
+    "manual_boundary",
+    "notes",
+  ];
+  const localRuntimeRows: DataAuditCsvRow[] = preflight.localRuntime
+    ? [
+        ["status", preflight.localRuntime.status],
+        ["compose_file_present", preflight.localRuntime.composeFilePresent],
+        ["docker_cli_available", preflight.localRuntime.dockerCliAvailable],
+        ["docker_compose_available", preflight.localRuntime.dockerComposeAvailable],
+        ["compose_config_valid", preflight.localRuntime.composeConfigValid ?? "skipped"],
+        ["config_command", preflight.localRuntime.commands.config],
+        ["up_command", preflight.localRuntime.commands.up],
+        ["ps_command", preflight.localRuntime.commands.ps],
+        ["down_command", preflight.localRuntime.commands.down],
+      ].map(([name, value]) => ({
+        rowType: "local_runtime",
+        target: preflight.target,
+        section: "local_runtime",
+        name: String(name),
+        value,
+        status: name === "status" ? value : "",
+      }))
+    : [];
+  const rows: DataAuditCsvRow[] = [
+    {
+      rowType: "preflight_status",
+      target: preflight.target,
+      section: "database",
+      name: "status",
+      value: preflight.status,
+      status: preflight.status,
+    },
+    {
+      rowType: "preflight_status",
+      target: preflight.target,
+      section: "database",
+      name: "env_var",
+      value: preflight.envVar,
+    },
+    {
+      rowType: "preflight_status",
+      target: preflight.target,
+      section: "database",
+      name: "configured",
+      value: preflight.configured,
+      status: preflight.configured ? "configured" : "not_configured",
+    },
+    {
+      rowType: "preflight_status",
+      target: preflight.target,
+      section: "database",
+      name: "connected",
+      value: preflight.connected,
+      status: preflight.connected ? "connected" : "not_connected",
+    },
+    {
+      rowType: "preflight_metric",
+      target: preflight.target,
+      section: "database",
+      name: "migrations_pending",
+      value: preflight.migrationsPending,
+      status: preflight.migrationsPending ? "pending" : "none",
+    },
+    {
+      rowType: "preflight_metric",
+      target: preflight.target,
+      section: "database",
+      name: "migrations_planned",
+      value: preflight.migrationsPlanned,
+    },
+    ...localRuntimeRows,
+    ...preflight.actionItems.map((item, index) => ({
+      rowType: "action_item",
+      target: preflight.target,
+      section: "preflight",
+      name: `action_${index + 1}`,
+      value: item,
+    })),
+    ...preflight.commands.map((command, index) => ({
+      rowType: "command",
+      target: preflight.target,
+      section: "preflight",
+      name: `command_${index + 1}`,
+      value: command,
+    })),
+    ...preflight.notes.map((note, index) => ({
+      rowType: "note",
+      target: preflight.target,
+      section: "preflight",
+      name: `note_${index + 1}`,
+      value: note,
+    })),
+  ];
+  return [header, ...rows.map(dataAuditCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 function dataAuditMarkdown(result: DataAuditResult): string {
@@ -2626,7 +2735,7 @@ async function run(): Promise<void> {
     const dryRun = buildMigrationDryRun(databaseTarget);
     const localRuntime = databaseTarget === "local" ? detectLocalRuntimePreflight() : undefined;
     const preflight = buildDatabasePreflight(status, dryRun, localRuntime);
-    print(format === "json" ? toJson(preflight) : databasePreflightMarkdown(preflight));
+    print(format === "json" ? toJson(preflight) : format === "csv" ? databasePreflightCsv(preflight) : databasePreflightMarkdown(preflight));
     return;
   }
 
