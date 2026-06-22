@@ -80,7 +80,7 @@ Continue Phase 2 with explicit spread-persistence filters or move to Phase 3 sca
 
 ## Commit Hash
 
-Code checkpoint commit: pending until commit is created.
+Code checkpoint commit: `514096ec4a0d07148ce6690adf4093b0a0e9796f`
 
 ## Git Tag
 
