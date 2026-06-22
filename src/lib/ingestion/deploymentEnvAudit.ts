@@ -29,8 +29,34 @@ export type DeploymentGithubStatus = {
   missingRequiredSecrets: string[];
   recommendedVariables: string[];
   missingRecommendedVariables: string[];
+  latestDeployRun: DeploymentGithubWorkflowRun | null;
+  latestDeployFailureDiagnosis: DeploymentGithubDeployFailureDiagnosis | null;
   actionItems: string[];
   errorMessage?: string;
+};
+
+export type DeploymentGithubWorkflowRun = {
+  databaseId: number | null;
+  workflowName: string | null;
+  status: string;
+  conclusion: string | null;
+  event: string;
+  headSha: string | null;
+  headBranch: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  url: string | null;
+};
+
+export type DeploymentGithubDeployFailureDiagnosisCategory =
+  | "missing_vercel_deploy_secrets"
+  | "unknown";
+
+export type DeploymentGithubDeployFailureDiagnosis = {
+  category: DeploymentGithubDeployFailureDiagnosisCategory;
+  summary: string;
+  evidence: string[];
+  actionItems: string[];
 };
 
 export type DeploymentVercelCronConfigStatus = {
@@ -167,6 +193,74 @@ function objectArrayProp(parent: Record<string, unknown> | null, key: string): R
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
+}
+
+function runtimeLogLines(log: string): string[] {
+  return log
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.includes("\u001B[36;1m"));
+}
+
+function logEvidenceLines(log: string, patterns: RegExp[]): string[] {
+  return [...new Set(runtimeLogLines(log)
+    .filter((line) => patterns.some((pattern) => pattern.test(line)))
+    .map(auditCsvText))]
+    .slice(0, 6);
+}
+
+export function parseDeploymentGithubWorkflowRuns(value: unknown): DeploymentGithubWorkflowRun[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    const record = asRecord(item);
+    const status = stringProp(record, "status");
+    const event = stringProp(record, "event");
+    const createdAt = stringProp(record, "createdAt");
+    if (!status || !event || !createdAt || !Number.isFinite(Date.parse(createdAt))) {
+      return [];
+    }
+    const updatedAt = stringProp(record, "updatedAt");
+    const databaseId = numberProp(record, "databaseId");
+    return [{
+      databaseId,
+      workflowName: stringProp(record, "workflowName"),
+      status,
+      conclusion: stringProp(record, "conclusion"),
+      event,
+      headSha: stringProp(record, "headSha"),
+      headBranch: stringProp(record, "headBranch"),
+      createdAt,
+      updatedAt: updatedAt && Number.isFinite(Date.parse(updatedAt)) ? updatedAt : null,
+      url: stringProp(record, "url"),
+    }];
+  });
+}
+
+export function diagnoseDeploymentGithubWorkflowFailureLog(log: string): DeploymentGithubDeployFailureDiagnosis {
+  const runtimeLog = runtimeLogLines(log).join("\n");
+  const missingSecretsMatch = /missing repository secret\(s\):\s*([A-Z0-9_,\s-]+)/i.exec(runtimeLog);
+  if (missingSecretsMatch && /VERCEL_[A-Z0-9_]+/.test(missingSecretsMatch[1])) {
+    const missingSecrets = missingSecretsMatch[1]
+      .split(/[\s,]+/)
+      .map((value) => value.trim())
+      .filter((value) => value.startsWith("VERCEL_"));
+    const secretList = [...new Set(missingSecrets)].join(", ");
+    return {
+      category: "missing_vercel_deploy_secrets",
+      summary: `The Vercel deployment workflow failed before deployment because required GitHub repository secrets are missing: ${secretList}.`,
+      evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i]),
+      actionItems: [`Set missing GitHub repository secret(s): ${secretList}.`],
+    };
+  }
+
+  return {
+    category: "unknown",
+    summary: "The failed Vercel deployment workflow log did not match a known deployment failure pattern.",
+    evidence: ["No known Vercel deployment workflow failure pattern matched the failed workflow log."],
+    actionItems: ["Inspect the failed Vercel deployment workflow log manually with gh run view <run-id> --log-failed."],
+  };
 }
 
 function normalizeGitSha(value: string | null | undefined): string | null {
@@ -418,6 +512,8 @@ export function buildDeploymentEnvAudit(input: {
   vercelDeploymentEvidence?: unknown;
   vercelDeploymentEvidenceErrorMessage?: string;
   expectedGitSha?: string;
+  githubLatestDeployRun?: DeploymentGithubWorkflowRun | null;
+  githubDeployFailureDiagnosis?: DeploymentGithubDeployFailureDiagnosis | null;
 }): DeploymentEnvAudit {
   const root = asRecord(input.ingestionPayload);
   const database = objectProp(root, "database");
@@ -435,6 +531,13 @@ export function buildDeploymentEnvAudit(input: {
   const githubVariables = uniqueSorted(input.githubVariables);
   const missingRequiredSecrets = REQUIRED_GITHUB_SECRETS.filter((name) => !githubSecrets.includes(name));
   const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
+  const latestDeployRun = input.githubLatestDeployRun ?? null;
+  const latestDeployFailureDiagnosis = latestDeployRun
+    && latestDeployRun.status === "completed"
+    && latestDeployRun.conclusion !== "success"
+    ? input.githubDeployFailureDiagnosis ?? null
+    : null;
+  const latestDeployRunFailed = latestDeployRun?.status === "completed" && latestDeployRun.conclusion !== "success";
   const vercelProject = buildVercelProjectLinkStatus(input.vercelProject, input.vercelProjectErrorMessage);
   const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
   const vercelDeployment = buildVercelControlPlaneStatus(
@@ -467,6 +570,7 @@ export function buildDeploymentEnvAudit(input: {
     productionDatabase.configured === true && productionDatabase.connected === false ? "DATABASE_URL connectivity" : null,
     productionCron.protected === false ? "CRON_SECRET or POE2ARB_REFRESH_SECRET" : null,
     ...missingRequiredSecrets.map((secret) => `GitHub secret ${secret}`),
+    latestDeployRunFailed ? "GitHub Actions Deploy to Vercel workflow" : null,
   ].filter((item): item is string => item !== null);
 
   return {
@@ -500,10 +604,14 @@ export function buildDeploymentEnvAudit(input: {
       missingRequiredSecrets,
       recommendedVariables: RECOMMENDED_GITHUB_VARIABLES,
       missingRecommendedVariables,
-      actionItems: [
+      latestDeployRun,
+      latestDeployFailureDiagnosis,
+      actionItems: uniqueSorted([
         ...missingRequiredSecrets.map((secret) => `Set GitHub repository secret ${secret}.`),
         ...missingRecommendedVariables.map((variable) => `Set GitHub repository variable ${variable}=true after DATABASE_URL is configured and migrations are applied.`),
-      ],
+        ...(latestDeployFailureDiagnosis?.actionItems ?? []),
+        latestDeployRunFailed ? `Inspect failed Deploy to Vercel workflow run ${latestDeployRun.url ?? latestDeployRun.databaseId ?? "unknown"}.` : null,
+      ].filter((item): item is string => item !== null)),
       errorMessage: input.githubErrorMessage,
     },
     blockers,
@@ -533,6 +641,8 @@ export async function runDeploymentEnvAudit(options: {
   vercelDeploymentEvidence?: unknown;
   vercelDeploymentEvidenceErrorMessage?: string;
   expectedGitSha?: string;
+  githubLatestDeployRun?: DeploymentGithubWorkflowRun | null;
+  githubDeployFailureDiagnosis?: DeploymentGithubDeployFailureDiagnosis | null;
 }): Promise<DeploymentEnvAudit> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = envAuditFetch(options.proxyUrl, options.fetcher);
@@ -581,6 +691,8 @@ export async function runDeploymentEnvAudit(options: {
     vercelDeploymentEvidence: options.vercelDeploymentEvidence,
     vercelDeploymentEvidenceErrorMessage: options.vercelDeploymentEvidenceErrorMessage,
     expectedGitSha: options.expectedGitSha,
+    githubLatestDeployRun: options.githubLatestDeployRun,
+    githubDeployFailureDiagnosis: options.githubDeployFailureDiagnosis,
   });
 }
 
@@ -654,6 +766,19 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     `- present variables: ${report.github.variables.join(", ") || "none"}`,
     `- missing recommended variables: ${report.github.missingRecommendedVariables.join(", ") || "none"}`,
     report.github.errorMessage ? `- error: ${report.github.errorMessage}` : null,
+    "",
+    "## GitHub Deploy Workflow",
+    `- latest run id: ${report.github.latestDeployRun?.databaseId ?? "none"}`,
+    `- latest run workflow: ${report.github.latestDeployRun?.workflowName ?? "none"}`,
+    `- latest run status: ${report.github.latestDeployRun ? `${report.github.latestDeployRun.status}/${report.github.latestDeployRun.conclusion ?? "none"}` : "none"}`,
+    `- latest run event: ${report.github.latestDeployRun?.event ?? "none"}`,
+    `- latest run branch: ${report.github.latestDeployRun?.headBranch ?? "none"}`,
+    `- latest run head sha: ${report.github.latestDeployRun?.headSha ?? "none"}`,
+    `- latest run url: ${report.github.latestDeployRun?.url ?? "none"}`,
+    report.github.latestDeployFailureDiagnosis ? `- latest failure category: ${report.github.latestDeployFailureDiagnosis.category}` : null,
+    report.github.latestDeployFailureDiagnosis ? `- latest failure summary: ${report.github.latestDeployFailureDiagnosis.summary}` : null,
+    report.github.latestDeployFailureDiagnosis ? "- latest failure evidence:" : null,
+    ...(report.github.latestDeployFailureDiagnosis?.evidence.map((item) => `  - ${item}`) ?? []),
     "",
     "## Action Items",
     ...(
@@ -883,6 +1008,51 @@ export function deploymentEnvAuditCsv(report: DeploymentEnvAudit): string {
       actionItems: report.github.actionItems,
       report,
     }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "deploy_workflow",
+      name: "latest_run_id",
+      value: report.github.latestDeployRun?.databaseId ?? "none",
+      status: report.github.latestDeployRun
+        ? `${report.github.latestDeployRun.status}/${report.github.latestDeployRun.conclusion ?? "none"}`
+        : "unavailable",
+      missingRequirements: report.github.latestDeployRun?.status === "completed" && report.github.latestDeployRun.conclusion !== "success"
+        ? ["GitHub Actions Deploy to Vercel workflow"]
+        : [],
+      actionItems: report.github.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "deploy_workflow",
+      name: "latest_run_head_sha",
+      value: report.github.latestDeployRun?.headSha ?? "none",
+      status: report.github.latestDeployRun ? report.github.latestDeployRun.status : "unavailable",
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "deploy_workflow",
+      name: "latest_failure_category",
+      value: report.github.latestDeployFailureDiagnosis?.category ?? "none",
+      status: report.github.latestDeployFailureDiagnosis ? "blocked" : "none",
+      actionItems: report.github.latestDeployFailureDiagnosis?.actionItems ?? [],
+      report,
+    }),
+    ...(report.github.latestDeployFailureDiagnosis?.evidence.map((item, index) =>
+      deploymentEnvAuditCsvRow({
+        rowType: "github",
+        provider: "github",
+        section: "deploy_workflow",
+        name: `latest_failure_evidence_${index + 1}`,
+        value: item,
+        status: "blocked",
+        report,
+      }),
+    ) ?? []),
   ];
   if (report.production.errorMessage) {
     rows.push(deploymentEnvAuditCsvRow({

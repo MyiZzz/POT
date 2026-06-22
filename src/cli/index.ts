@@ -63,10 +63,14 @@ import {
 } from "@/lib/ingestion/githubActionsScheduler";
 import {
   buildDeploymentEnvAudit,
+  diagnoseDeploymentGithubWorkflowFailureLog,
   deploymentEnvAuditCsv,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
+  parseDeploymentGithubWorkflowRuns,
   runDeploymentEnvAudit,
+  type DeploymentGithubDeployFailureDiagnosis,
+  type DeploymentGithubWorkflowRun,
 } from "@/lib/ingestion/deploymentEnvAudit";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { productionUrlFromSources } from "@/lib/ingestion/productionUrl";
@@ -178,7 +182,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
-  "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
+  "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
@@ -610,6 +614,75 @@ function runGithubActionsSchedulerAudit(args: string[]): ReturnType<typeof build
     runs,
     latestFailureDiagnosis,
   });
+}
+
+function runGithubDeployWorkflowEvidence(args: string[], repo: string | null): {
+  githubLatestDeployRun: DeploymentGithubWorkflowRun | null;
+  githubDeployFailureDiagnosis: DeploymentGithubDeployFailureDiagnosis | null;
+} {
+  if (!repo) {
+    return { githubLatestDeployRun: null, githubDeployFailureDiagnosis: null };
+  }
+  const workflow = argValue(args, "--deploy-workflow", "deploy-vercel.yml") ?? "deploy-vercel.yml";
+  const result = spawnSync("gh", [
+    "run",
+    "list",
+    "-R",
+    repo,
+    "--workflow",
+    workflow,
+    "--limit",
+    "1",
+    "--json",
+    "databaseId,status,conclusion,event,createdAt,updatedAt,url,headBranch,headSha,workflowName",
+  ], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) {
+    return { githubLatestDeployRun: null, githubDeployFailureDiagnosis: null };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch {
+    return { githubLatestDeployRun: null, githubDeployFailureDiagnosis: null };
+  }
+
+  const latestDeployRun = parseDeploymentGithubWorkflowRuns(parsed)[0] ?? null;
+  const deployFailureDiagnosis = hasFlag(args, "--include-failure-log")
+    && latestDeployRun
+    && latestDeployRun.status === "completed"
+    && latestDeployRun.conclusion !== "success"
+    && latestDeployRun.databaseId
+    ? (() => {
+        const logResult = spawnSync("gh", [
+          "run",
+          "view",
+          String(latestDeployRun.databaseId),
+          "-R",
+          repo,
+          "--log-failed",
+        ], {
+          cwd: process.cwd(),
+          encoding: "utf8",
+          windowsHide: true,
+        });
+        if (logResult.status !== 0) {
+          return {
+            category: "unknown" as const,
+            summary: "The latest failed Deploy to Vercel workflow log could not be read by gh run view --log-failed.",
+            evidence: ["gh run view --log-failed exited non-zero."],
+            actionItems: [`Run gh run view ${latestDeployRun.databaseId} -R ${repo} --log-failed manually.`],
+          };
+        }
+        return diagnoseDeploymentGithubWorkflowFailureLog(`${logResult.stdout ?? ""}\n${logResult.stderr ?? ""}`);
+      })()
+    : null;
+
+  return { githubLatestDeployRun: latestDeployRun, githubDeployFailureDiagnosis: deployFailureDiagnosis };
 }
 
 function githubNameList(repo: string | null, kind: "secret" | "variable"): { names: string[]; errorMessage?: string } {
@@ -3231,6 +3304,7 @@ async function run(): Promise<void> {
     const localVercelProject = includeEnvAudit ? readLocalVercelProject() : {};
     const localVercelConfig = includeEnvAudit ? readLocalVercelConfig() : {};
     const vercelDeploymentEvidence = includeEnvAudit ? readVercelDeploymentEvidence(args) : {};
+    const githubDeployWorkflowEvidence = includeEnvAudit ? runGithubDeployWorkflowEvidence(args, repo) : {};
     const generatedAt = new Date().toISOString();
     const envAuditExpectedGitSha = includeEnvAudit ? expectedGitShaArg(args) : undefined;
     const deploymentEnvAudit = includeEnvAudit
@@ -3244,6 +3318,7 @@ async function run(): Promise<void> {
           ...localVercelProject,
           ...localVercelConfig,
           ...vercelDeploymentEvidence,
+          ...githubDeployWorkflowEvidence,
           proxyUrl: argValue(args, "--proxy"),
           timeoutMs: numberArg(args, "--timeout-ms", 20_000),
           retryCount: smokeRetryCountArg(args),
@@ -3262,6 +3337,7 @@ async function run(): Promise<void> {
           ...localVercelProject,
           ...localVercelConfig,
           ...vercelDeploymentEvidence,
+          ...githubDeployWorkflowEvidence,
           expectedGitSha: envAuditExpectedGitSha,
         })
       : undefined;
@@ -3360,6 +3436,7 @@ async function run(): Promise<void> {
     const localVercelProject = readLocalVercelProject();
     const localVercelConfig = readLocalVercelConfig();
     const vercelDeploymentEvidence = readVercelDeploymentEvidence(args);
+    const githubDeployWorkflowEvidence = runGithubDeployWorkflowEvidence(args, repo);
     const report = await runDeploymentEnvAudit({
       baseUrl,
       githubRepo: repo,
@@ -3369,6 +3446,7 @@ async function run(): Promise<void> {
       ...localVercelProject,
       ...localVercelConfig,
       ...vercelDeploymentEvidence,
+      ...githubDeployWorkflowEvidence,
       proxyUrl: argValue(args, "--proxy"),
       timeoutMs: numberArg(args, "--timeout-ms", 20_000),
       retryCount: smokeRetryCountArg(args),

@@ -3,7 +3,7 @@ import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import { buildMigrationPlan, migrationSqlSha256, migrationStatementCount, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
 import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
+import { buildDeploymentEnvAudit, diagnoseDeploymentGithubWorkflowFailureLog } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import { buildGithubActionsSchedulerAudit, diagnoseGithubActionsFailureLog, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
 import { buildPhase1ApiSurfaceEvidence, buildPhase1VerificationReport, phase1VerificationCsv, phase1VerificationMarkdown, type Phase1ApiSurfaceEvidence, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
@@ -943,6 +943,74 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("Deployment environment evidence was read from https://pot.example.test");
     expect(phase1VerificationMarkdown(report)).toContain("## Deployment environment audit");
     expect(phase1VerificationMarkdown(report)).not.toContain("postgres://");
+  });
+
+  it("records Deploy to Vercel workflow failure evidence in deployment environment checks", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const deploymentEnvAudit = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "not configured",
+      ingestionPayload: null,
+      productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: [],
+      githubLatestDeployRun: {
+        databaseId: 27981112448,
+        workflowName: "Deploy to Vercel",
+        status: "completed",
+        conclusion: "failure",
+        event: "push",
+        headSha: "8afa816360eb19a3c86727b5ae50288483a0e7f4",
+        headBranch: "main",
+        createdAt: "2026-06-22T20:15:40Z",
+        updatedAt: "2026-06-22T20:15:51Z",
+        url: "https://github.com/MyiZzz/POT/actions/runs/27981112448",
+      },
+      githubDeployFailureDiagnosis: diagnoseDeploymentGithubWorkflowFailureLog(
+        "Vercel deployment failed; missing repository secret(s): VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
+      ),
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      deploymentEnvAudit,
+    });
+    const envCheck = report.checks.find((check) => check.id === "deployment_env_audit");
+    const csv = phase1VerificationCsv(report);
+
+    expect(envCheck).toMatchObject({ status: "blocked" });
+    expect(envCheck?.evidence).toEqual(expect.arrayContaining([
+      "github deploy workflow latest run id: 27981112448",
+      "github deploy workflow latest run status: completed/failure",
+      "github deploy workflow latest run head sha: 8afa816360eb19a3c86727b5ae50288483a0e7f4",
+      "github deploy workflow failure category: missing_vercel_deploy_secrets",
+    ]));
+    expect(envCheck?.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+    expect(csv).toContain("github deploy workflow failure category: missing_vercel_deploy_secrets");
   });
 
   it("propagates stale production deployment git evidence into phase verification", () => {

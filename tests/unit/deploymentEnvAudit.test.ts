@@ -5,6 +5,7 @@ import {
   buildVercelControlPlaneStatus,
   buildVercelCronConfigStatus,
   buildVercelProjectLinkStatus,
+  diagnoseDeploymentGithubWorkflowFailureLog,
   deploymentEnvAuditCsv,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
@@ -35,6 +36,48 @@ describe("deployment environment audit", () => {
       { name: "CRON_SECRET", updatedAt: "2026-06-08T18:41:00Z" },
       { updatedAt: "2026-06-08T18:41:00Z" },
     ])).toEqual(["CRON_SECRET", "REFRESH_URL"]);
+  });
+
+  it("reports the latest failed Deploy to Vercel workflow diagnosis", () => {
+    const diagnosis = diagnoseDeploymentGithubWorkflowFailureLog([
+      "deploy Check Vercel deployment secrets 2026-06-22T20:15:47.2710682Z \u001B[36;1m  printf 'Vercel deployment failed; missing repository secret(s): %s\\n' \"${missing[*]}\"\u001B[0m",
+      "Vercel deployment failed; missing repository secret(s): VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
+    ].join("\n"));
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "not configured",
+      ingestionPayload: null,
+      productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubVariables: [],
+      githubLatestDeployRun: {
+        databaseId: 27981112448,
+        workflowName: "Deploy to Vercel",
+        status: "completed",
+        conclusion: "failure",
+        event: "push",
+        headSha: "8afa816360eb19a3c86727b5ae50288483a0e7f4",
+        headBranch: "main",
+        createdAt: "2026-06-22T20:15:40Z",
+        updatedAt: "2026-06-22T20:15:51Z",
+        url: "https://github.com/MyiZzz/POT/actions/runs/27981112448",
+      },
+      githubDeployFailureDiagnosis: diagnosis,
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+    const csv = deploymentEnvAuditCsv(report);
+
+    expect(diagnosis.category).toBe("missing_vercel_deploy_secrets");
+    expect(diagnosis.evidence.join(" ")).not.toContain("\u001B[36;1m");
+    expect(report.blockers).toContain("GitHub Actions Deploy to Vercel workflow");
+    expect(report.github.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+    expect(markdown).toContain("## GitHub Deploy Workflow");
+    expect(markdown).toContain("- latest failure category: missing_vercel_deploy_secrets");
+    expect(csv).toContain("github,github,deploy_workflow,latest_failure_category,missing_vercel_deploy_secrets,blocked");
+    expect(csv).toContain("27981112448");
   });
 
   it("reports missing production DATABASE_URL without exposing secret values", () => {
