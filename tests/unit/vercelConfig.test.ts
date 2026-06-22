@@ -160,7 +160,11 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).toContain("VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}");
     expect(workflow).toContain("VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}");
     expect(workflow).toContain("configured=false");
-    expect(workflow).toContain("Vercel deployment skipped; missing repository secret(s):");
+    expect(workflow).toContain("Vercel deployment failed; missing repository secret(s):");
+    expect(workflow).toContain("GITHUB_STEP_SUMMARY");
+    expect(workflow).toContain("## Vercel deployment not started");
+    expect(workflow).toContain("Set VERCEL_TOKEN, VERCEL_ORG_ID, and VERCEL_PROJECT_ID before rerunning this workflow.");
+    expect(workflow).toContain("exit 1");
     expect(workflow).toContain("if: steps.vercel_secrets.outputs.configured == 'true'");
     expect(workflow).toContain("npm ci");
     expect(workflow).toContain("npm run typecheck");
@@ -173,5 +177,6 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).not.toContain("VERCEL_TOKEN=");
     expect(deploymentDoc).toContain(".github/workflows/deploy-vercel.yml");
     expect(deploymentDoc).toContain("This path avoids relying on a local Vercel CLI login cache.");
+    expect(deploymentDoc).toContain("fails the job");
   });
 });

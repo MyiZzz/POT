@@ -37,7 +37,7 @@ VERCEL_ORG_ID=<orgId from .vercel/project.json>
 VERCEL_PROJECT_ID=<projectId from .vercel/project.json>
 ```
 
-On every push to `main`, and on manual `workflow_dispatch`, the workflow checks those secrets first. If any are missing, it prints the missing secret names and exits before checkout, install, build, or deploy. When all three are present, it runs:
+On every push to `main`, and on manual `workflow_dispatch`, the workflow checks those secrets first. If any are missing, it prints the missing secret names, writes a GitHub step summary, fails the job, and exits before checkout, install, build, or deploy. When all three are present, it runs:
 
 ```bash
 npm ci
@@ -49,7 +49,7 @@ npm exec --yes --package vercel@54.14.5 -- vercel build --prod --token="$VERCEL_
 npm exec --yes --package vercel@54.14.5 -- vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 ```
 
-This path avoids relying on a local Vercel CLI login cache. Treat a skipped workflow as an account/repository secret configuration task, not as an application build result.
+This path avoids relying on a local Vercel CLI login cache. Treat a failed preflight workflow as an account/repository secret configuration task, not as an application build result.
 
 ## Hourly Refresh
 

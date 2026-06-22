@@ -32,8 +32,15 @@ jobs:
           test -n "$VERCEL_PROJECT_ID" || missing+=("VERCEL_PROJECT_ID")
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            printf 'Vercel deployment skipped; missing repository secret(s): %s\n' "${missing[*]}"
-            exit 0
+            printf 'Vercel deployment failed; missing repository secret(s): %s\n' "${missing[*]}"
+            {
+              echo "## Vercel deployment not started"
+              echo ""
+              printf 'Missing repository secret(s): `%s`\n' "${missing[*]}"
+              echo ""
+              echo "Set VERCEL_TOKEN, VERCEL_ORG_ID, and VERCEL_PROJECT_ID before rerunning this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
