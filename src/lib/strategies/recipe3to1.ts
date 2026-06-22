@@ -33,6 +33,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       sourceDisagreement(groups.get(assetKey(output.assetName)) ?? [output]),
     );
     const features = computePriceFeatures(output);
+    const spreadPersistence = round(features.spreadPersistence);
     const freshness = Math.max(freshnessMinutes(input, generatedAt), freshnessMinutes(output, generatedAt));
     const wear = calculateWear({
       capitalEx: capitalRequiredEx,
@@ -46,7 +47,11 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
     });
     const netProfitEx = grossProfitEx - wear.totalWearEx;
     const netRoi = capitalRequiredEx > 0 ? netProfitEx / capitalRequiredEx : 0;
-    if (netRoi < minRoi || liquidityScore < (options.minLiquidity ?? 15)) {
+    if (
+      netRoi < minRoi
+      || liquidityScore < (options.minLiquidity ?? 15)
+      || spreadPersistence < (options.minSpreadPersistence ?? 0)
+    ) {
       continue;
     }
 
@@ -57,9 +62,12 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       freshnessMinutes: freshness,
       momentum: features.momentum,
       volatility: features.volatility,
-      spreadPersistence: features.spreadPersistence,
+      spreadPersistence,
     });
     const riskLevel = prediction.predictionScore >= 72 && liquidityScore >= 65 ? "low" : prediction.predictionScore >= 52 ? "medium" : "high";
+    const persistenceRiskReasons = spreadPersistence < 0.5
+      ? [`Spread persistence proxy is ${round(spreadPersistence * 100)}%; confirm the output premium persists before batching recipes.`]
+      : [];
 
     strategies.push({
       id: `recipe-${recipe.inputAssetName}-${recipe.outputAssetName}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -79,6 +87,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       grossProfitEx: round(grossProfitEx),
       grossRoi: round(grossRoi),
       sourceDisagreement: round(disagreement),
+      spreadPersistence,
       wear,
       netProfitEx: round(netProfitEx),
       netRoi: round(netRoi),
@@ -90,7 +99,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       predictionScore: prediction.predictionScore,
       fillProbabilityEstimate: prediction.fillProbabilityEstimate,
       riskLevel,
-      riskReasons: prediction.riskReasons,
+      riskReasons: [...persistenceRiskReasons, ...prediction.riskReasons],
       predictionExplanation: prediction.explanation,
       sourceRefs: [
         { sourceId: input.sourceId, assetId: input.assetId, assetName: input.assetName, iconUrl: input.iconUrl, capturedAt: input.capturedAt, priceField: "CurrentPrice", priceEx: input.priceEx },
@@ -102,6 +111,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
         `Step 2: craft one batch manually into ${recipe.outputQuantity} ${recipe.outputAssetName}; no game input is automated.`,
         `Step 3: verify output demand, then sell ${recipe.outputQuantity} ${recipe.outputAssetName}; expected gross return is about ${round(expectedSellValueEx)} Ex.`,
         `Step 4: expected net profit is ${round(netProfitEx)} Ex after total wear ${round(wear.totalWearEx)} Ex and total gold cost ${wear.goldCost}.`,
+        `Spread persistence proxy is ${round(spreadPersistence * 100)}%; abort if the output premium is absent on refresh.`,
         `Abort if the bench recipe, visible demand, or visible net ROI no longer clears ${round(minRoi * 100)}%.`,
       ],
       rejectConditions: [

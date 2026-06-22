@@ -110,6 +110,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     const freshest = Math.max(freshnessMinutes({ ...state.snapshots[0], capturedAt: buy.capturedAt }, generatedAt), freshnessMinutes({ ...state.snapshots[0], capturedAt: sell.capturedAt }, generatedAt));
     const baseSnapshot = state.snapshots.find((snapshot) => snapshot.assetId === buy.assetId || snapshot.assetName === buy.assetName);
     const features = baseSnapshot ? computePriceFeatures(baseSnapshot) : { momentum: 0, volatility: 0.12, ewma: buy.priceEx, spreadPersistence: 0.45 };
+    const spreadPersistence = round(features.spreadPersistence);
     const wear = calculateWear({
       capitalEx: capitalRequiredEx,
       tradeValueEx: Math.max(capitalRequiredEx, expectedSellValueEx),
@@ -122,7 +123,11 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     });
     const netProfitEx = grossProfitEx - wear.totalWearEx;
     const netRoi = capitalRequiredEx > 0 ? netProfitEx / capitalRequiredEx : 0;
-    if (netRoi < minRoi || liquidityScore < (options.minLiquidity ?? 15)) {
+    if (
+      netRoi < minRoi
+      || liquidityScore < (options.minLiquidity ?? 15)
+      || spreadPersistence < (options.minSpreadPersistence ?? 0)
+    ) {
       continue;
     }
 
@@ -133,8 +138,11 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       freshnessMinutes: freshest,
       momentum: features.momentum,
       volatility: features.volatility,
-      spreadPersistence: features.spreadPersistence,
+      spreadPersistence,
     });
+    const persistenceRiskReasons = spreadPersistence < 0.5
+      ? [`Spread persistence proxy is ${round(spreadPersistence * 100)}%; require the same spread to survive one refresh before sizing up.`]
+      : [];
 
     strategies.push({
       id: `flip-${buy.assetId}-${buy.sourceId}-${sell.sourceId}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -153,6 +161,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       grossProfitEx: round(grossProfitEx),
       grossRoi: round(grossProfitEx / capitalRequiredEx),
       sourceDisagreement: round(sourceDisagreement),
+      spreadPersistence,
       wear,
       netProfitEx: round(netProfitEx),
       netRoi: round(netRoi),
@@ -164,7 +173,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       predictionScore: prediction.predictionScore,
       fillProbabilityEstimate: prediction.fillProbabilityEstimate,
       riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
-      riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...prediction.riskReasons],
+      riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...persistenceRiskReasons, ...prediction.riskReasons],
       predictionExplanation: prediction.explanation,
       sourceRefs: [
         { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, iconUrl: buy.iconUrl, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
@@ -175,6 +184,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
         `Step 2: pay about ${round(capitalRequiredEx)} Ex to buy ${size} ${buy.assetName}; use the smaller visible side as the size cap.`,
         `Step 3: sell ${size} ${sell.assetName} through ${sell.sourceId}; expected gross return is about ${round(expectedSellValueEx)} Ex.`,
         `Step 4: expected net profit is ${round(netProfitEx)} Ex after total wear ${round(wear.totalWearEx)} Ex and total gold cost ${wear.goldCost}.`,
+        `Spread persistence proxy is ${round(spreadPersistence * 100)}%; abort if the same source spread is absent on refresh.`,
         `Abort if either side moved, lacks visible counterparties, or visible net ROI falls below ${round(minRoi * 100)}%.`,
       ],
       rejectConditions: [

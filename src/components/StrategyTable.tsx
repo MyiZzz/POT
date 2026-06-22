@@ -118,6 +118,18 @@ export function StrategyTable({
             />
           </label>
           <label>
+            {t.spreadPersistence}
+            <input
+              type="number"
+              name="minSpreadPersistencePct"
+              min="0"
+              max="100"
+              step="1"
+              value={filters.minSpreadPersistencePct}
+              onChange={(event) => setFilter("minSpreadPersistencePct", Number(event.target.value))}
+            />
+          </label>
+          <label>
             {t.risk}
             <select name="risk" value={filters.risk} onChange={(event) => setFilter("risk", event.target.value as ScannerStrategyFilters["risk"])}>
               <option value="all">{t.all}</option>
@@ -177,6 +189,7 @@ export function StrategyTable({
               <small>{uiText[locale][family.label]}</small>
               <strong>{family.candidateCount} / {percent(family.medianNetRoi)}</strong>
               <small>{t.fillProbability} {percent(family.averageFillProbability)} / {t.risk} {percent(family.highRiskShare)}</small>
+              <small>{t.spreadPersistence} {percent(family.averageSpreadPersistence)}</small>
               <small><b>{family.recommendation}</b> / benchmark {benchmarkBaselineLabel(family.benchmarkBaselines, locale)}</small>
               <small>FP proxy {percent(family.falsePositiveProxy)} / cap {ex(family.volumeMinMedianEx)}</small>
             </span>
@@ -222,7 +235,8 @@ export function StrategyTable({
                   <td>{ex(strategy.netProfitEx)}</td>
                   <td>
                     {ex(strategy.maxRecommendedSizeEx)}
-                    <small>{t.liquidity} {score(strategy.liquidityScore)} / {t.prediction} {score(strategy.predictionScore)}</small>
+                    <small>{t.liquidity} {score(strategy.liquidityScore)} / {t.spreadPersistence} {percent(strategy.spreadPersistence)}</small>
+                    <small>{t.prediction} {score(strategy.predictionScore)}</small>
                   </td>
                   <td>
                     {compactNumber(strategy.wear.goldCost)}

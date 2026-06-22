@@ -192,6 +192,7 @@ export type Strategy = {
   grossProfitEx: number;
   grossRoi: number;
   sourceDisagreement: number;
+  spreadPersistence: number;
   routeIdealGrossRoi?: number;
   routeRealizedGrossRoi?: number;
   routeRoundingRoiDrag?: number;
@@ -223,6 +224,7 @@ export type ScanOptions = {
   top?: number;
   minRoi?: number;
   minLiquidity?: number;
+  minSpreadPersistence?: number;
 };
 
 export type BacktestTrade = {

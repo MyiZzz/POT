@@ -236,7 +236,9 @@ export function dashboardIngestionErrorSummary(
 }
 
 export function strategyHasExecutionEconomics(strategy: Strategy): boolean {
-  return Number.isFinite(strategy.volumeMinEx) && Number.isFinite(strategy.roundingLossEx);
+  return Number.isFinite(strategy.volumeMinEx)
+    && Number.isFinite(strategy.roundingLossEx)
+    && Number.isFinite(strategy.spreadPersistence);
 }
 
 export async function getDashboardData() {

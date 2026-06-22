@@ -78,6 +78,7 @@ type ManualArbitrageReportCsvRow = {
   title?: string;
   grossRoi?: number;
   sourceDisagreement?: number;
+  spreadPersistence?: number;
   routeIdealGrossRoi?: number;
   routeRealizedGrossRoi?: number;
   routeRoundingRoiDrag?: number;
@@ -110,6 +111,7 @@ function manualArbitrageReportRow(row: ManualArbitrageReportCsvRow): unknown[] {
     row.title ?? "",
     row.grossRoi ?? "",
     row.sourceDisagreement ?? "",
+    row.spreadPersistence ?? "",
     row.routeIdealGrossRoi ?? "",
     row.routeRealizedGrossRoi ?? "",
     row.routeRoundingRoiDrag ?? "",
@@ -151,6 +153,7 @@ export function manualArbitrageReportCsv(report: {
     "title",
     "gross_roi",
     "source_disagreement",
+    "spread_persistence",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -215,6 +218,7 @@ export function manualArbitrageReportCsv(report: {
       title: strategy.title,
       grossRoi: strategy.grossRoi,
       sourceDisagreement: strategy.sourceDisagreement,
+      spreadPersistence: strategy.spreadPersistence,
       routeIdealGrossRoi: strategy.routeIdealGrossRoi,
       routeRealizedGrossRoi: strategy.routeRealizedGrossRoi,
       routeRoundingRoiDrag: strategy.routeRoundingRoiDrag,
@@ -263,6 +267,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "title",
     "gross_roi",
     "source_disagreement",
+    "spread_persistence",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -302,6 +307,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.title,
     strategy.grossRoi,
     strategy.sourceDisagreement,
+    strategy.spreadPersistence,
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
@@ -358,6 +364,7 @@ export function strategyDetailCsv(
     "risk_level",
     "gross_roi",
     "source_disagreement",
+    "spread_persistence",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -390,6 +397,7 @@ export function strategyDetailCsv(
     "benchmark_rejected_count",
     "benchmark_net_roi_median",
     "benchmark_average_source_disagreement",
+    "benchmark_average_spread_persistence",
     "benchmark_average_fill_probability",
     "benchmark_average_liquidity_score",
     "false_positive_proxy",
@@ -417,6 +425,7 @@ export function strategyDetailCsv(
     strategy.riskLevel,
     strategy.grossRoi,
     strategy.sourceDisagreement,
+    strategy.spreadPersistence,
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
@@ -449,6 +458,7 @@ export function strategyDetailCsv(
     benchmark?.rejectedCount ?? "",
     benchmark?.netRoiMedian ?? "",
     benchmark?.averageSourceDisagreement ?? "",
+    benchmark?.averageSpreadPersistence ?? "",
     benchmark?.averageFillProbability ?? "",
     benchmark?.averageLiquidityScore ?? "",
     benchmark?.falsePositiveProxy ?? "",

@@ -112,6 +112,7 @@ export function StrategyDetail({
           <div><small>{t.netProfit}</small><strong>{ex(strategy.netProfitEx)}</strong></div>
           <div><small>{t.prediction}</small><strong>{score(strategy.predictionScore)}</strong></div>
           <div><small>{t.fillProbability}</small><strong>{percent(strategy.fillProbabilityEstimate)}</strong></div>
+          <div><small>{t.spreadPersistence}</small><strong>{percent(strategy.spreadPersistence)}</strong></div>
         </div>
         <h3>{t.executionEconomics}</h3>
         <div className="kpiGrid wide">
@@ -178,6 +179,10 @@ export function StrategyDetail({
                 <strong>{percent(benchmarkFamily.netRoiMedian)}</strong>
               </span>
               <span>
+                <small>{t.spreadPersistence}</small>
+                <strong>{percent(benchmarkFamily.averageSpreadPersistence)}</strong>
+              </span>
+              <span>
                 <small>drawdown</small>
                 <strong>{drawdownLabel(benchmarkFamily)}</strong>
               </span>
@@ -224,6 +229,7 @@ export function StrategyDetail({
             <ul className="plainList">
               <li>{benchmarkFamily.reason}</li>
               <li>{benchmarkFamily.expectedEdge}</li>
+              <li>{benchmarkFamily.spreadPersistenceProfile}</li>
               <li>{benchmarkFamily.liquidityProfile}</li>
               <li>{benchmarkFamily.fillRiskProfile}</li>
               <li>{benchmarkFamily.drawdownEvidence.reason}</li>

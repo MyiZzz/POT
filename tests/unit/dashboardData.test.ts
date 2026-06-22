@@ -74,12 +74,14 @@ const cachedStrategy = {
   id: "cached",
   volumeMinEx: 100,
   roundingLossEx: 0,
+  spreadPersistence: 0.7,
 } as Strategy;
 
 const fallbackStrategy = {
   id: "fallback",
   volumeMinEx: 100,
   roundingLossEx: 0,
+  spreadPersistence: 0.7,
 } as Strategy;
 
 const latestBacktest = { trades: [], equityCurve: [] } as unknown as BacktestResult;

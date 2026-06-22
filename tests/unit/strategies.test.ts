@@ -76,6 +76,9 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
       expect(Number.isFinite(strategy.sourceDisagreement)).toBe(true);
       expect(strategy.sourceDisagreement).toBeGreaterThanOrEqual(0);
+      expect(Number.isFinite(strategy.spreadPersistence)).toBe(true);
+      expect(strategy.spreadPersistence).toBeGreaterThanOrEqual(0);
+      expect(strategy.spreadPersistence).toBeLessThanOrEqual(1);
       expect(strategy.netProfitEx).toBeLessThan(strategy.grossProfitEx);
       expect(Number.isFinite(strategy.volumeMinEx)).toBe(true);
       expect(strategy.volumeMinEx).toBeGreaterThan(0);
@@ -211,6 +214,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("- recommendation:");
     expect(markdown).toContain("- liquidity profile:");
     expect(markdown).toContain("- fill risk profile:");
+    expect(markdown).toContain("- spread persistence profile:");
     expect(markdown).toContain("- hypotheses:");
     expect(markdown).toContain("- expected edges:");
     expect(markdown).toContain("| rank | type | family | route |");
@@ -218,6 +222,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("route_realized_gross_roi");
     expect(markdown).toContain("route_rounding_roi_drag");
     expect(markdown).toContain("source_disagreement");
+    expect(markdown).toContain("spread_persistence");
     expect(markdown).toContain("route_size_count");
     expect(markdown).toContain("route_selected_size");
     expect(markdown).toContain("route_size_net_roi_min");
@@ -227,6 +232,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("route realized gross ROI:");
     expect(markdown).toContain("route rounding ROI drag:");
     expect(markdown).toContain("source disagreement:");
+    expect(markdown).toContain("spread persistence:");
     expect(markdown).toContain("route evaluated size count:");
     expect(markdown).toContain("route selected size:");
     expect(markdown).toContain("route sizing net ROI range:");
@@ -312,6 +318,7 @@ describe("dry-run strategy scanner", () => {
       expect(playbook).toContain("visible quote would round lower");
       expect(playbook).toContain("Expected net profit");
       expect(playbook).toContain("Source disagreement proxy");
+      expect(playbook).toContain("Spread persistence proxy");
       expect(playbook).toContain("total gold cost");
       expect(playbook).toContain("rounding loss");
       expect(strategy.rejectConditions.some((condition) => condition.includes("returns fewer than"))).toBe(true);
@@ -332,6 +339,7 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.sourceDisagreement).toBeGreaterThan(0);
       expect(strategy.wear.sourceDisagreementWearEx).toBeGreaterThan(0);
       expect(strategy.riskReasons.some((reason) => reason.includes("source disagreement proxy"))).toBe(true);
+      expect(strategy.spreadPersistence).toBeGreaterThan(0);
     }
     expect(graphStrategies.some((strategy) =>
       strategy.riskReasons.some((reason) => reason.includes("reduces ideal route ROI")),
@@ -382,6 +390,8 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.routeSizingProfile).toContain("capital-aware sizing");
     expect(byType.quadrilateral.averageSourceDisagreement).toBeGreaterThan(0);
     expect(byType.quadrilateral.sourceDisagreementProfile).toContain("source disagreement");
+    expect(byType.quadrilateral.averageSpreadPersistence).toBeGreaterThan(0);
+    expect(byType.quadrilateral.spreadPersistenceProfile).toContain("spread persistence");
     expect(byType.quadrilateral.liquidityProfile).toContain("liquidity");
     expect(byType.quadrilateral.fillRiskProfile).toContain("fill risk");
     expect(byType.quadrilateral.drawdownEvidence.status).toBe("backtested");
@@ -416,7 +426,9 @@ describe("dry-run strategy scanner", () => {
     expect(experimental?.hypotheses.join(" ")).toContain("Four-leg cycles");
     expect(experimental?.expectedEdges.join(" ")).toContain("constrained cycle");
     expect(experimental?.averageTotalWearEx).toBeGreaterThan(0);
+    expect(experimental?.averageSpreadPersistence).toBeGreaterThan(0);
     expect(experimental?.volumeMinMedianEx).toBeGreaterThan(0);
+    expect(experimental?.spreadPersistenceProfile).toContain("spread persistence");
     expect(experimental?.liquidityProfile).toContain("liquidity");
     expect(experimental?.fillRiskProfile).toContain("fill risk");
     expect(experimental?.recommendation).toMatch(/watch|reject/);
@@ -441,6 +453,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("quadrilateral");
     expect(markdown).toContain("avg wear");
     expect(markdown).toContain("avg source disagreement");
+    expect(markdown).toContain("avg spread persistence");
     expect(markdown).toContain("size candidates");
     expect(markdown).toContain("selected size");
     expect(markdown).toContain("sizing ROI range");
@@ -452,7 +465,9 @@ describe("dry-run strategy scanner", () => {
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
     expect(csv.split("\n")[0]).toContain("average_source_disagreement");
+    expect(csv.split("\n")[0]).toContain("average_spread_persistence");
     expect(csv.split("\n")[0]).toContain("source_disagreement_profile");
+    expect(csv.split("\n")[0]).toContain("spread_persistence_profile");
     expect(csv.split("\n")[0]).toContain("route_evaluated_size_count_median");
     expect(csv.split("\n")[0]).toContain("route_selected_size_median_ex");
     expect(csv.split("\n")[0]).toContain("route_sizing_net_roi_min");
@@ -542,6 +557,7 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("net_roi");
     expect(header).toContain("gross_roi");
     expect(header).toContain("source_disagreement");
+    expect(header).toContain("spread_persistence");
     expect(header).toContain("route_ideal_gross_roi");
     expect(header).toContain("route_realized_gross_roi");
     expect(header).toContain("route_rounding_roi_drag");
@@ -595,6 +611,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("strategy_id");
     expect(csvHeader).toContain("route_ideal_gross_roi");
     expect(csvHeader).toContain("source_disagreement");
+    expect(csvHeader).toContain("spread_persistence");
     expect(csvHeader).toContain("route_realized_gross_roi");
     expect(csvHeader).toContain("route_rounding_roi_drag");
     expect(csvHeader).toContain("route_evaluated_size_count");
@@ -603,6 +620,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("route_sizing_net_roi_max");
     expect(csvHeader).toContain("benchmark_baseline");
     expect(csvHeader).toContain("benchmark_average_source_disagreement");
+    expect(csvHeader).toContain("benchmark_average_spread_persistence");
     expect(csvHeader).toContain("promotion_gate_failures");
     expect(csvHeader).toContain("median_roi_gate");
     expect(csvHeader).toContain("false_positive_proxy");
@@ -633,7 +651,7 @@ describe("dry-run strategy scanner", () => {
     expect(strategyBenchmarkFamily(report, "multi_hop")?.persistenceEvidence.status).toBe("no_backtest_trades");
   });
 
-  it("filters scanner strategies by family, liquidity, source, and freshness", () => {
+  it("filters scanner strategies by family, liquidity, spread persistence, source, and freshness", () => {
     const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
     const sourceId = strategySourceIds(strategies[0])[0];
     const now = new Date(Date.parse(strategies[0].generatedAt) + 30 * 60_000);
@@ -651,6 +669,7 @@ describe("dry-run strategy scanner", () => {
       ...defaultScannerStrategyFilters,
       family: "baseline",
       minLiquidityScore: 50,
+      minSpreadPersistencePct: 50,
       sourceId,
       freshness: "60m",
     }, now);
@@ -658,6 +677,7 @@ describe("dry-run strategy scanner", () => {
     expect(filtered.length).toBeGreaterThan(0);
     expect(filtered.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
     expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
+    expect(filtered.every((strategy) => strategy.spreadPersistence >= 0.5)).toBe(true);
     expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
     expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
   });
@@ -666,6 +686,7 @@ describe("dry-run strategy scanner", () => {
     const params = new URLSearchParams({
       minRoi: "0.12",
       minLiquidityScore: "65",
+      minSpreadPersistencePct: "55",
       risk: "high",
       type: "quadrilateral",
       family: "experimental",
@@ -678,6 +699,7 @@ describe("dry-run strategy scanner", () => {
 
     expect(filters.minRoiPct).toBe(12);
     expect(filters.minLiquidityScore).toBe(65);
+    expect(filters.minSpreadPersistencePct).toBe(55);
     expect(filters.risk).toBe("high");
     expect(filters.type).toBe("quadrilateral");
     expect(filters.family).toBe("experimental");

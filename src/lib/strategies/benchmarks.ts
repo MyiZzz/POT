@@ -55,6 +55,7 @@ export type StrategyBenchmarkFamily = {
   averageNetRoi: number;
   averageTotalWearEx: number;
   averageSourceDisagreement: number;
+  averageSpreadPersistence: number;
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
@@ -66,6 +67,7 @@ export type StrategyBenchmarkFamily = {
   routeSizingNetRoiMax: number;
   routeSizingProfile: string;
   sourceDisagreementProfile: string;
+  spreadPersistenceProfile: string;
   liquidityProfile: string;
   fillRiskProfile: string;
   highRiskCount: number;
@@ -340,6 +342,14 @@ function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisag
   return `${profile} source disagreement: average proxy ${round(averageSourceDisagreement * 100)}% across surviving candidates.`;
 }
 
+function spreadPersistenceProfileFor(strategies: Strategy[], averageSpreadPersistence: number): string {
+  if (strategies.length === 0) {
+    return "No spread-persistence evidence because no candidates survived filters.";
+  }
+  const profile = averageSpreadPersistence >= 0.65 ? "durable" : averageSpreadPersistence >= 0.45 ? "moderate" : "fragile";
+  return `${profile} spread persistence: average proxy ${round(averageSpreadPersistence * 100)}% across surviving candidates.`;
+}
+
 function recommendationFor(
   type: StrategyType,
   strategies: Strategy[],
@@ -394,6 +404,7 @@ function summarizeFamily(
   const averageFillProbability = average(strategies.map((strategy) => strategy.fillProbabilityEstimate));
   const averageLiquidityScore = average(strategies.map((strategy) => strategy.liquidityScore));
   const averageSourceDisagreement = average(strategies.map((strategy) => strategy.sourceDisagreement));
+  const averageSpreadPersistence = average(strategies.map((strategy) => strategy.spreadPersistence));
   const falsePositiveProxy = strategies.length ? highRiskCount / strategies.length : 0;
   const volumeMinMedianEx = median(strategies.map((strategy) => strategy.volumeMinEx));
   const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
@@ -432,6 +443,7 @@ function summarizeFamily(
     averageNetRoi: round(average(netRois)),
     averageTotalWearEx: round(average(strategies.map((strategy) => strategy.wear.totalWearEx))),
     averageSourceDisagreement: round(averageSourceDisagreement),
+    averageSpreadPersistence: round(averageSpreadPersistence),
     averageFillProbability: round(averageFillProbability),
     averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(strategies.map((strategy) => strategy.predictionScore))),
@@ -449,6 +461,7 @@ function summarizeFamily(
       routeSizingNetRoiMax,
     ),
     sourceDisagreementProfile: sourceDisagreementProfileFor(strategies, averageSourceDisagreement),
+    spreadPersistenceProfile: spreadPersistenceProfileFor(strategies, averageSpreadPersistence),
     liquidityProfile: liquidityProfileFor(strategies, averageLiquidityScore, volumeMinMedianEx),
     fillRiskProfile: fillRiskProfileFor(strategies, averageFillProbability, falsePositiveProxy),
     highRiskCount,

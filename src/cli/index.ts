@@ -177,7 +177,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json|csv]",
-  "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--min-spread-persistence 0.5] [--risk low|medium|high] [--type triangular] [--family baseline|experimental] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- benchmark strategies --top 250 [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
@@ -335,6 +335,10 @@ function scannerFilterParamsFromArgs(args: string[]): Record<string, string | un
     minRoiPct: argValue(args, "--min-roi-pct"),
     minLiquidity: argValue(args, "--min-liquidity"),
     minLiquidityScore: argValue(args, "--min-liquidity-score"),
+    minSpreadPersistence: argValue(args, "--min-spread-persistence"),
+    minSpreadPersistencePct: argValue(args, "--min-spread-persistence-pct"),
+    minPersistence: argValue(args, "--min-persistence"),
+    minPersistencePct: argValue(args, "--min-persistence-pct"),
     risk: argValue(args, "--risk"),
     type: argValue(args, "--type"),
     family: argValue(args, "--family") ?? argValue(args, "--label"),
@@ -353,6 +357,10 @@ function hasPostScanStrategyFilter(args: string[]): boolean {
     "--source",
     "--source-id",
     "--freshness",
+    "--min-spread-persistence",
+    "--min-spread-persistence-pct",
+    "--min-persistence",
+    "--min-persistence-pct",
   ].some((name) => hasFlag(args, name));
 }
 
@@ -3131,6 +3139,7 @@ async function run(): Promise<void> {
       ...defaultScannerStrategyFilters,
       minRoiPct: Math.max(0, numberArg(args, "--min-roi", 0.05) * 100),
       minLiquidityScore: Math.max(0, numberArg(args, "--min-liquidity", 15)),
+      minSpreadPersistencePct: Math.max(0, numberArg(args, "--min-spread-persistence", 0) * 100),
     });
     const top = scannerStrategyLimitFromParams(scannerParams, Math.max(1, topArg(args, 20)));
     const pool = Math.max(top, scannerStrategyPoolFromParams(scannerParams, hasPostScanStrategyFilter(args) ? 250 : top));
@@ -3140,6 +3149,7 @@ async function run(): Promise<void> {
       top: pool,
       minRoi: filters.minRoiPct / 100,
       minLiquidity: filters.minLiquidityScore,
+      minSpreadPersistence: filters.minSpreadPersistencePct / 100,
     });
     const filteredStrategies = filterStrategiesForScanner(sourceResult.strategies, filters).slice(0, top);
     const result = { ...sourceResult, strategies: filteredStrategies };
@@ -3166,7 +3176,7 @@ async function run(): Promise<void> {
         `- filtered count: ${strategyScanMetadata.filteredCount}`,
         `- top: ${strategyScanMetadata.top}`,
         `- pool: ${strategyScanMetadata.pool}`,
-        `- filters: min ROI ${filters.minRoiPct}%, min liquidity ${filters.minLiquidityScore}, risk ${filters.risk}, type ${filters.type}, family ${filters.family}, source ${filters.sourceId}, freshness ${filters.freshness}`,
+        `- filters: min ROI ${filters.minRoiPct}%, min liquidity ${filters.minLiquidityScore}, min spread persistence ${filters.minSpreadPersistencePct}%, risk ${filters.risk}, type ${filters.type}, family ${filters.family}, source ${filters.sourceId}, freshness ${filters.freshness}`,
         "",
       ].join("\n"));
       printStrategies(format, result.strategies);

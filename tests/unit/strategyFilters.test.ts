@@ -37,6 +37,7 @@ function makeStrategy(overrides: Partial<Strategy> & Pick<Strategy, "id">): Stra
     grossProfitEx: 1,
     grossRoi: 0.1,
     sourceDisagreement: 0,
+    spreadPersistence: 0.72,
     wear: {
       goldCost: 100,
       goldCostExEquivalent: 0.01,
@@ -86,6 +87,7 @@ describe("scannerStrategyFiltersFromParams", () => {
       new URLSearchParams({
         minRoi: "0.125",
         minLiquidity: "42",
+        minSpreadPersistence: "0.5",
         risk: "high",
         type: "quadrilateral",
         label: "experimental",
@@ -97,6 +99,7 @@ describe("scannerStrategyFiltersFromParams", () => {
     expect(parsed).toEqual({
       minRoiPct: 12.5,
       minLiquidityScore: 42,
+      minSpreadPersistencePct: 50,
       risk: "high",
       type: "quadrilateral",
       family: "experimental",
@@ -109,6 +112,7 @@ describe("scannerStrategyFiltersFromParams", () => {
     const parsed = scannerStrategyFiltersFromParams({
       minRoiPct: "999",
       minLiquidityScore: "-5",
+      minSpreadPersistencePct: "101",
       risk: "critical",
       type: "loop",
       family: "unreviewed",
@@ -119,6 +123,7 @@ describe("scannerStrategyFiltersFromParams", () => {
     expect(parsed).toEqual({
       minRoiPct: 500,
       minLiquidityScore: 0,
+      minSpreadPersistencePct: 100,
       risk: "all",
       type: "all",
       family: "all",
@@ -144,6 +149,7 @@ describe("filterStrategiesForScanner", () => {
       familyLabel: "experimental",
       netRoi: 0.09,
       liquidityScore: 80,
+      spreadPersistence: 0.74,
       riskLevel: "medium",
       generatedAt: "2026-06-21T11:50:00.000Z",
       sourceRefs: [
@@ -170,6 +176,7 @@ describe("filterStrategiesForScanner", () => {
       familyLabel: "baseline",
       netRoi: 0.04,
       liquidityScore: 90,
+      spreadPersistence: 0.9,
       riskLevel: "low",
       generatedAt: "2026-06-20T09:30:00.000Z",
       sourceRefs: [
@@ -184,12 +191,14 @@ describe("filterStrategiesForScanner", () => {
       id: "low-roi-triangle",
       netRoi: 0.02,
       liquidityScore: 85,
+      spreadPersistence: 0.8,
       generatedAt: "2026-06-21T11:55:00.000Z",
     }),
     makeStrategy({
       id: "thin-liquidity-triangle",
       netRoi: 0.12,
       liquidityScore: 10,
+      spreadPersistence: 0.85,
       riskLevel: "high",
       generatedAt: "2026-06-21T11:55:00.000Z",
     }),
@@ -201,6 +210,7 @@ describe("filterStrategiesForScanner", () => {
       filters({
         minRoiPct: 5,
         minLiquidityScore: 50,
+        minSpreadPersistencePct: 70,
         risk: "medium",
         type: "triangular",
         family: "experimental",
@@ -223,6 +233,18 @@ describe("filterStrategiesForScanner", () => {
     );
 
     expect(filtered.map((strategy) => strategy.id)).toEqual(["stale-cross-source"]);
+  });
+
+  it("filters scanner candidates by spread persistence threshold", () => {
+    const filtered = filterStrategiesForScanner(
+      strategies,
+      filters({
+        minSpreadPersistencePct: 85,
+      }),
+      NOW,
+    );
+
+    expect(filtered.map((strategy) => strategy.id)).toEqual(["stale-cross-source", "thin-liquidity-triangle"]);
   });
 
   it("returns sorted unique source ids for facet options", () => {

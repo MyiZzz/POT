@@ -17,10 +17,12 @@ export type StrategyFamilyComparison = {
   maxNetRoi: number;
   averageNetRoi: number;
   averageTotalWearEx: number;
+  averageSpreadPersistence: number;
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
   volumeMinMedianEx: number;
+  spreadPersistenceProfile: string;
   liquidityProfile: string;
   fillRiskProfile: string;
   recommendation: "baseline" | "watch" | "reject";
@@ -84,6 +86,14 @@ function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: numb
   return `${profile} fill risk: average fill ${round(averageFillProbability * 100)}%, high-risk proxy ${round(falsePositiveProxy * 100)}%.`;
 }
 
+function spreadPersistenceProfileFor(strategies: Strategy[], averageSpreadPersistence: number): string {
+  if (strategies.length === 0) {
+    return "No spread-persistence evidence because no candidates survived filters.";
+  }
+  const profile = averageSpreadPersistence >= 0.65 ? "durable" : averageSpreadPersistence >= 0.45 ? "moderate" : "fragile";
+  return `${profile} spread persistence: average proxy ${round(averageSpreadPersistence * 100)}%.`;
+}
+
 function recommendationFor(
   label: StrategyFamilyLabel,
   strategies: Strategy[],
@@ -124,6 +134,7 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
   const netRois = familyStrategies.map((strategy) => strategy.netRoi);
   const averageFillProbability = average(familyStrategies.map((strategy) => strategy.fillProbabilityEstimate));
   const averageLiquidityScore = average(familyStrategies.map((strategy) => strategy.liquidityScore));
+  const averageSpreadPersistence = average(familyStrategies.map((strategy) => strategy.spreadPersistence));
   const falsePositiveProxy = familyStrategies.length ? highRiskCount / familyStrategies.length : 0;
   const volumeMinMedianEx = median(familyStrategies.map((strategy) => strategy.volumeMinEx));
   const recommendation = recommendationFor(
@@ -149,10 +160,12 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
     maxNetRoi: round(netRois.length ? Math.max(...netRois) : 0),
     averageNetRoi: round(average(netRois)),
     averageTotalWearEx: round(average(familyStrategies.map((strategy) => strategy.wear.totalWearEx))),
+    averageSpreadPersistence: round(averageSpreadPersistence),
     averageFillProbability: round(averageFillProbability),
     averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(familyStrategies.map((strategy) => strategy.predictionScore))),
     volumeMinMedianEx: round(volumeMinMedianEx),
+    spreadPersistenceProfile: spreadPersistenceProfileFor(familyStrategies, averageSpreadPersistence),
     liquidityProfile: liquidityProfileFor(familyStrategies, averageLiquidityScore, volumeMinMedianEx),
     fillRiskProfile: fillRiskProfileFor(familyStrategies, averageFillProbability, falsePositiveProxy),
     recommendation: recommendation.recommendation,

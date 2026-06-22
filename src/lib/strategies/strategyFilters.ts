@@ -7,6 +7,7 @@ export type ScannerStrategyParamSource = URLSearchParams | Record<string, string
 export type ScannerStrategyFilters = {
   minRoiPct: number;
   minLiquidityScore: number;
+  minSpreadPersistencePct: number;
   risk: "all" | Strategy["riskLevel"];
   type: "all" | StrategyType;
   family: StrategyFamilyFilter;
@@ -17,6 +18,7 @@ export type ScannerStrategyFilters = {
 export const defaultScannerStrategyFilters: ScannerStrategyFilters = {
   minRoiPct: 3,
   minLiquidityScore: 0,
+  minSpreadPersistencePct: 0,
   risk: "all",
   type: "all",
   family: "all",
@@ -65,6 +67,12 @@ export function scannerStrategyFiltersFromParams(
   const minRoiPct = minRoiPctRaw ?? (minRoiRaw === null ? null : minRoiRaw * 100);
   const minLiquidityScore = finiteNumberParam(paramValue(params, "minLiquidityScore"))
     ?? finiteNumberParam(paramValue(params, "minLiquidity"));
+  const minSpreadPersistencePctRaw = finiteNumberParam(paramValue(params, "minSpreadPersistencePct"))
+    ?? finiteNumberParam(paramValue(params, "minPersistencePct"));
+  const minSpreadPersistenceRaw = finiteNumberParam(paramValue(params, "minSpreadPersistence"))
+    ?? finiteNumberParam(paramValue(params, "minPersistence"));
+  const minSpreadPersistencePct = minSpreadPersistencePctRaw
+    ?? (minSpreadPersistenceRaw === null ? null : minSpreadPersistenceRaw * 100);
   const risk = paramValue(params, "risk");
   const type = paramValue(params, "type");
   const family = paramValue(params, "family") ?? paramValue(params, "label");
@@ -74,6 +82,7 @@ export function scannerStrategyFiltersFromParams(
   return {
     minRoiPct: boundedNumber(minRoiPct, defaults.minRoiPct, 0, 500),
     minLiquidityScore: boundedNumber(minLiquidityScore, defaults.minLiquidityScore, 0, 100),
+    minSpreadPersistencePct: boundedNumber(minSpreadPersistencePct, defaults.minSpreadPersistencePct, 0, 100),
     risk: STRATEGY_RISKS.has(risk as ScannerStrategyFilters["risk"]) ? risk as ScannerStrategyFilters["risk"] : defaults.risk,
     type: STRATEGY_TYPES.has(type as ScannerStrategyFilters["type"]) ? type as ScannerStrategyFilters["type"] : defaults.type,
     family: STRATEGY_FAMILIES.has(family as StrategyFamilyFilter) ? family as StrategyFamilyFilter : defaults.family,
@@ -128,6 +137,9 @@ export function filterStrategiesForScanner(
       return false;
     }
     if (strategy.liquidityScore < filters.minLiquidityScore) {
+      return false;
+    }
+    if (strategy.spreadPersistence * 100 < filters.minSpreadPersistencePct) {
       return false;
     }
     if (filters.risk !== "all" && strategy.riskLevel !== filters.risk) {
