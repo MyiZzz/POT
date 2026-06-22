@@ -316,6 +316,16 @@ export function buildDeploymentGitStatus(
   };
 }
 
+function productionRuntimeStatusActionItem(errorMessage: string | undefined): string | null {
+  if (!errorMessage) {
+    return null;
+  }
+  if (/Production URL is not configured/i.test(errorMessage)) {
+    return "Set POT_PRODUCTION_URL or REFRESH_URL to the production Vercel origin before running deploy env.";
+  }
+  return null;
+}
+
 function vercelEvidenceProject(root: Record<string, unknown> | null): Record<string, unknown> | null {
   const explicitProject = objectProp(root, "project");
   if (explicitProject) {
@@ -569,8 +579,12 @@ export function buildDeploymentEnvAudit(input: {
     missingRequirements: stringArrayProp(cron, "missingRequirements"),
     actionItems: stringArrayProp(cron, "actionItems"),
   };
-  const productionDeployment = buildDeploymentGitStatus(deployment, input.expectedGitSha);
+  const productionDeployment = buildDeploymentGitStatus(
+    deployment,
+    input.productionErrorMessage && !deployment ? undefined : input.expectedGitSha,
+  );
   const productionDeploymentBlocker = vercelDeploymentBlockerFromText(input.productionErrorMessage);
+  const productionRuntimeActionItem = productionRuntimeStatusActionItem(input.productionErrorMessage);
   const blockers = [
     ...vercelProject.missingRequirements,
     ...vercelCron.missingRequirements,
@@ -603,6 +617,7 @@ export function buildDeploymentEnvAudit(input: {
       actionItems: uniqueSorted([
         ...productionActionItems,
         ...productionDeployment.actionItems,
+        productionRuntimeActionItem,
         productionDeploymentBlocker
           ? vercelDeploymentBlockerActionItem(productionDeploymentBlocker)
           : null,

@@ -469,6 +469,7 @@ describe("deployment environment audit", () => {
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
+      expectedGitSha: "1234567",
       vercelDeploymentEvidence: {
         project: {
           live: false,
@@ -491,13 +492,51 @@ describe("deployment environment audit", () => {
     expect(report.ok).toBe(false);
     expect(report.blockers).toEqual([
       "Vercel project live state",
+      "Vercel latest deployment git sha",
       "production ingestion status unavailable",
     ]);
+    expect(report.blockers).not.toContain("production deployment git sha");
     expect(report.vercel.deployment.projectLive).toBe(false);
+    expect(report.production.deployment.missingRequirements).toEqual([]);
+    expect(report.production.actionItems).toContain("Set POT_PRODUCTION_URL or REFRESH_URL to the production Vercel origin before running deploy env.");
     expect(report.production.errorMessage).toContain("Production URL is not configured");
     expect(markdown).toContain("- url: not configured");
     expect(markdown).toContain("- project live: no");
     expect(markdown).toContain("Production URL is not configured; runtime /api/ingestion was not fetched.");
+  });
+
+  it("keeps git metadata blockers when production ingestion is fetched without deployment metadata", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: true,
+          connected: true,
+          migrationsPending: 0,
+        },
+        cron: {
+          protected: true,
+          productionReady: true,
+          missingRequirements: [],
+          actionItems: [],
+        },
+      },
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: requiredGithubSecrets,
+      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      expectedGitSha: expectedSha,
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.blockers).toEqual(["production deployment git sha"]);
+    expect(report.production.deployment.missingRequirements).toEqual(["production deployment git sha"]);
+    expect(report.production.actionItems).toContain(
+      `Expose deployment.git commit metadata from /api/ingestion, then redeploy current main commit ${expectedSha} to Vercel.`,
+    );
   });
 
   it("blocks deployment readiness when vercel.json does not register the protected hourly cron", () => {
