@@ -4,7 +4,7 @@
 - phase: Phase 0 - Deployment Evidence
 - created at: 2026-06-22T08:08:42+08:00
 - baseline commit: eaa4d59
-- git tag: pending
+- git tag: phase-0-vercel-deployment-evidence
 
 ## Objective
 
@@ -102,7 +102,26 @@ The application build is not the blocker. The direct deploy path is blocked by l
 
 ## Post-Push Verification
 
-Pending. This checkpoint commit will be pushed to `origin/main` and then Vercel deployments will be checked again to see whether the Git integration triggers a new production deployment.
+The first checkpoint commit was pushed to `origin/main`:
+
+- commit: `ecbd10e1ea82fc0fc79bf53c8eec3db40cd21709`
+- message: `Record Vercel deployment evidence checkpoint`
+
+Vercel deployment polling was performed immediately after the push, again after 30 seconds, and again after another 60 seconds.
+
+Observed result:
+
+- no new deployment appeared after `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+- project `live` remained `false`
+- latest deployment remained `dpl_44n5Xay2NJ62xiQvkdkArvSwduta`
+- latest deployment commit remained `07a563becc295c98bfe24169713a226ae361996d`
+- no deployment was observed for commit `ecbd10e1ea82fc0fc79bf53c8eec3db40cd21709`
+
+Interpretation:
+
+- GitHub `origin/main` push succeeded.
+- The connected Vercel Git integration did not create a deployment during the observed polling window.
+- Combined with the direct CLI blocker, the remaining deployment blocker is Vercel connection/authentication state rather than application build output.
 
 ## Database Migrations
 
@@ -113,5 +132,5 @@ Pending. This checkpoint commit will be pushed to `origin/main` and then Vercel 
 ## Known Risks
 
 - Direct production deployment was attempted but not completed.
-- Git-triggered deployment is still unverified for this checkpoint until post-push polling is recorded.
+- Git-triggered deployment did not occur during post-push polling.
 - The project still needs local database configuration for the local sync audit verifier item.
