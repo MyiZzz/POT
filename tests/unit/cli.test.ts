@@ -48,6 +48,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
     expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
     expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
@@ -67,7 +68,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -615,6 +616,25 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- db preflight");
     expect(result.stdout).toContain("npm run cli -- data audit --remote --format markdown");
     expect(result.stdout).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders database status as a portable CSV recovery handoff", () => {
+    const result = runCli(["db", "status", "--format", "csv"]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,target,section,name,value,status,local_value,warehouse_value,direction,action_items,commands,manual_boundary,notes");
+    expect(result.stdout).toContain("database_status,remote,database,env_var,DATABASE_URL");
+    expect(result.stdout).toContain("database_status,remote,database,database,DATABASE_URL not set,not_configured");
+    expect(result.stdout).toContain("database_status,remote,database,configured,false,not_configured");
+    expect(result.stdout).toContain("database_status,remote,database,migrations_pending,2,pending");
+    expect(result.stdout).toContain("action_item,remote,database,action_1,Set DATABASE_URL for the remote warehouse.");
+    expect(result.stdout).toContain("command,remote,database,command_1,npm run cli -- db preflight");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Database Status");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);

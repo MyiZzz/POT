@@ -154,7 +154,7 @@ const DEFAULT_BACKTEST_PARAMETERS: BacktestCliParameters = {
 
 const CLI_USAGE_COMMANDS = [
   "npm run cli -- ingestion status [--format markdown|json|csv]",
-  "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
@@ -180,7 +180,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -1407,6 +1407,43 @@ function dataAuditCsv(report: DataAuditCliReport): string {
   return [header, ...rows.map(dataAuditCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
+function dbStatusCsv(status: DatabaseStatusCliReport): string {
+  const header = [
+    "row_type",
+    "target",
+    "section",
+    "name",
+    "value",
+    "status",
+    "local_value",
+    "warehouse_value",
+    "direction",
+    "action_items",
+    "commands",
+    "manual_boundary",
+    "notes",
+  ];
+  const rows: DataAuditCsvRow[] = [
+    {
+      rowType: "database_status",
+      target: status.target,
+      section: "database",
+      name: "env_var",
+      value: status.envVar,
+    },
+    {
+      rowType: "database_status",
+      target: status.target,
+      section: "database",
+      name: "database",
+      value: status.maskedUrl ?? `${status.envVar} not set`,
+      status: status.configured ? "configured" : "not_configured",
+    },
+    ...dataAuditDatabaseCsvRows(status.target, status),
+  ];
+  return [header, ...rows.map(dataAuditCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function dataAuditCliReport(result: DataAuditResult, target?: DatabaseTarget): DataAuditCliReport {
   const baseResult: Omit<DataAuditResult, "database" | "databaseTargets"> = {
     local: result.local,
@@ -2569,7 +2606,7 @@ async function run(): Promise<void> {
   if (group === "db" && action === "status") {
     const status = await getDatabaseStatus(databaseTarget);
     const report = databaseStatusReport(status);
-    print(format === "json" ? toJson(report) : dbStatusMarkdown(report));
+    print(format === "json" ? toJson(report) : format === "csv" ? dbStatusCsv(report) : dbStatusMarkdown(report));
     return;
   }
 
