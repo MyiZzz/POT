@@ -158,7 +158,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- sources validate [--format markdown|json|csv]",
   'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json]',
   "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json]",
-  "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json]",
+  "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json]",
@@ -178,7 +178,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, data backfills, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -1725,6 +1725,174 @@ function historyBackfillSummary(
   };
 }
 
+function historyBackfillCsvRow(row: {
+  rowType: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  snapshotHour?: string;
+  snapshotCount?: unknown;
+  assetCount?: unknown;
+  sourceIds?: string[];
+  volumeProxyEx?: unknown;
+  target?: unknown;
+  status?: unknown;
+  notes?: string[];
+}): unknown[] {
+  return [
+    row.rowType,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.snapshotHour ?? "",
+    row.snapshotCount ?? "",
+    row.assetCount ?? "",
+    row.sourceIds ? csvList(row.sourceIds) : "",
+    row.volumeProxyEx ?? "",
+    row.target ?? "",
+    row.status ?? "",
+    row.notes ? csvList(row.notes) : "",
+  ];
+}
+
+function historyBackfillPersistCsvRows(
+  persistResult: BackfillPersistResult | null,
+): ReturnType<typeof historyBackfillCsvRow>[] {
+  if (!persistResult) {
+    return [];
+  }
+  if (persistResult.skipped) {
+    return [
+      historyBackfillCsvRow({
+        rowType: "persist",
+        section: "postgres",
+        name: "skipped",
+        value: "yes",
+        target: persistResult.target,
+        status: "skipped",
+      }),
+      historyBackfillCsvRow({
+        rowType: "persist",
+        section: "postgres",
+        name: "reason",
+        value: persistResult.reason,
+        target: persistResult.target,
+        status: "skipped",
+      }),
+    ];
+  }
+  return [
+    ["runs", persistResult.runs],
+    ["assets", persistResult.assets],
+    ["market_snapshots", persistResult.marketSnapshots],
+    ["exchange_pairs", persistResult.exchangePairs],
+    ["item_history_rows", persistResult.itemHistory],
+    ["daily_market_stats", persistResult.dailyMarketStats],
+    ["raw_samples", persistResult.rawSamples],
+    ["source_health_rows", persistResult.sourceHealth],
+    ["rows_inserted", persistResult.rowsInserted],
+    ["rows_updated", persistResult.rowsUpdated],
+    ["rows_skipped", persistResult.rowsSkipped],
+  ].map(([name, value]) =>
+    historyBackfillCsvRow({
+      rowType: "persist",
+      section: "postgres",
+      name: String(name),
+      value,
+      status: "written",
+    }),
+  );
+}
+
+function historyBackfillCsv(
+  result: HistoryBackfillBuildResult,
+  persistResult: BackfillPersistResult | null,
+  target: DatabaseTarget,
+): string {
+  const actionItems = historyBackfillActionItems(result, persistResult, target);
+  const commands = historyBackfillCommands(result, persistResult, target);
+  const header = [
+    "row_type",
+    "section",
+    "name",
+    "value",
+    "snapshot_hour",
+    "snapshot_count",
+    "asset_count",
+    "sources",
+    "volume_proxy_ex",
+    "target",
+    "status",
+    "notes",
+  ];
+  const summaryRows = [
+    ["generated_at", result.generatedAt],
+    ["source_state_refreshed_at", result.sourceStateRefreshedAt],
+    ["from", result.from],
+    ["to", result.to],
+    ["league", result.league],
+    ["realm", result.realm],
+    ["candidate_history_points", result.candidateHistoryPoints],
+    ["backfill_hours", result.hours.length],
+    ["reconstructed_market_snapshots", result.totalSnapshots],
+    ["persist_requested", persistResult ? "yes" : "no"],
+    ["postgres_written", persistResult && !persistResult.skipped ? "yes" : "no"],
+  ].map(([name, value]) =>
+    historyBackfillCsvRow({
+      rowType: "summary",
+      section: name === "persist_requested" || name === "postgres_written" ? "persistence" : "window",
+      name: String(name),
+      value,
+      target,
+    }),
+  );
+  const hourRows = result.hours.length
+    ? result.hours.map((hour) =>
+        historyBackfillCsvRow({
+          rowType: "hour",
+          section: "backfill_hour",
+          name: "snapshot",
+          snapshotHour: hour.snapshotHour,
+          snapshotCount: hour.snapshotCount,
+          assetCount: hour.assetCount,
+          sourceIds: hour.sourceIds,
+          volumeProxyEx: hour.volumeProxyEx.toFixed(2),
+        }),
+      )
+    : [
+        historyBackfillCsvRow({
+          rowType: "hour",
+          section: "backfill_hour",
+          name: "none",
+          value: 0,
+          snapshotHour: "none",
+          snapshotCount: 0,
+          assetCount: 0,
+          sourceIds: ["none"],
+          volumeProxyEx: "0.00",
+        }),
+      ];
+  const noteRows = result.notes.map((note, index) =>
+    historyBackfillCsvRow({ rowType: "note", section: "notes", name: `note_${index + 1}`, value: note }),
+  );
+  const actionRows = actionItems.map((item, index) =>
+    historyBackfillCsvRow({ rowType: "action_item", section: "action_items", name: `item_${index + 1}`, value: item }),
+  );
+  const commandRows = commands.map((command, index) =>
+    historyBackfillCsvRow({ rowType: "command", section: "next_commands", name: `command_${index + 1}`, value: command }),
+  );
+  const rows = [
+    header,
+    ...summaryRows,
+    ...hourRows,
+    ...noteRows,
+    ...actionRows,
+    ...commandRows,
+    ...historyBackfillPersistCsvRows(persistResult),
+  ];
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function historyBackfillMarkdown(
   result: HistoryBackfillBuildResult,
   persistResult: BackfillPersistResult | null,
@@ -2333,6 +2501,8 @@ async function run(): Promise<void> {
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
     if (format === "json") {
       print(toJson(historyBackfillSummary(result, persistResult, databaseTarget)));
+    } else if (format === "csv") {
+      print(historyBackfillCsv(result, persistResult, databaseTarget));
     } else {
       print(historyBackfillMarkdown(result, persistResult, databaseTarget));
     }

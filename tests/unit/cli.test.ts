@@ -49,6 +49,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- sources validate [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local]");
+    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache]");
     expect(result.stdout).toContain("npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL]");
     expect(result.stdout).toContain("[--vercel-evidence-json path]");
@@ -63,7 +64,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, data backfills, data audits, sync status, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, and persisted backtest reports");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -120,6 +121,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage for data:");
     expect(result.stdout).toContain("npm run cli -- data refresh [--dry-run]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
+    expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data audit [--remote] [--local]");
     expect(result.stdout).not.toContain("npm run cli -- deploy smoke");
     expect(result.stdout).not.toContain("Unknown command.");
@@ -394,6 +396,62 @@ describe("CLI Phase 1 audit output", () => {
       expect.stringContaining("npm run cli -- data backfill --from"),
       "npm run cli -- db migrate --dry-run",
     ]));
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders data backfill preview as a portable CSV handoff", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-13",
+      "--to",
+      "2026-06-14",
+      "--max-hours",
+      "25",
+      "--format",
+      "csv",
+    ]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,section,name,value,snapshot_hour,snapshot_count,asset_count,sources,volume_proxy_ex,target,status,notes");
+    expect(result.stdout).toContain("summary,window,from,2026-06-13");
+    expect(result.stdout).toContain("summary,window,to,2026-06-14");
+    expect(result.stdout).toContain("summary,persistence,persist_requested,no");
+    expect(result.stdout).toContain("summary,persistence,postgres_written,no");
+    expect(result.stdout).toContain("hour,backfill_hour,none,0,none,0,0,none,0.00");
+    expect(result.stdout).toContain("action_item,action_items,item_1,Review the reconstructed hours before persisting.");
+    expect(result.stdout).toContain("command,next_commands,command_1,npm run cli -- data backfill --from");
+    expect(result.stdout).not.toContain("# Data Backfill");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("reports skipped data backfill Postgres persistence as CSV recovery rows", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-13",
+      "--to",
+      "2026-06-14",
+      "--max-hours",
+      "25",
+      "--persist-postgres",
+      "--format",
+      "csv",
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("summary,persistence,persist_requested,yes");
+    expect(result.stdout).toContain("summary,persistence,postgres_written,no");
+    expect(result.stdout).toContain("persist,postgres,skipped,yes,,,,,,remote,skipped");
+    expect(result.stdout).toContain("persist,postgres,reason,DATABASE_URL is not configured.,,,,,,remote,skipped");
+    expect(result.stdout).toContain("command,next_commands,command_2,npm run cli -- db preflight");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
