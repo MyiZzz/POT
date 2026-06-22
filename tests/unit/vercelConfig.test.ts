@@ -118,14 +118,19 @@ describe("Vercel production cron configuration", () => {
 
   it("keeps the GitHub Actions hourly fallback aligned with the protected cron endpoint", () => {
     const workflow = readFileSync(new URL(`../../${GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH}`, import.meta.url), "utf8");
+    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(workflow).toContain(`- cron: "${GITHUB_ACTIONS_REFRESH_SCHEDULE}"`);
     expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=disabled"`);
     expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=required"`);
     expect(workflow).toContain('--header "Authorization: Bearer ${CRON_SECRET}"');
+    expect(workflow).toContain("Refresh Market Cache cannot run; missing repository secret(s):");
+    expect(workflow).toContain("Refresh Market Cache cannot verify persistence; missing repository secret(s):");
     expect(workflow).toContain('cat "$response_file"');
+    expect(workflow).toContain("Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler.");
     expect(workflow).toContain("Cache refresh failed with HTTP ${http_status}");
+    expect(workflow).toContain("Vercel required persistence refresh returned HTTP 402. Restore the Vercel project/account live state before treating warehouse verification as meaningful.");
     expect(workflow).toContain("REQUIRE_POSTGRES_REFRESH: ${{ vars.REQUIRE_POSTGRES_REFRESH }}");
     expect(workflow).toContain("Postgres refresh is not yet required; continuing after HTTP ${http_status}.");
     expect(workflow).toContain("REFRESH_URL: ${{ secrets.REFRESH_URL }}");
@@ -140,6 +145,7 @@ describe("Vercel production cron configuration", () => {
     });
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("persist=disabled");
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("REQUIRE_POSTGRES_REFRESH=true");
+    expect(deploymentDoc).toContain("If the `Refresh Market Cache` workflow fails with HTTP 402");
   });
 
   it("keeps the GitHub Actions production deploy fallback guarded by Vercel CI secrets", () => {

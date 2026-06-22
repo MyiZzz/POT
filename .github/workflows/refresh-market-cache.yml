@@ -15,8 +15,13 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           REFRESH_URL: ${{ secrets.REFRESH_URL }}
         run: |
-          test -n "$CRON_SECRET"
-          test -n "$REFRESH_URL"
+          missing=()
+          test -n "$CRON_SECRET" || missing+=("CRON_SECRET")
+          test -n "$REFRESH_URL" || missing+=("REFRESH_URL")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Refresh Market Cache cannot run; missing repository secret(s): %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
           http_status="$(
@@ -28,6 +33,9 @@ jobs:
           )"
           cat "$response_file"
           if [ "${http_status#2}" = "$http_status" ]; then
+            if [ "$http_status" = "402" ]; then
+              echo "Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler." >&2
+            fi
             echo "Cache refresh failed with HTTP ${http_status}" >&2
             exit 1
           fi
@@ -38,8 +46,13 @@ jobs:
           REFRESH_URL: ${{ secrets.REFRESH_URL }}
           REQUIRE_POSTGRES_REFRESH: ${{ vars.REQUIRE_POSTGRES_REFRESH }}
         run: |
-          test -n "$CRON_SECRET"
-          test -n "$REFRESH_URL"
+          missing=()
+          test -n "$CRON_SECRET" || missing+=("CRON_SECRET")
+          test -n "$REFRESH_URL" || missing+=("REFRESH_URL")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Refresh Market Cache cannot verify persistence; missing repository secret(s): %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
           http_status="$(
@@ -51,6 +64,9 @@ jobs:
           )"
           cat "$response_file"
           if [ "${http_status#2}" = "$http_status" ]; then
+            if [ "$http_status" = "402" ]; then
+              echo "Vercel required persistence refresh returned HTTP 402. Restore the Vercel project/account live state before treating warehouse verification as meaningful." >&2
+            fi
             if [ "$REQUIRE_POSTGRES_REFRESH" = "true" ]; then
               echo "Required Postgres refresh failed with HTTP ${http_status}" >&2
               exit 1

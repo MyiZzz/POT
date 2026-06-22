@@ -100,6 +100,7 @@ The smoke probe runs endpoint checks with bounded concurrency and retries transi
 If a smoke run reports `fetch failed` while Vercel logs show the same endpoints returned 200, rerun with stricter network settings, for example `--concurrency 1 --retry-count 5 --retry-delay-ms 1000`.
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 When production smoke reports `production cache stale`, first trigger the `Refresh Market Cache` GitHub Actions workflow manually, or run `npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown` from an environment that has `CRON_SECRET` or `POE2ARB_REFRESH_SECRET`.
+If the `Refresh Market Cache` workflow fails with HTTP 402, restore the Vercel project/account live state before rerunning the scheduler. This is a Vercel availability or billing state problem, not a cache, cron-secret, or Postgres migration result.
 To diagnose whether the hourly GitHub Actions fallback itself is stale, run:
 
 ```bash
