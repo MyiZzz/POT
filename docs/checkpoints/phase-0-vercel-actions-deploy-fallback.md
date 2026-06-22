@@ -3,7 +3,7 @@
 - checkpoint name: phase-0-vercel-actions-deploy-fallback
 - phase: Phase 0 - Deployment Evidence
 - created at: 2026-06-22T08:26:02+08:00
-- implementation commit: 12247c6be008fb119a89c4b460c8eda116f0a8bd
+- implementation commit: 772cd6b025407215e17af0720731650571200bb0
 - git tag: phase-0-vercel-actions-deploy-fallback
 
 ## Objective
