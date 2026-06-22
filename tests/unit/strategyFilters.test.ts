@@ -36,6 +36,7 @@ function makeStrategy(overrides: Partial<Strategy> & Pick<Strategy, "id">): Stra
     capitalRequiredEx: 10,
     grossProfitEx: 1,
     grossRoi: 0.1,
+    sourceDisagreement: 0,
     wear: {
       goldCost: 100,
       goldCostExEquivalent: 0.01,

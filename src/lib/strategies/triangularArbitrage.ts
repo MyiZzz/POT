@@ -49,6 +49,17 @@ function routeStartPriceEx(edge: ExchangeRateEdge): number {
   return Number.isFinite(edge.fromPriceEx) && edge.fromPriceEx && edge.fromPriceEx > 0 ? edge.fromPriceEx : 1;
 }
 
+function routeSourceDisagreement(edges: ExchangeRateEdge[]): number {
+  if (edges.length === 0) {
+    return 0;
+  }
+  const sourceCount = new Set(edges.map((edge) => edge.sourceId)).size;
+  const minConfidence = Math.min(...edges.map((edge) => Number.isFinite(edge.confidence) ? edge.confidence : 0));
+  const confidencePenalty = Math.max(0, 1 - Math.max(0, Math.min(1, minConfidence))) * 0.1;
+  const multiSourcePenalty = Math.max(0, sourceCount - 1) * 0.03;
+  return round(Math.min(0.5, confidencePenalty + multiSourcePenalty));
+}
+
 type RouteSizeEvaluation = {
   candidateCapitalEx: number;
   execution: RouteExecutionPlan;
@@ -79,6 +90,7 @@ function evaluateRouteSize(
   volumeCap: number,
   freshness: number,
   liquidityScore: number,
+  sourceDisagreement: number,
 ): RouteSizeEvaluation | null {
   const execution = buildRouteExecutionPlan(edges, { capitalEx: candidateCapitalEx });
   if (!execution.feasible) {
@@ -95,7 +107,7 @@ function evaluateRouteSize(
     tradeValueEx: capitalRequiredEx * edges.length,
     steps: edges.length + 1,
     freshnessMinutes: freshness,
-    sourceDisagreement: 0.02,
+    sourceDisagreement,
     volatility: 0.08,
     liquidityScore,
     riskMultiplier: 0.25,
@@ -139,8 +151,9 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const volumeCap = routeVolumeCap(enrichedEdges);
   const liquidityScore = routeLiquidityScore(enrichedEdges);
   const freshness = routeFreshnessMinutes(state, enrichedEdges);
+  const sourceDisagreement = routeSourceDisagreement(enrichedEdges);
   const sizeEvaluations = routeCandidateCapitalSizes(volumeCap)
-    .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore))
+    .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore, sourceDisagreement))
     .filter((evaluation): evaluation is RouteSizeEvaluation => evaluation !== null);
   if (!sizeEvaluations.length) {
     return null;
@@ -165,7 +178,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const prediction = scorePrediction({
     netRoi,
     liquidityScore,
-    sourceDisagreement: 0.04,
+    sourceDisagreement,
     freshnessMinutes: freshness,
     momentum: 0.02,
     volatility: 0.08,
@@ -180,9 +193,13 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const sizingRiskReasons = sizeEvaluations.length > 1
     ? [`Capital sizing selected ${round(capitalRequiredEx)} Ex from ${sizeEvaluations.length} candidate sizes; sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`]
     : [];
+  const sourceRiskReasons = sourceDisagreement > 0
+    ? [`Route source disagreement proxy is ${round(sourceDisagreement * 100)}%; wear and prediction score include this source-quality penalty.`]
+    : [];
   const manualExecution = [
     ...execution.manualExecution,
     `Expected net profit is ${round(netProfitEx)} Ex using realized integer output after total wear ${round(wear.totalWearEx)} Ex, rounding loss ${round(execution.roundingLossEx)} Ex, and total gold cost ${wear.goldCost}.`,
+    `Source disagreement proxy is ${round(sourceDisagreement * 100)}%; abort if a visible leg source or confidence looks worse than this scan.`,
     `Capital sizing selected ${round(capitalRequiredEx)} Ex from ${sizeEvaluations.length} candidate size(s); sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`,
     `Abort if any leg would produce less than the expected integer output or visible net ROI falls below ${round((options.minRoi ?? 0.05) * 100)}%.`,
   ];
@@ -200,6 +217,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     capitalRequiredEx: round(capitalRequiredEx),
     grossProfitEx: round(grossProfitEx),
     grossRoi: round(grossRoi),
+    sourceDisagreement,
     routeIdealGrossRoi: round(idealGrossRoi),
     routeRealizedGrossRoi: round(grossRoi),
     routeRoundingRoiDrag: round(routeRoundingRoiDrag),
@@ -218,7 +236,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     predictionScore: prediction.predictionScore,
     fillProbabilityEstimate: prediction.fillProbabilityEstimate,
     riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
-    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...realizedRoiRiskReasons, ...sizingRiskReasons, ...prediction.riskReasons],
+    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...realizedRoiRiskReasons, ...sizingRiskReasons, ...sourceRiskReasons, ...prediction.riskReasons],
     predictionExplanation: prediction.explanation,
     sourceRefs: enrichedEdges.map((edge) => ({
       sourceId: edge.sourceId,

@@ -77,6 +77,7 @@ type ManualArbitrageReportCsvRow = {
   strategyType?: string;
   title?: string;
   grossRoi?: number;
+  sourceDisagreement?: number;
   routeIdealGrossRoi?: number;
   routeRealizedGrossRoi?: number;
   routeRoundingRoiDrag?: number;
@@ -108,6 +109,7 @@ function manualArbitrageReportRow(row: ManualArbitrageReportCsvRow): unknown[] {
     row.strategyType ?? "",
     row.title ?? "",
     row.grossRoi ?? "",
+    row.sourceDisagreement ?? "",
     row.routeIdealGrossRoi ?? "",
     row.routeRealizedGrossRoi ?? "",
     row.routeRoundingRoiDrag ?? "",
@@ -148,6 +150,7 @@ export function manualArbitrageReportCsv(report: {
     "strategy_type",
     "title",
     "gross_roi",
+    "source_disagreement",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -211,6 +214,7 @@ export function manualArbitrageReportCsv(report: {
       strategyType: strategy.type,
       title: strategy.title,
       grossRoi: strategy.grossRoi,
+      sourceDisagreement: strategy.sourceDisagreement,
       routeIdealGrossRoi: strategy.routeIdealGrossRoi,
       routeRealizedGrossRoi: strategy.routeRealizedGrossRoi,
       routeRoundingRoiDrag: strategy.routeRoundingRoiDrag,
@@ -258,6 +262,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "type",
     "title",
     "gross_roi",
+    "source_disagreement",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -296,6 +301,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.type,
     strategy.title,
     strategy.grossRoi,
+    strategy.sourceDisagreement,
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
@@ -351,6 +357,7 @@ export function strategyDetailCsv(
     "title",
     "risk_level",
     "gross_roi",
+    "source_disagreement",
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
@@ -382,6 +389,7 @@ export function strategyDetailCsv(
     "benchmark_promoted_count",
     "benchmark_rejected_count",
     "benchmark_net_roi_median",
+    "benchmark_average_source_disagreement",
     "benchmark_average_fill_probability",
     "benchmark_average_liquidity_score",
     "false_positive_proxy",
@@ -408,6 +416,7 @@ export function strategyDetailCsv(
     strategy.title,
     strategy.riskLevel,
     strategy.grossRoi,
+    strategy.sourceDisagreement,
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
@@ -439,6 +448,7 @@ export function strategyDetailCsv(
     benchmark?.promotedCount ?? "",
     benchmark?.rejectedCount ?? "",
     benchmark?.netRoiMedian ?? "",
+    benchmark?.averageSourceDisagreement ?? "",
     benchmark?.averageFillProbability ?? "",
     benchmark?.averageLiquidityScore ?? "",
     benchmark?.falsePositiveProxy ?? "",

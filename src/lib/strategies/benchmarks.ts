@@ -54,6 +54,7 @@ export type StrategyBenchmarkFamily = {
   netRoiMax: number;
   averageNetRoi: number;
   averageTotalWearEx: number;
+  averageSourceDisagreement: number;
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
@@ -64,6 +65,7 @@ export type StrategyBenchmarkFamily = {
   routeSizingNetRoiMin: number;
   routeSizingNetRoiMax: number;
   routeSizingProfile: string;
+  sourceDisagreementProfile: string;
   liquidityProfile: string;
   fillRiskProfile: string;
   highRiskCount: number;
@@ -330,6 +332,14 @@ function routeSizingProfileFor(
   return `capital-aware sizing: median ${round(evaluatedSizeCountMedian)} candidate sizes, median selected size ${round(selectedSizeMedianEx)} Ex, sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`;
 }
 
+function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisagreement: number): string {
+  if (strategies.length === 0) {
+    return "No source-disagreement evidence because no candidates survived filters.";
+  }
+  const profile = averageSourceDisagreement >= 0.12 ? "elevated" : averageSourceDisagreement >= 0.05 ? "moderate" : "low";
+  return `${profile} source disagreement: average proxy ${round(averageSourceDisagreement * 100)}% across surviving candidates.`;
+}
+
 function recommendationFor(
   type: StrategyType,
   strategies: Strategy[],
@@ -383,6 +393,7 @@ function summarizeFamily(
   const highRiskCount = strategies.filter((strategy) => strategy.riskLevel === "high").length;
   const averageFillProbability = average(strategies.map((strategy) => strategy.fillProbabilityEstimate));
   const averageLiquidityScore = average(strategies.map((strategy) => strategy.liquidityScore));
+  const averageSourceDisagreement = average(strategies.map((strategy) => strategy.sourceDisagreement));
   const falsePositiveProxy = strategies.length ? highRiskCount / strategies.length : 0;
   const volumeMinMedianEx = median(strategies.map((strategy) => strategy.volumeMinEx));
   const maxRecommendedSizeMedianEx = median(strategies.map((strategy) => strategy.maxRecommendedSizeEx));
@@ -420,6 +431,7 @@ function summarizeFamily(
     netRoiMax: round(netRois.length ? Math.max(...netRois) : 0),
     averageNetRoi: round(average(netRois)),
     averageTotalWearEx: round(average(strategies.map((strategy) => strategy.wear.totalWearEx))),
+    averageSourceDisagreement: round(averageSourceDisagreement),
     averageFillProbability: round(averageFillProbability),
     averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(strategies.map((strategy) => strategy.predictionScore))),
@@ -436,6 +448,7 @@ function summarizeFamily(
       routeSizingNetRoiMin,
       routeSizingNetRoiMax,
     ),
+    sourceDisagreementProfile: sourceDisagreementProfileFor(strategies, averageSourceDisagreement),
     liquidityProfile: liquidityProfileFor(strategies, averageLiquidityScore, volumeMinMedianEx),
     fillRiskProfile: fillRiskProfileFor(strategies, averageFillProbability, falsePositiveProxy),
     highRiskCount,

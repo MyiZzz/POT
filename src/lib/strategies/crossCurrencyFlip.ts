@@ -152,6 +152,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       capitalRequiredEx: round(capitalRequiredEx),
       grossProfitEx: round(grossProfitEx),
       grossRoi: round(grossProfitEx / capitalRequiredEx),
+      sourceDisagreement: round(sourceDisagreement),
       wear,
       netProfitEx: round(netProfitEx),
       netRoi: round(netRoi),

@@ -74,6 +74,8 @@ describe("dry-run strategy scanner", () => {
       expect(playbook).toContain("abort");
       expect(strategy.steps.every((step) => step.action !== "verify" || step.notes.length > 0)).toBe(true);
       expect(strategy.wear.totalWearEx).toBeGreaterThan(0);
+      expect(Number.isFinite(strategy.sourceDisagreement)).toBe(true);
+      expect(strategy.sourceDisagreement).toBeGreaterThanOrEqual(0);
       expect(strategy.netProfitEx).toBeLessThan(strategy.grossProfitEx);
       expect(Number.isFinite(strategy.volumeMinEx)).toBe(true);
       expect(strategy.volumeMinEx).toBeGreaterThan(0);
@@ -215,6 +217,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("route_ideal_gross_roi");
     expect(markdown).toContain("route_realized_gross_roi");
     expect(markdown).toContain("route_rounding_roi_drag");
+    expect(markdown).toContain("source_disagreement");
     expect(markdown).toContain("route_size_count");
     expect(markdown).toContain("route_selected_size");
     expect(markdown).toContain("route_size_net_roi_min");
@@ -223,6 +226,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("route ideal gross ROI:");
     expect(markdown).toContain("route realized gross ROI:");
     expect(markdown).toContain("route rounding ROI drag:");
+    expect(markdown).toContain("source disagreement:");
     expect(markdown).toContain("route evaluated size count:");
     expect(markdown).toContain("route selected size:");
     expect(markdown).toContain("route sizing net ROI range:");
@@ -307,6 +311,7 @@ describe("dry-run strategy scanner", () => {
       const playbook = strategy.manualExecution.join(" ");
       expect(playbook).toContain("visible quote would round lower");
       expect(playbook).toContain("Expected net profit");
+      expect(playbook).toContain("Source disagreement proxy");
       expect(playbook).toContain("total gold cost");
       expect(playbook).toContain("rounding loss");
       expect(strategy.rejectConditions.some((condition) => condition.includes("returns fewer than"))).toBe(true);
@@ -324,6 +329,9 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.routeSizingNetRoiMin).toBeLessThanOrEqual(strategy.netRoi);
       expect(strategy.routeSizingNetRoiMax).toBeGreaterThanOrEqual(strategy.netRoi);
       expect(strategy.capitalRequiredEx).toBeLessThanOrEqual(strategy.maxRecommendedSizeEx);
+      expect(strategy.sourceDisagreement).toBeGreaterThan(0);
+      expect(strategy.wear.sourceDisagreementWearEx).toBeGreaterThan(0);
+      expect(strategy.riskReasons.some((reason) => reason.includes("source disagreement proxy"))).toBe(true);
     }
     expect(graphStrategies.some((strategy) =>
       strategy.riskReasons.some((reason) => reason.includes("reduces ideal route ROI")),
@@ -372,6 +380,8 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.routeSelectedSizeMedianEx).toBeGreaterThan(0);
     expect(byType.quadrilateral.routeSizingNetRoiMin).toBeLessThanOrEqual(byType.quadrilateral.routeSizingNetRoiMax);
     expect(byType.quadrilateral.routeSizingProfile).toContain("capital-aware sizing");
+    expect(byType.quadrilateral.averageSourceDisagreement).toBeGreaterThan(0);
+    expect(byType.quadrilateral.sourceDisagreementProfile).toContain("source disagreement");
     expect(byType.quadrilateral.liquidityProfile).toContain("liquidity");
     expect(byType.quadrilateral.fillRiskProfile).toContain("fill risk");
     expect(byType.quadrilateral.drawdownEvidence.status).toBe("backtested");
@@ -430,6 +440,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Strategy Benchmark");
     expect(markdown).toContain("quadrilateral");
     expect(markdown).toContain("avg wear");
+    expect(markdown).toContain("avg source disagreement");
     expect(markdown).toContain("size candidates");
     expect(markdown).toContain("selected size");
     expect(markdown).toContain("sizing ROI range");
@@ -440,6 +451,8 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("persistence");
     expect(csv.split("\n")[0]).toContain("false_positive_proxy");
     expect(csv.split("\n")[0]).toContain("average_total_wear_ex");
+    expect(csv.split("\n")[0]).toContain("average_source_disagreement");
+    expect(csv.split("\n")[0]).toContain("source_disagreement_profile");
     expect(csv.split("\n")[0]).toContain("route_evaluated_size_count_median");
     expect(csv.split("\n")[0]).toContain("route_selected_size_median_ex");
     expect(csv.split("\n")[0]).toContain("route_sizing_net_roi_min");
@@ -528,6 +541,7 @@ describe("dry-run strategy scanner", () => {
     const header = csv.split("\n")[0];
     expect(header).toContain("net_roi");
     expect(header).toContain("gross_roi");
+    expect(header).toContain("source_disagreement");
     expect(header).toContain("route_ideal_gross_roi");
     expect(header).toContain("route_realized_gross_roi");
     expect(header).toContain("route_rounding_roi_drag");
@@ -580,6 +594,7 @@ describe("dry-run strategy scanner", () => {
     const csvHeader = csv.split("\n")[0];
     expect(csvHeader).toContain("strategy_id");
     expect(csvHeader).toContain("route_ideal_gross_roi");
+    expect(csvHeader).toContain("source_disagreement");
     expect(csvHeader).toContain("route_realized_gross_roi");
     expect(csvHeader).toContain("route_rounding_roi_drag");
     expect(csvHeader).toContain("route_evaluated_size_count");
@@ -587,6 +602,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("route_sizing_net_roi_min");
     expect(csvHeader).toContain("route_sizing_net_roi_max");
     expect(csvHeader).toContain("benchmark_baseline");
+    expect(csvHeader).toContain("benchmark_average_source_disagreement");
     expect(csvHeader).toContain("promotion_gate_failures");
     expect(csvHeader).toContain("median_roi_gate");
     expect(csvHeader).toContain("false_positive_proxy");

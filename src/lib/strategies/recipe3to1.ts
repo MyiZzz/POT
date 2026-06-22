@@ -78,6 +78,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       capitalRequiredEx: round(capitalRequiredEx),
       grossProfitEx: round(grossProfitEx),
       grossRoi: round(grossRoi),
+      sourceDisagreement: round(disagreement),
       wear,
       netProfitEx: round(netProfitEx),
       netRoi: round(netRoi),

@@ -375,7 +375,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     "",
   ]);
   const rows = strategies.map((strategy, index) =>
-    `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)} | ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)} | ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)} | ${strategy.routeEvaluatedSizeCount ?? "n/a"} | ${strategy.routeSelectedSizeEx === undefined ? "n/a" : ex(strategy.routeSelectedSizeEx)} | ${strategy.routeSizingNetRoiMin === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMin)} | ${strategy.routeSizingNetRoiMax === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMax)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
+    `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${percent(strategy.sourceDisagreement)} | ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)} | ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)} | ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)} | ${strategy.routeEvaluatedSizeCount ?? "n/a"} | ${strategy.routeSelectedSizeEx === undefined ? "n/a" : ex(strategy.routeSelectedSizeEx)} | ${strategy.routeSizingNetRoiMin === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMin)} | ${strategy.routeSizingNetRoiMax === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMax)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
   const detailLines = strategies.flatMap((strategy, index) => {
     const stepRows = strategy.steps.map((step, stepIndex) =>
@@ -394,6 +394,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
       `- family label: ${strategy.familyLabel}`,
       `- risk: ${strategy.riskLevel}`,
       `- gross ROI: ${percent(strategy.grossRoi)}`,
+      `- source disagreement: ${percent(strategy.sourceDisagreement)}`,
       `- route ideal gross ROI: ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)}`,
       `- route realized gross ROI: ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)}`,
       `- route rounding ROI drag: ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)}`,
@@ -448,8 +449,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     "",
     ...familyResearchLines,
     "",
-    "| rank | type | family | route | net_roi | route_ideal_gross_roi | route_realized_gross_roi | route_rounding_roi_drag | route_size_count | route_selected_size | route_size_net_roi_min | route_size_net_roi_max | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
-    "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+    "| rank | type | family | route | net_roi | source_disagreement | route_ideal_gross_roi | route_realized_gross_roi | route_rounding_roi_drag | route_size_count | route_selected_size | route_size_net_roi_min | route_size_net_roi_max | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
+    "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,
     "",
     "# Execution Playbooks",
@@ -490,6 +491,7 @@ export function strategyDetailMarkdown(
     `- family label: ${strategy.familyLabel}`,
     `- risk: ${strategy.riskLevel}`,
     `- gross ROI: ${percent(strategy.grossRoi)}`,
+    `- source disagreement: ${percent(strategy.sourceDisagreement)}`,
     `- route ideal gross ROI: ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)}`,
     `- route realized gross ROI: ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)}`,
     `- route rounding ROI drag: ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)}`,
@@ -915,6 +917,7 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
       percent(family.netRoiMedian),
       percent(family.netRoiMax),
       ex(family.averageTotalWearEx),
+      percent(family.averageSourceDisagreement),
       family.routeEvaluatedSizeCountMedian,
       ex(family.routeSelectedSizeMedianEx),
       `${percent(family.routeSizingNetRoiMin)} to ${percent(family.routeSizingNetRoiMax)}`,
@@ -935,13 +938,13 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
     `- baseline: ${report.benchmarkBaseline}`,
     `- total candidates: ${report.totalCandidates}`,
     "",
-    "| type | label | candidates | median ROI | max ROI | avg wear | size candidates | selected size | sizing ROI range | liquidity | fill | false-positive proxy | gate failures | drawdown | persistence | recommendation |",
-    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|",
+    "| type | label | candidates | median ROI | max ROI | avg wear | avg source disagreement | size candidates | selected size | sizing ROI range | liquidity | fill | false-positive proxy | gate failures | drawdown | persistence | recommendation |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|",
     ...rows.map((row) => `| ${row} |`),
     "",
     "## Research Notes",
     ...report.families.map((family) =>
-      `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis} Expected edge: ${family.expectedEdge} Sizing: ${family.routeSizingProfile} Liquidity: ${family.liquidityProfile} Fill: ${family.fillRiskProfile} Drawdown: ${family.drawdownEvidence.reason} Persistence: ${family.persistenceEvidence.reason}`,
+      `- ${family.type}: ${family.reason} Hypothesis: ${family.hypothesis} Expected edge: ${family.expectedEdge} Sizing: ${family.routeSizingProfile} Source disagreement: ${family.sourceDisagreementProfile} Liquidity: ${family.liquidityProfile} Fill: ${family.fillRiskProfile} Drawdown: ${family.drawdownEvidence.reason} Persistence: ${family.persistenceEvidence.reason}`,
     ),
     "",
     ...report.notes.map((note) => `- ${note}`),
