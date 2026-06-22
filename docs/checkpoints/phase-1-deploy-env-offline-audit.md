@@ -66,7 +66,7 @@ After production URL and GitHub deploy secrets are configured, rerun `deploy env
 
 ## Commit Hash
 
-Pending.
+Code checkpoint commit: `f44ad25e9652b4f9601deb6866f72cea6e419a16`
 
 ## Git Tag
 
