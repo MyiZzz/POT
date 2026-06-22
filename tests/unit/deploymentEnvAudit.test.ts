@@ -5,6 +5,7 @@ import {
   buildVercelControlPlaneStatus,
   buildVercelCronConfigStatus,
   buildVercelProjectLinkStatus,
+  deploymentEnvAuditCsv,
   deploymentEnvAuditMarkdown,
   githubNamesFromJson,
   runDeploymentEnvAudit,
@@ -24,6 +25,8 @@ const validVercelConfig = {
     },
   ],
 };
+
+const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
 
 describe("deployment environment audit", () => {
   it("extracts GitHub secret and variable names from JSON output", () => {
@@ -62,7 +65,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: [],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -103,7 +106,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -160,7 +163,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -203,7 +206,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -287,7 +290,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -335,6 +338,79 @@ describe("deployment environment audit", () => {
     expect(markdown).toContain("- latest deployment git sha in sync: no");
   });
 
+  it("renders deployment environment blockers as redacted CSV evidence", () => {
+    const expectedSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const observedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const databaseUrl = ["postgres", "://example.invalid/pot"].join("");
+    const tokenValue = ["token", "=abc123"].join("");
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "https://pot.example.test",
+      ingestionPayload: {
+        database: {
+          configured: false,
+          connected: false,
+          migrationsPending: 2,
+        },
+        cron: {
+          protected: false,
+          productionReady: false,
+          missingRequirements: ["DATABASE_URL"],
+          actionItems: ["Set DATABASE_URL in the Vercel production environment."],
+        },
+        deployment: {
+          provider: "vercel",
+          environment: "production",
+          url: "pot.example.test",
+          commitSha: observedSha,
+          commitRef: "main",
+        },
+      },
+      productionErrorMessage: `Production failed with ${databaseUrl} ${tokenValue}.`,
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: ["CRON_SECRET"],
+      githubVariables: [],
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+      vercelDeploymentEvidence: {
+        project: {
+          live: false,
+          latestDeployment: {
+            id: "dpl_old",
+          },
+        },
+        deployments: {
+          deployments: [
+            {
+              id: "dpl_old",
+              url: "pot-old.example.test",
+              state: "READY",
+              target: "production",
+              meta: {
+                githubCommitSha: observedSha,
+                githubCommitRef: "main",
+              },
+            },
+          ],
+        },
+      },
+      expectedGitSha: expectedSha,
+    });
+    const csv = deploymentEnvAuditCsv(report);
+
+    expect(csv.split("\n")[0]).toBe("row_type,provider,section,name,value,status,configured,connected,missing_requirements,action_items,generated_at,base_url,ok,blockers,notes,manual_boundary");
+    expect(csv).toContain("summary,deployment,environment,ok,no,blocked");
+    expect(csv).toContain("vercel,vercel,deployment,project_live,no,blocked");
+    expect(csv).toContain(`vercel,vercel,deployment,latest_deployment_git_sha,${observedSha},blocked`);
+    expect(csv).toContain("github,github,actions,required_secrets");
+    expect(csv).toContain("VERCEL_TOKEN; VERCEL_ORG_ID; VERCEL_PROJECT_ID");
+    expect(csv).toContain("research-only; does not execute trades");
+    expect(csv).toContain("[redacted database url]");
+    expect(csv).toContain(["token", "=[redacted]"].join(""));
+    expect(csv).not.toContain(databaseUrl);
+    expect(csv).not.toContain(tokenValue);
+  });
+
   it("keeps Vercel control-plane blockers visible when production URL is not configured", () => {
     const report = buildDeploymentEnvAudit({
       generatedAt: "2026-06-12T14:30:00.000Z",
@@ -342,7 +418,7 @@ describe("deployment environment audit", () => {
       ingestionPayload: null,
       productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -396,7 +472,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: { crons: [{ path: "/api/other", schedule: "0 * * * *" }] },
@@ -436,7 +512,7 @@ describe("deployment environment audit", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProjectErrorMessage: "Unable to read .vercel/project.json: missing",
       vercelConfig: validVercelConfig,
@@ -462,7 +538,7 @@ describe("deployment environment audit", () => {
     const report = await runDeploymentEnvAudit({
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: [],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -483,7 +559,7 @@ describe("deployment environment audit", () => {
     const report = await runDeploymentEnvAudit({
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: [],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,

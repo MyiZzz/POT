@@ -25,6 +25,8 @@ const validVercelProject = {
   projectName: "pot",
 };
 
+const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
   return {
     target,
@@ -799,7 +801,7 @@ describe("Phase 1 verification report", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: [],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -862,7 +864,7 @@ describe("Phase 1 verification report", () => {
       "deployment missing requirements: none",
       "database configured: no",
       "cron protected: yes",
-      "github present secrets: CRON_SECRET, REFRESH_URL",
+      "github present secrets: CRON_SECRET, REFRESH_URL, VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_TOKEN",
       "github missing required secrets: none",
       "github missing recommended variables: REQUIRE_POSTGRES_REFRESH",
     ]));
@@ -905,7 +907,7 @@ describe("Phase 1 verification report", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -983,7 +985,7 @@ describe("Phase 1 verification report", () => {
         },
       },
       githubRepo: "MyiZzz/POT",
-      githubSecrets: ["CRON_SECRET", "REFRESH_URL"],
+      githubSecrets: requiredGithubSecrets,
       githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,

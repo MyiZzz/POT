@@ -119,7 +119,7 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
   dispatcher?: Dispatcher;
 };
 
-const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL"];
+const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
 const RECOMMENDED_GITHUB_VARIABLES = ["REQUIRE_POSTGRES_REFRESH"];
 
 function normalizeBaseUrl(value: string): string {
@@ -667,4 +667,273 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+const DEPLOYMENT_ENV_AUDIT_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
+
+function auditCsvText(value: unknown): string {
+  const text = String(value ?? "");
+  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function auditCsvCell(value: unknown): string {
+  const text = auditCsvText(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function auditCsvList(values: string[]): string {
+  return values.map(auditCsvText).join("; ");
+}
+
+function deploymentEnvAuditCsvRow(row: {
+  rowType: string;
+  provider: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  status?: unknown;
+  configured?: boolean | null;
+  connected?: boolean | null;
+  missingRequirements?: string[];
+  actionItems?: string[];
+  report: DeploymentEnvAudit;
+}): unknown[] {
+  return [
+    row.rowType,
+    row.provider,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.status ?? "",
+    row.configured === undefined ? "" : yesNoUnknown(row.configured),
+    row.connected === undefined ? "" : yesNoUnknown(row.connected),
+    auditCsvList(row.missingRequirements ?? []),
+    auditCsvList(row.actionItems ?? []),
+    row.report.generatedAt,
+    row.report.baseUrl,
+    row.report.ok ? "yes" : "no",
+    auditCsvList(row.report.blockers),
+    auditCsvList(row.report.notes),
+    DEPLOYMENT_ENV_AUDIT_MANUAL_BOUNDARY,
+  ];
+}
+
+export function deploymentEnvAuditCsv(report: DeploymentEnvAudit): string {
+  const header = [
+    "row_type",
+    "provider",
+    "section",
+    "name",
+    "value",
+    "status",
+    "configured",
+    "connected",
+    "missing_requirements",
+    "action_items",
+    "generated_at",
+    "base_url",
+    "ok",
+    "blockers",
+    "notes",
+    "manual_boundary",
+  ];
+  const rows: unknown[][] = [
+    deploymentEnvAuditCsvRow({
+      rowType: "summary",
+      provider: "deployment",
+      section: "environment",
+      name: "ok",
+      value: report.ok ? "yes" : "no",
+      status: report.ok ? "pass" : "blocked",
+      missingRequirements: report.blockers,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "project",
+      name: "linked",
+      value: report.vercel.project.linked ? "yes" : "no",
+      status: report.vercel.project.linked ? "pass" : "blocked",
+      missingRequirements: report.vercel.project.missingRequirements,
+      actionItems: report.vercel.project.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "project",
+      name: "project_id",
+      value: report.vercel.project.projectId ?? "none",
+      missingRequirements: report.vercel.project.missingRequirements,
+      actionItems: report.vercel.project.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "project",
+      name: "org_id",
+      value: report.vercel.project.orgId ?? "none",
+      missingRequirements: report.vercel.project.missingRequirements,
+      actionItems: report.vercel.project.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "cron",
+      name: "configured",
+      value: report.vercel.cron.configured ? "yes" : "no",
+      status: report.vercel.cron.configured && report.vercel.cron.scheduleMatchesTarget ? "pass" : "blocked",
+      configured: report.vercel.cron.configured,
+      missingRequirements: report.vercel.cron.missingRequirements,
+      actionItems: report.vercel.cron.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "deployment",
+      name: "project_live",
+      value: yesNoUnknown(report.vercel.deployment.projectLive),
+      status: report.vercel.deployment.projectLive === false ? "blocked" : report.vercel.deployment.projectLive === true ? "pass" : "unverified",
+      missingRequirements: report.vercel.deployment.missingRequirements,
+      actionItems: report.vercel.deployment.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "deployment",
+      name: "latest_deployment_id",
+      value: report.vercel.deployment.latestDeploymentId ?? "unavailable",
+      status: report.vercel.deployment.latestDeploymentState ?? "unavailable",
+      missingRequirements: report.vercel.deployment.missingRequirements,
+      actionItems: report.vercel.deployment.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "vercel",
+      provider: "vercel",
+      section: "deployment",
+      name: "latest_deployment_git_sha",
+      value: report.vercel.deployment.latestDeploymentCommitSha ?? "unavailable",
+      status: report.vercel.deployment.inSync === false ? "blocked" : report.vercel.deployment.inSync === true ? "pass" : "unverified",
+      missingRequirements: report.vercel.deployment.missingRequirements,
+      actionItems: report.vercel.deployment.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "production",
+      provider: "vercel",
+      section: "runtime",
+      name: "database",
+      value: report.production.databaseEnvVar,
+      status: report.production.database.configured === true && report.production.database.connected !== false ? "pass" : "blocked",
+      configured: report.production.database.configured,
+      connected: report.production.database.connected,
+      missingRequirements: report.production.database.configured === false ? [report.production.databaseEnvVar] : [],
+      actionItems: report.production.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "production",
+      provider: "vercel",
+      section: "runtime",
+      name: "cron",
+      value: "cron_protection",
+      status: report.production.cron.productionReady === true ? "pass" : "blocked",
+      configured: report.production.cron.protected,
+      missingRequirements: report.production.cron.missingRequirements,
+      actionItems: report.production.cron.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "production",
+      provider: "vercel",
+      section: "deployment",
+      name: "git_sha",
+      value: report.production.deployment.observedCommitSha ?? "unavailable",
+      status: report.production.deployment.inSync === false ? "blocked" : report.production.deployment.inSync === true ? "pass" : "unverified",
+      missingRequirements: report.production.deployment.missingRequirements,
+      actionItems: report.production.deployment.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "actions",
+      name: "required_secrets",
+      value: auditCsvList(report.github.requiredSecrets),
+      status: report.github.missingRequiredSecrets.length ? "blocked" : "pass",
+      missingRequirements: report.github.missingRequiredSecrets,
+      actionItems: report.github.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "actions",
+      name: "recommended_variables",
+      value: auditCsvList(report.github.recommendedVariables),
+      status: report.github.missingRecommendedVariables.length ? "warning" : "pass",
+      missingRequirements: report.github.missingRecommendedVariables,
+      actionItems: report.github.actionItems,
+      report,
+    }),
+  ];
+  if (report.production.errorMessage) {
+    rows.push(deploymentEnvAuditCsvRow({
+      rowType: "error",
+      provider: "vercel",
+      section: "runtime",
+      name: "production_error",
+      value: report.production.errorMessage,
+      status: "blocked",
+      actionItems: report.production.actionItems,
+      report,
+    }));
+  }
+  rows.push(
+    ...report.blockers.map((blocker, index) =>
+      deploymentEnvAuditCsvRow({
+        rowType: "blocker",
+        provider: "deployment",
+        section: "blockers",
+        name: `blocker_${index + 1}`,
+        value: blocker,
+        status: "blocked",
+        report,
+      }),
+    ),
+    ...[
+      ...report.vercel.project.actionItems,
+      ...report.vercel.cron.actionItems,
+      ...report.vercel.deployment.actionItems,
+      ...report.production.actionItems,
+      ...report.github.actionItems,
+    ].map((item, index) =>
+      deploymentEnvAuditCsvRow({
+        rowType: "action_item",
+        provider: "deployment",
+        section: "action_items",
+        name: `item_${index + 1}`,
+        value: item,
+        report,
+      }),
+    ),
+    ...report.notes.map((note, index) =>
+      deploymentEnvAuditCsvRow({
+        rowType: "note",
+        provider: "deployment",
+        section: "notes",
+        name: `note_${index + 1}`,
+        value: note,
+        report,
+      }),
+    ),
+  );
+  return [header, ...rows].map((row) => row.map(auditCsvCell).join(",")).join("\n");
 }
