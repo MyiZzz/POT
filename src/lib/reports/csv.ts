@@ -80,6 +80,10 @@ type ManualArbitrageReportCsvRow = {
   routeIdealGrossRoi?: number;
   routeRealizedGrossRoi?: number;
   routeRoundingRoiDrag?: number;
+  routeEvaluatedSizeCount?: number;
+  routeSelectedSizeEx?: number;
+  routeSizingNetRoiMin?: number;
+  routeSizingNetRoiMax?: number;
   netRoi?: number;
   expectedNextHourNetRoi?: number;
   netProfitEx?: number;
@@ -107,6 +111,10 @@ function manualArbitrageReportRow(row: ManualArbitrageReportCsvRow): unknown[] {
     row.routeIdealGrossRoi ?? "",
     row.routeRealizedGrossRoi ?? "",
     row.routeRoundingRoiDrag ?? "",
+    row.routeEvaluatedSizeCount ?? "",
+    row.routeSelectedSizeEx ?? "",
+    row.routeSizingNetRoiMin ?? "",
+    row.routeSizingNetRoiMax ?? "",
     row.netRoi ?? "",
     row.expectedNextHourNetRoi ?? "",
     row.netProfitEx ?? "",
@@ -143,6 +151,10 @@ export function manualArbitrageReportCsv(report: {
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
+    "route_evaluated_size_count",
+    "route_selected_size_ex",
+    "route_sizing_net_roi_min",
+    "route_sizing_net_roi_max",
     "net_roi",
     "expected_next_hour_net_roi",
     "net_profit_ex",
@@ -202,6 +214,10 @@ export function manualArbitrageReportCsv(report: {
       routeIdealGrossRoi: strategy.routeIdealGrossRoi,
       routeRealizedGrossRoi: strategy.routeRealizedGrossRoi,
       routeRoundingRoiDrag: strategy.routeRoundingRoiDrag,
+      routeEvaluatedSizeCount: strategy.routeEvaluatedSizeCount,
+      routeSelectedSizeEx: strategy.routeSelectedSizeEx,
+      routeSizingNetRoiMin: strategy.routeSizingNetRoiMin,
+      routeSizingNetRoiMax: strategy.routeSizingNetRoiMax,
       netRoi: strategy.netRoi,
       expectedNextHourNetRoi: strategy.expectedNetRoiNext1h,
       netProfitEx: strategy.netProfitEx,
@@ -245,6 +261,10 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
+    "route_evaluated_size_count",
+    "route_selected_size_ex",
+    "route_sizing_net_roi_min",
+    "route_sizing_net_roi_max",
     "net_roi",
     "expected_next_hour_net_roi",
     "fill_probability",
@@ -279,6 +299,10 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
+    strategy.routeEvaluatedSizeCount ?? "",
+    strategy.routeSelectedSizeEx ?? "",
+    strategy.routeSizingNetRoiMin ?? "",
+    strategy.routeSizingNetRoiMax ?? "",
     strategy.netRoi,
     strategy.expectedNetRoiNext1h,
     strategy.fillProbabilityEstimate,
@@ -330,6 +354,10 @@ export function strategyDetailCsv(
     "route_ideal_gross_roi",
     "route_realized_gross_roi",
     "route_rounding_roi_drag",
+    "route_evaluated_size_count",
+    "route_selected_size_ex",
+    "route_sizing_net_roi_min",
+    "route_sizing_net_roi_max",
     "net_roi",
     "expected_next_hour_net_roi",
     "gross_profit_ex",
@@ -383,6 +411,10 @@ export function strategyDetailCsv(
     strategy.routeIdealGrossRoi ?? "",
     strategy.routeRealizedGrossRoi ?? "",
     strategy.routeRoundingRoiDrag ?? "",
+    strategy.routeEvaluatedSizeCount ?? "",
+    strategy.routeSelectedSizeEx ?? "",
+    strategy.routeSizingNetRoiMin ?? "",
+    strategy.routeSizingNetRoiMax ?? "",
     strategy.netRoi,
     strategy.expectedNetRoiNext1h,
     strategy.grossProfitEx,

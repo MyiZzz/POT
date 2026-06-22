@@ -194,6 +194,10 @@ export type Strategy = {
   routeIdealGrossRoi?: number;
   routeRealizedGrossRoi?: number;
   routeRoundingRoiDrag?: number;
+  routeEvaluatedSizeCount?: number;
+  routeSelectedSizeEx?: number;
+  routeSizingNetRoiMin?: number;
+  routeSizingNetRoiMax?: number;
   wear: WearBreakdown;
   netProfitEx: number;
   netRoi: number;

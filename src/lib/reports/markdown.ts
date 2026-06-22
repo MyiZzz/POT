@@ -375,7 +375,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     "",
   ]);
   const rows = strategies.map((strategy, index) =>
-    `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)} | ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)} | ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
+    `| ${index + 1} | ${strategy.type} | ${strategy.familyLabel} | ${strategy.title} | ${percent(strategy.netRoi)} | ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)} | ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)} | ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)} | ${strategy.routeEvaluatedSizeCount ?? "n/a"} | ${strategy.routeSelectedSizeEx === undefined ? "n/a" : ex(strategy.routeSelectedSizeEx)} | ${strategy.routeSizingNetRoiMin === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMin)} | ${strategy.routeSizingNetRoiMax === undefined ? "n/a" : percent(strategy.routeSizingNetRoiMax)} | ${ex(strategy.netProfitEx)} | ${ex(strategy.volumeMinEx)} | ${ex(strategy.maxRecommendedSizeEx)} | ${ex(strategy.roundingLossEx)} | ${score(strategy.predictionScore)} | ${strategy.riskLevel} | ${strategy.freshnessMinutes} |`,
   );
   const detailLines = strategies.flatMap((strategy, index) => {
     const stepRows = strategy.steps.map((step, stepIndex) =>
@@ -397,6 +397,9 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
       `- route ideal gross ROI: ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)}`,
       `- route realized gross ROI: ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)}`,
       `- route rounding ROI drag: ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)}`,
+      `- route evaluated size count: ${strategy.routeEvaluatedSizeCount ?? "n/a"}`,
+      `- route selected size: ${strategy.routeSelectedSizeEx === undefined ? "n/a" : ex(strategy.routeSelectedSizeEx)}`,
+      `- route sizing net ROI range: ${strategy.routeSizingNetRoiMin === undefined || strategy.routeSizingNetRoiMax === undefined ? "n/a" : `${percent(strategy.routeSizingNetRoiMin)} to ${percent(strategy.routeSizingNetRoiMax)}`}`,
       `- net ROI: ${percent(strategy.netRoi)}`,
       `- expected next-hour net ROI: ${percent(strategy.expectedNetRoiNext1h)}`,
       `- fill probability: ${percent(strategy.fillProbabilityEstimate)}`,
@@ -445,8 +448,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     "",
     ...familyResearchLines,
     "",
-    "| rank | type | family | route | net_roi | route_ideal_gross_roi | route_realized_gross_roi | route_rounding_roi_drag | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
-    "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+    "| rank | type | family | route | net_roi | route_ideal_gross_roi | route_realized_gross_roi | route_rounding_roi_drag | route_size_count | route_selected_size | route_size_net_roi_min | route_size_net_roi_max | net_profit | volume_min | max_size | rounding_loss | prediction | risk | freshness_min |",
+    "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
     ...rows,
     "",
     "# Execution Playbooks",
@@ -490,6 +493,9 @@ export function strategyDetailMarkdown(
     `- route ideal gross ROI: ${strategy.routeIdealGrossRoi === undefined ? "n/a" : percent(strategy.routeIdealGrossRoi)}`,
     `- route realized gross ROI: ${strategy.routeRealizedGrossRoi === undefined ? "n/a" : percent(strategy.routeRealizedGrossRoi)}`,
     `- route rounding ROI drag: ${strategy.routeRoundingRoiDrag === undefined ? "n/a" : percent(strategy.routeRoundingRoiDrag)}`,
+    `- route evaluated size count: ${strategy.routeEvaluatedSizeCount ?? "n/a"}`,
+    `- route selected size: ${strategy.routeSelectedSizeEx === undefined ? "n/a" : ex(strategy.routeSelectedSizeEx)}`,
+    `- route sizing net ROI range: ${strategy.routeSizingNetRoiMin === undefined || strategy.routeSizingNetRoiMax === undefined ? "n/a" : `${percent(strategy.routeSizingNetRoiMin)} to ${percent(strategy.routeSizingNetRoiMax)}`}`,
     `- net ROI: ${percent(strategy.netRoi)}`,
     `- net profit: ${ex(strategy.netProfitEx)}`,
     `- max recommended size: ${ex(strategy.maxRecommendedSizeEx)}`,

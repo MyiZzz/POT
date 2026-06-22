@@ -215,10 +215,17 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("route_ideal_gross_roi");
     expect(markdown).toContain("route_realized_gross_roi");
     expect(markdown).toContain("route_rounding_roi_drag");
+    expect(markdown).toContain("route_size_count");
+    expect(markdown).toContain("route_selected_size");
+    expect(markdown).toContain("route_size_net_roi_min");
+    expect(markdown).toContain("route_size_net_roi_max");
     expect(markdown).toContain("family label:");
     expect(markdown).toContain("route ideal gross ROI:");
     expect(markdown).toContain("route realized gross ROI:");
     expect(markdown).toContain("route rounding ROI drag:");
+    expect(markdown).toContain("route evaluated size count:");
+    expect(markdown).toContain("route selected size:");
+    expect(markdown).toContain("route sizing net ROI range:");
     expect(markdown).toContain("### Manual Playbook");
     expect(markdown).toContain("### Route Steps");
     expect(markdown).toContain("### Risk Reasons");
@@ -312,10 +319,17 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.routeRealizedGrossRoi).toBe(strategy.grossRoi);
       expect(strategy.routeIdealGrossRoi).toBeGreaterThanOrEqual(strategy.routeRealizedGrossRoi ?? 0);
       expect(strategy.routeRoundingRoiDrag).toBe(round((strategy.routeIdealGrossRoi ?? 0) - (strategy.routeRealizedGrossRoi ?? 0)));
+      expect(strategy.routeEvaluatedSizeCount).toBeGreaterThan(0);
+      expect(strategy.routeSelectedSizeEx).toBe(strategy.capitalRequiredEx);
+      expect(strategy.routeSizingNetRoiMin).toBeLessThanOrEqual(strategy.netRoi);
+      expect(strategy.routeSizingNetRoiMax).toBeGreaterThanOrEqual(strategy.netRoi);
       expect(strategy.capitalRequiredEx).toBeLessThanOrEqual(strategy.maxRecommendedSizeEx);
     }
     expect(graphStrategies.some((strategy) =>
       strategy.riskReasons.some((reason) => reason.includes("reduces ideal route ROI")),
+    )).toBe(true);
+    expect(graphStrategies.some((strategy) =>
+      strategy.riskReasons.some((reason) => reason.includes("Capital sizing selected")),
     )).toBe(true);
   });
 
@@ -500,6 +514,10 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("route_ideal_gross_roi");
     expect(header).toContain("route_realized_gross_roi");
     expect(header).toContain("route_rounding_roi_drag");
+    expect(header).toContain("route_evaluated_size_count");
+    expect(header).toContain("route_selected_size_ex");
+    expect(header).toContain("route_sizing_net_roi_min");
+    expect(header).toContain("route_sizing_net_roi_max");
     expect(header).toContain("expected_next_hour_net_roi");
     expect(header).toContain("fill_probability");
     expect(header).toContain("total_wear_ex");
@@ -547,6 +565,10 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("route_ideal_gross_roi");
     expect(csvHeader).toContain("route_realized_gross_roi");
     expect(csvHeader).toContain("route_rounding_roi_drag");
+    expect(csvHeader).toContain("route_evaluated_size_count");
+    expect(csvHeader).toContain("route_selected_size_ex");
+    expect(csvHeader).toContain("route_sizing_net_roi_min");
+    expect(csvHeader).toContain("route_sizing_net_roi_max");
     expect(csvHeader).toContain("benchmark_baseline");
     expect(csvHeader).toContain("promotion_gate_failures");
     expect(csvHeader).toContain("median_roi_gate");

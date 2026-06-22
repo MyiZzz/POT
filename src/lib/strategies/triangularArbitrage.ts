@@ -5,7 +5,7 @@ import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles } from "@/lib/strategies/graph/cycleSearch";
-import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
+import { buildRouteExecutionPlan, type RouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeFreshnessMinutes, routeLiquidityScore, routeProduct, routeTitle, routeVolumeCap } from "@/lib/strategies/graph/routePricing";
 
 type GraphRouteType = "triangular" | "quadrilateral" | "multi_hop";
@@ -49,32 +49,51 @@ function routeStartPriceEx(edge: ExchangeRateEdge): number {
   return Number.isFinite(edge.fromPriceEx) && edge.fromPriceEx && edge.fromPriceEx > 0 ? edge.fromPriceEx : 1;
 }
 
-function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>): Strategy | null {
-  const enrichedEdges = edges.map((edge) => edgeWithIcons(edge, icons));
-  const product = routeProduct(enrichedEdges);
-  const idealGrossRoi = product - 1;
-  if (idealGrossRoi <= 0) {
-    return null;
-  }
-  const volumeCap = routeVolumeCap(enrichedEdges);
-  const targetCapitalEx = Math.max(5, Math.min(100, volumeCap * 0.05));
-  const execution = buildRouteExecutionPlan(enrichedEdges, { capitalEx: targetCapitalEx });
+type RouteSizeEvaluation = {
+  candidateCapitalEx: number;
+  execution: RouteExecutionPlan;
+  capitalRequiredEx: number;
+  maxRecommendedSizeEx: number;
+  grossRoi: number;
+  grossProfitEx: number;
+  wear: ReturnType<typeof calculateWear>;
+  netProfitEx: number;
+  netRoi: number;
+};
+
+function routeMaxRecommendedSizeEx(volumeCap: number): number {
+  return Math.max(5, Math.min(100, volumeCap * 0.05));
+}
+
+function routeCandidateCapitalSizes(volumeCap: number): number[] {
+  const maxSize = routeMaxRecommendedSizeEx(volumeCap);
+  return [...new Set([5, 10, 25, 50, 100, maxSize]
+    .map((candidate) => round(Math.min(maxSize, candidate)))
+    .filter((candidate) => Number.isFinite(candidate) && candidate > 0))]
+    .sort((a, b) => a - b);
+}
+
+function evaluateRouteSize(
+  edges: ExchangeRateEdge[],
+  candidateCapitalEx: number,
+  volumeCap: number,
+  freshness: number,
+  liquidityScore: number,
+): RouteSizeEvaluation | null {
+  const execution = buildRouteExecutionPlan(edges, { capitalEx: candidateCapitalEx });
   if (!execution.feasible) {
     return null;
   }
-  const capitalRequiredEx = execution.startingQuantity * routeStartPriceEx(enrichedEdges[0]);
-  const maxRecommendedSizeEx = Math.max(capitalRequiredEx, Math.min(100, volumeCap * 0.05));
+  const capitalRequiredEx = execution.startingQuantity * routeStartPriceEx(edges[0]);
+  const maxRecommendedSizeEx = Math.max(capitalRequiredEx, routeMaxRecommendedSizeEx(volumeCap));
   const grossRoi = execution.realizedProduct - 1;
   if (grossRoi <= 0) {
     return null;
   }
-  const routeRoundingRoiDrag = Math.max(0, idealGrossRoi - grossRoi);
-  const liquidityScore = routeLiquidityScore(enrichedEdges);
-  const freshness = routeFreshnessMinutes(state, enrichedEdges);
   const wear = calculateWear({
     capitalEx: capitalRequiredEx,
-    tradeValueEx: capitalRequiredEx * enrichedEdges.length,
-    steps: enrichedEdges.length + 1,
+    tradeValueEx: capitalRequiredEx * edges.length,
+    steps: edges.length + 1,
     freshnessMinutes: freshness,
     sourceDisagreement: 0.02,
     volatility: 0.08,
@@ -84,6 +103,62 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const grossProfitEx = capitalRequiredEx * grossRoi;
   const netProfitEx = grossProfitEx - wear.totalWearEx - execution.roundingLossEx;
   const netRoi = netProfitEx / capitalRequiredEx;
+
+  return {
+    candidateCapitalEx,
+    execution,
+    capitalRequiredEx,
+    maxRecommendedSizeEx,
+    grossRoi,
+    grossProfitEx,
+    wear,
+    netProfitEx,
+    netRoi,
+  };
+}
+
+function bestRouteSizeEvaluation(evaluations: RouteSizeEvaluation[]): RouteSizeEvaluation {
+  return evaluations.reduce((best, current) => {
+    if (current.netRoi > best.netRoi) {
+      return current;
+    }
+    if (current.netRoi === best.netRoi && current.netProfitEx > best.netProfitEx) {
+      return current;
+    }
+    return best;
+  });
+}
+
+function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>): Strategy | null {
+  const enrichedEdges = edges.map((edge) => edgeWithIcons(edge, icons));
+  const product = routeProduct(enrichedEdges);
+  const idealGrossRoi = product - 1;
+  if (idealGrossRoi <= 0) {
+    return null;
+  }
+  const volumeCap = routeVolumeCap(enrichedEdges);
+  const liquidityScore = routeLiquidityScore(enrichedEdges);
+  const freshness = routeFreshnessMinutes(state, enrichedEdges);
+  const sizeEvaluations = routeCandidateCapitalSizes(volumeCap)
+    .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore))
+    .filter((evaluation): evaluation is RouteSizeEvaluation => evaluation !== null);
+  if (!sizeEvaluations.length) {
+    return null;
+  }
+  const selectedSize = bestRouteSizeEvaluation(sizeEvaluations);
+  const sizingNetRoiMin = Math.min(...sizeEvaluations.map((evaluation) => evaluation.netRoi));
+  const sizingNetRoiMax = Math.max(...sizeEvaluations.map((evaluation) => evaluation.netRoi));
+  const {
+    execution,
+    capitalRequiredEx,
+    maxRecommendedSizeEx,
+    grossRoi,
+    grossProfitEx,
+    wear,
+    netProfitEx,
+    netRoi,
+  } = selectedSize;
+  const routeRoundingRoiDrag = Math.max(0, idealGrossRoi - grossRoi);
   if (netRoi < (options.minRoi ?? 0.05) || liquidityScore < (options.minLiquidity ?? 15)) {
     return null;
   }
@@ -102,9 +177,13 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const realizedRoiRiskReasons = idealGrossRoi > grossRoi
     ? [`Integer lot sizing reduces ideal route ROI from ${round(idealGrossRoi * 100)}% to ${round(grossRoi * 100)}%.`]
     : [];
+  const sizingRiskReasons = sizeEvaluations.length > 1
+    ? [`Capital sizing selected ${round(capitalRequiredEx)} Ex from ${sizeEvaluations.length} candidate sizes; sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`]
+    : [];
   const manualExecution = [
     ...execution.manualExecution,
     `Expected net profit is ${round(netProfitEx)} Ex using realized integer output after total wear ${round(wear.totalWearEx)} Ex, rounding loss ${round(execution.roundingLossEx)} Ex, and total gold cost ${wear.goldCost}.`,
+    `Capital sizing selected ${round(capitalRequiredEx)} Ex from ${sizeEvaluations.length} candidate size(s); sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`,
     `Abort if any leg would produce less than the expected integer output or visible net ROI falls below ${round((options.minRoi ?? 0.05) * 100)}%.`,
   ];
 
@@ -124,6 +203,10 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     routeIdealGrossRoi: round(idealGrossRoi),
     routeRealizedGrossRoi: round(grossRoi),
     routeRoundingRoiDrag: round(routeRoundingRoiDrag),
+    routeEvaluatedSizeCount: sizeEvaluations.length,
+    routeSelectedSizeEx: round(capitalRequiredEx),
+    routeSizingNetRoiMin: round(sizingNetRoiMin),
+    routeSizingNetRoiMax: round(sizingNetRoiMax),
     wear,
     netProfitEx: round(netProfitEx),
     netRoi: round(netRoi),
@@ -135,7 +218,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     predictionScore: prediction.predictionScore,
     fillProbabilityEstimate: prediction.fillProbabilityEstimate,
     riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
-    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...realizedRoiRiskReasons, ...prediction.riskReasons],
+    riskReasons: [routeTypeRiskReason(type), "Multi-leg routes can disappear between manual checks.", ...roundingRiskReasons, ...realizedRoiRiskReasons, ...sizingRiskReasons, ...prediction.riskReasons],
     predictionExplanation: prediction.explanation,
     sourceRefs: enrichedEdges.map((edge) => ({
       sourceId: edge.sourceId,
