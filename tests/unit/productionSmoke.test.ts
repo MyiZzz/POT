@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  productionCacheRefreshCsv,
   productionCacheRefreshMarkdown,
+  productionSmokeCsv,
   productionSmokeMarkdown,
   runProductionCacheRefresh,
   runProductionSmoke,
@@ -364,6 +366,7 @@ describe("production deployment smoke", () => {
       fetcher,
     });
     const markdown = productionCacheRefreshMarkdown(report);
+    const csv = productionCacheRefreshCsv(report);
 
     expect(observedAuthorization).toBe("Bearer test-refresh-secret");
     expect(report).toMatchObject({
@@ -375,6 +378,10 @@ describe("production deployment smoke", () => {
     });
     expect(markdown).toContain("- cache refresh ok: yes");
     expect(markdown).not.toContain("test-refresh-secret");
+    expect(csv.split("\n")[0]).toBe("row_type,section,name,value,status,method,path,expected_status,actual_status,content_type,duration_ms,action_items,notes,error,body_preview,manual_boundary");
+    expect(csv).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?force=1&persist=disabled,,200,application/json");
+    expect(csv).toContain("deployment smoke evidence only; does not deploy, trade, click, order, or send game input");
+    expect(csv).not.toContain("test-refresh-secret");
   });
 
   it("does not call production refresh when no refresh secret is configured", async () => {
@@ -762,6 +769,18 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/market/poe2scout%3Adivine/history?format=csv");
     expect(productionSmokeMarkdown(report)).not.toContain("## Endpoint Failure Details");
+
+    const csv = productionSmokeCsv(report);
+    expect(csv.split("\n")[0]).toBe("row_type,section,name,value,status,method,path,expected_status,actual_status,content_type,duration_ms,action_items,notes,error,body_preview,manual_boundary");
+    expect(csv).toContain("summary,smoke,phase1_ready,false,blocked");
+    expect(csv).toContain("endpoint,endpoint_checks,ingestion_csv,pass,pass,GET,/api/ingestion?format=csv,200,200,text/csv; charset=utf-8");
+    expect(csv).toContain("ingestion,production,market_snapshots,1129,blocked");
+    expect(csv).toContain("source,source_status,poe2scout,degraded,degraded");
+    expect(csv).toContain("blocker,phase1,blocker_1,DATABASE_URL,blocked");
+    expect(csv).toContain("action_item,phase1,action_1,Set DATABASE_URL in the Vercel production environment.,blocked");
+    expect(csv).toContain("deployment smoke evidence only; does not deploy, trade, click, order, or send game input");
+    expect(csv).not.toContain("# Production Deployment Smoke");
+    expect(csv).not.toContain("postgres://");
   });
 
   it("fails page route smoke when required page content is missing", async () => {

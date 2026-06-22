@@ -69,7 +69,14 @@ import {
 } from "@/lib/ingestion/deploymentEnvAudit";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { productionUrlFromSources } from "@/lib/ingestion/productionUrl";
-import { productionCacheRefreshMarkdown, productionSmokeMarkdown, runProductionCacheRefresh, runProductionSmoke } from "@/lib/ingestion/productionSmoke";
+import {
+  productionCacheRefreshCsv,
+  productionCacheRefreshMarkdown,
+  productionSmokeCsv,
+  productionSmokeMarkdown,
+  runProductionCacheRefresh,
+  runProductionSmoke,
+} from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -172,7 +179,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json|csv",
-  "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
+  "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
@@ -181,7 +188,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, and GitHub Actions scheduler audits.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -3357,7 +3364,7 @@ async function run(): Promise<void> {
       })
       : null;
     if (cacheRefresh && !cacheRefresh.ok) {
-      print(format === "json" ? toJson({ cacheRefresh }) : productionCacheRefreshMarkdown(cacheRefresh));
+      print(format === "json" ? toJson({ cacheRefresh }) : format === "csv" ? productionCacheRefreshCsv(cacheRefresh) : productionCacheRefreshMarkdown(cacheRefresh));
       process.exitCode = 1;
       return;
     }
@@ -3371,6 +3378,11 @@ async function run(): Promise<void> {
     });
     print(format === "json"
       ? toJson(cacheRefresh ? { cacheRefresh, smoke: report } : report)
+      : format === "csv"
+        ? [
+          cacheRefresh ? productionCacheRefreshCsv(cacheRefresh) : null,
+          productionSmokeCsv(report, !cacheRefresh),
+        ].filter((line): line is string => line !== null).join("\n")
       : [
         cacheRefresh ? productionCacheRefreshMarkdown(cacheRefresh) : null,
         cacheRefresh ? "" : null,

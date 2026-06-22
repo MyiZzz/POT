@@ -143,12 +143,31 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
   dispatcher?: Dispatcher;
 };
 
+type ProductionSmokeCsvRow = {
+  rowType: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  status?: unknown;
+  method?: unknown;
+  path?: unknown;
+  expectedStatus?: unknown;
+  actualStatus?: unknown;
+  contentType?: unknown;
+  durationMs?: unknown;
+  actionItems?: string[];
+  notes?: string[];
+  error?: unknown;
+  bodyPreview?: unknown;
+};
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_RETRY_DELAY_MS = 750;
 const DEFAULT_CONCURRENCY = 2;
 const BODY_PREVIEW_LIMIT = 180;
 const CACHE_REFRESH_PATH = "/api/cron/refresh?force=1&persist=disabled" as const;
+const PRODUCTION_SMOKE_MANUAL_BOUNDARY = "deployment smoke evidence only; does not deploy, trade, click, order, or send game input";
 
 const ENDPOINTS: EndpointProbe[] = [
   {
@@ -1020,6 +1039,69 @@ function yesNo(value: boolean | null): string {
   return value === null ? "unknown" : value ? "yes" : "no";
 }
 
+function smokeCsvText(value: unknown): string {
+  const text = String(value ?? "");
+  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
+  const withoutBearer = withoutUrls.replace(/Bearer\s+[^\s;,]+/gi, "Bearer [redacted]");
+  return withoutBearer.replace(/((?:authorization|password|credential|secret|token)[\w-]*\s*[=:]\s*)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function smokeCsvCell(value: unknown): string {
+  const text = smokeCsvText(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function smokeCsvList(values: string[]): string {
+  return values.map(smokeCsvText).join("; ");
+}
+
+function smokeCsvRow(row: ProductionSmokeCsvRow): unknown[] {
+  return [
+    row.rowType,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.status ?? "",
+    row.method ?? "",
+    row.path ?? "",
+    row.expectedStatus ?? "",
+    row.actualStatus ?? "",
+    row.contentType ?? "",
+    row.durationMs ?? "",
+    smokeCsvList(row.actionItems ?? []),
+    smokeCsvList(row.notes ?? []),
+    row.error ?? "",
+    row.bodyPreview ?? "",
+    PRODUCTION_SMOKE_MANUAL_BOUNDARY,
+  ];
+}
+
+function smokeCsvRows(rows: ProductionSmokeCsvRow[], includeHeader: boolean): string {
+  const header = [
+    "row_type",
+    "section",
+    "name",
+    "value",
+    "status",
+    "method",
+    "path",
+    "expected_status",
+    "actual_status",
+    "content_type",
+    "duration_ms",
+    "action_items",
+    "notes",
+    "error",
+    "body_preview",
+    "manual_boundary",
+  ];
+  const csvRows = rows.map(smokeCsvRow);
+  return [includeHeader ? header : null, ...csvRows]
+    .filter((row): row is unknown[] => row !== null)
+    .map((row) => row.map(smokeCsvCell).join(","))
+    .join("\n");
+}
+
 export function productionCacheRefreshMarkdown(report: ProductionCacheRefreshReport): string {
   return [
     "# Production Cache Refresh",
@@ -1036,6 +1118,39 @@ export function productionCacheRefreshMarkdown(report: ProductionCacheRefreshRep
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+export function productionCacheRefreshCsv(report: ProductionCacheRefreshReport, includeHeader = true): string {
+  return smokeCsvRows([
+    {
+      rowType: "cache_refresh",
+      section: "summary",
+      name: "generated_at",
+      value: report.generatedAt,
+      status: report.ok ? "pass" : "fail",
+    },
+    {
+      rowType: "cache_refresh",
+      section: "summary",
+      name: "base_url",
+      value: report.baseUrl,
+      status: report.ok ? "pass" : "fail",
+    },
+    {
+      rowType: "cache_refresh",
+      section: "request",
+      name: "refresh",
+      value: report.ok ? "sent" : "not_sent",
+      status: report.ok ? "pass" : "fail",
+      method: "GET",
+      path: report.path,
+      actualStatus: report.status ?? "",
+      contentType: report.contentType ?? "",
+      durationMs: report.durationMs,
+      error: report.errorMessage ?? "",
+      bodyPreview: report.bodyPreview ?? "",
+    },
+  ], includeHeader);
 }
 
 export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
@@ -1111,4 +1226,141 @@ export function productionSmokeMarkdown(report: ProductionSmokeReport): string {
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+export function productionSmokeCsv(report: ProductionSmokeReport, includeHeader = true): string {
+  const ingestionMetrics: Array<[string, unknown]> = report.ingestion
+    ? [
+      ["cache_status", report.ingestion.cacheStatus ?? "unknown"],
+      ["cache_age_minutes", report.ingestion.cacheAgeMinutes ?? "unknown"],
+      ["refreshed_at", report.ingestion.refreshedAt ?? "unknown"],
+      ["market_snapshots", report.ingestion.marketSnapshots ?? "unknown"],
+      ["exchange_pairs", report.ingestion.exchangePairs ?? "unknown"],
+      ["raw_samples", report.ingestion.rawSamples ?? "unknown"],
+      ["latest_strategies", report.ingestion.latestStrategies ?? "unknown"],
+      ["backtest_available", yesNo(report.ingestion.backtestAvailable)],
+      ["database_configured", yesNo(report.ingestion.databaseConfigured)],
+      ["database_connected", yesNo(report.ingestion.databaseConnected)],
+      ["migrations_pending", report.ingestion.migrationsPending ?? "unknown"],
+      ["cron_protected", yesNo(report.ingestion.cronProtected)],
+      ["cron_production_ready", yesNo(report.ingestion.cronProductionReady)],
+      ["remote_sync_status", report.ingestion.remoteSyncStatus ?? "unknown"],
+      ["local_sync_status", report.ingestion.localSyncStatus ?? "unknown"],
+    ]
+    : [];
+  const ingestionRows: ProductionSmokeCsvRow[] = report.ingestion
+    ? ingestionMetrics.map(([name, value]) => ({
+      rowType: "ingestion",
+      section: "production",
+      name,
+      value,
+      status: report.phase1Ready ? "pass" : "blocked",
+      actionItems: report.ingestion?.actionItems ?? [],
+    }))
+    : [{
+      rowType: "ingestion",
+      section: "production",
+      name: "status",
+      value: "unavailable",
+      status: "blocked",
+    }];
+  const sourceRows: ProductionSmokeCsvRow[] = report.ingestion
+    ? Object.entries(report.ingestion.sourceStatuses).map(([sourceId, status]) => ({
+      rowType: "source",
+      section: "source_status",
+      name: sourceId,
+      value: status,
+      status,
+    }))
+    : [];
+  const rows: ProductionSmokeCsvRow[] = [
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "generated_at",
+      value: report.generatedAt,
+      status: report.ok ? "pass" : "fail",
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "base_url",
+      value: report.baseUrl,
+      status: report.ok ? "pass" : "fail",
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "ok",
+      value: report.ok,
+      status: report.ok ? "pass" : "fail",
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "endpoint_ok",
+      value: report.endpointOk,
+      status: report.endpointOk ? "pass" : "fail",
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "phase1_ready",
+      value: report.phase1Ready,
+      status: report.phase1Ready ? "pass" : "blocked",
+      actionItems: report.ingestion?.actionItems ?? [],
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "smoke",
+      name: "endpoint_count",
+      value: report.endpoints.length,
+      status: report.endpointOk ? "pass" : "fail",
+    },
+    ...report.endpoints.map((endpoint) => ({
+      rowType: "endpoint",
+      section: "endpoint_checks",
+      name: endpoint.id,
+      value: endpoint.ok ? "pass" : "fail",
+      status: endpoint.ok ? "pass" : "fail",
+      method: endpoint.method,
+      path: endpoint.path,
+      expectedStatus: endpoint.expectedStatus,
+      actualStatus: endpoint.status ?? "error",
+      contentType: endpoint.contentType ?? "",
+      durationMs: endpoint.durationMs,
+      error: endpoint.errorMessage ?? "",
+      bodyPreview: endpoint.bodyPreview ?? "",
+    })),
+    ...ingestionRows,
+    ...sourceRows,
+    ...report.phase1Blockers.map((blocker, index) => ({
+      rowType: "blocker",
+      section: "phase1",
+      name: `blocker_${index + 1}`,
+      value: blocker,
+      status: "blocked",
+      actionItems: report.ingestion?.actionItems ?? [],
+    })),
+    ...(report.ingestion?.actionItems ?? []).map((item, index) => ({
+      rowType: "action_item",
+      section: "phase1",
+      name: `action_${index + 1}`,
+      value: item,
+      status: report.phase1Ready ? "pass" : "blocked",
+    })),
+    ...report.notes.map((note, index) => ({
+      rowType: "note",
+      section: "notes",
+      name: `note_${index + 1}`,
+      value: note,
+      status: report.ok ? "pass" : "fail",
+    })),
+  ];
+  return smokeCsvRows(rows, includeHeader);
 }
