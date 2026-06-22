@@ -188,6 +188,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     netRoi < (options.minRoi ?? 0.05)
     || liquidityScore < (options.minLiquidity ?? 15)
     || spreadPersistence < (options.minSpreadPersistence ?? 0)
+    || sourceDisagreement > (options.maxSourceDisagreement ?? 1)
   ) {
     return null;
   }

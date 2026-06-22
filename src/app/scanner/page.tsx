@@ -47,6 +47,8 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
   const filterKey = [
     filters.minRoiPct,
     filters.minLiquidityScore,
+    filters.minSpreadPersistencePct,
+    filters.maxSourceDisagreementPct,
     filters.risk,
     filters.type,
     filters.sourceId,

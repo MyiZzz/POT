@@ -28,7 +28,13 @@ export async function GET(request: Request) {
   const state = await loadMarketState(true);
   const minRoi = Math.min(0.03, filters.minRoiPct / 100);
   const minLiquidity = Math.min(10, filters.minLiquidityScore);
-  const result = runDryRun(state, { top: pool, minRoi, minLiquidity });
+  const result = runDryRun(state, {
+    top: pool,
+    minRoi,
+    minLiquidity,
+    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
+    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+  });
   const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
   const candidateFamilySummary = summarizeStrategyFamilies(result.strategies);
   const filteredFamilySummary = summarizeStrategyFamilies(filtered);

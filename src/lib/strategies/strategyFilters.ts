@@ -8,6 +8,7 @@ export type ScannerStrategyFilters = {
   minRoiPct: number;
   minLiquidityScore: number;
   minSpreadPersistencePct: number;
+  maxSourceDisagreementPct: number;
   risk: "all" | Strategy["riskLevel"];
   type: "all" | StrategyType;
   family: StrategyFamilyFilter;
@@ -19,6 +20,7 @@ export const defaultScannerStrategyFilters: ScannerStrategyFilters = {
   minRoiPct: 3,
   minLiquidityScore: 0,
   minSpreadPersistencePct: 0,
+  maxSourceDisagreementPct: 100,
   risk: "all",
   type: "all",
   family: "all",
@@ -73,6 +75,12 @@ export function scannerStrategyFiltersFromParams(
     ?? finiteNumberParam(paramValue(params, "minPersistence"));
   const minSpreadPersistencePct = minSpreadPersistencePctRaw
     ?? (minSpreadPersistenceRaw === null ? null : minSpreadPersistenceRaw * 100);
+  const maxSourceDisagreementPctRaw = finiteNumberParam(paramValue(params, "maxSourceDisagreementPct"))
+    ?? finiteNumberParam(paramValue(params, "maxDisagreementPct"));
+  const maxSourceDisagreementRaw = finiteNumberParam(paramValue(params, "maxSourceDisagreement"))
+    ?? finiteNumberParam(paramValue(params, "maxDisagreement"));
+  const maxSourceDisagreementPct = maxSourceDisagreementPctRaw
+    ?? (maxSourceDisagreementRaw === null ? null : maxSourceDisagreementRaw * 100);
   const risk = paramValue(params, "risk");
   const type = paramValue(params, "type");
   const family = paramValue(params, "family") ?? paramValue(params, "label");
@@ -83,6 +91,7 @@ export function scannerStrategyFiltersFromParams(
     minRoiPct: boundedNumber(minRoiPct, defaults.minRoiPct, 0, 500),
     minLiquidityScore: boundedNumber(minLiquidityScore, defaults.minLiquidityScore, 0, 100),
     minSpreadPersistencePct: boundedNumber(minSpreadPersistencePct, defaults.minSpreadPersistencePct, 0, 100),
+    maxSourceDisagreementPct: boundedNumber(maxSourceDisagreementPct, defaults.maxSourceDisagreementPct, 0, 100),
     risk: STRATEGY_RISKS.has(risk as ScannerStrategyFilters["risk"]) ? risk as ScannerStrategyFilters["risk"] : defaults.risk,
     type: STRATEGY_TYPES.has(type as ScannerStrategyFilters["type"]) ? type as ScannerStrategyFilters["type"] : defaults.type,
     family: STRATEGY_FAMILIES.has(family as StrategyFamilyFilter) ? family as StrategyFamilyFilter : defaults.family,
@@ -140,6 +149,9 @@ export function filterStrategiesForScanner(
       return false;
     }
     if (strategy.spreadPersistence * 100 < filters.minSpreadPersistencePct) {
+      return false;
+    }
+    if (strategy.sourceDisagreement * 100 > filters.maxSourceDisagreementPct) {
       return false;
     }
     if (filters.risk !== "all" && strategy.riskLevel !== filters.risk) {

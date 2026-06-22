@@ -225,6 +225,7 @@ export type ScanOptions = {
   minRoi?: number;
   minLiquidity?: number;
   minSpreadPersistence?: number;
+  maxSourceDisagreement?: number;
 };
 
 export type BacktestTrade = {

@@ -31,13 +31,15 @@ export async function GET(request: Request) {
   const format = benchmarkFormat(params.get("format"));
   const minRoi = numberParam(params, "minRoi", 0.02);
   const minLiquidity = numberParam(params, "minLiquidity", 10);
+  const top = scannerStrategyLimitFromParams(params, 50);
+  const pool = scannerStrategyPoolFromParams(params, Math.max(top, 250));
   const report = buildStrategyBenchmarkEvidence(state, {
-    top: scannerStrategyLimitFromParams(params, 50),
+    top: pool,
     minRoi,
     minLiquidity,
     includeBacktest: params.get("backtest") !== "false",
     backtestCapitalEx: numberParam(params, "capitalEx", 1000),
-    backtestScanTop: scannerStrategyPoolFromParams(params, 50),
+    backtestScanTop: pool,
     backtestMaxTradesPerWindow: numberParam(params, "backtestMaxTrades", 5),
     backtestMaxTradesPerType: numberParam(params, "backtestMaxPerType", 1),
     minimumPersistenceWindows: numberParam(params, "minPersistenceWindows", 2),

@@ -51,6 +51,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       netRoi < minRoi
       || liquidityScore < (options.minLiquidity ?? 15)
       || spreadPersistence < (options.minSpreadPersistence ?? 0)
+      || disagreement > (options.maxSourceDisagreement ?? 1)
     ) {
       continue;
     }

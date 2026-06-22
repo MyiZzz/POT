@@ -130,6 +130,18 @@ export function StrategyTable({
             />
           </label>
           <label>
+            {t.maxSourceDisagreement}
+            <input
+              type="number"
+              name="maxSourceDisagreementPct"
+              min="0"
+              max="100"
+              step="1"
+              value={filters.maxSourceDisagreementPct}
+              onChange={(event) => setFilter("maxSourceDisagreementPct", Number(event.target.value))}
+            />
+          </label>
+          <label>
             {t.risk}
             <select name="risk" value={filters.risk} onChange={(event) => setFilter("risk", event.target.value as ScannerStrategyFilters["risk"])}>
               <option value="all">{t.all}</option>

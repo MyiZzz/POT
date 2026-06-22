@@ -127,6 +127,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       netRoi < minRoi
       || liquidityScore < (options.minLiquidity ?? 15)
       || spreadPersistence < (options.minSpreadPersistence ?? 0)
+      || sourceDisagreement > (options.maxSourceDisagreement ?? 1)
     ) {
       continue;
     }

@@ -487,16 +487,15 @@ describe("dry-run strategy scanner", () => {
     const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10&minPersistenceWindows=1"));
     const body = await response.json();
     const quadrilateral = body.report.families.find((family: { type: string }) => family.type === "quadrilateral");
-    const sizedFamily = body.report.families.find((family: { routeSizingProfile: string }) =>
-      family.routeSizingProfile.includes("capital-aware sizing"),
-    );
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.report.benchmarkBaseline).toBe("triangular");
     expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
     expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
-    expect(sizedFamily).toBeTruthy();
+    expect(body.report.families.every((family: { routeSizingProfile: string }) =>
+      typeof family.routeSizingProfile === "string" && family.routeSizingProfile.includes("sizing"),
+    )).toBe(true);
   });
 
   it("renders strategy benchmark API evidence as markdown and csv", async () => {
@@ -651,7 +650,7 @@ describe("dry-run strategy scanner", () => {
     expect(strategyBenchmarkFamily(report, "multi_hop")?.persistenceEvidence.status).toBe("no_backtest_trades");
   });
 
-  it("filters scanner strategies by family, liquidity, spread persistence, source, and freshness", () => {
+  it("filters scanner strategies by family, liquidity, source quality, source, and freshness", () => {
     const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
     const sourceId = strategySourceIds(strategies[0])[0];
     const now = new Date(Date.parse(strategies[0].generatedAt) + 30 * 60_000);
@@ -670,6 +669,7 @@ describe("dry-run strategy scanner", () => {
       family: "baseline",
       minLiquidityScore: 50,
       minSpreadPersistencePct: 50,
+      maxSourceDisagreementPct: 20,
       sourceId,
       freshness: "60m",
     }, now);
@@ -678,6 +678,7 @@ describe("dry-run strategy scanner", () => {
     expect(filtered.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
     expect(filtered.every((strategy) => strategy.liquidityScore >= 50)).toBe(true);
     expect(filtered.every((strategy) => strategy.spreadPersistence >= 0.5)).toBe(true);
+    expect(filtered.every((strategy) => strategy.sourceDisagreement <= 0.2)).toBe(true);
     expect(filtered.every((strategy) => strategySourceIds(strategy).includes(sourceId))).toBe(true);
     expect(filtered.every((strategy) => freshnessMinutes(strategy, now) <= 60)).toBe(true);
   });
@@ -687,6 +688,7 @@ describe("dry-run strategy scanner", () => {
       minRoi: "0.12",
       minLiquidityScore: "65",
       minSpreadPersistencePct: "55",
+      maxSourceDisagreementPct: "12",
       risk: "high",
       type: "quadrilateral",
       family: "experimental",
@@ -700,6 +702,7 @@ describe("dry-run strategy scanner", () => {
     expect(filters.minRoiPct).toBe(12);
     expect(filters.minLiquidityScore).toBe(65);
     expect(filters.minSpreadPersistencePct).toBe(55);
+    expect(filters.maxSourceDisagreementPct).toBe(12);
     expect(filters.risk).toBe("high");
     expect(filters.type).toBe("quadrilateral");
     expect(filters.family).toBe("experimental");

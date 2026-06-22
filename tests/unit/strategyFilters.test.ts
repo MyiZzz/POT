@@ -88,6 +88,7 @@ describe("scannerStrategyFiltersFromParams", () => {
         minRoi: "0.125",
         minLiquidity: "42",
         minSpreadPersistence: "0.5",
+        maxSourceDisagreement: "0.18",
         risk: "high",
         type: "quadrilateral",
         label: "experimental",
@@ -100,6 +101,7 @@ describe("scannerStrategyFiltersFromParams", () => {
       minRoiPct: 12.5,
       minLiquidityScore: 42,
       minSpreadPersistencePct: 50,
+      maxSourceDisagreementPct: 18,
       risk: "high",
       type: "quadrilateral",
       family: "experimental",
@@ -113,6 +115,7 @@ describe("scannerStrategyFiltersFromParams", () => {
       minRoiPct: "999",
       minLiquidityScore: "-5",
       minSpreadPersistencePct: "101",
+      maxSourceDisagreementPct: "-10",
       risk: "critical",
       type: "loop",
       family: "unreviewed",
@@ -124,6 +127,7 @@ describe("scannerStrategyFiltersFromParams", () => {
       minRoiPct: 500,
       minLiquidityScore: 0,
       minSpreadPersistencePct: 100,
+      maxSourceDisagreementPct: 0,
       risk: "all",
       type: "all",
       family: "all",
@@ -148,6 +152,7 @@ describe("filterStrategiesForScanner", () => {
       type: "triangular",
       familyLabel: "experimental",
       netRoi: 0.09,
+      sourceDisagreement: 0.08,
       liquidityScore: 80,
       spreadPersistence: 0.74,
       riskLevel: "medium",
@@ -175,6 +180,7 @@ describe("filterStrategiesForScanner", () => {
       type: "cross_currency_flip",
       familyLabel: "baseline",
       netRoi: 0.04,
+      sourceDisagreement: 0.18,
       liquidityScore: 90,
       spreadPersistence: 0.9,
       riskLevel: "low",
@@ -190,6 +196,7 @@ describe("filterStrategiesForScanner", () => {
     makeStrategy({
       id: "low-roi-triangle",
       netRoi: 0.02,
+      sourceDisagreement: 0.05,
       liquidityScore: 85,
       spreadPersistence: 0.8,
       generatedAt: "2026-06-21T11:55:00.000Z",
@@ -197,6 +204,7 @@ describe("filterStrategiesForScanner", () => {
     makeStrategy({
       id: "thin-liquidity-triangle",
       netRoi: 0.12,
+      sourceDisagreement: 0.04,
       liquidityScore: 10,
       spreadPersistence: 0.85,
       riskLevel: "high",
@@ -211,6 +219,7 @@ describe("filterStrategiesForScanner", () => {
         minRoiPct: 5,
         minLiquidityScore: 50,
         minSpreadPersistencePct: 70,
+        maxSourceDisagreementPct: 10,
         risk: "medium",
         type: "triangular",
         family: "experimental",
@@ -245,6 +254,18 @@ describe("filterStrategiesForScanner", () => {
     );
 
     expect(filtered.map((strategy) => strategy.id)).toEqual(["stale-cross-source", "thin-liquidity-triangle"]);
+  });
+
+  it("filters scanner candidates by maximum source disagreement threshold", () => {
+    const filtered = filterStrategiesForScanner(
+      strategies,
+      filters({
+        maxSourceDisagreementPct: 5,
+      }),
+      NOW,
+    );
+
+    expect(filtered.map((strategy) => strategy.id)).toEqual(["low-roi-triangle", "thin-liquidity-triangle"]);
   });
 
   it("returns sorted unique source ids for facet options", () => {
