@@ -6,7 +6,19 @@ export type ProductionUrlEnv = {
 
 export function cleanProductionUrl(value: string | null | undefined): string | undefined {
   const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
+  if (!trimmed) {
+    return undefined;
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      return new URL(trimmed).origin;
+    } catch {
+      return trimmed;
+    }
+  }
+
+  return trimmed.split(/[/?#]/, 1)[0] || undefined;
 }
 
 export function productionUrlFromSources(

@@ -22,6 +22,16 @@ describe("production URL selection", () => {
     })).toBe("https://refresh.example.test");
   });
 
+  it("uses the site origin when REFRESH_URL points at the protected cron endpoint", () => {
+    expect(productionUrlFromSources(undefined, {
+      REFRESH_URL: " https://pot.example.test/api/cron/refresh?force=1&secret=do-not-report ",
+    })).toBe("https://pot.example.test");
+  });
+
+  it("removes accidental paths from bare host production URL values", () => {
+    expect(productionUrlFromSources(" pot.example.test/api/ingestion?format=json ", {})).toBe("pot.example.test");
+  });
+
   it("ignores blank URL sources", () => {
     expect(productionUrlFromSources(" ", {
       POT_PRODUCTION_URL: "",
