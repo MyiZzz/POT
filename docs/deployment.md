@@ -16,12 +16,40 @@ POT_PG_POOL_MAX=3
 REFRESH_URL=<GitHub Actions production URL secret, for example https://pot.vercel.app>
 REQUIRE_POSTGRES_REFRESH=false
 POT_PRODUCTION_URL=<optional production URL for local deploy smoke checks>
+VERCEL_TOKEN=<GitHub Actions deployment secret; not a Vercel runtime variable>
+VERCEL_ORG_ID=<GitHub Actions deployment secret; same value as .vercel/project.json orgId>
+VERCEL_PROJECT_ID=<GitHub Actions deployment secret; same value as .vercel/project.json projectId>
 ```
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
 `DATABASE_URL` is the production/cloud authority. `POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local` or `--db-target local`.
 `POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`, `deploy env`, and full `phase verify`; it is not a required Vercel runtime variable and should not contain credentials. If it is absent, those commands fall back to the non-secret `REFRESH_URL` used by the scheduler.
 Use either `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` for the protected refresh endpoints; keep the same value in any external scheduler that calls `/api/cron/refresh`.
+`VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` are GitHub Actions repository secrets for the production deploy workflow. They should not be configured as public client variables, committed to the repository, or printed in logs.
+
+## Production Deployment
+
+The repository includes `.github/workflows/deploy-vercel.yml` as a production deployment fallback for cases where the Vercel Git integration does not create deployments from `main` pushes. Configure these GitHub repository secrets:
+
+```text
+VERCEL_TOKEN=<Vercel access token with permission to deploy the project>
+VERCEL_ORG_ID=<orgId from .vercel/project.json>
+VERCEL_PROJECT_ID=<projectId from .vercel/project.json>
+```
+
+On every push to `main`, and on manual `workflow_dispatch`, the workflow checks those secrets first. If any are missing, it prints the missing secret names and exits before checkout, install, build, or deploy. When all three are present, it runs:
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm exec --yes --package vercel@54.14.5 -- vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+npm exec --yes --package vercel@54.14.5 -- vercel build --prod --token="$VERCEL_TOKEN"
+npm exec --yes --package vercel@54.14.5 -- vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+```
+
+This path avoids relying on a local Vercel CLI login cache. Treat a skipped workflow as an account/repository secret configuration task, not as an application build result.
 
 ## Hourly Refresh
 

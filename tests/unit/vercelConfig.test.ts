@@ -45,10 +45,17 @@ describe("Vercel production cron configuration", () => {
       "REFRESH_URL",
       "REQUIRE_POSTGRES_REFRESH",
       "POT_PRODUCTION_URL",
+      "VERCEL_TOKEN",
+      "VERCEL_ORG_ID",
+      "VERCEL_PROJECT_ID",
     ];
 
-    for (const key of expectedKeys) {
+    for (const key of expectedKeys.slice(0, 11)) {
       expect(envExample).toContain(`${key}=`);
+      expect(deploymentDoc).toContain(key);
+    }
+    for (const key of expectedKeys.slice(11)) {
+      expect(envExample).not.toContain(`${key}=`);
       expect(deploymentDoc).toContain(key);
     }
     expect(deploymentDoc).toContain("`DATABASE_URL` is the production/cloud authority");
@@ -56,6 +63,7 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
     expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
     expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
+    expect(deploymentDoc).toContain("`VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` are GitHub Actions repository secrets");
     expect(deploymentDoc).toContain("hourly `0 * * * *` Vercel Cron schedule");
     expect(deploymentDoc).toContain("GitHub Actions as a secondary hourly scheduler fallback");
     expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
@@ -132,5 +140,32 @@ describe("Vercel production cron configuration", () => {
     });
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("persist=disabled");
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("REQUIRE_POSTGRES_REFRESH=true");
+  });
+
+  it("keeps the GitHub Actions production deploy fallback guarded by Vercel CI secrets", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/deploy-vercel.yml", import.meta.url), "utf8");
+    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
+
+    expect(workflow).toContain("name: Deploy to Vercel");
+    expect(workflow).toContain("branches:");
+    expect(workflow).toContain("- main");
+    expect(workflow).toContain("workflow_dispatch:");
+    expect(workflow).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}");
+    expect(workflow).toContain("VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}");
+    expect(workflow).toContain("VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}");
+    expect(workflow).toContain("configured=false");
+    expect(workflow).toContain("Vercel deployment skipped; missing repository secret(s):");
+    expect(workflow).toContain("if: steps.vercel_secrets.outputs.configured == 'true'");
+    expect(workflow).toContain("npm ci");
+    expect(workflow).toContain("npm run typecheck");
+    expect(workflow).toContain("npm run lint");
+    expect(workflow).toContain("npm test");
+    expect(workflow).toContain("vercel pull --yes --environment=production");
+    expect(workflow).toContain("vercel build --prod");
+    expect(workflow).toContain("vercel deploy --prebuilt --prod");
+    expect(workflow).toContain('--token="$VERCEL_TOKEN"');
+    expect(workflow).not.toContain("VERCEL_TOKEN=");
+    expect(deploymentDoc).toContain(".github/workflows/deploy-vercel.yml");
+    expect(deploymentDoc).toContain("This path avoids relying on a local Vercel CLI login cache.");
   });
 });
