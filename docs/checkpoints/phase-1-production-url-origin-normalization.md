@@ -65,7 +65,7 @@ Continue reducing Phase 1 verification blind spots that do not require unavailab
 
 ## Commit Hash
 
-`2340e83`
+Code checkpoint commit: `eafc5b7929ff5c66f687eb145c4d3caffb996531`
 
 ## Git Tag
 
