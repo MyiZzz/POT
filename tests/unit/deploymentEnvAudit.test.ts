@@ -74,10 +74,14 @@ describe("deployment environment audit", () => {
     expect(diagnosis.evidence.join(" ")).not.toContain("\u001B[36;1m");
     expect(report.blockers).toContain("GitHub Actions Deploy to Vercel workflow");
     expect(report.github.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+    expect(report.github.actionItems).toContain("Create a Vercel access token with permission to deploy this project, then set GitHub repository secret VERCEL_TOKEN.");
+    expect(report.github.actionItems).toContain("Set GitHub repository secret VERCEL_ORG_ID to linked Vercel org id team_example.");
+    expect(report.github.actionItems).toContain("Set GitHub repository secret VERCEL_PROJECT_ID to linked Vercel project id prj_example.");
     expect(markdown).toContain("## GitHub Deploy Workflow");
     expect(markdown).toContain("- latest failure category: missing_vercel_deploy_secrets");
     expect(csv).toContain("github,github,deploy_workflow,latest_failure_category,missing_vercel_deploy_secrets,blocked");
     expect(csv).toContain("27981112448");
+    expect(csv).toContain("linked Vercel project id prj_example");
   });
 
   it("reports missing production DATABASE_URL without exposing secret values", () => {

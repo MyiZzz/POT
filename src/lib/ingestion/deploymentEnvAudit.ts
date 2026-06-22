@@ -195,6 +195,19 @@ function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
 }
 
+function githubRequiredSecretActionItem(secret: string, project: DeploymentVercelProjectLinkStatus): string {
+  if (secret === "VERCEL_TOKEN") {
+    return "Create a Vercel access token with permission to deploy this project, then set GitHub repository secret VERCEL_TOKEN.";
+  }
+  if (secret === "VERCEL_ORG_ID" && project.orgId) {
+    return `Set GitHub repository secret VERCEL_ORG_ID to linked Vercel org id ${project.orgId}.`;
+  }
+  if (secret === "VERCEL_PROJECT_ID" && project.projectId) {
+    return `Set GitHub repository secret VERCEL_PROJECT_ID to linked Vercel project id ${project.projectId}.`;
+  }
+  return `Set GitHub repository secret ${secret}.`;
+}
+
 function runtimeLogLines(log: string): string[] {
   return log
     .split(/\r?\n/)
@@ -607,7 +620,7 @@ export function buildDeploymentEnvAudit(input: {
       latestDeployRun,
       latestDeployFailureDiagnosis,
       actionItems: uniqueSorted([
-        ...missingRequiredSecrets.map((secret) => `Set GitHub repository secret ${secret}.`),
+        ...missingRequiredSecrets.map((secret) => githubRequiredSecretActionItem(secret, vercelProject)),
         ...missingRecommendedVariables.map((variable) => `Set GitHub repository variable ${variable}=true after DATABASE_URL is configured and migrations are applied.`),
         ...(latestDeployFailureDiagnosis?.actionItems ?? []),
         latestDeployRunFailed ? `Inspect failed Deploy to Vercel workflow run ${latestDeployRun.url ?? latestDeployRun.databaseId ?? "unknown"}.` : null,

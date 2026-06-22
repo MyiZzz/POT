@@ -37,6 +37,16 @@ VERCEL_ORG_ID=<orgId from .vercel/project.json>
 VERCEL_PROJECT_ID=<projectId from .vercel/project.json>
 ```
 
+The read-only deployment environment audit surfaces the linked `orgId` and `projectId` from `.vercel/project.json`, so the two id secrets can be set without guessing:
+
+```bash
+gh secret set VERCEL_ORG_ID --body "<orgId from .vercel/project.json>"
+gh secret set VERCEL_PROJECT_ID --body "<projectId from .vercel/project.json>"
+gh secret set VERCEL_TOKEN --body "<Vercel access token>"
+```
+
+Do not paste the Vercel access token into checkpoint docs, logs, or CLI arguments that will be committed.
+
 On every push to `main`, and on manual `workflow_dispatch`, the workflow checks those secrets first. If any are missing, it prints the missing secret names, writes a GitHub step summary, fails the job, and exits before checkout, install, build, or deploy. When all three are present, it runs:
 
 ```bash
