@@ -357,7 +357,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   }
   const familySummary = summarizeStrategyFamilies(strategies);
   const familyRows = familySummary.families.map((family) =>
-    `| ${family.label} | ${family.strategyTypes.join(", ")} | ${family.candidateCount} | ${percent(family.netRoiMin)} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${percent(family.falsePositiveProxy)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageSpreadPersistence)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${family.recommendation} | ${family.benchmarkBaselines.join(", ") || "n/a"} | ${family.bestStrategyTitle ?? "n/a"} |`,
+    `| ${family.label} | ${family.strategyTypes.join(", ")} | ${family.candidateCount} | ${percent(family.netRoiMin)} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${percent(family.falsePositiveProxy)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageSourceDisagreement)} | ${percent(family.averageSpreadPersistence)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${family.recommendation} | ${family.benchmarkBaselines.join(", ") || "n/a"} | ${family.bestStrategyTitle ?? "n/a"} |`,
   );
   const familyResearchLines = familySummary.families.flatMap((family) => [
     `## ${family.label} Research Notes`,
@@ -366,6 +366,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     `- benchmark baseline: ${family.benchmarkBaselines.join(", ") || "n/a"}`,
     `- recommendation: ${family.recommendation}`,
     `- reason: ${family.reason}`,
+    `- source disagreement profile: ${family.sourceDisagreementProfile}`,
     `- spread persistence profile: ${family.spreadPersistenceProfile}`,
     `- liquidity profile: ${family.liquidityProfile}`,
     `- fill risk profile: ${family.fillRiskProfile}`,
@@ -443,8 +444,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     `- experimental candidates: ${familySummary.experimentalCandidateCount}`,
     `- experimental share: ${percent(familySummary.experimentalShare)}`,
     "",
-    "| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy | avg_wear | avg_spread_persistence | avg_fill | avg_liquidity | avg_prediction | recommendation | benchmark_baseline | best_candidate |",
-    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
+    "| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy | avg_wear | avg_source_disagreement | avg_spread_persistence | avg_fill | avg_liquidity | avg_prediction | recommendation | benchmark_baseline | best_candidate |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
     ...familyRows,
     "",
     "# Research Benchmark Notes",
@@ -517,7 +518,9 @@ export function strategyDetailMarkdown(
     benchmark ? `- candidates: ${benchmark.candidateCount}` : null,
     benchmark ? `- median ROI: ${percent(benchmark.netRoiMedian)}` : null,
     benchmark ? `- false-positive proxy: ${percent(benchmark.falsePositiveProxy)}` : null,
+    benchmark ? `- average source disagreement: ${percent(benchmark.averageSourceDisagreement)}` : null,
     benchmark ? `- average spread persistence: ${percent(benchmark.averageSpreadPersistence)}` : null,
+    benchmark ? `- source disagreement profile: ${benchmark.sourceDisagreementProfile}` : null,
     benchmark ? `- spread persistence profile: ${benchmark.spreadPersistenceProfile}` : null,
     benchmark ? `- gate failures: ${benchmark.promotionGate.failures.join(", ") || "none"}` : null,
     benchmark ? `- drawdown evidence: ${benchmark.drawdownEvidence.status}` : null,

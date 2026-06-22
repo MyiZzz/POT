@@ -17,11 +17,13 @@ export type StrategyFamilyComparison = {
   maxNetRoi: number;
   averageNetRoi: number;
   averageTotalWearEx: number;
+  averageSourceDisagreement: number;
   averageSpreadPersistence: number;
   averageFillProbability: number;
   averageLiquidityScore: number;
   averagePredictionScore: number;
   volumeMinMedianEx: number;
+  sourceDisagreementProfile: string;
   spreadPersistenceProfile: string;
   liquidityProfile: string;
   fillRiskProfile: string;
@@ -94,6 +96,14 @@ function spreadPersistenceProfileFor(strategies: Strategy[], averageSpreadPersis
   return `${profile} spread persistence: average proxy ${round(averageSpreadPersistence * 100)}%.`;
 }
 
+function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisagreement: number): string {
+  if (strategies.length === 0) {
+    return "No source-disagreement evidence because no candidates survived filters.";
+  }
+  const profile = averageSourceDisagreement >= 0.12 ? "elevated" : averageSourceDisagreement >= 0.05 ? "moderate" : "low";
+  return `${profile} source disagreement: average proxy ${round(averageSourceDisagreement * 100)}% across surviving candidates.`;
+}
+
 function recommendationFor(
   label: StrategyFamilyLabel,
   strategies: Strategy[],
@@ -134,6 +144,7 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
   const netRois = familyStrategies.map((strategy) => strategy.netRoi);
   const averageFillProbability = average(familyStrategies.map((strategy) => strategy.fillProbabilityEstimate));
   const averageLiquidityScore = average(familyStrategies.map((strategy) => strategy.liquidityScore));
+  const averageSourceDisagreement = average(familyStrategies.map((strategy) => strategy.sourceDisagreement));
   const averageSpreadPersistence = average(familyStrategies.map((strategy) => strategy.spreadPersistence));
   const falsePositiveProxy = familyStrategies.length ? highRiskCount / familyStrategies.length : 0;
   const volumeMinMedianEx = median(familyStrategies.map((strategy) => strategy.volumeMinEx));
@@ -160,11 +171,13 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
     maxNetRoi: round(netRois.length ? Math.max(...netRois) : 0),
     averageNetRoi: round(average(netRois)),
     averageTotalWearEx: round(average(familyStrategies.map((strategy) => strategy.wear.totalWearEx))),
+    averageSourceDisagreement: round(averageSourceDisagreement),
     averageSpreadPersistence: round(averageSpreadPersistence),
     averageFillProbability: round(averageFillProbability),
     averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(familyStrategies.map((strategy) => strategy.predictionScore))),
     volumeMinMedianEx: round(volumeMinMedianEx),
+    sourceDisagreementProfile: sourceDisagreementProfileFor(familyStrategies, averageSourceDisagreement),
     spreadPersistenceProfile: spreadPersistenceProfileFor(familyStrategies, averageSpreadPersistence),
     liquidityProfile: liquidityProfileFor(familyStrategies, averageLiquidityScore, volumeMinMedianEx),
     fillRiskProfile: fillRiskProfileFor(familyStrategies, averageFillProbability, falsePositiveProxy),

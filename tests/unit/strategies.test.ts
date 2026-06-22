@@ -209,9 +209,11 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Execution Playbooks");
     expect(markdown).toContain("# Family Comparison");
     expect(markdown).toContain("| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy |");
+    expect(markdown).toContain("avg_source_disagreement");
     expect(markdown).toContain("# Research Benchmark Notes");
     expect(markdown).toContain("## experimental Research Notes");
     expect(markdown).toContain("- recommendation:");
+    expect(markdown).toContain("- source disagreement profile:");
     expect(markdown).toContain("- liquidity profile:");
     expect(markdown).toContain("- fill risk profile:");
     expect(markdown).toContain("- spread persistence profile:");
@@ -426,8 +428,10 @@ describe("dry-run strategy scanner", () => {
     expect(experimental?.hypotheses.join(" ")).toContain("Four-leg cycles");
     expect(experimental?.expectedEdges.join(" ")).toContain("constrained cycle");
     expect(experimental?.averageTotalWearEx).toBeGreaterThan(0);
+    expect(experimental?.averageSourceDisagreement).toBeGreaterThan(0);
     expect(experimental?.averageSpreadPersistence).toBeGreaterThan(0);
     expect(experimental?.volumeMinMedianEx).toBeGreaterThan(0);
+    expect(experimental?.sourceDisagreementProfile).toContain("source disagreement");
     expect(experimental?.spreadPersistenceProfile).toContain("spread persistence");
     expect(experimental?.liquidityProfile).toContain("liquidity");
     expect(experimental?.fillRiskProfile).toContain("fill risk");

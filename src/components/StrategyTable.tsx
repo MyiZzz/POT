@@ -196,12 +196,12 @@ export function StrategyTable({
           {familySummary.families.map((family) => (
             <span
               key={family.label}
-              title={`${family.reason} ${family.liquidityProfile} ${family.fillRiskProfile}`}
+              title={`${family.reason} ${family.sourceDisagreementProfile} ${family.liquidityProfile} ${family.fillRiskProfile}`}
             >
               <small>{uiText[locale][family.label]}</small>
               <strong>{family.candidateCount} / {percent(family.medianNetRoi)}</strong>
               <small>{t.fillProbability} {percent(family.averageFillProbability)} / {t.risk} {percent(family.highRiskShare)}</small>
-              <small>{t.spreadPersistence} {percent(family.averageSpreadPersistence)}</small>
+              <small>Source {percent(family.averageSourceDisagreement)} / {t.spreadPersistence} {percent(family.averageSpreadPersistence)}</small>
               <small><b>{family.recommendation}</b> / benchmark {benchmarkBaselineLabel(family.benchmarkBaselines, locale)}</small>
               <small>FP proxy {percent(family.falsePositiveProxy)} / cap {ex(family.volumeMinMedianEx)}</small>
             </span>
@@ -248,7 +248,7 @@ export function StrategyTable({
                   <td>
                     {ex(strategy.maxRecommendedSizeEx)}
                     <small>{t.liquidity} {score(strategy.liquidityScore)} / {t.spreadPersistence} {percent(strategy.spreadPersistence)}</small>
-                    <small>{t.prediction} {score(strategy.predictionScore)}</small>
+                    <small>{t.prediction} {score(strategy.predictionScore)} / Source {percent(strategy.sourceDisagreement)}</small>
                   </td>
                   <td>
                     {compactNumber(strategy.wear.goldCost)}
