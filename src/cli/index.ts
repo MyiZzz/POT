@@ -156,7 +156,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- ingestion status [--format markdown|json|csv]",
   "npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]",
-  "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json]",
+  "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
   'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
   "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]",
@@ -180,7 +180,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -879,6 +879,42 @@ function migrationResultMarkdown(result: MigrationApplyResult): string {
   ].join("\n");
 }
 
+function migrationResultCsv(result: MigrationApplyResult, target: DatabaseTarget): string {
+  const rows: DataAuditCsvRow[] = [
+    {
+      rowType: "migration_result",
+      target,
+      section: "database",
+      name: "applied",
+      value: result.applied.length,
+    },
+    {
+      rowType: "migration_result",
+      target,
+      section: "database",
+      name: "skipped",
+      value: result.skipped.length,
+    },
+    ...result.applied.map((migration) => ({
+      rowType: "migration",
+      target,
+      section: "applied",
+      name: migration.id,
+      value: migration.title,
+      status: "applied",
+    })),
+    ...result.skipped.map((migration) => ({
+      rowType: "migration",
+      target,
+      section: "skipped",
+      name: migration.id,
+      value: migration.title,
+      status: "skipped",
+    })),
+  ];
+  return operationCsv(rows);
+}
+
 function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
   const migrationSections = result.migrations.flatMap((migration) => [
     "",
@@ -905,6 +941,87 @@ function migrationDryRunMarkdown(result: MigrationDryRunResult): string {
     `- migrations in local plan: ${result.migrations.length}`,
     ...migrationSections,
   ].join("\n");
+}
+
+function migrationDryRunCsv(result: MigrationDryRunResult): string {
+  const rows: DataAuditCsvRow[] = [
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "dry_run",
+      value: result.dryRun,
+      status: "dry_run",
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "env_var",
+      value: result.envVar,
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "configured",
+      value: result.configured,
+      status: result.configured ? "configured" : "not_configured",
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "database",
+      value: result.maskedUrl ?? `${result.envVar} not set`,
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "connection_required",
+      value: result.connectionRequired,
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "applied_state_known",
+      value: result.appliedStateKnown,
+    },
+    {
+      rowType: "migration_dry_run",
+      target: result.target,
+      section: "database",
+      name: "migrations_planned",
+      value: result.migrations.length,
+    },
+    ...result.migrations.flatMap((migration) => [
+      {
+        rowType: "migration",
+        target: result.target,
+        section: "migration_plan",
+        name: migration.id,
+        value: migration.title,
+        status: "planned",
+      },
+      {
+        rowType: "migration_metric",
+        target: result.target,
+        section: "migration_plan",
+        name: `${migration.id}.sql_sha256`,
+        value: migration.sqlSha256,
+      },
+      {
+        rowType: "migration_metric",
+        target: result.target,
+        section: "migration_plan",
+        name: `${migration.id}.statement_count`,
+        value: migration.statementCount,
+      },
+    ]),
+  ];
+  return operationCsv(rows);
 }
 
 type DatabasePreflightStatus = "ready" | "not_configured" | "unreachable" | "migrations_pending";
@@ -1263,6 +1380,25 @@ function csvCell(value: unknown): string {
 
 function csvList(values: string[]): string {
   return values.map(safeCsvText).join("; ");
+}
+
+function operationCsv(rows: DataAuditCsvRow[]): string {
+  const header = [
+    "row_type",
+    "target",
+    "section",
+    "name",
+    "value",
+    "status",
+    "local_value",
+    "warehouse_value",
+    "direction",
+    "action_items",
+    "commands",
+    "manual_boundary",
+    "notes",
+  ];
+  return [header, ...rows.map(dataAuditCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 function dataAuditCsvRow(row: DataAuditCsvRow): unknown[] {
@@ -2722,11 +2858,11 @@ async function run(): Promise<void> {
   if (group === "db" && action === "migrate") {
     if (hasFlag(args, "--dry-run")) {
       const result = buildMigrationDryRun(databaseTarget);
-      print(format === "json" ? toJson(result) : migrationDryRunMarkdown(result));
+      print(format === "json" ? toJson(result) : format === "csv" ? migrationDryRunCsv(result) : migrationDryRunMarkdown(result));
       return;
     }
     const result = await applyMigrations(databaseTarget);
-    print(format === "json" ? toJson(result) : migrationResultMarkdown(result));
+    print(format === "json" ? toJson(result) : format === "csv" ? migrationResultCsv(result, databaseTarget) : migrationResultMarkdown(result));
     return;
   }
 

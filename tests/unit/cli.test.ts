@@ -50,6 +50,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
     expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
@@ -68,7 +69,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -687,6 +688,29 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("## 0001_postgres_foundation");
     expect(result.stdout).toMatch(/- SQL SHA-256: [a-f0-9]{64}/);
     expect(result.stdout).toMatch(/- statement count: [1-9][0-9]*/);
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("postgresql://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("renders migration dry-run fingerprints as portable CSV without SQL bodies", () => {
+    const result = runCli(["db", "migrate", "--dry-run", "--local", "--format", "csv"]);
+    const rows = result.stdout.trim().split("\n");
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(rows[0]).toBe("row_type,target,section,name,value,status,local_value,warehouse_value,direction,action_items,commands,manual_boundary,notes");
+    expect(result.stdout).toContain("migration_dry_run,local,database,dry_run,true,dry_run");
+    expect(result.stdout).toContain("migration_dry_run,local,database,env_var,POT_LOCAL_DATABASE_URL");
+    expect(result.stdout).toContain("migration_dry_run,local,database,migrations_planned,2");
+    expect(result.stdout).toContain("migration,local,migration_plan,0001_postgres_foundation,Postgres market warehouse foundation,planned");
+    expect(result.stdout).toMatch(/migration_metric,local,migration_plan,0001_postgres_foundation\.sql_sha256,[a-f0-9]{64}/);
+    expect(result.stdout).toMatch(/migration_metric,local,migration_plan,0001_postgres_foundation\.statement_count,[1-9][0-9]*/);
+    expect(result.stdout).toContain("migration,local,migration_plan,0002_strategy_run_membership,Strategy research run membership,planned");
+    expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
+    expect(result.stdout).not.toContain("# Database Migration Dry Run");
+    expect(result.stdout).not.toContain("CREATE TABLE");
+    expect(result.stdout).not.toContain("ALTER TABLE");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("postgresql://");
     expect(result.stdout).not.toContain("password");
