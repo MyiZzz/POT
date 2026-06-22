@@ -105,10 +105,10 @@ If the `Refresh Market Cache` workflow fails with HTTP 402, restore the Vercel p
 To diagnose whether the hourly GitHub Actions fallback itself is stale, run:
 
 ```bash
-npm run cli -- deploy scheduler --repo MyiZzz/POT --workflow refresh-market-cache.yml --format markdown
+npm run cli -- deploy scheduler --repo MyiZzz/POT --workflow refresh-market-cache.yml --include-failure-log --format markdown
 ```
 
-The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Add `--strict` when a checkpoint should fail if the scheduler is stale.
+The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Add `--include-failure-log` when the latest failed run should be classified from `gh run view --log-failed`, including missing scheduler secrets, Vercel HTTP 402 project/account availability failures, and other refresh HTTP failures. Add `--strict` when a checkpoint should fail if the scheduler is stale.
 Use `--format csv` when the scheduler recency result, recent workflow run evidence, action items, and read-only boundary need to be handed off as spreadsheet-safe deployment evidence.
 
 ## Persistence

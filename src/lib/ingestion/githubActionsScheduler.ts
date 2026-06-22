@@ -13,6 +13,19 @@ export type GithubActionsRun = {
 
 export type GithubActionsSchedulerStatus = "fresh" | "stale" | "missing" | "unavailable";
 
+export type GithubActionsFailureDiagnosisCategory =
+  | "vercel_deployment_disabled"
+  | "missing_refresh_secrets"
+  | "http_failure"
+  | "unknown";
+
+export type GithubActionsFailureDiagnosis = {
+  category: GithubActionsFailureDiagnosisCategory;
+  summary: string;
+  evidence: string[];
+  actionItems: string[];
+};
+
 export type GithubActionsSchedulerAudit = {
   generatedAt: string;
   repo: string | null;
@@ -24,6 +37,7 @@ export type GithubActionsSchedulerAudit = {
   latestSuccessfulRun: GithubActionsRun | null;
   lastSuccessAgeMinutes: number | null;
   runCount: number;
+  latestFailureDiagnosis?: GithubActionsFailureDiagnosis | null;
   actionItems: string[];
   notes: string[];
   errorMessage?: string;
@@ -142,6 +156,24 @@ function csvList(values: string[]): string {
   return values.map(safeCsvText).join("; ");
 }
 
+function uniqueStrings(values: string[]): string[] {
+  return Array.from(new Set(values));
+}
+
+function runtimeLogLines(log: string): string[] {
+  return log
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.includes("\u001B[36;1m"));
+}
+
+function logEvidenceLines(log: string, patterns: RegExp[]): string[] {
+  return uniqueStrings(runtimeLogLines(log)
+    .filter((line) => patterns.some((pattern) => pattern.test(line)))
+    .map(safeCsvText))
+    .slice(0, 6);
+}
+
 function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
   const notes = Array.isArray(row.notes) ? csvList(row.notes) : row.notes ?? "";
   return [
@@ -161,12 +193,57 @@ function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
   ];
 }
 
+export function diagnoseGithubActionsFailureLog(log: string): GithubActionsFailureDiagnosis {
+  const runtimeLog = runtimeLogLines(log).join("\n");
+  const missingSecretsMatch = /missing repository secret\(s\):\s*([A-Z0-9_,\s-]+)/i.exec(runtimeLog);
+  if (missingSecretsMatch && /[A-Z0-9_]+/.test(missingSecretsMatch[1])) {
+    const missingSecrets = missingSecretsMatch[1]
+      .split(/[\s,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const secretList = uniqueStrings(missingSecrets).join(", ");
+    return {
+      category: "missing_refresh_secrets",
+      summary: `The scheduler failed before calling production because required GitHub repository secrets are missing: ${secretList}.`,
+      evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i]),
+      actionItems: [`Set missing GitHub repository secret(s): ${secretList}.`],
+    };
+  }
+
+  if (/DEPLOYMENT_DISABLED/i.test(runtimeLog) || /HTTP\s*402/i.test(runtimeLog) || /Payment required/i.test(runtimeLog)) {
+    return {
+      category: "vercel_deployment_disabled",
+      summary: "The scheduler reached production, but Vercel returned an account/project availability response.",
+      evidence: logEvidenceLines(log, [/DEPLOYMENT_DISABLED/i, /HTTP\s*402/i, /Payment required/i]),
+      actionItems: ["Restore the Vercel project/account live state before rerunning the scheduler."],
+    };
+  }
+
+  const httpFailureMatch = /(Cache refresh failed|Required Postgres refresh failed|refresh failed)\s+with\s+HTTP\s+([0-9]{3})/i.exec(runtimeLog);
+  if (httpFailureMatch) {
+    return {
+      category: "http_failure",
+      summary: `The scheduler reached production, but the refresh endpoint returned HTTP ${httpFailureMatch[2]}.`,
+      evidence: logEvidenceLines(log, [/refresh failed\s+with\s+HTTP\s+[0-9]{3}/i]),
+      actionItems: ["Inspect the failed workflow response body and rerun production smoke against the same URL."],
+    };
+  }
+
+  return {
+    category: "unknown",
+    summary: "The failed workflow log did not match a known scheduler failure pattern.",
+    evidence: ["No known scheduler failure pattern matched the failed workflow log."],
+    actionItems: ["Inspect the failed workflow log manually with gh run view <run-id> --log-failed."],
+  };
+}
+
 export function buildGithubActionsSchedulerAudit(options: {
   generatedAt: string;
   repo: string | null;
   workflow: string;
   targetMaxAgeMinutes: number;
   runs: GithubActionsRun[];
+  latestFailureDiagnosis?: GithubActionsFailureDiagnosis | null;
   errorMessage?: string;
 }): GithubActionsSchedulerAudit {
   if (!options.repo || options.errorMessage) {
@@ -181,6 +258,7 @@ export function buildGithubActionsSchedulerAudit(options: {
       latestSuccessfulRun: null,
       lastSuccessAgeMinutes: null,
       runCount: options.runs.length,
+      latestFailureDiagnosis: null,
       errorMessage: options.errorMessage ?? "GitHub repository could not be inferred. Pass --repo owner/name.",
       actionItems: [
         "Run gh auth status and pass --repo owner/name if the Git remote cannot be inferred.",
@@ -200,14 +278,27 @@ export function buildGithubActionsSchedulerAudit(options: {
     : lastSuccessAgeMinutes !== null && lastSuccessAgeMinutes <= options.targetMaxAgeMinutes
       ? "fresh"
       : "stale";
+  const latestFailureDiagnosis = latestRun
+    && latestRun.status === "completed"
+    && latestRun.conclusion !== "success"
+    ? options.latestFailureDiagnosis ?? null
+    : null;
   const actionItems = status === "fresh"
     ? []
-    : [
-        "Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.",
-        "Verify CRON_SECRET and REFRESH_URL are configured in GitHub repository secrets.",
-        "Run npm run cli -- deploy smoke --refresh-cache when a local refresh secret is available.",
-      ];
+    : latestFailureDiagnosis
+      ? [
+          ...latestFailureDiagnosis.actionItems,
+          "Rerun the Refresh Market Cache GitHub Actions workflow after the diagnosed blocker is fixed.",
+        ]
+      : [
+          "Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.",
+          "Verify CRON_SECRET and REFRESH_URL are configured in GitHub repository secrets.",
+          "Run npm run cli -- deploy smoke --refresh-cache when a local refresh secret is available.",
+        ];
   if (latestRun && latestRun.status === "completed" && latestRun.conclusion !== "success") {
+    if (status === "fresh" && latestFailureDiagnosis) {
+      actionItems.push(...latestFailureDiagnosis.actionItems);
+    }
     actionItems.push(`Inspect failed workflow run ${latestRun.url ?? runLabel(latestRun)}.`);
   }
 
@@ -222,7 +313,8 @@ export function buildGithubActionsSchedulerAudit(options: {
     latestSuccessfulRun,
     lastSuccessAgeMinutes,
     runCount: options.runs.length,
-    actionItems,
+    latestFailureDiagnosis,
+    actionItems: uniqueStrings(actionItems),
     notes: [
       "This audit is read-only and does not trigger production refresh.",
       "Recency is measured from the latest successful workflow completion time.",
@@ -260,6 +352,15 @@ export function githubActionsSchedulerMarkdown(report: GithubActionsSchedulerAud
     "|---:|---|---|---|---|---|---|---|",
     ...(runRows.length ? runRows : ["| n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |"]),
     "",
+    report.latestFailureDiagnosis ? "## Latest Failure Diagnosis" : null,
+    report.latestFailureDiagnosis ? "" : null,
+    report.latestFailureDiagnosis ? `- category: ${report.latestFailureDiagnosis.category}` : null,
+    report.latestFailureDiagnosis ? `- summary: ${report.latestFailureDiagnosis.summary}` : null,
+    report.latestFailureDiagnosis ? "- evidence:" : null,
+    ...(report.latestFailureDiagnosis
+      ? report.latestFailureDiagnosis.evidence.map((item) => `  - ${item}`)
+      : []),
+    report.latestFailureDiagnosis ? "" : null,
     "## Action Items",
     ...(report.actionItems.length ? report.actionItems.map((item) => `- ${item}`) : ["- none"]),
     "",
@@ -299,6 +400,33 @@ export function githubActionsSchedulerCsv(report: GithubActionsSchedulerAudit): 
       url: run.url ?? "",
     }];
   });
+  const diagnosisRows: SchedulerCsvRow[] = report.latestFailureDiagnosis
+    ? [
+        {
+          rowType: "diagnosis",
+          section: "latest_failure",
+          name: "category",
+          value: report.latestFailureDiagnosis.category,
+          status: report.status,
+          actionItems: report.latestFailureDiagnosis.actionItems,
+          notes: report.latestFailureDiagnosis.summary,
+        },
+        {
+          rowType: "diagnosis",
+          section: "latest_failure",
+          name: "summary",
+          value: report.latestFailureDiagnosis.summary,
+          status: report.status,
+        },
+        ...report.latestFailureDiagnosis.evidence.map((item, index) => ({
+          rowType: "diagnosis",
+          section: "latest_failure",
+          name: `evidence_${index + 1}`,
+          value: item,
+          status: report.status,
+        })),
+      ]
+    : [];
   const rows: SchedulerCsvRow[] = [
     {
       rowType: "summary",
@@ -359,6 +487,7 @@ export function githubActionsSchedulerCsv(report: GithubActionsSchedulerAudit): 
       status: "error",
     }] : []),
     ...runRows,
+    ...diagnosisRows,
     ...report.actionItems.map((item, index) => ({
       rowType: "action_item",
       section: "recovery",

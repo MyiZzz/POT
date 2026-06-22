@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGithubActionsSchedulerAudit,
+  diagnoseGithubActionsFailureLog,
   githubActionsSchedulerCsv,
   githubActionsSchedulerMarkdown,
   parseGithubActionsRuns,
@@ -167,6 +168,57 @@ describe("GitHub Actions scheduler audit", () => {
     expect(report.latestRun?.conclusion).toBe("failure");
     expect(report.latestSuccessfulRun?.databaseId).toBe(1);
     expect(report.actionItems.join(" ")).toContain("https://github.com/MyiZzz/POT/actions/runs/2");
+  });
+
+  it("classifies Vercel deployment disabled logs as scheduler availability blockers", () => {
+    const diagnosis = diagnoseGithubActionsFailureLog([
+      "refresh UNKNOWN STEP 2026-06-22T17:46:42.4219300Z \u001B[36;1m  printf 'Refresh Market Cache cannot run; missing repository secret(s): %s\\n' \"${missing[*]}\" >&2\u001B[0m",
+      "refresh UNKNOWN STEP 2026-06-22T17:46:42.4238055Z \u001B[36;1m    echo \"Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler.\" >&2\u001B[0m",
+      "Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler.",
+      "Cache refresh failed with HTTP 402",
+      "Payment required",
+      "DEPLOYMENT_DISABLED",
+    ].join("\n"));
+    const report = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      latestFailureDiagnosis: diagnosis,
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 2,
+          status: "completed",
+          conclusion: "failure",
+          event: "schedule",
+          createdAt: "2026-06-12T13:00:00Z",
+          updatedAt: "2026-06-12T13:00:15Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/2",
+        },
+      ]),
+    });
+    const markdown = githubActionsSchedulerMarkdown(report);
+    const csv = githubActionsSchedulerCsv(report);
+
+    expect(diagnosis.category).toBe("vercel_deployment_disabled");
+    expect(report.latestFailureDiagnosis?.category).toBe("vercel_deployment_disabled");
+    expect(report.actionItems).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
+    expect(markdown).toContain("## Latest Failure Diagnosis");
+    expect(markdown).toContain("- category: vercel_deployment_disabled");
+    expect(markdown).toContain("DEPLOYMENT_DISABLED");
+    expect(csv).toContain("diagnosis,latest_failure,category,vercel_deployment_disabled");
+    expect(csv).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
+  });
+
+  it("classifies missing refresh repository secrets from failed scheduler logs", () => {
+    const diagnosis = diagnoseGithubActionsFailureLog(
+      "Refresh Market Cache cannot run; missing repository secret(s): CRON_SECRET REFRESH_URL",
+    );
+
+    expect(diagnosis.category).toBe("missing_refresh_secrets");
+    expect(diagnosis.summary).toContain("CRON_SECRET, REFRESH_URL");
+    expect(diagnosis.actionItems).toContain("Set missing GitHub repository secret(s): CRON_SECRET, REFRESH_URL.");
+    expect(diagnosis.evidence.join(" ")).not.toContain("CRON_SECRET=");
   });
 
   it("reports unavailable audit evidence without a repository", () => {

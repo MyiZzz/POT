@@ -55,6 +55,7 @@ import {
 } from "@/lib/ingestion/phase1Verification";
 import {
   buildGithubActionsSchedulerAudit,
+  diagnoseGithubActionsFailureLog,
   githubActionsSchedulerCsv,
   githubActionsSchedulerMarkdown,
   parseGithubActionsRuns,
@@ -178,7 +179,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
-  "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json|csv",
+  "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
@@ -569,12 +570,45 @@ function runGithubActionsSchedulerAudit(args: string[]): ReturnType<typeof build
     });
   }
 
+  const runs = parseGithubActionsRuns(parsed);
+  const latestRun = runs[0];
+  const latestFailureDiagnosis = hasFlag(args, "--include-failure-log")
+    && latestRun
+    && latestRun.status === "completed"
+    && latestRun.conclusion !== "success"
+    && latestRun.databaseId
+    ? (() => {
+        const logResult = spawnSync("gh", [
+          "run",
+          "view",
+          String(latestRun.databaseId),
+          "-R",
+          repo,
+          "--log-failed",
+        ], {
+          cwd: process.cwd(),
+          encoding: "utf8",
+          windowsHide: true,
+        });
+        if (logResult.status !== 0) {
+          return {
+            category: "unknown" as const,
+            summary: "The latest failed workflow log could not be read by gh run view --log-failed.",
+            evidence: ["gh run view --log-failed exited non-zero."],
+            actionItems: [`Run gh run view ${latestRun.databaseId} -R ${repo} --log-failed manually.`],
+          };
+        }
+        return diagnoseGithubActionsFailureLog(`${logResult.stdout ?? ""}\n${logResult.stderr ?? ""}`);
+      })()
+    : null;
+
   return buildGithubActionsSchedulerAudit({
     generatedAt,
     repo,
     workflow,
     targetMaxAgeMinutes,
-    runs: parseGithubActionsRuns(parsed),
+    runs,
+    latestFailureDiagnosis,
   });
 }
 
