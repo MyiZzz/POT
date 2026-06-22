@@ -3,6 +3,7 @@ import { GET as strategiesApiGET } from "@/app/api/strategies/route";
 import { GET as strategyDetailApiGET } from "@/app/api/strategies/[id]/route";
 import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -298,7 +299,15 @@ describe("dry-run strategy scanner", () => {
       expect(strategy.rejectConditions.some((condition) => condition.includes("returns fewer than"))).toBe(true);
       expect(strategy.rejectConditions.some((condition) => condition.includes("final loop output"))).toBe(true);
       expect(strategy.rejectConditions.some((condition) => condition.includes("route dust"))).toBe(true);
+      const firstStep = strategy.steps[0];
+      const finalStep = strategy.steps[strategy.steps.length - 1];
+      const realizedGrossRoi = ((finalStep.expectedOutputQuantity ?? 0) / firstStep.quantity) - 1;
+      expect(strategy.grossRoi).toBe(round(realizedGrossRoi));
+      expect(strategy.capitalRequiredEx).toBeLessThanOrEqual(strategy.maxRecommendedSizeEx);
     }
+    expect(graphStrategies.some((strategy) =>
+      strategy.riskReasons.some((reason) => reason.includes("reduces ideal route ROI")),
+    )).toBe(true);
   });
 
   it("uses stock as the graph route capacity fallback when volume is unavailable", () => {
@@ -342,8 +351,8 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.drawdownEvidence.tradeCount).toBeGreaterThan(0);
     expect(byType.quadrilateral.drawdownEvidence.evidenceSource).toBe("unit_fixture");
     expect(byType.quadrilateral.drawdownEvidence.maxDrawdown).toBeGreaterThanOrEqual(0);
-    expect(byType.quadrilateral.persistenceEvidence.status).toBe("insufficient_windows");
-    expect(byType.quadrilateral.persistenceEvidence.observedWindows).toBe(1);
+    expect(byType.quadrilateral.persistenceEvidence.status).toBe("persistent");
+    expect(byType.quadrilateral.persistenceEvidence.observedWindows).toBe(2);
     expect(byType.quadrilateral.persistenceEvidence.requiredWindows).toBe(2);
     expect(byType.quadrilateral.promotionGate.minimumAverageLiquidityScore).toBe(60);
     expect(byType.quadrilateral.promotionGate.baselineMedianNetRoi).toBe(byType.triangular.netRoiMedian);
@@ -549,7 +558,7 @@ describe("dry-run strategy scanner", () => {
 
     expect(family?.type).toBe("quadrilateral");
     expect(family?.drawdownEvidence.status).toBe("backtested");
-    expect(family?.persistenceEvidence.status).toBe("insufficient_windows");
+    expect(family?.persistenceEvidence.status).toBe("persistent");
     expect(strategyBenchmarkFamily(report, "multi_hop")?.drawdownEvidence.status).toBe("no_backtest_trades");
     expect(strategyBenchmarkFamily(report, "multi_hop")?.persistenceEvidence.status).toBe("no_backtest_trades");
   });
