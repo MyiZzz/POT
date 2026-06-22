@@ -179,7 +179,7 @@ Use a read-only deployment environment audit to combine production runtime statu
 npm run cli -- deploy env --url https://pot.vercel.app --repo MyiZzz/POT --include-failure-log --format markdown
 ```
 
-The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run only. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
+The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run only. If no `--url`, `POT_PRODUCTION_URL`, or `REFRESH_URL` is available, `deploy env` still emits an offline deployment environment audit with GitHub and local Vercel project/config evidence, and marks production runtime ingestion as unavailable. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
 
 ## Build
 

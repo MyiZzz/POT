@@ -3425,11 +3425,6 @@ async function run(): Promise<void> {
 
   if (group === "deploy" && action === "env") {
     const baseUrl = productionUrlFromSources(argValue(args, "--url"));
-    if (!baseUrl) {
-      print("deploy env requires --url, POT_PRODUCTION_URL, or REFRESH_URL.");
-      process.exitCode = 1;
-      return;
-    }
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
     const secrets = githubNameList(repo, "secret");
     const variables = githubNameList(repo, "variable");
@@ -3437,8 +3432,7 @@ async function run(): Promise<void> {
     const localVercelConfig = readLocalVercelConfig();
     const vercelDeploymentEvidence = readVercelDeploymentEvidence(args);
     const githubDeployWorkflowEvidence = runGithubDeployWorkflowEvidence(args, repo);
-    const report = await runDeploymentEnvAudit({
-      baseUrl,
+    const sharedAuditInput = {
       githubRepo: repo,
       githubSecrets: secrets.names,
       githubVariables: variables.names,
@@ -3447,12 +3441,24 @@ async function run(): Promise<void> {
       ...localVercelConfig,
       ...vercelDeploymentEvidence,
       ...githubDeployWorkflowEvidence,
-      proxyUrl: argValue(args, "--proxy"),
-      timeoutMs: numberArg(args, "--timeout-ms", 20_000),
-      retryCount: smokeRetryCountArg(args),
-      retryDelayMs: smokeRetryDelayMsArg(args),
       expectedGitSha: expectedGitShaArg(args),
-    });
+    };
+    const report = baseUrl
+      ? await runDeploymentEnvAudit({
+        baseUrl,
+        ...sharedAuditInput,
+        proxyUrl: argValue(args, "--proxy"),
+        timeoutMs: numberArg(args, "--timeout-ms", 20_000),
+        retryCount: smokeRetryCountArg(args),
+        retryDelayMs: smokeRetryDelayMsArg(args),
+      })
+      : buildDeploymentEnvAudit({
+        generatedAt: new Date().toISOString(),
+        baseUrl: "not configured",
+        ingestionPayload: null,
+        productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+        ...sharedAuditInput,
+      });
     print(format === "json" ? toJson(report) : format === "csv" ? deploymentEnvAuditCsv(report) : deploymentEnvAuditMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
