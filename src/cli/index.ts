@@ -55,6 +55,7 @@ import {
 } from "@/lib/ingestion/phase1Verification";
 import {
   buildGithubActionsSchedulerAudit,
+  githubActionsSchedulerCsv,
   githubActionsSchedulerMarkdown,
   parseGithubActionsRuns,
   parseGithubRepositoryFromRemoteUrl,
@@ -170,7 +171,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
-  "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json",
+  "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
@@ -180,7 +181,7 @@ const CLI_USAGE_COMMANDS = [
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, and deployment environment audits.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, and GitHub Actions scheduler audits.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -3298,7 +3299,7 @@ async function run(): Promise<void> {
 
   if (group === "deploy" && action === "scheduler") {
     const report = runGithubActionsSchedulerAudit(args);
-    print(format === "json" ? toJson(report) : githubActionsSchedulerMarkdown(report));
+    print(format === "json" ? toJson(report) : format === "csv" ? githubActionsSchedulerCsv(report) : githubActionsSchedulerMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
     }

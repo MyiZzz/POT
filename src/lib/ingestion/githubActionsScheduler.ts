@@ -29,6 +29,23 @@ export type GithubActionsSchedulerAudit = {
   errorMessage?: string;
 };
 
+type SchedulerCsvRow = {
+  rowType: string;
+  section: string;
+  name: string;
+  value?: unknown;
+  status?: unknown;
+  runId?: unknown;
+  conclusion?: unknown;
+  event?: unknown;
+  branch?: unknown;
+  url?: unknown;
+  actionItems?: string[];
+  notes?: string[] | string;
+};
+
+const SCHEDULER_MANUAL_BOUNDARY = "read-only scheduler audit; does not trigger refresh, deployment, or game actions";
+
 type RawRun = Record<string, unknown>;
 
 function stringProp(value: RawRun, key: string): string | null {
@@ -109,6 +126,39 @@ function runLabel(run: GithubActionsRun | null): string {
   }
   const id = run.databaseId ? `#${run.databaseId}` : "unknown id";
   return `${id} ${run.status}/${run.conclusion ?? "none"} ${run.event} ${completedAt(run)}`;
+}
+
+function safeCsvText(value: unknown): string {
+  const text = String(value ?? "");
+  return text.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
+}
+
+function csvCell(value: unknown): string {
+  const text = safeCsvText(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvList(values: string[]): string {
+  return values.map(safeCsvText).join("; ");
+}
+
+function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
+  const notes = Array.isArray(row.notes) ? csvList(row.notes) : row.notes ?? "";
+  return [
+    row.rowType,
+    row.section,
+    row.name,
+    row.value ?? "",
+    row.status ?? "",
+    row.runId ?? "",
+    row.conclusion ?? "",
+    row.event ?? "",
+    row.branch ?? "",
+    row.url ?? "",
+    csvList(row.actionItems ?? []),
+    SCHEDULER_MANUAL_BOUNDARY,
+    notes,
+  ];
 }
 
 export function buildGithubActionsSchedulerAudit(options: {
@@ -218,4 +268,126 @@ export function githubActionsSchedulerMarkdown(report: GithubActionsSchedulerAud
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+export function githubActionsSchedulerCsv(report: GithubActionsSchedulerAudit): string {
+  const runRows = [
+    { name: "latest_run", run: report.latestRun },
+    ...(report.latestSuccessfulRun && report.latestSuccessfulRun !== report.latestRun
+      ? [{ name: "latest_successful_run", run: report.latestSuccessfulRun }]
+      : []),
+  ].flatMap(({ name, run }): SchedulerCsvRow[] => {
+    if (!run) {
+      return [{
+        rowType: "run",
+        section: "recent_runs",
+        name,
+        value: "none",
+        status: "missing",
+      }];
+    }
+    return [{
+      rowType: "run",
+      section: "recent_runs",
+      name,
+      value: completedAt(run),
+      status: run.status,
+      runId: run.databaseId ?? "",
+      conclusion: run.conclusion ?? "",
+      event: run.event,
+      branch: run.headBranch ?? "",
+      url: run.url ?? "",
+    }];
+  });
+  const rows: SchedulerCsvRow[] = [
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "generated_at",
+      value: report.generatedAt,
+      status: report.status,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "repo",
+      value: report.repo ?? "unknown",
+      status: report.status,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "workflow",
+      value: report.workflow,
+      status: report.status,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "ok",
+      value: report.ok,
+      status: report.ok ? "ok" : report.status,
+      actionItems: report.actionItems,
+      notes: report.notes,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "target_max_age_minutes",
+      value: report.targetMaxAgeMinutes,
+      status: report.status,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "last_success_age_minutes",
+      value: report.lastSuccessAgeMinutes ?? "",
+      status: report.status,
+    },
+    {
+      rowType: "summary",
+      section: "scheduler",
+      name: "run_count",
+      value: report.runCount,
+      status: report.status,
+    },
+    ...(report.errorMessage ? [{
+      rowType: "error",
+      section: "scheduler",
+      name: "error",
+      value: report.errorMessage,
+      status: "error",
+    }] : []),
+    ...runRows,
+    ...report.actionItems.map((item, index) => ({
+      rowType: "action_item",
+      section: "recovery",
+      name: `action_${index + 1}`,
+      value: item,
+      status: report.status,
+    })),
+    ...report.notes.map((note, index) => ({
+      rowType: "note",
+      section: "notes",
+      name: `note_${index + 1}`,
+      value: note,
+      status: report.status,
+    })),
+  ];
+  const header = [
+    "row_type",
+    "section",
+    "name",
+    "value",
+    "status",
+    "run_id",
+    "conclusion",
+    "event",
+    "branch",
+    "url",
+    "action_items",
+    "manual_boundary",
+    "notes",
+  ];
+  return [header, ...rows.map(schedulerCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
 }

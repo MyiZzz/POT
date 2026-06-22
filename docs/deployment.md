@@ -108,6 +108,7 @@ npm run cli -- deploy scheduler --repo MyiZzz/POT --workflow refresh-market-cach
 ```
 
 The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Add `--strict` when a checkpoint should fail if the scheduler is stale.
+Use `--format csv` when the scheduler recency result, recent workflow run evidence, action items, and read-only boundary need to be handed off as spreadsheet-safe deployment evidence.
 
 ## Persistence
 

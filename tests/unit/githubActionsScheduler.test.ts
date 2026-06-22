@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGithubActionsSchedulerAudit,
+  githubActionsSchedulerCsv,
   githubActionsSchedulerMarkdown,
   parseGithubActionsRuns,
   parseGithubRepositoryFromRemoteUrl,
@@ -101,6 +102,38 @@ describe("GitHub Actions scheduler audit", () => {
     expect(markdown).toContain("workflow_dispatch");
     expect(markdown).toContain("deploy smoke --refresh-cache");
     expect(markdown).not.toContain("CRON_SECRET=");
+  });
+
+  it("renders scheduler audit CSV as a portable deployment evidence handoff", () => {
+    const report = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 27410681248,
+          status: "completed",
+          conclusion: "success",
+          event: "schedule",
+          createdAt: "2026-06-12T10:41:46Z",
+          updatedAt: "2026-06-12T10:42:02Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/27410681248",
+          headBranch: "main",
+        },
+      ]),
+    });
+    const csv = githubActionsSchedulerCsv(report);
+    const rows = csv.split("\n");
+
+    expect(rows[0]).toBe("row_type,section,name,value,status,run_id,conclusion,event,branch,url,action_items,manual_boundary,notes");
+    expect(csv).toContain("summary,scheduler,workflow,refresh-market-cache.yml,stale");
+    expect(csv).toContain("summary,scheduler,last_success_age_minutes,149,stale");
+    expect(csv).toContain("run,recent_runs,latest_run,2026-06-12T10:42:02Z,completed,27410681248,success,schedule,main,https://github.com/MyiZzz/POT/actions/runs/27410681248");
+    expect(csv).toContain("action_item,recovery,action_1,Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.,stale");
+    expect(csv).toContain("read-only scheduler audit; does not trigger refresh, deployment, or game actions");
+    expect(csv).not.toContain("CRON_SECRET=");
+    expect(csv).not.toContain("# GitHub Actions Scheduler Audit");
   });
 
   it("records failed latest runs separately from older successful runs", () => {
