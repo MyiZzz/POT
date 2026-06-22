@@ -68,6 +68,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   if (grossRoi <= 0) {
     return null;
   }
+  const routeRoundingRoiDrag = Math.max(0, idealGrossRoi - grossRoi);
   const liquidityScore = routeLiquidityScore(enrichedEdges);
   const freshness = routeFreshnessMinutes(state, enrichedEdges);
   const wear = calculateWear({
@@ -120,6 +121,9 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     capitalRequiredEx: round(capitalRequiredEx),
     grossProfitEx: round(grossProfitEx),
     grossRoi: round(grossRoi),
+    routeIdealGrossRoi: round(idealGrossRoi),
+    routeRealizedGrossRoi: round(grossRoi),
+    routeRoundingRoiDrag: round(routeRoundingRoiDrag),
     wear,
     netProfitEx: round(netProfitEx),
     netRoi: round(netRoi),

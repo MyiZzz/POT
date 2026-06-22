@@ -77,6 +77,9 @@ type ManualArbitrageReportCsvRow = {
   strategyType?: string;
   title?: string;
   grossRoi?: number;
+  routeIdealGrossRoi?: number;
+  routeRealizedGrossRoi?: number;
+  routeRoundingRoiDrag?: number;
   netRoi?: number;
   expectedNextHourNetRoi?: number;
   netProfitEx?: number;
@@ -101,6 +104,9 @@ function manualArbitrageReportRow(row: ManualArbitrageReportCsvRow): unknown[] {
     row.strategyType ?? "",
     row.title ?? "",
     row.grossRoi ?? "",
+    row.routeIdealGrossRoi ?? "",
+    row.routeRealizedGrossRoi ?? "",
+    row.routeRoundingRoiDrag ?? "",
     row.netRoi ?? "",
     row.expectedNextHourNetRoi ?? "",
     row.netProfitEx ?? "",
@@ -134,6 +140,9 @@ export function manualArbitrageReportCsv(report: {
     "strategy_type",
     "title",
     "gross_roi",
+    "route_ideal_gross_roi",
+    "route_realized_gross_roi",
+    "route_rounding_roi_drag",
     "net_roi",
     "expected_next_hour_net_roi",
     "net_profit_ex",
@@ -190,6 +199,9 @@ export function manualArbitrageReportCsv(report: {
       strategyType: strategy.type,
       title: strategy.title,
       grossRoi: strategy.grossRoi,
+      routeIdealGrossRoi: strategy.routeIdealGrossRoi,
+      routeRealizedGrossRoi: strategy.routeRealizedGrossRoi,
+      routeRoundingRoiDrag: strategy.routeRoundingRoiDrag,
       netRoi: strategy.netRoi,
       expectedNextHourNetRoi: strategy.expectedNetRoiNext1h,
       netProfitEx: strategy.netProfitEx,
@@ -230,6 +242,9 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "type",
     "title",
     "gross_roi",
+    "route_ideal_gross_roi",
+    "route_realized_gross_roi",
+    "route_rounding_roi_drag",
     "net_roi",
     "expected_next_hour_net_roi",
     "fill_probability",
@@ -261,6 +276,9 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.type,
     strategy.title,
     strategy.grossRoi,
+    strategy.routeIdealGrossRoi ?? "",
+    strategy.routeRealizedGrossRoi ?? "",
+    strategy.routeRoundingRoiDrag ?? "",
     strategy.netRoi,
     strategy.expectedNetRoiNext1h,
     strategy.fillProbabilityEstimate,
@@ -309,6 +327,9 @@ export function strategyDetailCsv(
     "title",
     "risk_level",
     "gross_roi",
+    "route_ideal_gross_roi",
+    "route_realized_gross_roi",
+    "route_rounding_roi_drag",
     "net_roi",
     "expected_next_hour_net_roi",
     "gross_profit_ex",
@@ -359,6 +380,9 @@ export function strategyDetailCsv(
     strategy.title,
     strategy.riskLevel,
     strategy.grossRoi,
+    strategy.routeIdealGrossRoi ?? "",
+    strategy.routeRealizedGrossRoi ?? "",
+    strategy.routeRoundingRoiDrag ?? "",
     strategy.netRoi,
     strategy.expectedNetRoiNext1h,
     strategy.grossProfitEx,

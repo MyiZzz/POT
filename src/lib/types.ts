@@ -191,6 +191,9 @@ export type Strategy = {
   capitalRequiredEx: number;
   grossProfitEx: number;
   grossRoi: number;
+  routeIdealGrossRoi?: number;
+  routeRealizedGrossRoi?: number;
+  routeRoundingRoiDrag?: number;
   wear: WearBreakdown;
   netProfitEx: number;
   netRoi: number;

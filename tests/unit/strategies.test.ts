@@ -212,7 +212,13 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("- hypotheses:");
     expect(markdown).toContain("- expected edges:");
     expect(markdown).toContain("| rank | type | family | route |");
+    expect(markdown).toContain("route_ideal_gross_roi");
+    expect(markdown).toContain("route_realized_gross_roi");
+    expect(markdown).toContain("route_rounding_roi_drag");
     expect(markdown).toContain("family label:");
+    expect(markdown).toContain("route ideal gross ROI:");
+    expect(markdown).toContain("route realized gross ROI:");
+    expect(markdown).toContain("route rounding ROI drag:");
     expect(markdown).toContain("### Manual Playbook");
     expect(markdown).toContain("### Route Steps");
     expect(markdown).toContain("### Risk Reasons");
@@ -303,6 +309,9 @@ describe("dry-run strategy scanner", () => {
       const finalStep = strategy.steps[strategy.steps.length - 1];
       const realizedGrossRoi = ((finalStep.expectedOutputQuantity ?? 0) / firstStep.quantity) - 1;
       expect(strategy.grossRoi).toBe(round(realizedGrossRoi));
+      expect(strategy.routeRealizedGrossRoi).toBe(strategy.grossRoi);
+      expect(strategy.routeIdealGrossRoi).toBeGreaterThanOrEqual(strategy.routeRealizedGrossRoi ?? 0);
+      expect(strategy.routeRoundingRoiDrag).toBe(round((strategy.routeIdealGrossRoi ?? 0) - (strategy.routeRealizedGrossRoi ?? 0)));
       expect(strategy.capitalRequiredEx).toBeLessThanOrEqual(strategy.maxRecommendedSizeEx);
     }
     expect(graphStrategies.some((strategy) =>
@@ -488,6 +497,9 @@ describe("dry-run strategy scanner", () => {
     const header = csv.split("\n")[0];
     expect(header).toContain("net_roi");
     expect(header).toContain("gross_roi");
+    expect(header).toContain("route_ideal_gross_roi");
+    expect(header).toContain("route_realized_gross_roi");
+    expect(header).toContain("route_rounding_roi_drag");
     expect(header).toContain("expected_next_hour_net_roi");
     expect(header).toContain("fill_probability");
     expect(header).toContain("total_wear_ex");
@@ -532,6 +544,9 @@ describe("dry-run strategy scanner", () => {
     expect(csvResponse.headers.get("content-disposition")).toContain("strategy-detail.csv");
     const csvHeader = csv.split("\n")[0];
     expect(csvHeader).toContain("strategy_id");
+    expect(csvHeader).toContain("route_ideal_gross_roi");
+    expect(csvHeader).toContain("route_realized_gross_roi");
+    expect(csvHeader).toContain("route_rounding_roi_drag");
     expect(csvHeader).toContain("benchmark_baseline");
     expect(csvHeader).toContain("promotion_gate_failures");
     expect(csvHeader).toContain("median_roi_gate");
