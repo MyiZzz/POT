@@ -5,7 +5,7 @@ import { MIGRATIONS } from "@/lib/db/schema";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildDeploymentEnvAudit } from "@/lib/ingestion/deploymentEnvAudit";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
-import { buildGithubActionsSchedulerAudit, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
+import { buildGithubActionsSchedulerAudit, diagnoseGithubActionsFailureLog, parseGithubActionsRuns } from "@/lib/ingestion/githubActionsScheduler";
 import { buildPhase1ApiSurfaceEvidence, buildPhase1VerificationReport, phase1VerificationCsv, phase1VerificationMarkdown, type Phase1ApiSurfaceEvidence, type Phase1LocalRuntimeEvidence } from "@/lib/ingestion/phase1Verification";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 import { buildCronReadiness } from "@/lib/ingestion/status";
@@ -770,6 +770,74 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).toContain("GitHub Actions scheduler evidence was read for MyiZzz/POT refresh-market-cache.yml.");
     expect(phase1VerificationMarkdown(report)).toContain("## GitHub Actions scheduler");
     expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
+  });
+
+  it("records GitHub Actions scheduler failed-log diagnosis evidence when provided", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const schedulerAudit = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      latestFailureDiagnosis: diagnoseGithubActionsFailureLog([
+        "Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler.",
+        "Cache refresh failed with HTTP 402",
+        "Payment required",
+        "DEPLOYMENT_DISABLED",
+      ].join("\n")),
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 27972513422,
+          status: "completed",
+          conclusion: "failure",
+          event: "schedule",
+          createdAt: "2026-06-12T13:00:00Z",
+          updatedAt: "2026-06-12T13:00:15Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/27972513422",
+          headBranch: "main",
+        },
+      ]),
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      schedulerAudit,
+    });
+    const schedulerCheck = report.checks.find((check) => check.id === "github_actions_scheduler");
+    const markdown = phase1VerificationMarkdown(report);
+    const csv = phase1VerificationCsv(report);
+
+    expect(schedulerCheck).toMatchObject({ status: "blocked" });
+    expect(schedulerCheck?.evidence).toEqual(expect.arrayContaining([
+      "latest failure category: vercel_deployment_disabled",
+      "latest failure summary: The scheduler reached production, but Vercel returned an account/project availability response.",
+      "latest failure evidence 4: DEPLOYMENT_DISABLED",
+    ]));
+    expect(schedulerCheck?.actionItems).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
+    expect(markdown).toContain("latest failure category: vercel_deployment_disabled");
+    expect(csv).toContain("latest failure category: vercel_deployment_disabled");
+    expect(csv).toContain("DEPLOYMENT_DISABLED");
   });
 
   it("records deployment environment audit evidence when provided", () => {
