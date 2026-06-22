@@ -26,6 +26,9 @@ export type ProductionSmokeEndpoint = {
     | "strategies"
     | "strategies_markdown"
     | "strategies_csv"
+    | "backtest_history"
+    | "backtest_history_markdown"
+    | "backtest_history_csv"
     | "backtest_markdown"
     | "backtest_csv"
     | "quant_signals_markdown"
@@ -323,6 +326,30 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/csv",
     bodyIncludes: "row_type",
+  },
+  {
+    id: "backtest_history",
+    method: "GET",
+    path: "/api/backtest/history",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"runs\"",
+  },
+  {
+    id: "backtest_history_markdown",
+    method: "GET",
+    path: "/api/backtest/history?format=markdown",
+    expectedStatus: 200,
+    expectedContentType: "text/markdown",
+    bodyIncludes: "# Backtest Run History",
+  },
+  {
+    id: "backtest_history_csv",
+    method: "GET",
+    path: "/api/backtest/history?format=csv",
+    expectedStatus: 200,
+    expectedContentType: "text/csv",
+    bodyIncludes: "run_id",
   },
   {
     id: "quant_signals_markdown",

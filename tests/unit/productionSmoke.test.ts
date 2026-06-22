@@ -180,22 +180,49 @@ function benchmarkSmokeResponse(url: URL, method: string): Response | null {
 }
 
 function backtestSmokeResponse(url: URL, method: string): Response | null {
-  if (url.pathname !== "/api/backtest" || method !== "GET") {
+  if (method !== "GET") {
+    return null;
+  }
+  if (url.pathname === "/api/backtest") {
+    if (url.searchParams.get("format") === "markdown") {
+      return new Response("# Backtest Summary\n\n## By Strategy Type\n", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    if (url.searchParams.get("format") === "csv") {
+      return new Response("row_type,total_net_roi,trade_strategy_id\nsummary,0.1,\ntrade,0.1,fixture-strategy\n", {
+        status: 200,
+        headers: { "content-type": "text/csv; charset=utf-8" },
+      });
+    }
+    return null;
+  }
+  if (url.pathname !== "/api/backtest/history") {
     return null;
   }
   if (url.searchParams.get("format") === "markdown") {
-    return new Response("# Backtest Summary\n\n## By Strategy Type\n", {
+    return new Response("# Backtest Run History\n\n| run id | type |\n", {
       status: 200,
       headers: { "content-type": "text/markdown; charset=utf-8" },
     });
   }
   if (url.searchParams.get("format") === "csv") {
-    return new Response("row_type,total_net_roi,trade_strategy_id\nsummary,0.1,\ntrade,0.1,fixture-strategy\n", {
+    return new Response("run_id,run_type,generated_at\nfixture-run,backtest,2026-06-11T00:00:00.000Z\n", {
       status: 200,
       headers: { "content-type": "text/csv; charset=utf-8" },
     });
   }
-  return null;
+  return jsonResponse({
+    skipped: false,
+    runs: [
+      {
+        runId: "fixture-run",
+        runType: "backtest",
+        generatedAt: "2026-06-11T00:00:00.000Z",
+      },
+    ],
+  });
 }
 
 function quantSmokeResponse(url: URL, method: string): Response | null {
@@ -718,6 +745,24 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/csv; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_history")).toMatchObject({
+      path: "/api/backtest/history",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_history_markdown")).toMatchObject({
+      path: "/api/backtest/history?format=markdown",
+      status: 200,
+      ok: true,
+      contentType: "text/markdown; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_history_csv")).toMatchObject({
+      path: "/api/backtest/history?format=csv",
+      status: 200,
+      ok: true,
+      contentType: "text/csv; charset=utf-8",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals_markdown")).toMatchObject({
       path: "/api/quant?format=markdown&top=50",
       status: 200,
@@ -757,6 +802,9 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=csv");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history?format=markdown");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
@@ -774,6 +822,7 @@ describe("production deployment smoke", () => {
     expect(csv.split("\n")[0]).toBe("row_type,section,name,value,status,method,path,expected_status,actual_status,content_type,duration_ms,action_items,notes,error,body_preview,manual_boundary");
     expect(csv).toContain("summary,smoke,phase1_ready,false,blocked");
     expect(csv).toContain("endpoint,endpoint_checks,ingestion_csv,pass,pass,GET,/api/ingestion?format=csv,200,200,text/csv; charset=utf-8");
+    expect(csv).toContain("endpoint,endpoint_checks,backtest_history_csv,pass,pass,GET,/api/backtest/history?format=csv,200,200,text/csv; charset=utf-8");
     expect(csv).toContain("ingestion,production,market_snapshots,1129,blocked");
     expect(csv).toContain("source,source_status,poe2scout,degraded,degraded");
     expect(csv).toContain("blocker,phase1,blocker_1,DATABASE_URL,blocked");
