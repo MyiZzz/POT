@@ -31,6 +31,16 @@ type SourceDisagreementProfile = {
   fallbackPrice: number;
 };
 
+type AssetLiquidityProfile = {
+  liquidityAcceptable: 0 | 1;
+  liquidityProxy: number;
+  latestQuantity: number;
+  averageQuantity: number;
+  relativeLiquidity: number;
+};
+
+type SourceDisagreementClassification = "opportunity" | "risk" | "single_source" | "neutral";
+
 type RelativeStrengthBenchmarks = {
   primary: MarketAssetSummary | undefined;
   divine: MarketAssetSummary | undefined;
@@ -188,6 +198,26 @@ function quantities(asset: MarketAssetSummary): number[] {
   return asset.history
     .map((point) => point.quantity ?? 0)
     .filter((value) => Number.isFinite(value) && value > 0);
+}
+
+function assetLiquidityProfile(asset: MarketAssetSummary, price: number): AssetLiquidityProfile {
+  const qty = quantities(asset);
+  const latestQuantity = qty[qty.length - 1] ?? asset.supply ?? 0;
+  const averageQuantity = qty.length ? average(qty) : latestQuantity;
+  const relativeLiquidity = averageQuantity > 0 ? latestQuantity / averageQuantity : 0;
+  const liquidityProxy = Math.max(asset.volume24h ?? 0, latestQuantity * price, (asset.supply ?? 0) * price);
+  const liquidityAcceptable = asset.confidence >= 0.4
+    && liquidityProxy > 0
+    && (relativeLiquidity >= 0.35 || latestQuantity >= 10)
+    ? 1
+    : 0;
+  return {
+    liquidityAcceptable,
+    liquidityProxy,
+    latestQuantity,
+    averageQuantity,
+    relativeLiquidity,
+  };
 }
 
 function normalizedText(...values: string[]): string {
@@ -509,18 +539,13 @@ function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): Qu
   const zScore = deviation > 0 ? (current - mean) / deviation : 0;
   const distanceFromMovingAverage = pctChange(current, mean);
   const percentile = historicalPercentile(priorSeries.length ? priorSeries : series, current);
-  const qty = quantities(asset);
-  const latestQuantity = qty[qty.length - 1] ?? asset.supply ?? 0;
-  const averageQuantity = qty.length ? average(qty) : latestQuantity;
-  const relativeLiquidity = averageQuantity > 0 ? latestQuantity / averageQuantity : 0;
-  const liquidityProxy = Math.max(asset.volume24h ?? 0, latestQuantity * current, (asset.supply ?? 0) * current);
-  const liquidityAcceptable = asset.confidence >= 0.4 && liquidityProxy > 0 && (relativeLiquidity >= 0.35 || latestQuantity >= 10) ? 1 : 0;
+  const liquidity = assetLiquidityProfile(asset, current);
   const lowPriceSignal = zScore < -1.15 || percentile <= 0.2 ? 1 : 0;
   const score = 50
     - zScore * 18
     + (0.35 - percentile) * 40
-    + (liquidityAcceptable ? asset.confidence * 8 : -12);
-  const label: QuantSignalLabel = lowPriceSignal && liquidityAcceptable
+    + (liquidity.liquidityAcceptable ? asset.confidence * 8 : -12);
+  const label: QuantSignalLabel = lowPriceSignal && liquidity.liquidityAcceptable
     ? "Accumulate Candidate"
     : zScore > 1.4 && percentile >= 0.8 ? "Avoid / Distribution Risk" : "Watch";
   return baseSignal(asset, "mean_reversion", label, score, asset.confidence, generatedAt, "medium", {
@@ -531,16 +556,16 @@ function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): Qu
     distanceFromMovingAverage,
     historicalPercentile: percentile,
     lowPriceSignal,
-    liquidityAcceptable,
-    liquidityProxy,
-    latestQuantity,
-    averageQuantity,
-    relativeLiquidity,
+    liquidityAcceptable: liquidity.liquidityAcceptable,
+    liquidityProxy: liquidity.liquidityProxy,
+    latestQuantity: liquidity.latestQuantity,
+    averageQuantity: liquidity.averageQuantity,
+    relativeLiquidity: liquidity.relativeLiquidity,
   }, [
     `Current price is ${round(zScore, 2)} standard deviations from the available mean.`,
     `Historical percentile is ${round(percentile * 100, 1)}% with distance from average at ${round(distanceFromMovingAverage * 100, 2)}%.`,
-    liquidityAcceptable
-      ? `Liquidity gate is acceptable with relative liquidity ${round(relativeLiquidity * 100, 1)}%.`
+    liquidity.liquidityAcceptable
+      ? `Liquidity gate is acceptable with relative liquidity ${round(liquidity.relativeLiquidity * 100, 1)}%.`
       : "Liquidity gate rejected the low-price setup.",
   ]);
 }
@@ -766,6 +791,29 @@ function sourceDisagreement(prices: number[]): { min: number; max: number; disag
   };
 }
 
+function sourceDisagreementClassification(
+  sourcePriceCount: number,
+  disagreement: number,
+  disagreementChange: number,
+  persistentDisagreement: number,
+  liquidityAcceptable: number,
+): SourceDisagreementClassification {
+  if (sourcePriceCount < 2) {
+    return "single_source";
+  }
+  if (disagreement <= 0.08) {
+    return "neutral";
+  }
+  if (
+    persistentDisagreement
+    && liquidityAcceptable
+    && !(disagreement > 0.24 && disagreementChange > 0.05)
+  ) {
+    return "opportunity";
+  }
+  return "risk";
+}
+
 function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profile: SourceDisagreementProfile): QuantSignal {
   const observations = profile.observations.length
     ? profile.observations
@@ -789,19 +837,29 @@ function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profi
       : "none";
   const maxHistoryHours = Math.max(0, ...observations.map((observation) => observation.historyHours));
   const historySourceCount = priorPrices.length;
+  const liquidity = assetLiquidityProfile(asset, asset.priceEx);
+  const classification = sourceDisagreementClassification(
+    latestPrices.length,
+    current.disagreement,
+    disagreementChange,
+    persistentDisagreement,
+    liquidity.liquidityAcceptable,
+  );
+  const sourceDisagreementOpportunity = classification === "opportunity" ? 1 : 0;
+  const sourceDisagreementRisk = classification === "risk" ? 1 : 0;
   const score = 40
     + current.disagreement * 120
     + persistentDisagreement * 16
     + Math.max(0, disagreementChange) * 80
+    + sourceDisagreementOpportunity * 8
+    - sourceDisagreementRisk * 6
     + asset.sourceCount * 4
     + asset.confidence * 4;
-  const label: QuantSignalLabel = persistentDisagreement && current.disagreement > 0.24 && disagreementChange > 0.05
+  const label: QuantSignalLabel = classification === "risk"
     ? "Avoid / Distribution Risk"
-    : persistentDisagreement && current.disagreement > 0.12
+    : classification === "opportunity" && current.disagreement > 0.12
       ? "Watch"
-      : current.disagreement > 0.08
-        ? "Experimental"
-        : "Experimental";
+      : "Experimental";
   return baseSignal(asset, "cross_source_disagreement", label, score, asset.confidence, generatedAt, "short", {
     sourceCount: asset.sourceCount,
     observedSourcePrices: latestPrices.length,
@@ -813,13 +871,23 @@ function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profi
     disagreementChange,
     persistentDisagreement,
     divergenceTrend,
+    sourceDisagreementClassification: classification,
+    sourceDisagreementOpportunity,
+    sourceDisagreementRisk,
+    liquidityAcceptable: liquidity.liquidityAcceptable,
+    liquidityProxy: liquidity.liquidityProxy,
+    latestQuantity: liquidity.latestQuantity,
+    averageQuantity: liquidity.averageQuantity,
+    relativeLiquidity: liquidity.relativeLiquidity,
     maxHistoryHours: round(maxHistoryHours, 2),
   }, [
     `Source disagreement is ${round(current.disagreement * 100, 2)}% across ${latestPrices.length} source estimate(s).`,
     persistentDisagreement
       ? `Divergence persisted across ${historySourceCount} source histories and is ${divergenceTrend}.`
       : "Divergence is unverified by source history; require persistence before action.",
-    current.disagreement > 0 ? "Treat source divergence as opportunity only after liquidity and persistence checks." : "Only one source estimate is available.",
+    current.disagreement > 0
+      ? `Cross-source classification is ${classification} because liquidity is ${liquidity.liquidityAcceptable ? "acceptable" : "thin"} and persistence is ${persistentDisagreement ? "confirmed" : "unconfirmed"}.`
+      : "Only one source estimate is available.",
   ]);
 }
 

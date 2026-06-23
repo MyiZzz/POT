@@ -524,7 +524,13 @@ describe("quant signal report", () => {
       "vol risk",
     ]);
     expect(byFamily.get("season_phase")?.rows[0].metrics.map((metric) => metric.label)).toContain("power");
-    expect(byFamily.get("cross_source_disagreement")?.rows[0].metrics.map((metric) => metric.label)).toContain("trend");
+    expect(byFamily.get("cross_source_disagreement")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "current",
+      "trend",
+      "class",
+      "liquidity",
+      "history",
+    ]);
     expect(groups.every((group) => group.rows.length <= 2)).toBe(true);
   });
 
@@ -633,8 +639,72 @@ describe("quant signal report", () => {
     expect(signal?.metrics.disagreementChange).toBeGreaterThan(0);
     expect(signal?.metrics.persistentDisagreement).toBe(1);
     expect(signal?.metrics.divergenceTrend).toBe("widening");
+    expect(signal?.metrics.sourceDisagreementClassification).toBe("opportunity");
+    expect(signal?.metrics.sourceDisagreementOpportunity).toBe(1);
+    expect(signal?.metrics.sourceDisagreementRisk).toBe(0);
+    expect(signal?.metrics.liquidityAcceptable).toBe(1);
     expect(signal?.metrics.maxHistoryHours).toBeGreaterThanOrEqual(3);
     expect(signal?.reasons.join(" ")).toContain("Divergence persisted");
+    expect(signal?.reasons.join(" ")).toContain("classification is opportunity");
+  });
+
+  it("classifies thin persistent cross-source disagreement as risk", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyTimes = [3, 2, 1].map((hoursAgo) =>
+      new Date(Date.parse(capturedAt) - hoursAgo * 60 * 60 * 1000).toISOString());
+    const sourceA: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "thin-divergence-a",
+      assetName: "Thin Divergence",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 100,
+      priceDiv: 1,
+      priceChaos: 1000,
+      volume24h: 0,
+      supply: 2,
+      demand: 1,
+      confidence: 0.3,
+      sourcePriceFields: { priceEx: 100 },
+      history: [90, 94, 98].map((price, index) => ({
+        time: historyTimes[index],
+        priceEx: price,
+        quantity: 2,
+      })),
+    };
+    const sourceB: MarketSnapshot = {
+      ...sourceA,
+      sourceId: "poe_ninja",
+      assetId: "thin-divergence-b",
+      priceEx: 130,
+      priceDiv: 1.3,
+      priceChaos: 1300,
+      confidence: 0.3,
+      sourcePriceFields: { priceEx: 130 },
+      history: [112, 121, 127].map((price, index) => ({
+        time: historyTimes[index],
+        priceEx: price,
+        quantity: 2,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [sourceA, sourceB, ...fixtureMarketState.snapshots],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:thin-divergence-a")
+      .find((candidate) => candidate.family === "cross_source_disagreement");
+
+    expect(signal?.label).toBe("Avoid / Distribution Risk");
+    expect(signal?.metrics.persistentDisagreement).toBe(1);
+    expect(signal?.metrics.sourceDisagreementClassification).toBe("risk");
+    expect(signal?.metrics.sourceDisagreementOpportunity).toBe(0);
+    expect(signal?.metrics.sourceDisagreementRisk).toBe(1);
+    expect(signal?.metrics.liquidityAcceptable).toBe(0);
+    expect(signal?.reasons.join(" ")).toContain("liquidity is thin");
   });
 
   it("treats ritual omens as season-phase demand assets", () => {

@@ -302,9 +302,9 @@ export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMet
     case "cross_source_disagreement":
       return [
         { label: "current", value: metricPercent(signal.metrics.disagreement) },
-        { label: "prior", value: metricPercent(signal.metrics.priorDisagreement) },
-        { label: "change", value: metricPercent(signal.metrics.disagreementChange) },
         { label: "trend", value: metricText(signal.metrics.divergenceTrend) },
+        { label: "class", value: metricText(signal.metrics.sourceDisagreementClassification) },
+        { label: "liquidity", value: metricFlag(signal.metrics.liquidityAcceptable) },
         { label: "history", value: metricHours(signal.metrics.maxHistoryHours) },
       ];
     default:
