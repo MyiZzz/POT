@@ -76,6 +76,7 @@ export type QuantBacktestPresetCategoryDrilldown = QuantBacktestDrilldownStats &
 
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
   "relative_strength",
+  "mean_reversion",
   "volatility_breakout",
   "season_phase",
   "cross_source_disagreement",
@@ -236,6 +237,16 @@ function metricHours(value: QuantSignal["metrics"][string] | undefined): string 
   return typeof value === "number" ? `${value.toFixed(value >= 10 ? 0 : 1)}h` : "-";
 }
 
+function metricFlag(value: QuantSignal["metrics"][string] | undefined): string {
+  if (value === 1) {
+    return "yes";
+  }
+  if (value === 0) {
+    return "no";
+  }
+  return "-";
+}
+
 export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMetricHighlight[] {
   switch (signal.family) {
     case "relative_strength":
@@ -245,6 +256,14 @@ export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMet
         { label: "vs exalted", value: metricPercent(signal.metrics.relativeStrengthVsExalted) },
         { label: "benchmark", value: metricText(signal.metrics.benchmarkAsset) },
         { label: "power", value: metricPercent(signal.metrics.purchasingPowerRelativeStrength) },
+      ];
+    case "mean_reversion":
+      return [
+        { label: "z-score", value: metricText(signal.metrics.zScore) },
+        { label: "percentile", value: metricPercent(signal.metrics.historicalPercentile) },
+        { label: "distance", value: metricPercent(signal.metrics.distanceFromMovingAverage) },
+        { label: "low price", value: metricFlag(signal.metrics.lowPriceSignal) },
+        { label: "liquidity", value: metricFlag(signal.metrics.liquidityAcceptable) },
       ];
     case "volatility_breakout":
       return [

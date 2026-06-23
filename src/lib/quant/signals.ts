@@ -140,6 +140,15 @@ function rangeWidth(values: number[]): number {
   return avg > 0 ? (Math.max(...values) - Math.min(...values)) / avg : 0;
 }
 
+function historicalPercentile(values: number[], current: number): number {
+  if (values.length === 0) {
+    return 0.5;
+  }
+  const lower = values.filter((value) => value < current).length;
+  const equal = values.filter((value) => value === current).length;
+  return clamp((lower + equal * 0.5) / values.length, 0, 1);
+}
+
 function trailingDirectionalRun(values: number[], direction: "up" | "down"): number {
   let run = 0;
   for (let index = values.length - 1; index > 0; index -= 1) {
@@ -449,19 +458,45 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
 function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
   const series = prices(asset);
   const current = series[series.length - 1];
+  const priorSeries = series.slice(0, -1);
   const mean = average(series);
   const deviation = stddev(series);
   const zScore = deviation > 0 ? (current - mean) / deviation : 0;
-  const score = 50 - zScore * 18 + asset.confidence * 8;
-  const label: QuantSignalLabel = zScore < -1.15 && asset.confidence > 0.4 ? "Accumulate Candidate" : zScore > 1.4 ? "Avoid / Distribution Risk" : "Watch";
+  const distanceFromMovingAverage = pctChange(current, mean);
+  const percentile = historicalPercentile(priorSeries.length ? priorSeries : series, current);
+  const qty = quantities(asset);
+  const latestQuantity = qty[qty.length - 1] ?? asset.supply ?? 0;
+  const averageQuantity = qty.length ? average(qty) : latestQuantity;
+  const relativeLiquidity = averageQuantity > 0 ? latestQuantity / averageQuantity : 0;
+  const liquidityProxy = Math.max(asset.volume24h ?? 0, latestQuantity * current, (asset.supply ?? 0) * current);
+  const liquidityAcceptable = asset.confidence >= 0.4 && liquidityProxy > 0 && (relativeLiquidity >= 0.35 || latestQuantity >= 10) ? 1 : 0;
+  const lowPriceSignal = zScore < -1.15 || percentile <= 0.2 ? 1 : 0;
+  const score = 50
+    - zScore * 18
+    + (0.35 - percentile) * 40
+    + (liquidityAcceptable ? asset.confidence * 8 : -12);
+  const label: QuantSignalLabel = lowPriceSignal && liquidityAcceptable
+    ? "Accumulate Candidate"
+    : zScore > 1.4 && percentile >= 0.8 ? "Avoid / Distribution Risk" : "Watch";
   return baseSignal(asset, "mean_reversion", label, score, asset.confidence, generatedAt, "medium", {
     zScore,
     mean,
     deviation,
     current,
+    distanceFromMovingAverage,
+    historicalPercentile: percentile,
+    lowPriceSignal,
+    liquidityAcceptable,
+    liquidityProxy,
+    latestQuantity,
+    averageQuantity,
+    relativeLiquidity,
   }, [
     `Current price is ${round(zScore, 2)} standard deviations from the available mean.`,
-    label === "Accumulate Candidate" ? "Mean-reversion candidate remains liquidity-gated." : "No strong mean-reversion edge without better persistence.",
+    `Historical percentile is ${round(percentile * 100, 1)}% with distance from average at ${round(distanceFromMovingAverage * 100, 2)}%.`,
+    liquidityAcceptable
+      ? `Liquidity gate is acceptable with relative liquidity ${round(relativeLiquidity * 100, 1)}%.`
+      : "Liquidity gate rejected the low-price setup.",
   ]);
 }
 

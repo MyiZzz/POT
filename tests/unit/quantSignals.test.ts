@@ -177,6 +177,71 @@ describe("quant signal report", () => {
     expect(signal?.reasons.join(" ")).toContain("Exalted");
   });
 
+  it("gates low-price mean reversion candidates by historical percentile and liquidity", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const makeSnapshot = (
+      assetId: string,
+      assetName: string,
+      confidence: number,
+      quantity: number,
+      volume24h: number,
+    ): MarketSnapshot => {
+      const historyPrices = [120, 115, 111, 108, 80];
+      return {
+        sourceId: "poe2scout",
+        league: fixtureMarketState.league,
+        realm: fixtureMarketState.realm,
+        capturedAt,
+        assetId,
+        assetName,
+        category: "currency",
+        subcategory: "test",
+        priceEx: 80,
+        priceDiv: 0.8,
+        priceChaos: 800,
+        volume24h,
+        supply: quantity,
+        demand: Math.max(0, quantity - 1),
+        confidence,
+        sourcePriceFields: {
+          priceEx: 80,
+          unit: "exalted",
+        },
+        history: historyPrices.map((price, index) => ({
+          time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+          priceEx: price,
+          quantity,
+        })),
+      };
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [
+        makeSnapshot("liquid-dip", "Liquid Dip", 0.78, 600, 48_000),
+        makeSnapshot("illiquid-dip", "Illiquid Dip", 0.2, 1, 0),
+        ...fixtureMarketState.snapshots,
+      ],
+    };
+
+    const liquidSignal = buildQuantSignalsForAsset(state, "poe2scout:liquid-dip")
+      .find((candidate) => candidate.family === "mean_reversion");
+    const illiquidSignal = buildQuantSignalsForAsset(state, "poe2scout:illiquid-dip")
+      .find((candidate) => candidate.family === "mean_reversion");
+
+    expect(liquidSignal?.label).toBe("Accumulate Candidate");
+    expect(liquidSignal?.metrics.lowPriceSignal).toBe(1);
+    expect(liquidSignal?.metrics.liquidityAcceptable).toBe(1);
+    expect(liquidSignal?.metrics.historicalPercentile).toBe(0);
+    expect(Number(liquidSignal?.metrics.distanceFromMovingAverage)).toBeLessThan(0);
+    expect(liquidSignal?.reasons.join(" ")).toContain("Historical percentile");
+    expect(liquidSignal?.reasons.join(" ")).toContain("Liquidity gate is acceptable");
+
+    expect(illiquidSignal?.metrics.lowPriceSignal).toBe(1);
+    expect(illiquidSignal?.metrics.liquidityAcceptable).toBe(0);
+    expect(illiquidSignal?.label).not.toBe("Accumulate Candidate");
+    expect(illiquidSignal?.reasons.join(" ")).toContain("Liquidity gate rejected");
+  });
+
   it("parses quant label URL aliases for API drilldowns", () => {
     expect(parseQuantSignalLabel("Watch")).toBe("Watch");
     expect(parseQuantSignalLabel("accumulate_candidate")).toBe("Accumulate Candidate");
@@ -279,6 +344,7 @@ describe("quant signal report", () => {
     const byFamily = new Map(groups.map((group) => [group.family, group]));
 
     expect(byFamily.get("relative_strength")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("mean_reversion")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("volatility_breakout")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("season_phase")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("cross_source_disagreement")?.rows.length).toBeGreaterThan(0);
@@ -288,6 +354,13 @@ describe("quant signal report", () => {
       "vs exalted",
       "benchmark",
       "power",
+    ]);
+    expect(byFamily.get("mean_reversion")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "z-score",
+      "percentile",
+      "distance",
+      "low price",
+      "liquidity",
     ]);
     expect(byFamily.get("volatility_breakout")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
       "compression",
