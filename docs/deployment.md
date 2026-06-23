@@ -173,13 +173,13 @@ GET /api/ingestion
 
 It reports cache counts, latest strategies, backtest cache availability, remote and local warehouse migration/table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and remote/local sync action items without exposing database URLs.
 
-Use a read-only deployment environment audit to combine production runtime status with GitHub Actions scheduler configuration names and the latest deployment workflow run:
+Use a read-only deployment environment audit to combine production runtime status, GitHub Actions scheduler evidence, scheduler configuration names, and the latest deployment workflow run:
 
 ```bash
-npm run cli -- deploy env --url https://pot.vercel.app --repo MyiZzz/POT --include-failure-log --format markdown
+npm run cli -- deploy env --url https://pot.vercel.app --repo MyiZzz/POT --include-scheduler --include-failure-log --format markdown
 ```
 
-The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run only. If no `--url`, `POT_PRODUCTION_URL`, or `REFRESH_URL` is available, `deploy env` still emits an offline deployment environment audit with GitHub and local Vercel project/config evidence, and marks production runtime ingestion as unavailable. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values; `VERCEL_TOKEN` must be a secret while the two id values can be variables or legacy secrets. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
+The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run. With `--include-scheduler`, it also reads the latest `Refresh Market Cache` workflow run and can surface Vercel availability failures such as HTTP 402 `DEPLOYMENT_DISABLED`. If no `--url`, `POT_PRODUCTION_URL`, or `REFRESH_URL` is available, `deploy env` still emits an offline deployment environment audit with GitHub and local Vercel project/config evidence, and marks production runtime ingestion as unavailable. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values; `VERCEL_TOKEN` must be a secret while the two id values can be variables or legacy secrets. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
 
 ## Build
 

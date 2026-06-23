@@ -7,6 +7,7 @@ import {
   CRON_REFRESH_PATH,
   CRON_REFRESH_TARGET_SCHEDULE,
 } from "@/lib/ingestion/status";
+import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
 
 export type DeploymentEnvProviderStatus = {
   configured: boolean | null;
@@ -33,6 +34,7 @@ export type DeploymentGithubStatus = {
   missingRecommendedVariables: string[];
   latestDeployRun: DeploymentGithubWorkflowRun | null;
   latestDeployFailureDiagnosis: DeploymentGithubDeployFailureDiagnosis | null;
+  scheduler: GithubActionsSchedulerAudit | null;
   actionItems: string[];
   errorMessage?: string;
 };
@@ -560,6 +562,7 @@ export function buildDeploymentEnvAudit(input: {
   expectedGitSha?: string;
   githubLatestDeployRun?: DeploymentGithubWorkflowRun | null;
   githubDeployFailureDiagnosis?: DeploymentGithubDeployFailureDiagnosis | null;
+  githubSchedulerAudit?: GithubActionsSchedulerAudit | null;
 }): DeploymentEnvAudit {
   const root = asRecord(input.ingestionPayload);
   const database = objectProp(root, "database");
@@ -591,6 +594,7 @@ export function buildDeploymentEnvAudit(input: {
     ? []
     : latestDeployFailureDiagnosis?.actionItems ?? [];
   const latestDeployRunFailed = latestDeployRun?.status === "completed" && latestDeployRun.conclusion !== "success";
+  const githubSchedulerAudit = input.githubSchedulerAudit ?? null;
   const vercelProject = buildVercelProjectLinkStatus(input.vercelProject, input.vercelProjectErrorMessage);
   const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
   const vercelDeployment = buildVercelControlPlaneStatus(
@@ -629,6 +633,7 @@ export function buildDeploymentEnvAudit(input: {
     ...missingRequiredSecrets.map((secret) => `GitHub secret ${secret}`),
     ...missingRequiredVariables.map((variable) => `GitHub variable ${variable}`),
     latestDeployRunFailed ? "GitHub Actions Deploy to Vercel workflow" : null,
+    githubSchedulerAudit && !githubSchedulerAudit.ok ? "GitHub Actions Refresh Market Cache scheduler" : null,
   ].filter((item): item is string => item !== null);
 
   return {
@@ -667,12 +672,14 @@ export function buildDeploymentEnvAudit(input: {
       missingRecommendedVariables,
       latestDeployRun,
       latestDeployFailureDiagnosis,
+      scheduler: githubSchedulerAudit,
       actionItems: uniqueSorted([
         ...missingRequiredSecrets.map((secret) => githubRequiredSecretActionItem(secret)),
         ...missingRequiredVariables.map((variable) => githubRequiredVariableActionItem(variable, vercelProject)),
         ...missingRecommendedVariables.map((variable) => `Set GitHub repository variable ${variable}=true after DATABASE_URL is configured and migrations are applied.`),
         ...latestDeployFailureActionItems,
         latestDeployRunFailed ? `Inspect failed Deploy to Vercel workflow run ${latestDeployRun.url ?? latestDeployRun.databaseId ?? "unknown"}.` : null,
+        ...(githubSchedulerAudit?.actionItems ?? []),
       ].filter((item): item is string => item !== null)),
       errorMessage: input.githubErrorMessage,
     },
@@ -706,6 +713,7 @@ export async function runDeploymentEnvAudit(options: {
   expectedGitSha?: string;
   githubLatestDeployRun?: DeploymentGithubWorkflowRun | null;
   githubDeployFailureDiagnosis?: DeploymentGithubDeployFailureDiagnosis | null;
+  githubSchedulerAudit?: GithubActionsSchedulerAudit | null;
 }): Promise<DeploymentEnvAudit> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = envAuditFetch(options.proxyUrl, options.fetcher);
@@ -756,6 +764,7 @@ export async function runDeploymentEnvAudit(options: {
     expectedGitSha: options.expectedGitSha,
     githubLatestDeployRun: options.githubLatestDeployRun,
     githubDeployFailureDiagnosis: options.githubDeployFailureDiagnosis,
+    githubSchedulerAudit: options.githubSchedulerAudit,
   });
 }
 
@@ -844,6 +853,28 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     report.github.latestDeployFailureDiagnosis ? `- latest failure summary: ${report.github.latestDeployFailureDiagnosis.summary}` : null,
     report.github.latestDeployFailureDiagnosis ? "- latest failure evidence:" : null,
     ...(report.github.latestDeployFailureDiagnosis?.evidence.map((item) => `  - ${item}`) ?? []),
+    ...(report.github.scheduler
+      ? [
+          "",
+          "## GitHub Scheduler Workflow",
+          `- workflow: ${report.github.scheduler.workflow}`,
+          `- scheduler ok: ${report.github.scheduler.ok ? "yes" : "no"}`,
+          `- status: ${report.github.scheduler.status}`,
+          `- target max age minutes: ${report.github.scheduler.targetMaxAgeMinutes}`,
+          `- last success age minutes: ${report.github.scheduler.lastSuccessAgeMinutes ?? "unknown"}`,
+          `- latest run id: ${report.github.scheduler.latestRun?.databaseId ?? "none"}`,
+          `- latest run status: ${report.github.scheduler.latestRun ? `${report.github.scheduler.latestRun.status}/${report.github.scheduler.latestRun.conclusion ?? "none"}` : "none"}`,
+          `- latest run event: ${report.github.scheduler.latestRun?.event ?? "none"}`,
+          `- latest run branch: ${report.github.scheduler.latestRun?.headBranch ?? "none"}`,
+          `- latest run url: ${report.github.scheduler.latestRun?.url ?? "none"}`,
+          `- latest successful run id: ${report.github.scheduler.latestSuccessfulRun?.databaseId ?? "none"}`,
+          `- latest successful run url: ${report.github.scheduler.latestSuccessfulRun?.url ?? "none"}`,
+          report.github.scheduler.latestFailureDiagnosis ? `- latest failure category: ${report.github.scheduler.latestFailureDiagnosis.category}` : null,
+          report.github.scheduler.latestFailureDiagnosis ? `- latest failure summary: ${report.github.scheduler.latestFailureDiagnosis.summary}` : null,
+          report.github.scheduler.latestFailureDiagnosis ? "- latest failure evidence:" : null,
+          ...(report.github.scheduler.latestFailureDiagnosis?.evidence.map((item) => `  - ${item}`) ?? []),
+        ]
+      : []),
     "",
     "## Action Items",
     ...(
@@ -1129,6 +1160,55 @@ export function deploymentEnvAuditCsv(report: DeploymentEnvAudit): string {
         report,
       }),
     ) ?? []),
+    ...(report.github.scheduler
+      ? [
+          deploymentEnvAuditCsvRow({
+            rowType: "github",
+            provider: "github",
+            section: "scheduler_workflow",
+            name: "latest_run_id",
+            value: report.github.scheduler.latestRun?.databaseId ?? "none",
+            status: report.github.scheduler.latestRun
+              ? `${report.github.scheduler.latestRun.status}/${report.github.scheduler.latestRun.conclusion ?? "none"}`
+              : "unavailable",
+            missingRequirements: report.github.scheduler.ok ? [] : ["GitHub Actions Refresh Market Cache scheduler"],
+            actionItems: report.github.scheduler.actionItems,
+            report,
+          }),
+          deploymentEnvAuditCsvRow({
+            rowType: "github",
+            provider: "github",
+            section: "scheduler_workflow",
+            name: "status",
+            value: report.github.scheduler.status,
+            status: report.github.scheduler.ok ? "pass" : "blocked",
+            missingRequirements: report.github.scheduler.ok ? [] : ["GitHub Actions Refresh Market Cache scheduler"],
+            actionItems: report.github.scheduler.actionItems,
+            report,
+          }),
+          deploymentEnvAuditCsvRow({
+            rowType: "github",
+            provider: "github",
+            section: "scheduler_workflow",
+            name: "latest_failure_category",
+            value: report.github.scheduler.latestFailureDiagnosis?.category ?? "none",
+            status: report.github.scheduler.latestFailureDiagnosis ? "blocked" : "none",
+            actionItems: report.github.scheduler.latestFailureDiagnosis?.actionItems ?? [],
+            report,
+          }),
+          ...(report.github.scheduler.latestFailureDiagnosis?.evidence.map((item, index) =>
+            deploymentEnvAuditCsvRow({
+              rowType: "github",
+              provider: "github",
+              section: "scheduler_workflow",
+              name: `latest_failure_evidence_${index + 1}`,
+              value: item,
+              status: "blocked",
+              report,
+            }),
+          ) ?? []),
+        ]
+      : []),
   ];
   if (report.production.errorMessage) {
     rows.push(deploymentEnvAuditCsvRow({

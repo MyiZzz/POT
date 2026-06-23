@@ -11,6 +11,11 @@ import {
   githubNamesFromJson,
   runDeploymentEnvAudit,
 } from "@/lib/ingestion/deploymentEnvAudit";
+import {
+  buildGithubActionsSchedulerAudit,
+  diagnoseGithubActionsFailureLog,
+  parseGithubActionsRuns,
+} from "@/lib/ingestion/githubActionsScheduler";
 
 const validVercelProject = {
   projectId: "prj_example",
@@ -94,6 +99,57 @@ describe("deployment environment audit", () => {
     expect(diagnosis.category).toBe("missing_vercel_deploy_secrets");
     expect(diagnosis.summary).toContain("VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID");
     expect(diagnosis.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+  });
+
+  it("includes scheduler failure evidence when requested", () => {
+    const schedulerAudit = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      latestFailureDiagnosis: diagnoseGithubActionsFailureLog([
+        "Vercel cache refresh returned HTTP 402. Restore the Vercel project/account live state before rerunning the scheduler.",
+        "Cache refresh failed with HTTP 402",
+        "Payment required",
+        "DEPLOYMENT_DISABLED",
+      ].join("\n")),
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 27991580049,
+          status: "completed",
+          conclusion: "failure",
+          event: "schedule",
+          createdAt: "2026-06-12T13:00:00Z",
+          updatedAt: "2026-06-12T13:00:15Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/27991580049",
+          headBranch: "main",
+          workflowName: "Refresh Market Cache",
+        },
+      ]),
+    });
+    const report = buildDeploymentEnvAudit({
+      generatedAt: "2026-06-12T14:30:00.000Z",
+      baseUrl: "not configured",
+      ingestionPayload: null,
+      productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
+      githubRepo: "MyiZzz/POT",
+      githubSecrets: requiredGithubSecrets,
+      githubVariables: readyGithubVariables,
+      githubSchedulerAudit: schedulerAudit,
+      vercelProject: validVercelProject,
+      vercelConfig: validVercelConfig,
+    });
+    const markdown = deploymentEnvAuditMarkdown(report);
+    const csv = deploymentEnvAuditCsv(report);
+
+    expect(report.blockers).toContain("GitHub Actions Refresh Market Cache scheduler");
+    expect(report.github.scheduler?.latestFailureDiagnosis?.category).toBe("vercel_deployment_disabled");
+    expect(report.github.actionItems).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
+    expect(markdown).toContain("## GitHub Scheduler Workflow");
+    expect(markdown).toContain("- latest failure category: vercel_deployment_disabled");
+    expect(markdown).toContain("DEPLOYMENT_DISABLED");
+    expect(csv).toContain("github,github,scheduler_workflow,latest_failure_category,vercel_deployment_disabled,blocked");
+    expect(csv).toContain("GitHub Actions Refresh Market Cache scheduler");
   });
 
   it("reports missing production DATABASE_URL without exposing secret values", () => {
