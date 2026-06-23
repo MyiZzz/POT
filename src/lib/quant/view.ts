@@ -75,6 +75,7 @@ export type QuantBacktestPresetCategoryDrilldown = QuantBacktestDrilldownStats &
 };
 
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
+  "relative_strength",
   "volatility_breakout",
   "season_phase",
   "cross_source_disagreement",
@@ -237,6 +238,14 @@ function metricHours(value: QuantSignal["metrics"][string] | undefined): string 
 
 export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMetricHighlight[] {
   switch (signal.family) {
+    case "relative_strength":
+      return [
+        { label: "vs divine", value: metricPercent(signal.metrics.relativeStrengthVsDivine) },
+        { label: "vs chaos", value: metricPercent(signal.metrics.relativeStrengthVsChaos) },
+        { label: "vs exalted", value: metricPercent(signal.metrics.relativeStrengthVsExalted) },
+        { label: "benchmark", value: metricText(signal.metrics.benchmarkAsset) },
+        { label: "power", value: metricPercent(signal.metrics.purchasingPowerRelativeStrength) },
+      ];
     case "volatility_breakout":
       return [
         { label: "compression", value: metricText(signal.metrics.compressionRun) },

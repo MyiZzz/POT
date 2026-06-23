@@ -104,11 +104,14 @@ describe("market browser", () => {
     const titles = groups.map((group) => group.title);
 
     expect(titles).toEqual([
+      "Relative strength",
       "Volatility compression",
       "Season phase",
       "Cross-source persistence",
     ]);
     expect(groups.every((group) => group.rows.length === 1)).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs chaos")).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs exalted")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "power")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "trend")).toBe(true);
   });

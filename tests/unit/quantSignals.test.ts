@@ -119,6 +119,64 @@ describe("quant signal report", () => {
     expect(signal?.reasons.join(" ")).toContain("5 higher");
   });
 
+  it("compares relative strength against Divine, Chaos, and Exalted base currencies", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const makeSnapshot = (assetId: string, assetName: string, historyPrices: number[], quantity: number): MarketSnapshot => {
+      const priceEx = historyPrices[historyPrices.length - 1];
+      return {
+        sourceId: "poe2scout",
+        league: fixtureMarketState.league,
+        realm: fixtureMarketState.realm,
+        capturedAt,
+        assetId,
+        assetName,
+        category: "currency",
+        subcategory: "test",
+        priceEx,
+        priceDiv: priceEx / 100,
+        priceChaos: priceEx / 10,
+        volume24h: priceEx * quantity,
+        supply: quantity,
+        demand: Math.round(quantity * 0.8),
+        confidence: 0.82,
+        sourcePriceFields: {
+          priceEx,
+          unit: "exalted",
+        },
+        history: historyPrices.map((price, index) => ({
+          time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+          priceEx: price,
+          quantity: quantity + index,
+        })),
+      };
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [
+        makeSnapshot("relative-power", "Relative Power", [100, 110], 500),
+        makeSnapshot("divine", "Divine Orb", [80, 100], 10_000),
+        makeSnapshot("chaos", "Chaos Orb", [100, 104], 20_000),
+        makeSnapshot("exalted", "Exalted Orb", [1, 1], 100_000),
+      ],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:relative-power")
+      .find((candidate) => candidate.family === "relative_strength");
+
+    expect(signal?.metrics.benchmarkAsset).toBe("Divine Orb");
+    expect(signal?.metrics.assetMomentum).toBeCloseTo(0.1, 4);
+    expect(signal?.metrics.benchmarkMomentum).toBeCloseTo(0.25, 4);
+    expect(signal?.metrics.relativeStrength).toBeCloseTo(-0.15, 4);
+    expect(signal?.metrics.relativeStrengthVsDivine).toBeCloseTo(-0.15, 4);
+    expect(signal?.metrics.relativeStrengthVsChaos).toBeCloseTo(0.06, 4);
+    expect(signal?.metrics.relativeStrengthVsExalted).toBeCloseTo(0.1, 4);
+    expect(signal?.metrics.availableBaseCurrencyBenchmarks).toBe(3);
+    expect(signal?.reasons.join(" ")).toContain("Base-currency lenses");
+    expect(signal?.reasons.join(" ")).toContain("Divine");
+    expect(signal?.reasons.join(" ")).toContain("Chaos");
+    expect(signal?.reasons.join(" ")).toContain("Exalted");
+  });
+
   it("parses quant label URL aliases for API drilldowns", () => {
     expect(parseQuantSignalLabel("Watch")).toBe("Watch");
     expect(parseQuantSignalLabel("accumulate_candidate")).toBe("Accumulate Candidate");
@@ -220,9 +278,17 @@ describe("quant signal report", () => {
     const groups = quantSignalDrilldownGroups(report.signals, 2);
     const byFamily = new Map(groups.map((group) => [group.family, group]));
 
+    expect(byFamily.get("relative_strength")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("volatility_breakout")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("season_phase")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("cross_source_disagreement")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("relative_strength")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "vs divine",
+      "vs chaos",
+      "vs exalted",
+      "benchmark",
+      "power",
+    ]);
     expect(byFamily.get("volatility_breakout")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
       "compression",
       "hours",

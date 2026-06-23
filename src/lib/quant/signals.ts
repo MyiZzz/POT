@@ -31,6 +31,13 @@ type SourceDisagreementProfile = {
   fallbackPrice: number;
 };
 
+type RelativeStrengthBenchmarks = {
+  primary: MarketAssetSummary | undefined;
+  divine: MarketAssetSummary | undefined;
+  chaos: MarketAssetSummary | undefined;
+  exalted: MarketAssetSummary | undefined;
+};
+
 export type QuantSignal = {
   id: string;
   assetKey: string;
@@ -156,6 +163,14 @@ function prices(asset: MarketAssetSummary): number[] {
   return priceHistory(asset).map((point) => point.priceEx);
 }
 
+function momentumForAsset(asset: MarketAssetSummary | undefined): number | null {
+  if (!asset) {
+    return null;
+  }
+  const series = prices(asset);
+  return pctChange(series[series.length - 1], series[0]);
+}
+
 function quantities(asset: MarketAssetSummary): number[] {
   return asset.history
     .map((point) => point.quantity ?? 0)
@@ -168,6 +183,23 @@ function normalizedText(...values: string[]): string {
 
 function normalizeName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function findAssetByName(assets: MarketAssetSummary[], assetName: string): MarketAssetSummary | undefined {
+  const normalized = normalizeName(assetName);
+  return assets.find((asset) => normalizeName(asset.assetName) === normalized);
+}
+
+function relativeStrengthBenchmarks(assets: MarketAssetSummary[]): RelativeStrengthBenchmarks {
+  const divine = findAssetByName(assets, "Divine Orb");
+  const chaos = findAssetByName(assets, "Chaos Orb");
+  const exalted = findAssetByName(assets, "Exalted Orb");
+  return {
+    primary: divine ?? chaos ?? exalted,
+    divine,
+    chaos,
+    exalted,
+  };
 }
 
 function sourceComparisonKey(assetName: string, category: string): string {
@@ -453,21 +485,54 @@ function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string): 
   ]);
 }
 
-function relativeStrengthSignal(asset: MarketAssetSummary, benchmark: MarketAssetSummary | undefined, generatedAt: string): QuantSignal {
+function relativeStrengthMetric(assetMomentum: number, benchmark: MarketAssetSummary | undefined): {
+  benchmarkMomentum: number | null;
+  relativeStrength: number | null;
+} {
+  const benchmarkMomentum = momentumForAsset(benchmark);
+  return {
+    benchmarkMomentum,
+    relativeStrength: typeof benchmarkMomentum === "number" ? assetMomentum - benchmarkMomentum : null,
+  };
+}
+
+function relativeStrengthLensText(label: string, value: number | null): string {
+  return `${label} ${typeof value === "number" ? `${round(value * 100, 2)}pp` : "unavailable"}`;
+}
+
+function relativeStrengthSignal(asset: MarketAssetSummary, benchmarks: RelativeStrengthBenchmarks, generatedAt: string): QuantSignal {
   const series = prices(asset);
   const assetMomentum = pctChange(series[series.length - 1], series[0]);
-  const benchmarkSeries = benchmark ? prices(benchmark) : [1, 1];
-  const benchmarkMomentum = pctChange(benchmarkSeries[benchmarkSeries.length - 1], benchmarkSeries[0]);
-  const relativeStrength = assetMomentum - benchmarkMomentum;
-  const score = 50 + relativeStrength * 170 + asset.confidence * 8;
-  const label: QuantSignalLabel = relativeStrength > 0.1 ? "Watch" : relativeStrength < -0.16 ? "Avoid / Distribution Risk" : "Experimental";
+  const primaryMomentum = momentumForAsset(benchmarks.primary);
+  const relativeStrength = typeof primaryMomentum === "number" ? assetMomentum - primaryMomentum : assetMomentum;
+  const divine = relativeStrengthMetric(assetMomentum, benchmarks.divine);
+  const chaos = relativeStrengthMetric(assetMomentum, benchmarks.chaos);
+  const exalted = relativeStrengthMetric(assetMomentum, benchmarks.exalted);
+  const purchasingPowerRelativeStrength =
+    divine.relativeStrength ?? chaos.relativeStrength ?? exalted.relativeStrength ?? relativeStrength;
+  const availableBaseCurrencyBenchmarks = [benchmarks.divine, benchmarks.chaos, benchmarks.exalted]
+    .filter(Boolean).length;
+  const score = 50 + purchasingPowerRelativeStrength * 170 + asset.confidence * 8;
+  const label: QuantSignalLabel = purchasingPowerRelativeStrength > 0.1
+    ? "Watch"
+    : purchasingPowerRelativeStrength < -0.16 ? "Avoid / Distribution Risk" : "Experimental";
   return baseSignal(asset, "relative_strength", label, score, asset.confidence, generatedAt, "medium", {
     assetMomentum,
-    benchmarkAsset: benchmark?.assetName ?? "none",
-    benchmarkMomentum,
+    nominalExaltedMomentum: assetMomentum,
+    benchmarkAsset: benchmarks.primary?.assetName ?? "none",
+    benchmarkMomentum: primaryMomentum ?? 0,
     relativeStrength,
+    purchasingPowerRelativeStrength,
+    divineMomentum: divine.benchmarkMomentum,
+    chaosMomentum: chaos.benchmarkMomentum,
+    exaltedMomentum: exalted.benchmarkMomentum,
+    relativeStrengthVsDivine: divine.relativeStrength,
+    relativeStrengthVsChaos: chaos.relativeStrength,
+    relativeStrengthVsExalted: exalted.relativeStrength,
+    availableBaseCurrencyBenchmarks,
   }, [
-    `Relative strength is ${round(relativeStrength * 100, 2)} percentage points versus ${benchmark?.assetName ?? "the benchmark"}.`,
+    `Relative strength is ${round(relativeStrength * 100, 2)} percentage points versus ${benchmarks.primary?.assetName ?? "the benchmark"}.`,
+    `Base-currency lenses: ${relativeStrengthLensText("Divine", divine.relativeStrength)}, ${relativeStrengthLensText("Chaos", chaos.relativeStrength)}, ${relativeStrengthLensText("Exalted", exalted.relativeStrength)}.`,
     "This distinguishes nominal Exalted moves from purchasing-power movement.",
   ]);
 }
@@ -656,16 +721,16 @@ function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profi
 function signalForFamilies(
   asset: MarketAssetSummary,
   state: MarketState,
-  benchmark: MarketAssetSummary | undefined,
+  benchmarks: RelativeStrengthBenchmarks,
   sourcePriceIndex: Map<string, SourcePriceObservation[]>,
 ): QuantSignal[] {
   return [
     trendSignal(asset, state.refreshedAt),
     meanReversionSignal(asset, state.refreshedAt),
     volumeExpansionSignal(asset, state.refreshedAt),
-    relativeStrengthSignal(asset, benchmark, state.refreshedAt),
+    relativeStrengthSignal(asset, benchmarks, state.refreshedAt),
     volatilitySignal(asset, state.refreshedAt),
-    seasonPhaseSignal(asset, state, benchmark),
+    seasonPhaseSignal(asset, state, benchmarks.primary),
     crossSourceSignal(asset, state.refreshedAt, sourceProfileForAsset(asset, sourcePriceIndex)),
   ];
 }
@@ -676,14 +741,9 @@ export function buildQuantSignalsForAsset(state: MarketState, assetKey: string):
   if (!asset) {
     return [];
   }
-  const categoryAssets = assets.filter((candidate) => candidate.category === asset.category);
-  const benchmark =
-    categoryAssets.find((candidate) => candidate.assetName === "Divine Orb") ??
-    categoryAssets.find((candidate) => candidate.assetName === "Chaos Orb") ??
-    assets.find((candidate) => candidate.assetName === "Divine Orb") ??
-    assets.find((candidate) => candidate.assetName === "Chaos Orb");
+  const benchmarks = relativeStrengthBenchmarks(assets);
   const sourcePriceIndex = buildSourcePriceIndex(state);
-  return signalForFamilies(asset, state, benchmark, sourcePriceIndex).sort((a, b) => b.score - a.score);
+  return signalForFamilies(asset, state, benchmarks, sourcePriceIndex).sort((a, b) => b.score - a.score);
 }
 
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
@@ -699,14 +759,15 @@ function boundedLimit(value: number | undefined, fallback: number): number {
 
 export function buildQuantSignalReport(state: MarketState, options: QuantSignalReportOptions = {}): QuantSignalReport {
   const assetLimit = boundedLimit(options.assetLimit, 120);
-  const assets = summarizeMarketAssets(state)
+  const allAssets = summarizeMarketAssets(state)
+    .filter((asset) => asset.priceEx > 0);
+  const benchmarks = relativeStrengthBenchmarks(allAssets);
+  const assets = allAssets
     .filter((asset) => (options.category ? asset.category === options.category : true))
-    .filter((asset) => asset.priceEx > 0)
     .slice(0, assetLimit);
-  const benchmark = assets.find((asset) => asset.assetName === "Divine Orb") ?? assets.find((asset) => asset.assetName === "Chaos Orb");
   const sourcePriceIndex = buildSourcePriceIndex(state);
   const allSignals = assets
-    .flatMap((asset) => signalForFamilies(asset, state, benchmark, sourcePriceIndex))
+    .flatMap((asset) => signalForFamilies(asset, state, benchmarks, sourcePriceIndex))
     .filter((signal) => (options.label ? signal.label === options.label : true))
     .sort((a, b) => {
       const labelWeight = (label: QuantSignalLabel) => label === "Accumulate Candidate" ? 3 : label === "Watch" ? 2 : label === "Avoid / Distribution Risk" ? 1 : 0;
