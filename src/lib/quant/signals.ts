@@ -504,19 +504,44 @@ function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string): 
   const series = prices(asset);
   const qty = quantities(asset);
   const priceMomentum = pctChange(series[series.length - 1], series[0]);
+  const latestPriceMove = series.length >= 2 ? pctChange(series[series.length - 1], series[series.length - 2]) : 0;
   const latestQuantity = qty[qty.length - 1] ?? asset.supply ?? 0;
   const avgQuantity = qty.length ? average(qty) : latestQuantity;
+  const priorAvgQuantity = qty.length >= 2 ? average(qty.slice(0, -1)) : avgQuantity;
   const volumeExpansion = avgQuantity > 0 ? (latestQuantity - avgQuantity) / avgQuantity : 0;
-  const score = 45 + volumeExpansion * 80 + Math.max(0, priceMomentum) * 90;
-  const label: QuantSignalLabel = volumeExpansion > 0.18 && priceMomentum >= 0 ? "Watch" : volumeExpansion < -0.35 ? "Avoid / Distribution Risk" : "Experimental";
+  const relativeVolume = priorAvgQuantity > 0 ? latestQuantity / priorAvgQuantity : 1;
+  const priceIncreaseWithVolumeExpansion = volumeExpansion > 0.18 && priceMomentum > 0.02 ? 1 : 0;
+  const stablePriceVolumeSpike = volumeExpansion > 0.35 && Math.abs(latestPriceMove) <= 0.02 ? 1 : 0;
+  const volumeCollapseWarning = volumeExpansion < -0.35 || relativeVolume < 0.5 ? 1 : 0;
+  const lowVolumeNoise = latestQuantity < 10 || avgQuantity < 10 || (asset.confidence < 0.35 && Math.abs(priceMomentum) > 0.05) ? 1 : 0;
+  const score = 45
+    + volumeExpansion * 70
+    + Math.max(0, priceMomentum) * 90
+    + priceIncreaseWithVolumeExpansion * 8
+    + stablePriceVolumeSpike * 6
+    - volumeCollapseWarning * 18
+    - lowVolumeNoise * 20;
+  const label: QuantSignalLabel = volumeCollapseWarning
+    ? "Avoid / Distribution Risk"
+    : lowVolumeNoise ? "Experimental" : priceIncreaseWithVolumeExpansion || stablePriceVolumeSpike ? "Watch" : "Experimental";
   return baseSignal(asset, "volume_expansion", label, score, asset.confidence, generatedAt, "short", {
     priceMomentum,
+    latestPriceMove,
     latestQuantity,
     averageQuantity: avgQuantity,
+    priorAverageQuantity: priorAvgQuantity,
     volumeExpansion,
+    relativeVolume,
+    priceIncreaseWithVolumeExpansion,
+    stablePriceVolumeSpike,
+    volumeCollapseWarning,
+    lowVolumeNoise,
   }, [
     `Latest quantity proxy is ${round(volumeExpansion * 100, 2)}% versus its available average.`,
-    priceMomentum >= 0 ? "Volume expansion is aligned with stable or rising price." : "Volume behavior conflicts with price momentum.",
+    priceIncreaseWithVolumeExpansion ? "Price increase is confirmed by volume expansion." : "No confirmed price-and-volume expansion yet.",
+    stablePriceVolumeSpike ? "Volume spike is occurring while price remains stable." : "No stable-price volume spike is visible.",
+    volumeCollapseWarning ? "Volume collapse warning is active." : "No volume collapse warning is active.",
+    lowVolumeNoise ? "Low-volume noise guard is active." : "Volume signal has enough quantity context for this fixture window.",
   ]);
 }
 

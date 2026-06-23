@@ -77,6 +77,7 @@ export type QuantBacktestPresetCategoryDrilldown = QuantBacktestDrilldownStats &
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
   "relative_strength",
   "mean_reversion",
+  "volume_expansion",
   "volatility_breakout",
   "season_phase",
   "cross_source_disagreement",
@@ -264,6 +265,14 @@ export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMet
         { label: "distance", value: metricPercent(signal.metrics.distanceFromMovingAverage) },
         { label: "low price", value: metricFlag(signal.metrics.lowPriceSignal) },
         { label: "liquidity", value: metricFlag(signal.metrics.liquidityAcceptable) },
+      ];
+    case "volume_expansion":
+      return [
+        { label: "expansion", value: metricPercent(signal.metrics.volumeExpansion) },
+        { label: "rel vol", value: metricText(signal.metrics.relativeVolume) },
+        { label: "price+vol", value: metricFlag(signal.metrics.priceIncreaseWithVolumeExpansion) },
+        { label: "stable spike", value: metricFlag(signal.metrics.stablePriceVolumeSpike) },
+        { label: "noise", value: metricFlag(signal.metrics.lowVolumeNoise) },
       ];
     case "volatility_breakout":
       return [

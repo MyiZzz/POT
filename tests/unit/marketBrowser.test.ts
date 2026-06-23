@@ -106,6 +106,7 @@ describe("market browser", () => {
     expect(titles).toEqual([
       "Relative strength",
       "Mean reversion",
+      "Volume expansion",
       "Volatility compression",
       "Season phase",
       "Cross-source persistence",
@@ -114,6 +115,7 @@ describe("market browser", () => {
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs chaos")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs exalted")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "percentile")).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "stable spike")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "power")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "trend")).toBe(true);
   });

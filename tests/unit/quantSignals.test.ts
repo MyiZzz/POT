@@ -242,6 +242,82 @@ describe("quant signal report", () => {
     expect(illiquidSignal?.reasons.join(" ")).toContain("Liquidity gate rejected");
   });
 
+  it("classifies volume expansion, stable-price spikes, collapse warnings, and low-volume noise", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const makeSnapshot = (
+      assetId: string,
+      assetName: string,
+      historyPrices: number[],
+      quantities: number[],
+      confidence = 0.82,
+    ): MarketSnapshot => {
+      const priceEx = historyPrices[historyPrices.length - 1];
+      return {
+        sourceId: "poe2scout",
+        league: fixtureMarketState.league,
+        realm: fixtureMarketState.realm,
+        capturedAt,
+        assetId,
+        assetName,
+        category: "currency",
+        subcategory: "test",
+        priceEx,
+        priceDiv: priceEx / 100,
+        priceChaos: priceEx / 10,
+        volume24h: priceEx * quantities[quantities.length - 1],
+        supply: quantities[quantities.length - 1],
+        demand: Math.round(quantities[quantities.length - 1] * 0.75),
+        confidence,
+        sourcePriceFields: {
+          priceEx,
+          unit: "exalted",
+        },
+        history: historyPrices.map((price, index) => ({
+          time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+          priceEx: price,
+          quantity: quantities[index],
+        })),
+      };
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [
+        makeSnapshot("volume-confirmed", "Volume Confirmed", [100, 101, 103, 106], [100, 110, 120, 220]),
+        makeSnapshot("stable-spike", "Stable Spike", [100, 100.4, 100.6, 100.7], [100, 100, 105, 250]),
+        makeSnapshot("volume-collapse", "Volume Collapse", [100, 102, 103, 104], [400, 410, 420, 100]),
+        makeSnapshot("thin-noise", "Thin Noise", [100, 101, 140], [1, 1, 2], 0.28),
+        ...fixtureMarketState.snapshots,
+      ],
+    };
+
+    const findVolumeSignal = (assetKey: string) => buildQuantSignalsForAsset(state, assetKey)
+      .find((candidate) => candidate.family === "volume_expansion");
+
+    const confirmed = findVolumeSignal("poe2scout:volume-confirmed");
+    const stable = findVolumeSignal("poe2scout:stable-spike");
+    const collapse = findVolumeSignal("poe2scout:volume-collapse");
+    const noise = findVolumeSignal("poe2scout:thin-noise");
+
+    expect(confirmed?.metrics.priceIncreaseWithVolumeExpansion).toBe(1);
+    expect(confirmed?.metrics.stablePriceVolumeSpike).toBe(0);
+    expect(confirmed?.metrics.lowVolumeNoise).toBe(0);
+    expect(confirmed?.label).toBe("Watch");
+    expect(confirmed?.reasons.join(" ")).toContain("Price increase is confirmed");
+
+    expect(stable?.metrics.priceIncreaseWithVolumeExpansion).toBe(0);
+    expect(stable?.metrics.stablePriceVolumeSpike).toBe(1);
+    expect(stable?.metrics.volumeCollapseWarning).toBe(0);
+    expect(stable?.reasons.join(" ")).toContain("price remains stable");
+
+    expect(collapse?.metrics.volumeCollapseWarning).toBe(1);
+    expect(collapse?.label).toBe("Avoid / Distribution Risk");
+    expect(collapse?.reasons.join(" ")).toContain("Volume collapse warning is active");
+
+    expect(noise?.metrics.lowVolumeNoise).toBe(1);
+    expect(noise?.label).toBe("Experimental");
+    expect(noise?.reasons.join(" ")).toContain("Low-volume noise guard is active");
+  });
+
   it("parses quant label URL aliases for API drilldowns", () => {
     expect(parseQuantSignalLabel("Watch")).toBe("Watch");
     expect(parseQuantSignalLabel("accumulate_candidate")).toBe("Accumulate Candidate");
@@ -345,6 +421,7 @@ describe("quant signal report", () => {
 
     expect(byFamily.get("relative_strength")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("mean_reversion")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("volume_expansion")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("volatility_breakout")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("season_phase")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("cross_source_disagreement")?.rows.length).toBeGreaterThan(0);
@@ -361,6 +438,13 @@ describe("quant signal report", () => {
       "distance",
       "low price",
       "liquidity",
+    ]);
+    expect(byFamily.get("volume_expansion")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "expansion",
+      "rel vol",
+      "price+vol",
+      "stable spike",
+      "noise",
     ]);
     expect(byFamily.get("volatility_breakout")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
       "compression",
