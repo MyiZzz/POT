@@ -63,7 +63,8 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
     expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
     expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
-    expect(deploymentDoc).toContain("`VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` are GitHub Actions repository secrets");
+    expect(deploymentDoc).toContain("`VERCEL_TOKEN` is a GitHub Actions repository secret");
+    expect(deploymentDoc).toContain("`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are non-token GitHub Actions repository variables");
     expect(deploymentDoc).toContain("hourly `0 * * * *` Vercel Cron schedule");
     expect(deploymentDoc).toContain("GitHub Actions as a secondary hourly scheduler fallback");
     expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
@@ -157,13 +158,13 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).toContain("- main");
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}");
-    expect(workflow).toContain("VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}");
-    expect(workflow).toContain("VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}");
+    expect(workflow).toContain("VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID || secrets.VERCEL_ORG_ID }}");
+    expect(workflow).toContain("VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || secrets.VERCEL_PROJECT_ID }}");
     expect(workflow).toContain("configured=false");
-    expect(workflow).toContain("Vercel deployment failed; missing repository secret(s):");
+    expect(workflow).toContain("Vercel deployment failed; missing deployment configuration:");
     expect(workflow).toContain("GITHUB_STEP_SUMMARY");
     expect(workflow).toContain("## Vercel deployment not started");
-    expect(workflow).toContain("Set VERCEL_TOKEN, VERCEL_ORG_ID, and VERCEL_PROJECT_ID before rerunning this workflow.");
+    expect(workflow).toContain("Set VERCEL_TOKEN as a repository secret. Set VERCEL_ORG_ID and VERCEL_PROJECT_ID as repository variables or legacy secrets before rerunning this workflow.");
     expect(workflow).toContain("exit 1");
     expect(workflow).toContain("if: steps.vercel_secrets.outputs.configured == 'true'");
     expect(workflow).toContain("npm ci");

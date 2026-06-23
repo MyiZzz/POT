@@ -27,6 +27,8 @@ export type DeploymentGithubStatus = {
   variables: string[];
   requiredSecrets: string[];
   missingRequiredSecrets: string[];
+  requiredVariables: string[];
+  missingRequiredVariables: string[];
   recommendedVariables: string[];
   missingRecommendedVariables: string[];
   latestDeployRun: DeploymentGithubWorkflowRun | null;
@@ -50,6 +52,7 @@ export type DeploymentGithubWorkflowRun = {
 
 export type DeploymentGithubDeployFailureDiagnosisCategory =
   | "missing_vercel_deploy_secrets"
+  | "missing_vercel_deploy_configuration"
   | "unknown";
 
 export type DeploymentGithubDeployFailureDiagnosis = {
@@ -145,7 +148,8 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
   dispatcher?: Dispatcher;
 };
 
-const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN"];
+const REQUIRED_GITHUB_VARIABLES = ["VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
 const RECOMMENDED_GITHUB_VARIABLES = ["REQUIRE_POSTGRES_REFRESH"];
 
 function normalizeBaseUrl(value: string): string {
@@ -195,17 +199,21 @@ function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
 }
 
-function githubRequiredSecretActionItem(secret: string, project: DeploymentVercelProjectLinkStatus): string {
+function githubRequiredSecretActionItem(secret: string): string {
   if (secret === "VERCEL_TOKEN") {
     return "Create a Vercel access token with permission to deploy this project, then set GitHub repository secret VERCEL_TOKEN.";
   }
-  if (secret === "VERCEL_ORG_ID" && project.orgId) {
-    return `Set GitHub repository secret VERCEL_ORG_ID to linked Vercel org id ${project.orgId}.`;
-  }
-  if (secret === "VERCEL_PROJECT_ID" && project.projectId) {
-    return `Set GitHub repository secret VERCEL_PROJECT_ID to linked Vercel project id ${project.projectId}.`;
-  }
   return `Set GitHub repository secret ${secret}.`;
+}
+
+function githubRequiredVariableActionItem(variable: string, project: DeploymentVercelProjectLinkStatus): string {
+  if (variable === "VERCEL_ORG_ID" && project.orgId) {
+    return `Set GitHub repository variable VERCEL_ORG_ID to linked Vercel org id ${project.orgId}.`;
+  }
+  if (variable === "VERCEL_PROJECT_ID" && project.projectId) {
+    return `Set GitHub repository variable VERCEL_PROJECT_ID to linked Vercel project id ${project.projectId}.`;
+  }
+  return `Set GitHub repository variable ${variable}.`;
 }
 
 function runtimeLogLines(log: string): string[] {
@@ -253,6 +261,21 @@ export function parseDeploymentGithubWorkflowRuns(value: unknown): DeploymentGit
 
 export function diagnoseDeploymentGithubWorkflowFailureLog(log: string): DeploymentGithubDeployFailureDiagnosis {
   const runtimeLog = runtimeLogLines(log).join("\n");
+  const missingConfigMatch = /missing deployment configuration:\s*([A-Z0-9_,\s-]+)/i.exec(runtimeLog);
+  if (missingConfigMatch && /VERCEL_[A-Z0-9_]+/.test(missingConfigMatch[1])) {
+    const missingConfig = missingConfigMatch[1]
+      .split(/[\s,]+/)
+      .map((value) => value.trim())
+      .filter((value) => value.startsWith("VERCEL_"));
+    const configList = [...new Set(missingConfig)].join(", ");
+    return {
+      category: "missing_vercel_deploy_configuration",
+      summary: `The Vercel deployment workflow failed before deployment because required GitHub deployment configuration is missing: ${configList}.`,
+      evidence: logEvidenceLines(log, [/missing deployment configuration:/i]),
+      actionItems: [`Set missing GitHub deployment configuration: ${configList}.`],
+    };
+  }
+
   const missingSecretsMatch = /missing repository secret\(s\):\s*([A-Z0-9_,\s-]+)/i.exec(runtimeLog);
   if (missingSecretsMatch && /VERCEL_[A-Z0-9_]+/.test(missingSecretsMatch[1])) {
     const missingSecrets = missingSecretsMatch[1]
@@ -553,6 +576,9 @@ export function buildDeploymentEnvAudit(input: {
   const githubSecrets = uniqueSorted(input.githubSecrets);
   const githubVariables = uniqueSorted(input.githubVariables);
   const missingRequiredSecrets = REQUIRED_GITHUB_SECRETS.filter((name) => !githubSecrets.includes(name));
+  const missingRequiredVariables = REQUIRED_GITHUB_VARIABLES.filter((name) =>
+    !githubVariables.includes(name) && !githubSecrets.includes(name),
+  );
   const missingRecommendedVariables = RECOMMENDED_GITHUB_VARIABLES.filter((name) => !githubVariables.includes(name));
   const latestDeployRun = input.githubLatestDeployRun ?? null;
   const latestDeployFailureDiagnosis = latestDeployRun
@@ -560,6 +586,10 @@ export function buildDeploymentEnvAudit(input: {
     && latestDeployRun.conclusion !== "success"
     ? input.githubDeployFailureDiagnosis ?? null
     : null;
+  const latestDeployFailureActionItems = latestDeployFailureDiagnosis?.category === "missing_vercel_deploy_secrets"
+    && missingRequiredVariables.length === 0
+    ? []
+    : latestDeployFailureDiagnosis?.actionItems ?? [];
   const latestDeployRunFailed = latestDeployRun?.status === "completed" && latestDeployRun.conclusion !== "success";
   const vercelProject = buildVercelProjectLinkStatus(input.vercelProject, input.vercelProjectErrorMessage);
   const vercelCron = buildVercelCronConfigStatus(input.vercelConfig, input.vercelConfigErrorMessage);
@@ -597,6 +627,7 @@ export function buildDeploymentEnvAudit(input: {
     productionDatabase.configured === true && productionDatabase.connected === false ? "DATABASE_URL connectivity" : null,
     productionCron.protected === false ? "CRON_SECRET or POE2ARB_REFRESH_SECRET" : null,
     ...missingRequiredSecrets.map((secret) => `GitHub secret ${secret}`),
+    ...missingRequiredVariables.map((variable) => `GitHub variable ${variable}`),
     latestDeployRunFailed ? "GitHub Actions Deploy to Vercel workflow" : null,
   ].filter((item): item is string => item !== null);
 
@@ -630,14 +661,17 @@ export function buildDeploymentEnvAudit(input: {
       variables: githubVariables,
       requiredSecrets: REQUIRED_GITHUB_SECRETS,
       missingRequiredSecrets,
+      requiredVariables: REQUIRED_GITHUB_VARIABLES,
+      missingRequiredVariables,
       recommendedVariables: RECOMMENDED_GITHUB_VARIABLES,
       missingRecommendedVariables,
       latestDeployRun,
       latestDeployFailureDiagnosis,
       actionItems: uniqueSorted([
-        ...missingRequiredSecrets.map((secret) => githubRequiredSecretActionItem(secret, vercelProject)),
+        ...missingRequiredSecrets.map((secret) => githubRequiredSecretActionItem(secret)),
+        ...missingRequiredVariables.map((variable) => githubRequiredVariableActionItem(variable, vercelProject)),
         ...missingRecommendedVariables.map((variable) => `Set GitHub repository variable ${variable}=true after DATABASE_URL is configured and migrations are applied.`),
-        ...(latestDeployFailureDiagnosis?.actionItems ?? []),
+        ...latestDeployFailureActionItems,
         latestDeployRunFailed ? `Inspect failed Deploy to Vercel workflow run ${latestDeployRun.url ?? latestDeployRun.databaseId ?? "unknown"}.` : null,
       ].filter((item): item is string => item !== null)),
       errorMessage: input.githubErrorMessage,
@@ -646,6 +680,7 @@ export function buildDeploymentEnvAudit(input: {
     notes: [
       "This audit reads production /api/ingestion and GitHub secret or variable names only; it does not read secret values.",
       "DATABASE_URL must be configured in Vercel production before Phase 1 cloud warehouse and sync checks can pass.",
+      "VERCEL_TOKEN must remain a GitHub repository secret; VERCEL_ORG_ID and VERCEL_PROJECT_ID can be GitHub repository variables or legacy secrets.",
     ],
   };
 }
@@ -790,6 +825,8 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
     `- required secrets: ${report.github.requiredSecrets.join(", ")}`,
     `- present secrets: ${report.github.secrets.join(", ") || "none"}`,
     `- missing required secrets: ${report.github.missingRequiredSecrets.join(", ") || "none"}`,
+    `- required variables: ${report.github.requiredVariables.join(", ")}`,
+    `- missing required variables: ${report.github.missingRequiredVariables.join(", ") || "none"}`,
     `- recommended variables: ${report.github.recommendedVariables.join(", ")}`,
     `- present variables: ${report.github.variables.join(", ") || "none"}`,
     `- missing recommended variables: ${report.github.missingRecommendedVariables.join(", ") || "none"}`,
@@ -1022,6 +1059,17 @@ export function deploymentEnvAuditCsv(report: DeploymentEnvAudit): string {
       value: auditCsvList(report.github.requiredSecrets),
       status: report.github.missingRequiredSecrets.length ? "blocked" : "pass",
       missingRequirements: report.github.missingRequiredSecrets,
+      actionItems: report.github.actionItems,
+      report,
+    }),
+    deploymentEnvAuditCsvRow({
+      rowType: "github",
+      provider: "github",
+      section: "actions",
+      name: "required_variables",
+      value: auditCsvList(report.github.requiredVariables),
+      status: report.github.missingRequiredVariables.length ? "blocked" : "pass",
+      missingRequirements: report.github.missingRequiredVariables,
       actionItems: report.github.actionItems,
       report,
     }),

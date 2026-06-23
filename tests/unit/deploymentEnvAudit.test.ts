@@ -27,7 +27,9 @@ const validVercelConfig = {
   ],
 };
 
-const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN"];
+const requiredGithubVariables = ["VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+const readyGithubVariables = [...requiredGithubVariables, "REQUIRE_POSTGRES_REFRESH"];
 
 describe("deployment environment audit", () => {
   it("extracts GitHub secret and variable names from JSON output", () => {
@@ -40,8 +42,8 @@ describe("deployment environment audit", () => {
 
   it("reports the latest failed Deploy to Vercel workflow diagnosis", () => {
     const diagnosis = diagnoseDeploymentGithubWorkflowFailureLog([
-      "deploy Check Vercel deployment secrets 2026-06-22T20:15:47.2710682Z \u001B[36;1m  printf 'Vercel deployment failed; missing repository secret(s): %s\\n' \"${missing[*]}\"\u001B[0m",
-      "Vercel deployment failed; missing repository secret(s): VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
+      "deploy Check Vercel deployment configuration 2026-06-22T20:15:47.2710682Z \u001B[36;1m  printf 'Vercel deployment failed; missing deployment configuration: %s\\n' \"${missing[*]}\"\u001B[0m",
+      "Vercel deployment failed; missing deployment configuration: VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
     ].join("\n"));
     const report = buildDeploymentEnvAudit({
       generatedAt: "2026-06-12T14:30:00.000Z",
@@ -70,18 +72,28 @@ describe("deployment environment audit", () => {
     const markdown = deploymentEnvAuditMarkdown(report);
     const csv = deploymentEnvAuditCsv(report);
 
-    expect(diagnosis.category).toBe("missing_vercel_deploy_secrets");
+    expect(diagnosis.category).toBe("missing_vercel_deploy_configuration");
     expect(diagnosis.evidence.join(" ")).not.toContain("\u001B[36;1m");
     expect(report.blockers).toContain("GitHub Actions Deploy to Vercel workflow");
-    expect(report.github.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+    expect(report.github.actionItems).toContain("Set missing GitHub deployment configuration: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
     expect(report.github.actionItems).toContain("Create a Vercel access token with permission to deploy this project, then set GitHub repository secret VERCEL_TOKEN.");
-    expect(report.github.actionItems).toContain("Set GitHub repository secret VERCEL_ORG_ID to linked Vercel org id team_example.");
-    expect(report.github.actionItems).toContain("Set GitHub repository secret VERCEL_PROJECT_ID to linked Vercel project id prj_example.");
+    expect(report.github.actionItems).toContain("Set GitHub repository variable VERCEL_ORG_ID to linked Vercel org id team_example.");
+    expect(report.github.actionItems).toContain("Set GitHub repository variable VERCEL_PROJECT_ID to linked Vercel project id prj_example.");
     expect(markdown).toContain("## GitHub Deploy Workflow");
-    expect(markdown).toContain("- latest failure category: missing_vercel_deploy_secrets");
-    expect(csv).toContain("github,github,deploy_workflow,latest_failure_category,missing_vercel_deploy_secrets,blocked");
+    expect(markdown).toContain("- latest failure category: missing_vercel_deploy_configuration");
+    expect(csv).toContain("github,github,deploy_workflow,latest_failure_category,missing_vercel_deploy_configuration,blocked");
     expect(csv).toContain("27981112448");
     expect(csv).toContain("linked Vercel project id prj_example");
+  });
+
+  it("keeps legacy missing-secret deploy failure logs readable", () => {
+    const diagnosis = diagnoseDeploymentGithubWorkflowFailureLog(
+      "Vercel deployment failed; missing repository secret(s): VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
+    );
+
+    expect(diagnosis.category).toBe("missing_vercel_deploy_secrets");
+    expect(diagnosis.summary).toContain("VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID");
+    expect(diagnosis.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
   });
 
   it("reports missing production DATABASE_URL without exposing secret values", () => {
@@ -113,7 +125,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: [],
+      githubVariables: requiredGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
@@ -122,6 +134,7 @@ describe("deployment environment audit", () => {
     expect(report.ok).toBe(false);
     expect(report.blockers).toEqual(["DATABASE_URL"]);
     expect(report.github.missingRequiredSecrets).toEqual([]);
+    expect(report.github.missingRequiredVariables).toEqual([]);
     expect(report.github.missingRecommendedVariables).toEqual(["REQUIRE_POSTGRES_REFRESH"]);
     expect(markdown).toContain("- database configured: no");
     expect(markdown).toContain("- project linked: yes");
@@ -154,7 +167,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
@@ -211,7 +224,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       expectedGitSha: "1234567",
@@ -254,7 +267,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       expectedGitSha: expectedSha,
@@ -338,7 +351,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       vercelDeploymentEvidence: {
@@ -450,7 +463,9 @@ describe("deployment environment audit", () => {
     expect(csv).toContain("vercel,vercel,deployment,project_live,no,blocked");
     expect(csv).toContain(`vercel,vercel,deployment,latest_deployment_git_sha,${observedSha},blocked`);
     expect(csv).toContain("github,github,actions,required_secrets");
-    expect(csv).toContain("VERCEL_TOKEN; VERCEL_ORG_ID; VERCEL_PROJECT_ID");
+    expect(csv).toContain("VERCEL_TOKEN");
+    expect(csv).toContain("github,github,actions,required_variables");
+    expect(csv).toContain("VERCEL_ORG_ID; VERCEL_PROJECT_ID");
     expect(csv).toContain("research-only; does not execute trades");
     expect(csv).toContain("[redacted database url]");
     expect(csv).toContain(["token", "=[redacted]"].join(""));
@@ -466,7 +481,7 @@ describe("deployment environment audit", () => {
       productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       expectedGitSha: "1234567",
@@ -525,7 +540,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       expectedGitSha: expectedSha,
@@ -559,7 +574,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: { crons: [{ path: "/api/other", schedule: "0 * * * *" }] },
     });
@@ -599,7 +614,7 @@ describe("deployment environment audit", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProjectErrorMessage: "Unable to read .vercel/project.json: missing",
       vercelConfig: validVercelConfig,
     });
@@ -625,7 +640,7 @@ describe("deployment environment audit", () => {
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: [],
+      githubVariables: requiredGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       retryCount: 0,
@@ -646,7 +661,7 @@ describe("deployment environment audit", () => {
       baseUrl: "https://pot.example.test",
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: [],
+      githubVariables: requiredGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       retryCount: 0,

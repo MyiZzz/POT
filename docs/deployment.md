@@ -17,19 +17,19 @@ REFRESH_URL=<GitHub Actions production URL secret, for example https://pot.verce
 REQUIRE_POSTGRES_REFRESH=false
 POT_PRODUCTION_URL=<optional production URL for local deploy smoke checks>
 VERCEL_TOKEN=<GitHub Actions deployment secret; not a Vercel runtime variable>
-VERCEL_ORG_ID=<GitHub Actions deployment secret; same value as .vercel/project.json orgId>
-VERCEL_PROJECT_ID=<GitHub Actions deployment secret; same value as .vercel/project.json projectId>
+VERCEL_ORG_ID=<GitHub Actions deployment variable; same value as .vercel/project.json orgId>
+VERCEL_PROJECT_ID=<GitHub Actions deployment variable; same value as .vercel/project.json projectId>
 ```
 
 `POE2ARB_USER_AGENT` should identify the app for sustained public API calls. Do not put POESESSID, account cookies, OAuth secrets, or private game data in this project.
 `DATABASE_URL` is the production/cloud authority. `POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local` or `--db-target local`.
 `POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`, `deploy env`, and full `phase verify`; it is not a required Vercel runtime variable and should not contain credentials. If it is absent, those commands fall back to the non-secret `REFRESH_URL` used by the scheduler.
 Use either `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` for the protected refresh endpoints; keep the same value in any external scheduler that calls `/api/cron/refresh`.
-`VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` are GitHub Actions repository secrets for the production deploy workflow. They should not be configured as public client variables, committed to the repository, or printed in logs.
+`VERCEL_TOKEN` is a GitHub Actions repository secret for the production deploy workflow. `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are non-token GitHub Actions repository variables; the workflow also accepts them as legacy repository secrets. Do not configure any of these as public client variables, commit them to the repository, or print token values in logs.
 
 ## Production Deployment
 
-The repository includes `.github/workflows/deploy-vercel.yml` as a production deployment fallback for cases where the Vercel Git integration does not create deployments from `main` pushes. Configure these GitHub repository secrets:
+The repository includes `.github/workflows/deploy-vercel.yml` as a production deployment fallback for cases where the Vercel Git integration does not create deployments from `main` pushes. Configure this GitHub repository secret and the two non-secret repository variables:
 
 ```text
 VERCEL_TOKEN=<Vercel access token with permission to deploy the project>
@@ -37,11 +37,11 @@ VERCEL_ORG_ID=<orgId from .vercel/project.json>
 VERCEL_PROJECT_ID=<projectId from .vercel/project.json>
 ```
 
-The read-only deployment environment audit surfaces the linked `orgId` and `projectId` from `.vercel/project.json`, so the two id secrets can be set without guessing:
+The read-only deployment environment audit surfaces the linked `orgId` and `projectId` from `.vercel/project.json`, so the two id variables can be set without guessing:
 
 ```bash
-gh secret set VERCEL_ORG_ID --body "<orgId from .vercel/project.json>"
-gh secret set VERCEL_PROJECT_ID --body "<projectId from .vercel/project.json>"
+gh variable set VERCEL_ORG_ID --body "<orgId from .vercel/project.json>"
+gh variable set VERCEL_PROJECT_ID --body "<projectId from .vercel/project.json>"
 gh secret set VERCEL_TOKEN --body "<Vercel access token>"
 ```
 
@@ -179,7 +179,7 @@ Use a read-only deployment environment audit to combine production runtime statu
 npm run cli -- deploy env --url https://pot.vercel.app --repo MyiZzz/POT --include-failure-log --format markdown
 ```
 
-The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run only. If no `--url`, `POT_PRODUCTION_URL`, or `REFRESH_URL` is available, `deploy env` still emits an offline deployment environment audit with GitHub and local Vercel project/config evidence, and marks production runtime ingestion as unavailable. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
+The audit reads `/api/ingestion`, GitHub secret names, GitHub variable names, and the latest `Deploy to Vercel` workflow run only. If no `--url`, `POT_PRODUCTION_URL`, or `REFRESH_URL` is available, `deploy env` still emits an offline deployment environment audit with GitHub and local Vercel project/config evidence, and marks production runtime ingestion as unavailable. With `--include-failure-log`, it classifies missing `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` from the failed workflow log without printing secret values; `VERCEL_TOKEN` must be a secret while the two id values can be variables or legacy secrets. If local network or proxy access is flaky, pass the same `--proxy`, `--retry-count`, and `--retry-delay-ms` options used for smoke checks. It should report `DATABASE_URL` as the remaining Vercel production blocker until the cloud warehouse is configured and connected.
 
 ## Build
 

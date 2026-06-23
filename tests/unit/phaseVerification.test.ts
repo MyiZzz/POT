@@ -25,7 +25,9 @@ const validVercelProject = {
   projectName: "pot",
 };
 
-const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+const requiredGithubSecrets = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN"];
+const requiredGithubVariables = ["VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
+const readyGithubVariables = [...requiredGithubVariables, "REQUIRE_POSTGRES_REFRESH"];
 
 function databaseStatus(target: "remote" | "local"): DatabaseStatus {
   return {
@@ -870,7 +872,7 @@ describe("Phase 1 verification report", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: [],
+      githubVariables: requiredGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
     });
@@ -932,8 +934,11 @@ describe("Phase 1 verification report", () => {
       "deployment missing requirements: none",
       "database configured: no",
       "cron protected: yes",
-      "github present secrets: CRON_SECRET, REFRESH_URL, VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_TOKEN",
+      "github present secrets: CRON_SECRET, REFRESH_URL, VERCEL_TOKEN",
       "github missing required secrets: none",
+      "github required variables: VERCEL_ORG_ID, VERCEL_PROJECT_ID",
+      "github present variables: VERCEL_ORG_ID, VERCEL_PROJECT_ID",
+      "github missing required variables: none",
       "github missing recommended variables: REQUIRE_POSTGRES_REFRESH",
     ]));
     expect(envCheck?.actionItems).toEqual(expect.arrayContaining([
@@ -970,7 +975,7 @@ describe("Phase 1 verification report", () => {
         url: "https://github.com/MyiZzz/POT/actions/runs/27981112448",
       },
       githubDeployFailureDiagnosis: diagnoseDeploymentGithubWorkflowFailureLog(
-        "Vercel deployment failed; missing repository secret(s): VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
+        "Vercel deployment failed; missing deployment configuration: VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID",
       ),
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
@@ -1007,10 +1012,10 @@ describe("Phase 1 verification report", () => {
       "github deploy workflow latest run id: 27981112448",
       "github deploy workflow latest run status: completed/failure",
       "github deploy workflow latest run head sha: 8afa816360eb19a3c86727b5ae50288483a0e7f4",
-      "github deploy workflow failure category: missing_vercel_deploy_secrets",
+      "github deploy workflow failure category: missing_vercel_deploy_configuration",
     ]));
-    expect(envCheck?.actionItems).toContain("Set missing GitHub repository secret(s): VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
-    expect(csv).toContain("github deploy workflow failure category: missing_vercel_deploy_secrets");
+    expect(envCheck?.actionItems).toContain("Set missing GitHub deployment configuration: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.");
+    expect(csv).toContain("github deploy workflow failure category: missing_vercel_deploy_configuration");
   });
 
   it("propagates stale production deployment git evidence into phase verification", () => {
@@ -1044,7 +1049,7 @@ describe("Phase 1 verification report", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       expectedGitSha: expectedSha,
@@ -1122,7 +1127,7 @@ describe("Phase 1 verification report", () => {
       },
       githubRepo: "MyiZzz/POT",
       githubSecrets: requiredGithubSecrets,
-      githubVariables: ["REQUIRE_POSTGRES_REFRESH"],
+      githubVariables: readyGithubVariables,
       vercelProject: validVercelProject,
       vercelConfig: validVercelConfig,
       vercelDeploymentEvidence: {
