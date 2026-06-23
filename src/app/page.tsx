@@ -6,7 +6,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { SourceHealthPanel } from "@/components/SourceHealthPanel";
-import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantLabelHref, dashboardQuantPresetHandoffs, dashboardQuantPresetHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
+import { dashboardIngestionErrorSummary, dashboardQuantCategoryHref, dashboardQuantFamilyHref, dashboardQuantLabelHref, dashboardQuantPresetHandoffs, dashboardQuantPresetHref, dashboardQuantReplayCategories, dashboardQuantReplayFamilies, dashboardQuantReplayLabels, dashboardSignalAlerts, dashboardSignalLeaders, dashboardSyncStatus, getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, localizePhrase, relativeTimeLabel, resolveLocale, strategyTypeLabel, uiText } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
@@ -41,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const signalAlerts = dashboardSignalAlerts(quantReport);
   const signalLeaderGroups = dashboardSignalLeaders(quantReport);
   const quantReplayFamilies = dashboardQuantReplayFamilies(quantBacktest);
+  const quantReplayLabels = dashboardQuantReplayLabels(quantBacktest);
   const quantReplayCategories = dashboardQuantReplayCategories(quantBacktest);
   const quantPresetHandoffs = dashboardQuantPresetHandoffs();
 
@@ -182,6 +183,30 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <div><small>experimental</small><strong>{quantReport.byLabel.Experimental}</strong></div>
             <div><small>signal win</small><strong>{percent(quantBacktest.winRate)}</strong></div>
             <div><small>false positives</small><strong>{percent(quantBacktest.falsePositiveRateProxy)}</strong></div>
+          </div>
+          <div className="tableWrap compactTable">
+            <table>
+              <thead>
+                <tr><th>Replay bucket</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Liquidity</th><th>Open</th></tr>
+              </thead>
+              <tbody>
+                {quantReplayLabels.map((row) => (
+                  <tr key={row.label}>
+                    <td>{row.label}</td>
+                    <td>{row.count}</td>
+                    <td>{percent(row.winRate)}</td>
+                    <td>{percent(row.averageReturn)}</td>
+                    <td>{percent(row.falsePositiveRateProxy)}</td>
+                    <td>{percent(row.liquidityImpactProxy)}</td>
+                    <td>
+                      <Link href={localeHref(dashboardQuantLabelHref("/quant", row.label), locale)}>signals</Link>
+                      {" / "}
+                      <Link href={localeHref(dashboardQuantLabelHref("/backtest", row.label), locale)}>replay</Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <div className="tableWrap compactTable">
             <table>

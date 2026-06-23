@@ -16,6 +16,7 @@ import {
   dashboardQuantPresetHref,
   dashboardQuantReplayCategories,
   dashboardQuantReplayFamilies,
+  dashboardQuantReplayLabels,
   dashboardSignalAlerts,
   dashboardSignalLeaders,
   dashboardSyncStatus,
@@ -277,6 +278,23 @@ describe("dashboard summaries", () => {
     expect(families.every((row) => Number.isFinite(row.averageReturn))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.falsePositiveRateProxy))).toBe(true);
     expect(families.every((row) => Number.isFinite(row.liquidityImpactProxy))).toBe(true);
+  });
+
+  it("summarizes quant replay performance by signal label bucket", () => {
+    const report = runQuantSignalBacktest({
+      state: fixtureMarketState,
+      top: DASHBOARD_QUANT_BACKTEST_TOP,
+      maxWindows: DASHBOARD_QUANT_BACKTEST_MAX_WINDOWS,
+      assetLimit: DASHBOARD_QUANT_ASSET_LIMIT,
+    });
+    const labels = dashboardQuantReplayLabels(report);
+
+    expect(labels.map((row) => row.label)).toEqual(QUANT_SIGNAL_LABELS);
+    expect(labels.every((row) => Number.isFinite(row.count))).toBe(true);
+    expect(labels.every((row) => Number.isFinite(row.winRate))).toBe(true);
+    expect(labels.every((row) => Number.isFinite(row.averageReturn))).toBe(true);
+    expect(labels.every((row) => Number.isFinite(row.falsePositiveRateProxy))).toBe(true);
+    expect(labels.every((row) => Number.isFinite(row.liquidityImpactProxy))).toBe(true);
   });
 
   it("builds dashboard quant family handoff links for signals and replay views", () => {

@@ -5,6 +5,7 @@ import { QUANT_SIGNAL_FILTER_PRESETS, type QuantSignalFilterPreset } from "@/lib
 import {
   buildQuantSignalReport,
   QUANT_SIGNAL_FAMILIES,
+  QUANT_SIGNAL_LABELS,
   type QuantSignal,
   type QuantSignalFamily,
   type QuantSignalLabel,
@@ -70,6 +71,15 @@ export type DashboardQuantReplayCategory = {
   winRate: number;
   averageReturn: number;
   falsePositiveRateProxy: number;
+};
+
+export type DashboardQuantReplayLabel = {
+  label: QuantSignalLabel;
+  count: number;
+  winRate: number;
+  averageReturn: number;
+  falsePositiveRateProxy: number;
+  liquidityImpactProxy: number;
 };
 
 export type DashboardQuantPresetHandoff = QuantSignalFilterPreset;
@@ -158,6 +168,23 @@ export function dashboardQuantReplayCategories(
       a.category.localeCompare(b.category)
     ))
     .slice(0, Math.max(0, Math.floor(limit)));
+}
+
+export function dashboardQuantReplayLabels(
+  report: QuantSignalBacktestReport,
+  labels: QuantSignalLabel[] = QUANT_SIGNAL_LABELS,
+): DashboardQuantReplayLabel[] {
+  return labels.map((label) => {
+    const stats = report.byLabel[label];
+    return {
+      label,
+      count: stats.count,
+      winRate: stats.winRate,
+      averageReturn: stats.averageReturn,
+      falsePositiveRateProxy: stats.falsePositiveRateProxy,
+      liquidityImpactProxy: stats.liquidityImpactProxy,
+    };
+  });
 }
 
 export function dashboardQuantCategoryHref(path: "/quant" | "/backtest", category: string): string {
