@@ -71,6 +71,54 @@ describe("quant signal report", () => {
     expect(report.signals.every((signal) => signal.confidence >= 0 && signal.confidence <= 1)).toBe(true);
   });
 
+  it("tracks recent-high breakout and consecutive close runs for trend signals", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const historyPrices = [100, 103, 106, 110, 116, 130];
+    const breakoutSnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "momentum-breakout",
+      assetName: "Momentum Breakout",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 130,
+      priceDiv: 1.3,
+      priceChaos: 1300,
+      volume24h: 250,
+      supply: 75,
+      demand: 140,
+      confidence: 0.84,
+      sourcePriceFields: {
+        priceEx: 130,
+        unit: "exalted",
+      },
+      history: historyPrices.map((price, index) => ({
+        time: new Date(Date.parse(capturedAt) - (historyPrices.length - index) * 60 * 60 * 1000).toISOString(),
+        priceEx: price,
+        quantity: 50 + index * 5,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, breakoutSnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:momentum-breakout")
+      .find((candidate) => candidate.family === "trend_momentum");
+
+    expect(signal?.label).toBe("Accumulate Candidate");
+    expect(signal?.metrics.breakoutAboveRecentHigh).toBe(1);
+    expect(signal?.metrics.priorHigh).toBe(116);
+    expect(signal?.metrics.breakoutPct).toBeCloseTo(14 / 116, 4);
+    expect(signal?.metrics.higherCloseRun).toBe(5);
+    expect(signal?.metrics.lowerCloseRun).toBe(0);
+    expect(Number(signal?.metrics.shortAverageSlope)).toBeGreaterThan(0);
+    expect(signal?.reasons.join(" ")).toContain("Recent-high breakout");
+    expect(signal?.reasons.join(" ")).toContain("5 higher");
+  });
+
   it("parses quant label URL aliases for API drilldowns", () => {
     expect(parseQuantSignalLabel("Watch")).toBe("Watch");
     expect(parseQuantSignalLabel("accumulate_candidate")).toBe("Accumulate Candidate");

@@ -133,6 +133,20 @@ function rangeWidth(values: number[]): number {
   return avg > 0 ? (Math.max(...values) - Math.min(...values)) / avg : 0;
 }
 
+function trailingDirectionalRun(values: number[], direction: "up" | "down"): number {
+  let run = 0;
+  for (let index = values.length - 1; index > 0; index -= 1) {
+    const moved = direction === "up"
+      ? values[index] > values[index - 1]
+      : values[index] < values[index - 1];
+    if (!moved) {
+      break;
+    }
+    run += 1;
+  }
+  return run;
+}
+
 function priceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] {
   const values = asset.history.filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0);
   return values.length ? values : [{ time: asset.latestCapturedAt, priceEx: asset.priceEx }];
@@ -357,20 +371,46 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
   const series = prices(asset);
   const current = series[series.length - 1];
   const first = series[0];
+  const priorSeries = series.slice(0, -1);
+  const priorHigh = priorSeries.length ? Math.max(...priorSeries) : current;
   const momentum = pctChange(current, first);
   const shortAverage = average(series.slice(-3));
+  const priorShortAverage = average(series.length >= 4 ? series.slice(-4, -1) : priorSeries);
   const longAverage = average(series);
   const maSpread = pctChange(shortAverage, longAverage);
-  const score = 50 + momentum * 180 + maSpread * 120 + asset.confidence * 10;
+  const shortAverageSlope = pctChange(shortAverage, priorShortAverage);
+  const breakoutAboveRecentHigh = current > priorHigh ? 1 : 0;
+  const breakoutPct = breakoutAboveRecentHigh ? pctChange(current, priorHigh) : 0;
+  const higherCloseRun = trailingDirectionalRun(series, "up");
+  const lowerCloseRun = trailingDirectionalRun(series, "down");
+  const score = 50
+    + momentum * 180
+    + maSpread * 120
+    + shortAverageSlope * 80
+    + breakoutAboveRecentHigh * 8
+    + Math.min(higherCloseRun, 5) * 2
+    - Math.min(lowerCloseRun, 5) * 2
+    + asset.confidence * 10;
   const label: QuantSignalLabel = momentum > 0.12 && maSpread > 0.03 ? "Accumulate Candidate" : momentum < -0.1 ? "Avoid / Distribution Risk" : "Watch";
   return baseSignal(asset, "trend_momentum", label, score, asset.confidence, generatedAt, "medium", {
     momentum,
     shortAverage,
+    priorShortAverage,
+    shortAverageSlope,
     longAverage,
     maSpread,
+    priorHigh,
+    breakoutAboveRecentHigh,
+    breakoutPct,
+    higherCloseRun,
+    lowerCloseRun,
   }, [
     `Price moved ${round(momentum * 100, 2)}% across available history.`,
     `Short average is ${round(maSpread * 100, 2)}% versus the full-window average.`,
+    breakoutAboveRecentHigh
+      ? `Recent-high breakout is ${round(breakoutPct * 100, 2)}% above the prior high.`
+      : "No recent-high breakout is visible yet.",
+    `Trailing close run is ${higherCloseRun} higher and ${lowerCloseRun} lower window(s).`,
   ]);
 }
 
