@@ -77,6 +77,7 @@ function filters(overrides: Partial<ScannerStrategyFilters> = {}): ScannerStrate
   return {
     ...defaultScannerStrategyFilters,
     minRoiPct: 0,
+    family: "all",
     ...overrides,
   };
 }
@@ -130,7 +131,7 @@ describe("scannerStrategyFiltersFromParams", () => {
       maxSourceDisagreementPct: 0,
       risk: "all",
       type: "all",
-      family: "all",
+      family: "baseline",
       sourceId: "poe_ninja",
       freshness: "all",
     });
@@ -211,6 +212,14 @@ describe("filterStrategiesForScanner", () => {
       generatedAt: "2026-06-21T11:55:00.000Z",
     }),
   ];
+
+  it("keeps experimental routes out of the default scanner list", () => {
+    const filtered = filterStrategiesForScanner(strategies, defaultScannerStrategyFilters, NOW);
+
+    expect(defaultScannerStrategyFilters.family).toBe("baseline");
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
+  });
 
   it("applies ROI, liquidity, risk, type, family, source, and freshness together", () => {
     const filtered = filterStrategiesForScanner(

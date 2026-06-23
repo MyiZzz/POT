@@ -23,7 +23,7 @@ describe("scanner page", () => {
   });
 
   it("renders scanner strategy detail and filters without the dashboard data loader", async () => {
-    const element = await ScannerPage({ searchParams: Promise.resolve({}) });
+    const element = await ScannerPage({ searchParams: Promise.resolve({ family: "experimental" }) });
     const html = renderToStaticMarkup(element);
 
     expect(loadMarketStateMock).toHaveBeenCalledTimes(1);

@@ -66,7 +66,7 @@ Graph-route playbooks now size each route into whole visible units, floor each e
 
 `npm run cli -- benchmark strategies` compares the current candidate set across strategy families. The read-only `/api/strategies/benchmark` endpoint exposes the same report as JSON by default, Markdown with `format=markdown` or `format=md`, and CSV with `format=csv`.
 
-The benchmark keeps baseline families and experimental families separate:
+The benchmark keeps baseline families and experimental families separate, and the scanner's main list defaults to baseline so research-only routes do not mix into the primary opportunity ranking until a user explicitly selects `family=experimental` or `family=all`:
 
 - baseline: `recipe_3_to_1`, `cross_currency_flip`, `triangular`
 - experimental: `quadrilateral`, `multi_hop`

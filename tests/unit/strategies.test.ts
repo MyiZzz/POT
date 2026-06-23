@@ -523,22 +523,31 @@ describe("dry-run strategy scanner", () => {
   it("exports scanner strategies from the API route as markdown and csv", async () => {
     const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5"));
     const baselineResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&family=baseline"));
+    const allResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=50&family=all&minRoi=0.02&minLiquidityScore=10"));
     const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
     const csvResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=csv&top=5"));
     const json = await jsonResponse.json();
     const baselineJson = await baselineResponse.json();
+    const allJson = await allResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
 
     expect(jsonResponse.status).toBe(200);
+    expect(json.filters.family).toBe("baseline");
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
+    expect(json.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);
     expect(json.filteredFamilySummary.totalCandidates).toBe(json.strategies.length);
+    expect(json.filteredFamilySummary.experimentalCandidateCount).toBe(0);
     expect(json.candidateFamilySummary.baselineCandidateCount + json.candidateFamilySummary.experimentalCandidateCount).toBe(json.candidateCount);
     expect(baselineResponse.status).toBe(200);
     expect(baselineJson.filters.family).toBe("baseline");
     expect(baselineJson.strategies.length).toBeGreaterThan(0);
     expect(baselineJson.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);
     expect(baselineJson.filteredFamilySummary.experimentalCandidateCount).toBe(0);
+    expect(allResponse.status).toBe(200);
+    expect(allJson.filters.family).toBe("all");
+    expect(allJson.filteredFamilySummary.totalCandidates).toBe(allJson.strategies.length);
+    expect(allJson.filteredFamilySummary.baselineCandidateCount + allJson.filteredFamilySummary.experimentalCandidateCount).toBe(allJson.strategies.length);
     expect(json.strategies.some((strategy: { sourceRefs: { iconUrl?: string }[] }) =>
       strategy.sourceRefs.some((ref) => Boolean(ref.iconUrl)),
     )).toBe(true);

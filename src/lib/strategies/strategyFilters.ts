@@ -23,7 +23,7 @@ export const defaultScannerStrategyFilters: ScannerStrategyFilters = {
   maxSourceDisagreementPct: 100,
   risk: "all",
   type: "all",
-  family: "all",
+  family: "baseline",
   sourceId: "all",
   freshness: "all",
 };

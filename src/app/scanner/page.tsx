@@ -12,7 +12,7 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
-import { scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+import { filterStrategiesForScanner, scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
 import type { Strategy } from "@/lib/types";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
@@ -51,15 +51,17 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
     filters.maxSourceDisagreementPct,
     filters.risk,
     filters.type,
+    filters.family,
     filters.sourceId,
     filters.freshness,
   ].join("|");
   const t = uiText[locale];
   const { state, strategies, dryRun } = await loadScannerPageData();
+  const visibleStrategies = filterStrategiesForScanner(strategies, filters);
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(strategies);
-  const bestRoi = strategies[0]?.netRoi ?? 0;
-  const selectedStrategy = strategies.find((strategy) => strategy.id === selectedStrategyId) ?? strategies[0] ?? null;
+  const bestRoi = visibleStrategies[0]?.netRoi ?? 0;
+  const selectedStrategy = strategies.find((strategy) => strategy.id === selectedStrategyId) ?? visibleStrategies[0] ?? strategies[0] ?? null;
   const benchmark = selectedStrategy ? buildStrategyBenchmarkEvidenceFromStrategies(state, strategies) : null;
   const selectedBenchmarkFamily = selectedStrategy && benchmark ? strategyBenchmarkFamily(benchmark, selectedStrategy.type) : null;
 
