@@ -3,7 +3,7 @@ import type { BacktestRunDetailReport, BacktestRunHistoryReport, BacktestRunQuan
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary } from "@/lib/market/browser";
-import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
+import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
@@ -980,14 +980,16 @@ export function quantSignalMarkdown(report: QuantSignalReport): string {
 }
 
 export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string {
+  const groupRow = ([group, stats]: [string, QuantSignalBacktestStats]) =>
+    `| ${group} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.medianReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`;
   const familyRows = Object.entries(report.byFamily).map(([family, stats]) =>
-    `| ${family} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`,
+    groupRow([family, stats]),
   );
   const labelRows = Object.entries(report.byLabel).map(([label, stats]) =>
-    `| ${label} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`,
+    groupRow([label, stats]),
   );
   const categoryRows = Object.entries(report.byCategory).map(([category, stats]) =>
-    `| ${category} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.falsePositiveRateProxy)} |`,
+    groupRow([category, stats]),
   );
   return [
     "# Quant Signal Backtest",
@@ -1006,21 +1008,21 @@ export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string
     "",
     "## By Family",
     "",
-    "| family | count | win rate | average return | false-positive proxy | liquidity impact |",
-    "|---|---:|---:|---:|---:|---:|",
+    "| family | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
     ...familyRows,
     "",
     "## By Label",
     "",
-    "| label | count | win rate | average return | false-positive proxy | liquidity impact |",
-    "|---|---:|---:|---:|---:|---:|",
+    "| label | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
     ...labelRows,
     "",
     "## By Category",
     "",
-    "| category | count | win rate | average return | false-positive proxy |",
-    "|---|---:|---:|---:|---:|",
-    ...(categoryRows.length ? categoryRows : ["| none | 0 | 0.0% | 0.0% | 0.0% |"]),
+    "| category | count | win rate | average return | median return | false-positive proxy | liquidity impact |",
+    "|---|---:|---:|---:|---:|---:|---:|",
+    ...(categoryRows.length ? categoryRows : ["| none | 0 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |"]),
     "",
     ...report.notes.map((note) => `- ${note}`),
   ].join("\n");

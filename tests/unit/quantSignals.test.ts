@@ -733,7 +733,11 @@ describe("quant signal report", () => {
 
     expect(csvResponse.headers.get("content-type")).toContain("text/csv");
     expect(csvResponse.headers.get("content-disposition")).toContain("quant-backtest.csv");
+    expect(csv.split("\n")[0]).toContain("row_type");
+    expect(csv.split("\n")[0]).toContain("median_return");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv).toContain("summary,overall,all");
+    expect(csv).toContain("group,by_family,trend_momentum");
     expect(csv).toContain("trend_momentum");
 
     const markdownResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=watch&maxWindows=3&format=md"));
@@ -751,15 +755,24 @@ describe("quant signal report", () => {
 
     expect(markdown).toContain("# Quant Signal Backtest");
     expect(markdown).toContain("false-positive proxy");
+    expect(markdown).toContain("| family | count | win rate | average return | median return | false-positive proxy | liquidity impact |");
     expect(markdown).toContain("## By Label");
+    expect(markdown).toContain("| category | count | win rate | average return | median return | false-positive proxy | liquidity impact |");
     expect(markdown).toContain("| Watch |");
     expect(markdown).toContain("| Accumulate Candidate |");
+    expect(csv.split("\n")[0]).toContain("row_type");
+    expect(csv.split("\n")[0]).toContain("median_return");
+    expect(csv.split("\n")[0]).toContain("max_drawdown");
+    expect(csv.split("\n")[0]).toContain("turnover");
+    expect(csv.split("\n")[0]).toContain("false_positive_rate_proxy");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
     expect(csv.split("\n")[0]).toContain("asset_key");
     expect(csv.split("\n")[0]).toContain("direction");
     expect(csv.split("\n")[0]).toContain("horizon_hours");
     expect(csv.split("\n")[0]).toContain("open_price_ex");
     expect(csv.split("\n")[0]).toContain("score");
+    expect(csv).toContain("summary,overall,all");
+    expect(csv).toContain("group,by_category");
     expect(csv).toContain("trend_momentum");
   });
 });

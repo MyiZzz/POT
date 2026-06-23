@@ -1,4 +1,4 @@
-import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
+import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 
 function cell(value: unknown): string {
@@ -40,6 +40,17 @@ export function quantSignalCsv(report: QuantSignalReport): string {
 
 export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
   const header = [
+    "row_type",
+    "section",
+    "group",
+    "count",
+    "win_rate",
+    "average_return",
+    "median_return",
+    "max_drawdown",
+    "turnover",
+    "liquidity_impact_proxy",
+    "false_positive_rate_proxy",
     "signal_id",
     "asset_key",
     "asset_name",
@@ -57,10 +68,55 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
     "score",
     "confidence",
     "outcome",
-    "liquidity_impact_proxy",
     "reason",
   ];
+  const blankTradeColumns = Array.from({ length: 18 }, () => "");
+  const groupRowsFor = (section: string, entries: [string, QuantSignalBacktestStats][]) =>
+    entries.map(([group, stats]) => [
+      "group",
+      section,
+      group,
+      stats.count,
+      stats.winRate,
+      stats.averageReturn,
+      stats.medianReturn,
+      "",
+      "",
+      stats.liquidityImpactProxy,
+      stats.falsePositiveRateProxy,
+      ...blankTradeColumns,
+    ]);
+  const summaryRow = [
+    "summary",
+    "overall",
+    "all",
+    report.signalsEvaluated,
+    report.winRate,
+    report.averageReturn,
+    report.medianReturn,
+    report.maxDrawdown,
+    report.turnover,
+    report.liquidityImpactProxy,
+    report.falsePositiveRateProxy,
+    ...blankTradeColumns,
+  ];
+  const groupRows = [
+    ...groupRowsFor("by_family", Object.entries(report.byFamily)),
+    ...groupRowsFor("by_label", Object.entries(report.byLabel)),
+    ...groupRowsFor("by_category", Object.entries(report.byCategory)),
+  ];
   const rows = report.trades.map((trade) => [
+    "trade",
+    "trades",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    trade.liquidityImpactProxy,
+    "",
     trade.signalId,
     trade.assetKey,
     trade.assetName,
@@ -78,8 +134,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
     trade.score,
     trade.confidence,
     trade.outcome,
-    trade.liquidityImpactProxy,
     trade.reason,
   ]);
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, summaryRow, ...groupRows, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
