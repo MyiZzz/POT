@@ -114,9 +114,71 @@ describe("quant signal report", () => {
     expect(signal?.metrics.breakoutPct).toBeCloseTo(14 / 116, 4);
     expect(signal?.metrics.higherCloseRun).toBe(5);
     expect(signal?.metrics.lowerCloseRun).toBe(0);
+    expect(signal?.metrics.nHourTrendWindowHours).toBe(24);
+    expect(signal?.metrics.nDayTrendWindowDays).toBe(7);
+    expect(signal?.metrics.nHourMomentum).toBeCloseTo(0.3, 4);
+    expect(signal?.metrics.nDayMomentum).toBeCloseTo(0.3, 4);
+    expect(signal?.metrics.nHourObservedHours).toBe(5);
+    expect(signal?.metrics.nDayObservedHours).toBe(5);
     expect(Number(signal?.metrics.shortAverageSlope)).toBeGreaterThan(0);
+    expect(signal?.reasons.join(" ")).toContain("24h trend");
+    expect(signal?.reasons.join(" ")).toContain("7d trend");
     expect(signal?.reasons.join(" ")).toContain("Recent-high breakout");
     expect(signal?.reasons.join(" ")).toContain("5 higher");
+  });
+
+  it("calculates separate 24h and 7d trend windows when longer history exists", () => {
+    const capturedAt = fixtureMarketState.refreshedAt;
+    const history = [
+      { hoursAgo: 192, priceEx: 100 },
+      { hoursAgo: 168, priceEx: 104 },
+      { hoursAgo: 144, priceEx: 106 },
+      { hoursAgo: 120, priceEx: 110 },
+      { hoursAgo: 96, priceEx: 115 },
+      { hoursAgo: 72, priceEx: 120 },
+      { hoursAgo: 48, priceEx: 126 },
+      { hoursAgo: 24, priceEx: 132 },
+      { hoursAgo: 0, priceEx: 150 },
+    ];
+    const windowedSnapshot: MarketSnapshot = {
+      sourceId: "poe2scout",
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      assetId: "windowed-trend",
+      assetName: "Windowed Trend",
+      category: "currency",
+      subcategory: "test",
+      priceEx: 150,
+      priceDiv: 1.5,
+      priceChaos: 1500,
+      volume24h: 400,
+      supply: 120,
+      demand: 180,
+      confidence: 0.86,
+      sourcePriceFields: {
+        priceEx: 150,
+        unit: "exalted",
+      },
+      history: history.map((point) => ({
+        time: new Date(Date.parse(capturedAt) - point.hoursAgo * 60 * 60 * 1000).toISOString(),
+        priceEx: point.priceEx,
+        quantity: 80,
+      })),
+    };
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, windowedSnapshot],
+    };
+
+    const signal = buildQuantSignalsForAsset(state, "poe2scout:windowed-trend")
+      .find((candidate) => candidate.family === "trend_momentum");
+
+    expect(signal?.metrics.momentum).toBeCloseTo(0.5, 4);
+    expect(signal?.metrics.nHourMomentum).toBeCloseTo(18 / 132, 4);
+    expect(signal?.metrics.nHourObservedHours).toBe(24);
+    expect(signal?.metrics.nDayMomentum).toBeCloseTo(46 / 104, 4);
+    expect(signal?.metrics.nDayObservedHours).toBe(168);
   });
 
   it("compares relative strength against Divine, Chaos, and Exalted base currencies", () => {
@@ -419,12 +481,20 @@ describe("quant signal report", () => {
     const groups = quantSignalDrilldownGroups(report.signals, 2);
     const byFamily = new Map(groups.map((group) => [group.family, group]));
 
+    expect(byFamily.get("trend_momentum")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("relative_strength")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("mean_reversion")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("volume_expansion")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("volatility_breakout")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("season_phase")?.rows.length).toBeGreaterThan(0);
     expect(byFamily.get("cross_source_disagreement")?.rows.length).toBeGreaterThan(0);
+    expect(byFamily.get("trend_momentum")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
+      "24h",
+      "7d",
+      "ma slope",
+      "breakout",
+      "higher run",
+    ]);
     expect(byFamily.get("relative_strength")?.rows[0].metrics.map((metric) => metric.label)).toEqual([
       "vs divine",
       "vs chaos",

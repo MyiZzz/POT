@@ -104,6 +104,7 @@ describe("market browser", () => {
     const titles = groups.map((group) => group.title);
 
     expect(titles).toEqual([
+      "Trend / momentum",
       "Relative strength",
       "Mean reversion",
       "Volume expansion",
@@ -112,6 +113,8 @@ describe("market browser", () => {
       "Cross-source persistence",
     ]);
     expect(groups.every((group) => group.rows.length === 1)).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "24h")).toBe(true);
+    expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "7d")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs chaos")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "vs exalted")).toBe(true);
     expect(groups.flatMap((group) => group.rows[0].metrics).some((metric) => metric.label === "percentile")).toBe(true);

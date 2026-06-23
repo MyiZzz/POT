@@ -168,6 +168,10 @@ function priceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] 
   return values.length ? values : [{ time: asset.latestCapturedAt, priceEx: asset.priceEx }];
 }
 
+function sortedPriceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] {
+  return [...priceHistory(asset)].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+}
+
 function prices(asset: MarketAssetSummary): number[] {
   return priceHistory(asset).map((point) => point.priceEx);
 }
@@ -408,11 +412,42 @@ function baseSignal(
   };
 }
 
+function windowedMomentum(points: MarketAssetSummary["history"], windowHours: number): {
+  momentum: number;
+  observedHours: number;
+} {
+  if (points.length < 2) {
+    return { momentum: 0, observedHours: 0 };
+  }
+  const latest = points[points.length - 1];
+  const latestTime = Date.parse(latest.time);
+  if (!Number.isFinite(latestTime)) {
+    const first = points[0];
+    return {
+      momentum: pctChange(latest.priceEx, first.priceEx),
+      observedHours: Math.max(0, points.length - 1),
+    };
+  }
+  const targetTime = latestTime - windowHours * 60 * 60 * 1000;
+  const prior = [...points].reverse().find((point) => {
+    const time = Date.parse(point.time);
+    return Number.isFinite(time) && time <= targetTime;
+  }) ?? points[0];
+  const priorTime = Date.parse(prior.time);
+  return {
+    momentum: pctChange(latest.priceEx, prior.priceEx),
+    observedHours: Number.isFinite(priorTime) ? Math.max(0, (latestTime - priorTime) / (60 * 60 * 1000)) : Math.max(0, points.length - 1),
+  };
+}
+
 function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
-  const series = prices(asset);
+  const history = sortedPriceHistory(asset);
+  const series = history.map((point) => point.priceEx);
   const current = series[series.length - 1];
   const first = series[0];
   const priorSeries = series.slice(0, -1);
+  const hourlyWindow = windowedMomentum(history, 24);
+  const dailyWindow = windowedMomentum(history, 24 * 7);
   const priorHigh = priorSeries.length ? Math.max(...priorSeries) : current;
   const momentum = pctChange(current, first);
   const shortAverage = average(series.slice(-3));
@@ -426,6 +461,8 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
   const lowerCloseRun = trailingDirectionalRun(series, "down");
   const score = 50
     + momentum * 180
+    + hourlyWindow.momentum * 60
+    + dailyWindow.momentum * 40
     + maSpread * 120
     + shortAverageSlope * 80
     + breakoutAboveRecentHigh * 8
@@ -435,6 +472,12 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
   const label: QuantSignalLabel = momentum > 0.12 && maSpread > 0.03 ? "Accumulate Candidate" : momentum < -0.1 ? "Avoid / Distribution Risk" : "Watch";
   return baseSignal(asset, "trend_momentum", label, score, asset.confidence, generatedAt, "medium", {
     momentum,
+    nHourTrendWindowHours: 24,
+    nHourMomentum: hourlyWindow.momentum,
+    nHourObservedHours: hourlyWindow.observedHours,
+    nDayTrendWindowDays: 7,
+    nDayMomentum: dailyWindow.momentum,
+    nDayObservedHours: dailyWindow.observedHours,
     shortAverage,
     priorShortAverage,
     shortAverageSlope,
@@ -447,6 +490,8 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
     lowerCloseRun,
   }, [
     `Price moved ${round(momentum * 100, 2)}% across available history.`,
+    `24h trend is ${round(hourlyWindow.momentum * 100, 2)}% across ${round(hourlyWindow.observedHours, 1)} observed hour(s).`,
+    `7d trend is ${round(dailyWindow.momentum * 100, 2)}% across ${round(dailyWindow.observedHours, 1)} observed hour(s).`,
     `Short average is ${round(maSpread * 100, 2)}% versus the full-window average.`,
     breakoutAboveRecentHigh
       ? `Recent-high breakout is ${round(breakoutPct * 100, 2)}% above the prior high.`

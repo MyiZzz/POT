@@ -75,6 +75,7 @@ export type QuantBacktestPresetCategoryDrilldown = QuantBacktestDrilldownStats &
 };
 
 const DRILLDOWN_FAMILIES: QuantSignalFamily[] = [
+  "trend_momentum",
   "relative_strength",
   "mean_reversion",
   "volume_expansion",
@@ -250,6 +251,14 @@ function metricFlag(value: QuantSignal["metrics"][string] | undefined): string {
 
 export function quantSignalMetricHighlights(signal: QuantSignal): QuantSignalMetricHighlight[] {
   switch (signal.family) {
+    case "trend_momentum":
+      return [
+        { label: "24h", value: metricPercent(signal.metrics.nHourMomentum) },
+        { label: "7d", value: metricPercent(signal.metrics.nDayMomentum) },
+        { label: "ma slope", value: metricPercent(signal.metrics.shortAverageSlope) },
+        { label: "breakout", value: metricFlag(signal.metrics.breakoutAboveRecentHigh) },
+        { label: "higher run", value: metricText(signal.metrics.higherCloseRun) },
+      ];
     case "relative_strength":
       return [
         { label: "vs divine", value: metricPercent(signal.metrics.relativeStrengthVsDivine) },
