@@ -19,6 +19,9 @@ type TimeWindow = {
   latestOnly: boolean;
 };
 
+const HOUR_MS = 60 * 60 * 1000;
+const MAX_SYNC_PULL_WINDOW_HOURS = 744;
+
 type JsonObject = Record<string, unknown>;
 
 type SnapshotPullRow = {
@@ -175,7 +178,7 @@ function sourceMetadataFrom(sourceId: string, assetMetadata: JsonObject, fallbac
 }
 
 function hourAfter(value: string): string {
-  return new Date(Date.parse(value) + 60 * 60 * 1000).toISOString();
+  return new Date(Date.parse(value) + HOUR_MS).toISOString();
 }
 
 function validateDateArg(value: string, name: string): string {
@@ -190,8 +193,14 @@ async function resolveWindow(client: Queryable, options: Required<Pick<PullMarke
   if (options.since || options.until) {
     const since = validateDateArg(options.since ?? "1970-01-01T00:00:00.000Z", "--since");
     const until = validateDateArg(options.until ?? new Date().toISOString(), "--until");
-    if (Date.parse(since) > Date.parse(until)) {
+    const sinceMs = Date.parse(since);
+    const untilMs = Date.parse(until);
+    if (sinceMs > untilMs) {
       throw new Error("--since must be before or equal to --until.");
+    }
+    const windowHours = Math.floor((untilMs - sinceMs) / HOUR_MS) + 1;
+    if (windowHours > MAX_SYNC_PULL_WINDOW_HOURS) {
+      throw new Error(`Sync pull window spans ${windowHours} hours, above the safety limit of ${MAX_SYNC_PULL_WINDOW_HOURS}. Use a narrower --since/--until window.`);
     }
     return { since, until, auxUntil: until, latestOnly: false };
   }

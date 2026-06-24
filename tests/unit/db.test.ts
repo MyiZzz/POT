@@ -1252,6 +1252,16 @@ describe("Postgres warehouse foundation", () => {
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
   });
 
+  it("bounds explicit Postgres pull windows", async () => {
+    const client = new RecordingClient();
+
+    await expect(pullMarketStateWithClient(client, {
+      since: "2026-01-01T00:00:00Z",
+      until: "2026-02-01T00:00:00Z",
+    })).rejects.toThrow("above the safety limit of 744");
+    expect(client.queries).toHaveLength(0);
+  });
+
   it("returns a structured sync pull failure when the source database is not configured", async () => {
     const result = await runSyncPull({
       source: "remote",
