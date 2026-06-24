@@ -451,7 +451,9 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
                   <td>{signal.label}</td>
                   <td>{score(signal.score)}</td>
                   <td>{percent(signal.confidence)}</td>
-                  <td>{signal.reasons[0]}</td>
+                  <td>
+                    {signal.reasons.map((reason) => <small key={reason}>{reason}</small>)}
+                  </td>
                 </tr>
               ))}
             </tbody>

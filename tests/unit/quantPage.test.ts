@@ -82,6 +82,7 @@ describe("quant page", () => {
     expect(html).toContain("T+1h, 3 windows, 60 evaluated signals");
     expect(html).toContain("top=20&amp;format=csv&amp;horizonHours=1&amp;maxWindows=4");
     expect(html).toContain("/backtest?top=20&amp;horizonHours=1&amp;maxWindows=4");
+    expect(html).toContain("24h trend is 13.74% across 4 observed hour(s).");
   }, 30_000);
 
   it("renders persistence filter presets and applies the selected preset to replay", async () => {
