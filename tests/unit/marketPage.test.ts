@@ -1,0 +1,32 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { loadMarketStateMock } = vi.hoisted(() => ({
+  loadMarketStateMock: vi.fn(),
+}));
+
+vi.mock("@/lib/storage", () => ({
+  loadMarketState: loadMarketStateMock,
+}));
+
+import AssetDetailPage from "@/app/market/[assetId]/page";
+import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+
+describe("asset detail page", () => {
+  beforeEach(() => {
+    loadMarketStateMock.mockReset();
+    loadMarketStateMock.mockResolvedValue(fixtureMarketState);
+  });
+
+  it("keeps the selected price unit when returning to the market category", async () => {
+    const element = await AssetDetailPage({
+      params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
+      searchParams: Promise.resolve({ unit: "chaos" }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(loadMarketStateMock).toHaveBeenCalledWith(true);
+    expect(html).toContain("Storm Rune");
+    expect(html).toContain("href=\"/market?category=runes&amp;unit=chaos\"");
+  });
+});

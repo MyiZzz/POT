@@ -45,6 +45,17 @@ function assetUnitHref(assetKey: string, locale: Locale, unit: MarketPriceUnit):
   return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
 }
 
+function marketCategoryHref(category: string, locale: Locale, unit: MarketPriceUnit): string {
+  const search = new URLSearchParams({ category });
+  if (unit !== "ex") {
+    search.set("unit", unit);
+  }
+  if (locale === "zh-Hant") {
+    search.set("lang", "zh-Hant");
+  }
+  return `/market?${search.toString()}`;
+}
+
 export default async function AssetDetailPage({
   params,
   searchParams,
@@ -78,7 +89,7 @@ export default async function AssetDetailPage({
             <h1>{assetNameLabel(detail.assetName, locale)}</h1>
           </div>
         </div>
-        <Link className="textLink" href={localeHref(`/market?category=${encodeURIComponent(detail.category)}`, locale)}>Market</Link>
+        <Link className="textLink" href={marketCategoryHref(detail.category, locale, unit)}>Market</Link>
       </header>
 
       <nav className="categoryStrip assetUnitStrip" aria-label="Price unit">
