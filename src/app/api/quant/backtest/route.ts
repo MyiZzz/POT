@@ -1,25 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { parseQuantReportFormat, parseQuantSignalFilters } from "@/lib/quant/view";
+import { MAX_QUANT_VIEW_TOP, parseQuantReportFormat, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantBacktestCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
 
+const DEFAULT_BACKTEST_TOP = 80;
+const DEFAULT_HORIZON_HOURS = 1;
+const DEFAULT_MAX_WINDOWS = 12;
+const MAX_HORIZON_HOURS = 168;
+const MAX_WINDOWS = 120;
+
+function boundedIntegerParam(params: URLSearchParams, key: string, fallback: number, min: number, max: number): number {
+  const raw = params.get(key);
+  if (raw === null || raw.trim() === "") {
+    return fallback;
+  }
+
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(max, Math.max(min, Math.floor(parsed)));
+}
+
 export async function GET(request: NextRequest) {
   const state = await loadMarketState(true);
   const filters = parseQuantSignalFilters(Object.fromEntries(request.nextUrl.searchParams.entries()));
-  const top = Number(request.nextUrl.searchParams.get("top") ?? 80);
-  const horizonHours = Number(request.nextUrl.searchParams.get("horizonHours") ?? 1);
-  const maxWindows = Number(request.nextUrl.searchParams.get("maxWindows") ?? 12);
+  const top = boundedIntegerParam(request.nextUrl.searchParams, "top", DEFAULT_BACKTEST_TOP, 1, MAX_QUANT_VIEW_TOP);
+  const horizonHours = boundedIntegerParam(request.nextUrl.searchParams, "horizonHours", DEFAULT_HORIZON_HOURS, 1, MAX_HORIZON_HOURS);
+  const maxWindows = boundedIntegerParam(request.nextUrl.searchParams, "maxWindows", DEFAULT_MAX_WINDOWS, 2, MAX_WINDOWS);
   const format = parseQuantReportFormat(request.nextUrl.searchParams.get("format"));
-  const requestedTop = Number.isFinite(top) ? top : 80;
-  const requestedHorizonHours = Number.isFinite(horizonHours) ? horizonHours : 1;
-  const requestedMaxWindows = Number.isFinite(maxWindows) ? maxWindows : 12;
   const report = runQuantSignalBacktest({
     state,
-    top: requestedTop,
-    horizonHours: requestedHorizonHours,
-    maxWindows: requestedMaxWindows,
+    top,
+    horizonHours,
+    maxWindows,
     category: filters.category,
     family: filters.family,
     label: filters.label,
@@ -51,9 +68,9 @@ export async function GET(request: NextRequest) {
       family: filters.family ?? null,
       label: filters.label ?? null,
       ...(filters.preset ? { preset: filters.preset } : {}),
-      top: requestedTop,
+      top,
       horizonHours: report.horizonHours,
-      maxWindows: requestedMaxWindows,
+      maxWindows,
     },
     counts: {
       trades: report.trades.length,

@@ -1107,6 +1107,47 @@ describe("quant signal report", () => {
     expect(report.counts.labels).toBe(4);
   });
 
+  it("bounds quant backtest API numeric filters", async () => {
+    const cappedResponse = await quantBacktestApiGET(
+      new NextRequest("https://pot.test/api/quant/backtest?top=9999&horizonHours=9999&maxWindows=9999"),
+    );
+    const capped = await cappedResponse.json() as {
+      filters: { top: number; horizonHours: number; maxWindows: number };
+    };
+
+    expect(capped.filters).toMatchObject({
+      top: 300,
+      horizonHours: 168,
+      maxWindows: 120,
+    });
+
+    const fallbackResponse = await quantBacktestApiGET(
+      new NextRequest("https://pot.test/api/quant/backtest?top=bad&horizonHours=0&maxWindows=1"),
+    );
+    const fallback = await fallbackResponse.json() as {
+      filters: { top: number; horizonHours: number; maxWindows: number };
+    };
+
+    expect(fallback.filters).toMatchObject({
+      top: 80,
+      horizonHours: 1,
+      maxWindows: 2,
+    });
+
+    const fractionalResponse = await quantBacktestApiGET(
+      new NextRequest("https://pot.test/api/quant/backtest?top=2.9&horizonHours=1.9&maxWindows=2.9"),
+    );
+    const fractional = await fractionalResponse.json() as {
+      filters: { top: number; horizonHours: number; maxWindows: number };
+    };
+
+    expect(fractional.filters).toMatchObject({
+      top: 2,
+      horizonHours: 1,
+      maxWindows: 2,
+    });
+  });
+
   it("accepts quant backtest family filters through the API route", async () => {
     const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=10&maxWindows=6"));
     const report = await response.json();
