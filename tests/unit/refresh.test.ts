@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { POST as postRefresh } from "@/app/api/refresh/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildIngestionDryRunSummary } from "@/lib/ingestion/dryRun";
-import { validateRefreshSecret } from "@/lib/refresh/auth";
+import { configuredRefreshSecret, validateRefreshSecret } from "@/lib/refresh/auth";
 import {
   isMarketStateFresh,
   marketStateAgeMinutes,
@@ -171,6 +171,13 @@ describe("market refresh cache", () => {
     expect(validateRefreshSecret({ configuredSecret: "secret", authorization: "bearer secret" })).toEqual({ ok: true });
     expect(validateRefreshSecret({ configuredSecret: "secret", headerSecret: "secret" })).toEqual({ ok: true });
     expect(validateRefreshSecret({ configuredSecret: "secret", querySecret: "secret" })).toEqual({ ok: true });
+  });
+
+  it("uses the fallback refresh secret when CRON_SECRET is blank", () => {
+    expect(configuredRefreshSecret({
+      CRON_SECRET: " ",
+      POE2ARB_REFRESH_SECRET: " fallback-secret ",
+    })).toBe("fallback-secret");
   });
 
   it("blocks production refreshes when no refresh secret is configured", () => {

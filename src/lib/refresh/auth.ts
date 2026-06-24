@@ -16,8 +16,10 @@ type RefreshAuthInput = {
   vercelEnv?: string;
 };
 
-export function configuredRefreshSecret(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.CRON_SECRET ?? env.POE2ARB_REFRESH_SECRET;
+export function configuredRefreshSecret(
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+): string | undefined {
+  return env.CRON_SECRET?.trim() || env.POE2ARB_REFRESH_SECRET?.trim() || undefined;
 }
 
 export function validateRefreshSecret({
