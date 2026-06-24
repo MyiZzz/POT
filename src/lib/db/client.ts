@@ -14,6 +14,8 @@ const DATABASE_ENV_BY_TARGET = {
   local: "POT_LOCAL_DATABASE_URL",
 } as const satisfies Record<DatabaseTarget, DatabaseUrlSelection["envVar"]>;
 
+const DEFAULT_PG_POOL_MAX = 3;
+const MAX_PG_POOL_MAX = 10;
 const pools = new Map<string, Pool>();
 
 export function databaseTargetFrom(value: string | undefined): DatabaseTarget {
@@ -67,6 +69,14 @@ export function getDatabaseUrlSelection(target: DatabaseTarget = "remote"): Data
   };
 }
 
+export function postgresPoolMax(value: string | undefined = process.env.POT_PG_POOL_MAX): number {
+  const parsed = Number(value ?? DEFAULT_PG_POOL_MAX);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return DEFAULT_PG_POOL_MAX;
+  }
+  return Math.min(MAX_PG_POOL_MAX, Math.floor(parsed));
+}
+
 export function getPool(target: DatabaseTarget = "remote"): Pool {
   const selection = getDatabaseUrlSelection(target);
   const connectionString = selection.url;
@@ -80,7 +90,7 @@ export function getPool(target: DatabaseTarget = "remote"): Pool {
   }
   const pool = new Pool({
     connectionString,
-    max: Number(process.env.POT_PG_POOL_MAX ?? 3),
+    max: postgresPoolMax(),
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
   });

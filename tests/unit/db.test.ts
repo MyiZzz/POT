@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase, compareLocalToDatabaseTargets } from "@/lib/db/audit";
-import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl } from "@/lib/db/client";
+import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl, postgresPoolMax } from "@/lib/db/client";
 import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
 import {
   assetRowsFromMarketState,
@@ -544,6 +544,26 @@ describe("Postgres warehouse foundation", () => {
         delete process.env.POT_LOCAL_DATABASE_URL;
       } else {
         process.env.POT_LOCAL_DATABASE_URL = originalLocal;
+      }
+    }
+  });
+
+  it("bounds the Postgres pool size environment override", () => {
+    const originalPoolMax = process.env.POT_PG_POOL_MAX;
+    try {
+      delete process.env.POT_PG_POOL_MAX;
+      expect(postgresPoolMax()).toBe(3);
+      process.env.POT_PG_POOL_MAX = "4";
+      expect(postgresPoolMax()).toBe(4);
+      expect(postgresPoolMax("5.9")).toBe(5);
+      expect(postgresPoolMax("0")).toBe(3);
+      expect(postgresPoolMax("bad")).toBe(3);
+      expect(postgresPoolMax("999")).toBe(10);
+    } finally {
+      if (originalPoolMax === undefined) {
+        delete process.env.POT_PG_POOL_MAX;
+      } else {
+        process.env.POT_PG_POOL_MAX = originalPoolMax;
       }
     }
   });
