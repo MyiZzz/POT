@@ -44,6 +44,11 @@ describe("scanner page", () => {
     expect(html).toContain("name=\"graphMaxOutgoing\"");
     expect(html).toContain("value=\"3\"");
     expect(html).toContain("global maxEdges=30");
+    expect(html).toContain("href=\"/scanner?detail=");
+    expect(html).toContain("family=experimental");
+    expect(html).toContain("graphMaxEdges=30");
+    expect(html).toContain("graphMaxOutgoing=3");
+    expect(html).toContain("#strategy-detail-panel");
     expect(html).toContain("FP proxy");
     expect(html).toContain("benchmark triangular");
     expect(html).toContain("Experimental candidates need stronger fill");

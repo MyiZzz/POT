@@ -49,8 +49,30 @@ function pathLabel(strategy: Strategy, locale: Locale): string {
   return route.length > 44 ? `${route.slice(0, 44)}...` : route;
 }
 
-function scannerPreviewHref(strategyId: string, locale: Locale): string {
-  const search = new URLSearchParams({ detail: strategyId });
+function scannerPreviewHref(
+  strategyId: string,
+  locale: Locale,
+  filters: ScannerStrategyFilters,
+  graphCaps: ScannerStrategyGraphCaps,
+): string {
+  const search = new URLSearchParams({
+    detail: strategyId,
+    minRoiPct: String(filters.minRoiPct),
+    minLiquidityScore: String(filters.minLiquidityScore),
+    minSpreadPersistencePct: String(filters.minSpreadPersistencePct),
+    maxSourceDisagreementPct: String(filters.maxSourceDisagreementPct),
+    risk: filters.risk,
+    type: filters.type,
+    family: filters.family,
+    sourceId: filters.sourceId,
+    freshness: filters.freshness,
+  });
+  if (graphCaps.graphMaxEdges !== undefined) {
+    search.set("graphMaxEdges", String(graphCaps.graphMaxEdges));
+  }
+  if (graphCaps.graphMaxOutgoing !== undefined) {
+    search.set("graphMaxOutgoing", String(graphCaps.graphMaxOutgoing));
+  }
   if (locale === "zh-Hant") {
     search.set("lang", "zh-Hant");
   }
@@ -278,7 +300,7 @@ export function StrategyTable({
                     <small>{ex(strategy.wear.totalWearEx)}</small>
                   </td>
                   <td className="iconActions">
-                    <Link href={scannerPreviewHref(strategy.id, locale)} title="Preview in scanner" aria-label="Preview in scanner">
+                    <Link href={scannerPreviewHref(strategy.id, locale, filters, initialGraphCaps)} title="Preview in scanner" aria-label="Preview in scanner">
                       <Eye aria-hidden size={16} />
                     </Link>
                     <Link href={localeHref(`/strategies/${strategy.id}`, locale)} title={t.openDetail} aria-label={t.openDetail}>
