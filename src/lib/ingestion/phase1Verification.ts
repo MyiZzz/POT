@@ -50,6 +50,7 @@ export type Phase1VerificationReport = {
   sourceComparison?: Phase1SourceComparisonEvidence;
   localSetup?: Phase1LocalSetupEvidence;
   localRuntime?: Phase1LocalRuntimeEvidence;
+  fileCacheTempFiles: Phase1FileCacheTempFileEvidence[];
   audit: DataAuditResult;
   cacheFreshness: PublicCacheFreshness;
   cron: PublicCronReadiness;
@@ -194,6 +195,12 @@ export type Phase1LocalRuntimeEvidence = {
   };
 };
 
+export type Phase1FileCacheTempFileEvidence = {
+  relativePath: string;
+  bytes: number;
+  modifiedAt: string;
+};
+
 export type Phase1VerificationInput = {
   scope?: Phase1VerificationScope;
   generatedAt: string;
@@ -209,6 +216,7 @@ export type Phase1VerificationInput = {
   sourceComparison?: Phase1SourceComparisonEvidence;
   localSetup?: Phase1LocalSetupEvidence;
   localRuntime?: Phase1LocalRuntimeEvidence;
+  fileCacheTempFiles?: Phase1FileCacheTempFileEvidence[];
   audit: DataAuditResult;
   cron: PublicCronReadiness;
   productionSmoke?: ProductionSmokeReport;
@@ -1490,6 +1498,23 @@ function localCacheFreshnessCheck(freshness: PublicCacheFreshness): Phase1Verifi
   });
 }
 
+function fileCacheTempFilesCheck(files: Phase1FileCacheTempFileEvidence[] = []): Phase1VerificationCheck {
+  const staleFiles = files.filter((file) => file.relativePath.trim());
+  return check(staleFiles.length ? "warning" : "pass", {
+    id: "file_cache_temp_files",
+    label: "File cache temp files",
+    summary: staleFiles.length
+      ? `${staleFiles.length} stale file cache temp file(s) were found.`
+      : "No stale file cache temp files were found.",
+    evidence: staleFiles.length
+      ? staleFiles.map((file) => `${file.relativePath}; bytes: ${file.bytes}; modified at: ${file.modifiedAt}`)
+      : ["data/.*.tmp: none"],
+    actionItems: staleFiles.length
+      ? ["After confirming no refresh is running, inspect and remove stale data/.*.tmp files."]
+      : [],
+  });
+}
+
 function comparisonFor(audit: DataAuditResult, target: DatabaseTarget): RemoteDataComparison | null {
   return audit.databaseTargets?.[target]?.comparison ?? null;
 }
@@ -1944,10 +1969,13 @@ function unitTestEvidenceCheck(scope: Phase1VerificationScope, evidence?: Phase1
       actionItems: evidence.passed ? [] : ["Fix the failing bounded Phase 1 unit tests before checkpointing Phase 1 changes."],
     });
   }
+  const summary = scope === "local"
+    ? "This local report did not receive unit evidence; run local-only verification to execute the bounded unit suite automatically."
+    : "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.";
   return check("warning", {
     id: "idempotent_upsert_test",
     label: "Bounded Phase 1 unit suite",
-    summary: "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.",
+    summary,
     evidence: PHASE1_UNIT_COVERAGE_NOTES,
     actionItems: [`Run ${unitTestCommand(scope)} before checkpointing ${scope === "local" ? "local " : ""}Phase 1 changes.`],
   });
@@ -1980,6 +2008,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...backfillPreviewCheck(input.backfillPreview),
     ...checkpointDocsCheck(input.checkpointDocs),
     localCacheFreshnessCheck(cacheFreshness),
+    fileCacheTempFilesCheck(input.fileCacheTempFiles),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
     webApiSurfaceContractCheck(apiSurface),
@@ -2009,6 +2038,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...backfillPreviewCheck(input.backfillPreview),
     ...checkpointDocsCheck(input.checkpointDocs),
     localCacheFreshnessCheck(cacheFreshness),
+    fileCacheTempFilesCheck(input.fileCacheTempFiles),
     syncAuditCheck("remote", comparisonFor(input.audit, "remote")),
     syncAuditCheck("local", comparisonFor(input.audit, "local")),
     degradedSourceHandlingCheck(input.ingestionDryRun),
@@ -2049,6 +2079,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     sourceComparison: input.sourceComparison,
     localSetup: input.localSetup,
     localRuntime: input.localRuntime,
+    fileCacheTempFiles: input.fileCacheTempFiles ?? [],
     audit: input.audit,
     cacheFreshness,
     cron,

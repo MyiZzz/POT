@@ -400,12 +400,16 @@ describe("Phase 1 verification report", () => {
     expect(report.summary.blocked).toBe(1);
     expect(checkIds).toContain("local_sync_audit");
     expect(checkIds).toContain("local_migration_dry_run");
+    expect(checkIds).toContain("file_cache_temp_files");
     expect(checkIds).not.toContain("remote_sync_audit");
     expect(checkIds).not.toContain("remote_migration_dry_run");
     expect(checkIds).not.toContain("cron_readiness");
     expect(checkIds).not.toContain("production_deployment_smoke");
     expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
     expect(markdown).toContain("- scope: local");
+    expect(markdown).toContain("## File cache temp files");
+    expect(markdown).toContain("- summary: No stale file cache temp files were found.");
+    expect(markdown).toContain("- data/.*.tmp: none");
     expect(markdown).toContain("## Local sync audit");
     expect(markdown).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
     expect(markdown).toContain("Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.");
@@ -417,6 +421,50 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("warehouse audit notes: POT_LOCAL_DATABASE_URL is not configured, so local warehouse audit cannot run.");
     expect(markdown).not.toContain("## Remote sync audit");
     expect(markdown).not.toContain("## Protected hourly cron readiness");
+  });
+
+  it("warns when stale file-cache temp files are present", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      scope: "local",
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      fileCacheTempFiles: [{
+        relativePath: "data/.market-state.json.123.456.tmp",
+        bytes: 5,
+        modifiedAt: "2026-06-07T10:00:00.000Z",
+      }],
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "file_cache_temp_files");
+    const markdown = phase1VerificationMarkdown(report);
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.summary).toBe("1 stale file cache temp file(s) were found.");
+    expect(check?.evidence).toContain("data/.market-state.json.123.456.tmp; bytes: 5; modified at: 2026-06-07T10:00:00.000Z");
+    expect(check?.actionItems).toContain("After confirming no refresh is running, inspect and remove stale data/.*.tmp files.");
+    expect(markdown).toContain("## File cache temp files");
+    expect(markdown).toContain("data/.market-state.json.123.456.tmp");
   });
 
   it("keeps missing unit-test evidence guidance scoped to local verification", () => {
@@ -450,9 +498,11 @@ describe("Phase 1 verification report", () => {
     const check = report.checks.find((item) => item.id === "idempotent_upsert_test");
 
     expect(check).toMatchObject({ status: "warning" });
+    expect(check?.summary).toBe("This local report did not receive unit evidence; run local-only verification to execute the bounded unit suite automatically.");
     expect(check?.actionItems).toContain(
       "Run npm run cli -- phase verify --local-only --refresh-cache --format markdown before checkpointing local Phase 1 changes.",
     );
+    expect(check?.summary).not.toContain("--include-unit-tests");
     expect(check?.actionItems.join(" ")).not.toContain("--production-url");
   });
 

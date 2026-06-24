@@ -10,6 +10,12 @@ const BACKTEST_FILE = "latest-backtest.json";
 const BLOB_PREFIX = "pot-cache";
 export const DEFAULT_BLOB_READ_TIMEOUT_MS = 2500;
 
+export type FileCacheTempFile = {
+  relativePath: string;
+  bytes: number;
+  modifiedAt: string;
+};
+
 export function shouldUseBlobStorage(): boolean {
   if (process.env.POE2ARB_STORAGE === "file") {
     return false;
@@ -35,6 +41,30 @@ export function getDataDir(): string {
 
 async function ensureDataDir(): Promise<void> {
   await fs.mkdir(getDataDir(), { recursive: true });
+}
+
+export async function listFileCacheTempFiles(rootDir = process.cwd()): Promise<FileCacheTempFile[]> {
+  const dataDir = path.join(rootDir, "data");
+  try {
+    const entries = await fs.readdir(dataDir, { withFileTypes: true });
+    const tempFiles = entries
+      .filter((entry) => entry.isFile() && entry.name.startsWith(".") && entry.name.endsWith(".tmp"))
+      .sort((left, right) => left.name.localeCompare(right.name));
+    return Promise.all(tempFiles.map(async (entry) => {
+      const fullPath = path.join(dataDir, entry.name);
+      const stats = await fs.stat(fullPath);
+      return {
+        relativePath: path.join("data", entry.name).replace(/\\/g, "/"),
+        bytes: stats.size,
+        modifiedAt: stats.mtime.toISOString(),
+      };
+    }));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
 }
 
 function isAbortError(error: unknown): boolean {

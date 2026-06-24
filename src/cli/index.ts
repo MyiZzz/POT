@@ -103,6 +103,7 @@ import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSigna
 import {
   loadLatestBacktest,
   loadMarketState,
+  listFileCacheTempFiles,
   saveLatestBacktest,
   saveLatestStrategies,
   saveMarketState,
@@ -3432,6 +3433,7 @@ async function run(): Promise<void> {
         await saveMarketState(dryRunState);
       }
       const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
+      const fileCacheTempFiles = await listFileCacheTempFiles();
       const ingestionDryRun = buildIngestionDryRunSummary(dryRunState);
       const audit = await auditMarketStateTargets(cachedState, localOnly ? ["local"] : ["remote", "local"]);
       return buildPhase1VerificationReport({
@@ -3459,6 +3461,7 @@ async function run(): Promise<void> {
         sourceComparison: buildPhaseSourceComparisonEvidence(cachedState),
         localSetup: buildPhaseLocalSetupEvidence(),
         localRuntime: detectLocalRuntimePreflight(),
+        fileCacheTempFiles,
         audit,
         cron: buildCronReadiness(remoteDatabase),
         schedulerAudit,
