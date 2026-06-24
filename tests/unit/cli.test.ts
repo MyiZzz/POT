@@ -63,7 +63,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-scheduler] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv");
     expect(result.stdout).toContain("[--vercel-evidence-json path]");
     expect(result.stdout).toContain("npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv");
-    expect(result.stdout).toContain("npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--refresh-persist disabled|required] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15]");
     expect(result.stdout).toContain("[--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("[--risk low|medium|high] [--type triangular] [--family baseline|experimental|all] [--source poe2scout] [--freshness 60m]");
@@ -152,6 +152,37 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).not.toContain("npm run cli -- data refresh");
     expect(result.stdout).not.toContain("Unknown command.");
+  }, 30_000);
+
+  it("parses deploy smoke refresh persistence before sending refresh credentials", () => {
+    const result = runCli([
+      "deploy",
+      "smoke",
+      "--url",
+      "https://pot.example.com",
+      "--refresh-cache",
+      "--refresh-persist",
+      "required",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      cacheRefresh: {
+        path: string;
+        status: number | null;
+        errorMessage: string;
+      };
+    };
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(report.cacheRefresh).toMatchObject({
+      path: "/api/cron/refresh?force=1&persist=required",
+      status: null,
+      errorMessage: "CRON_SECRET or POE2ARB_REFRESH_SECRET is required for --refresh-cache.",
+    });
+    expect(result.stdout).not.toContain("Bearer ");
+    expect(result.stdout).not.toContain("test-refresh-secret");
   }, 30_000);
 
   it("rejects unknown report subcommands instead of silently running the manual report", () => {

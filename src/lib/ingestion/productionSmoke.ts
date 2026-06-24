@@ -104,7 +104,7 @@ export type ProductionSmokeReport = {
 export type ProductionCacheRefreshReport = {
   generatedAt: string;
   baseUrl: string;
-  path: "/api/cron/refresh?force=1&persist=disabled";
+  path: CacheRefreshPath;
   ok: boolean;
   status: number | null;
   durationMs: number;
@@ -112,6 +112,8 @@ export type ProductionCacheRefreshReport = {
   bodyPreview?: string;
   errorMessage?: string;
 };
+
+export type CacheRefreshPersistMode = "disabled" | "required";
 
 type InternalEndpoint = ProductionSmokeEndpoint & {
   body?: string;
@@ -131,6 +133,7 @@ type ProductionSmokeOptions = {
 type ProductionCacheRefreshOptions = {
   baseUrl: string;
   secret: string;
+  persist?: CacheRefreshPersistMode;
   timeoutMs?: number;
   generatedAt?: string;
   proxyUrl?: string;
@@ -173,8 +176,12 @@ const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_RETRY_DELAY_MS = 750;
 const DEFAULT_CONCURRENCY = 2;
 const BODY_PREVIEW_LIMIT = 180;
-const CACHE_REFRESH_PATH = "/api/cron/refresh?force=1&persist=disabled" as const;
+type CacheRefreshPath = `/api/cron/refresh?force=1&persist=${CacheRefreshPersistMode}`;
 const PRODUCTION_SMOKE_MANUAL_BOUNDARY = "deployment smoke evidence only; does not deploy, trade, click, order, or send game input";
+
+function cacheRefreshPath(persist: CacheRefreshPersistMode = "disabled"): CacheRefreshPath {
+  return `/api/cron/refresh?force=1&persist=${persist}`;
+}
 
 const ENDPOINTS: EndpointProbe[] = [
   {
@@ -1059,11 +1066,12 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
 export async function runProductionCacheRefresh(options: ProductionCacheRefreshOptions): Promise<ProductionCacheRefreshReport> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const secret = options.secret.trim();
+  const path = cacheRefreshPath(options.persist);
   if (!secret) {
     return {
       generatedAt: options.generatedAt ?? new Date().toISOString(),
       baseUrl,
-      path: CACHE_REFRESH_PATH,
+      path,
       ok: false,
       status: null,
       durationMs: 0,
@@ -1075,7 +1083,7 @@ export async function runProductionCacheRefresh(options: ProductionCacheRefreshO
   const fetcher = smokeFetch(options);
   try {
     const response = await fetchWithTimeout(
-      `${baseUrl}${CACHE_REFRESH_PATH}`,
+      `${baseUrl}${path}`,
       {
         method: "GET",
         headers: {
@@ -1091,7 +1099,7 @@ export async function runProductionCacheRefresh(options: ProductionCacheRefreshO
     return {
       generatedAt: options.generatedAt ?? new Date().toISOString(),
       baseUrl,
-      path: CACHE_REFRESH_PATH,
+      path,
       ok,
       status,
       durationMs: Date.now() - startedAt,
@@ -1103,7 +1111,7 @@ export async function runProductionCacheRefresh(options: ProductionCacheRefreshO
     return {
       generatedAt: options.generatedAt ?? new Date().toISOString(),
       baseUrl,
-      path: CACHE_REFRESH_PATH,
+      path,
       ok: false,
       status: null,
       durationMs: Date.now() - startedAt,

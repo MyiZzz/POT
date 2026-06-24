@@ -413,6 +413,34 @@ describe("production deployment smoke", () => {
     expect(csv).not.toContain("test-refresh-secret");
   });
 
+  it("can require Postgres persistence for production cache refresh smoke", async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/cron/refresh");
+      expect(url.searchParams.get("force")).toBe("1");
+      expect(url.searchParams.get("persist")).toBe("required");
+      expect(init?.method).toBe("GET");
+      return jsonResponse({ ok: true, persisted: true });
+    };
+
+    const report = await runProductionCacheRefresh({
+      baseUrl: "https://pot.example.com",
+      secret: "test-refresh-secret",
+      persist: "required",
+      generatedAt: "2026-06-12T06:00:01.000Z",
+      fetcher,
+    });
+
+    expect(report).toMatchObject({
+      path: "/api/cron/refresh?force=1&persist=required",
+      ok: true,
+      status: 200,
+      contentType: "application/json",
+    });
+    expect(productionCacheRefreshMarkdown(report)).toContain("- path: /api/cron/refresh?force=1&persist=required");
+    expect(productionCacheRefreshCsv(report)).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?force=1&persist=required,,200,application/json");
+  });
+
   it("does not call production refresh when no refresh secret is configured", async () => {
     let called = false;
     const report = await runProductionCacheRefresh({
