@@ -1,4 +1,5 @@
 import { round } from "@/lib/market/currencyUnits";
+import { normalizeAssetName } from "@/lib/db/marketRows";
 import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
 import { freshnessMinutes } from "@/lib/market/snapshots";
 import { calculateWear } from "@/lib/market/wear";
@@ -84,7 +85,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
   const strategies: Strategy[] = [];
 
   for (const estimate of estimates) {
-    const key = estimate.assetId || estimate.assetName.toLowerCase();
+    const key = normalizeAssetName(estimate.assetName);
     byAsset.set(key, [...(byAsset.get(key) ?? []), estimate]);
   }
 

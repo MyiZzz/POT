@@ -19,7 +19,7 @@ import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { routeGraphAuditCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
-import type { ExchangeRateEdge } from "@/lib/types";
+import type { ExchangeRateEdge, MarketState } from "@/lib/types";
 import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
@@ -56,6 +56,63 @@ describe("dry-run strategy scanner", () => {
     expect(types.has("cross_currency_flip")).toBe(true);
     expect(types.has("triangular")).toBe(true);
     expect(types.has("quadrilateral")).toBe(true);
+  });
+
+  it("groups cross-source spreads by normalized asset name when source ids differ", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      exchangeEdges: [],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      snapshots: [
+        {
+          sourceId: "poe2scout",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "poe2scout-perfect-jeweller",
+          assetName: "Perfect Jeweller's Orb",
+          category: "currency",
+          iconUrl: "https://web.poecdn.com/fixture/perfect.png",
+          priceEx: 10,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 10 },
+          history: [{ time: capturedAt, priceEx: 10, quantity: 500 }],
+        },
+        {
+          sourceId: "poe-ninja",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "ninja-perfect-jeweller",
+          assetName: "Perfect   Jeweller's Orb",
+          category: "currency",
+          iconUrl: "https://web.poecdn.com/fixture/perfect.png",
+          priceEx: 24,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 24 },
+          history: [{ time: capturedAt, priceEx: 24, quantity: 500 }],
+        },
+      ],
+    };
+
+    const result = runDryRun(state, { top: 5, minRoi: 0.01, minLiquidity: 0 });
+    const flip = result.strategies.find((strategy) => strategy.type === "cross_currency_flip");
+
+    expect(flip?.sourceRefs.map((ref) => ref.sourceId).sort()).toEqual(["poe-ninja", "poe2scout"]);
+    expect(flip?.sourceRefs.map((ref) => ref.assetId).sort()).toEqual([
+      "ninja-perfect-jeweller",
+      "poe2scout-perfect-jeweller",
+    ]);
   });
 
   it("keeps every strategy traceable and manual-only", () => {
