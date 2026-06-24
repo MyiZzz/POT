@@ -6,10 +6,11 @@ import { refreshFailureResponse } from "@/lib/refresh/response";
 export const dynamic = "force-dynamic";
 
 function postgresPersistenceMode(value: string | null): "auto" | "required" | "disabled" {
-  if (value === "required") {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "required") {
     return "required";
   }
-  if (value === "disabled") {
+  if (normalized === "disabled") {
     return "disabled";
   }
   return "auto";

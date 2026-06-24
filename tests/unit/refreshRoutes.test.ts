@@ -22,7 +22,7 @@ describe("refresh API route failures", () => {
       process.env.CRON_SECRET = "secret";
       refreshMarketCacheMock.mockRejectedValueOnce(new Error("DATABASE_URL is not configured."));
 
-      const response = await cronRefresh(new NextRequest("https://pot.test/api/cron/refresh?persist=required", {
+      const response = await cronRefresh(new NextRequest("https://pot.test/api/cron/refresh?persist=%20REQUIRED%20", {
         headers: { authorization: "Bearer secret" },
       }));
       const body = await response.json();
