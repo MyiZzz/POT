@@ -231,14 +231,28 @@ describe("market asset history API route", () => {
     expect(body).not.toContain("password");
   });
 
-  it("keeps missing asset history as JSON 404 responses", async () => {
-    const response = await assetHistoryApiGET(
+  it("keeps missing asset history export requests in the requested format", async () => {
+    const csvResponse = await assetHistoryApiGET(
       new NextRequest("https://pot.test/api/market/missing/history?format=csv"),
       assetParams("missing"),
     );
-    const body = await response.json() as { ok: boolean; error: string };
+    const csv = await csvResponse.text();
+    const markdownResponse = await assetHistoryApiGET(
+      new NextRequest("https://pot.test/api/market/missing/history?format=markdown"),
+      assetParams("missing"),
+    );
+    const markdown = await markdownResponse.text();
 
-    expect(response.status).toBe(404);
-    expect(body).toEqual({ ok: false, error: "Asset not found." });
+    expect(csvResponse.status).toBe(404);
+    expect(csvResponse.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(csvResponse.headers.get("content-disposition")).toBe("attachment; filename=\"asset-history-not-found.csv\"");
+    expect(csv).toContain("ok,error,asset_id,notes");
+    expect(csv).toContain("asset_not_found");
+
+    expect(markdownResponse.status).toBe(404);
+    expect(markdownResponse.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(markdownResponse.headers.get("content-disposition")).toBe("attachment; filename=\"asset-history-not-found.md\"");
+    expect(markdown).toContain("# Asset History");
+    expect(markdown).toContain("asset_not_found");
   });
 });

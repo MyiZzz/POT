@@ -1199,7 +1199,7 @@ export function assetResearchCsv(asset: AssetResearch): string {
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 
-export function assetResearchNotFoundCsv(id: string): string {
+function assetNotFoundCsv(id: string): string {
   const header = ["ok", "error", "asset_id", "notes"];
   const row = [
     "false",
@@ -1208,6 +1208,14 @@ export function assetResearchNotFoundCsv(id: string): string {
     "The asset id is not present in the current market browser state.",
   ];
   return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+}
+
+export function assetResearchNotFoundCsv(id: string): string {
+  return assetNotFoundCsv(id);
+}
+
+export function assetHistoryNotFoundCsv(id: string): string {
+  return assetNotFoundCsv(id);
 }
 
 type SyncPullCsvRow = {

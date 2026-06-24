@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
-import { assetHistoryCsv } from "@/lib/reports/csv";
-import { assetHistoryMarkdown } from "@/lib/reports/markdown";
+import { assetHistoryCsv, assetHistoryNotFoundCsv } from "@/lib/reports/csv";
+import { assetHistoryMarkdown, assetHistoryNotFoundMarkdown } from "@/lib/reports/markdown";
 
 function parseHistoryFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
@@ -21,11 +21,29 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { assetId } = await params;
   const { state } = await getMarketBrowserData();
   const asset = buildAssetResearch(state, decodeURIComponent(assetId));
+  const format = parseHistoryFormat(request.nextUrl.searchParams.get("format"));
   if (!asset) {
+    if (format === "markdown") {
+      return new NextResponse(assetHistoryNotFoundMarkdown(assetId), {
+        status: 404,
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "content-disposition": "attachment; filename=\"asset-history-not-found.md\"",
+        },
+      });
+    }
+    if (format === "csv") {
+      return new NextResponse(assetHistoryNotFoundCsv(assetId), {
+        status: 404,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": "attachment; filename=\"asset-history-not-found.csv\"",
+        },
+      });
+    }
     return NextResponse.json({ ok: false, error: "Asset not found." }, { status: 404 });
   }
 
-  const format = parseHistoryFormat(request.nextUrl.searchParams.get("format"));
   if (format === "markdown") {
     return new NextResponse(assetHistoryMarkdown(asset), {
       headers: {

@@ -668,9 +668,9 @@ export function assetResearchMarkdown(asset: AssetResearch): string {
   ].join("\n");
 }
 
-export function assetResearchNotFoundMarkdown(id: string): string {
+function assetNotFoundMarkdown(title: string, id: string): string {
   return [
-    "# Asset Research",
+    `# ${title}`,
     "",
     "- ok: no",
     "- error: asset_not_found",
@@ -682,6 +682,14 @@ export function assetResearchNotFoundMarkdown(id: string): string {
     "",
     "Manual boundary: this report is research-only. It does not execute trades, clicks, orders, or game input.",
   ].join("\n");
+}
+
+export function assetResearchNotFoundMarkdown(id: string): string {
+  return assetNotFoundMarkdown("Asset Research", id);
+}
+
+export function assetHistoryNotFoundMarkdown(id: string): string {
+  return assetNotFoundMarkdown("Asset History", id);
 }
 
 export function routeGraphAuditMarkdown(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {
