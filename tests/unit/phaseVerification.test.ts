@@ -451,7 +451,7 @@ describe("Phase 1 verification report", () => {
 
     expect(check).toMatchObject({ status: "warning" });
     expect(check?.actionItems).toContain(
-      "Run npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown before checkpointing local Phase 1 changes.",
+      "Run npm run cli -- phase verify --local-only --refresh-cache --format markdown before checkpointing local Phase 1 changes.",
     );
     expect(check?.actionItems.join(" ")).not.toContain("--production-url");
   });

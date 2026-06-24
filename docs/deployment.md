@@ -158,7 +158,7 @@ npm run cli -- db migrate --dry-run --local
 npm run cli -- db migrate --local
 npm run cli -- data refresh --persist-postgres --local
 npm run cli -- data audit --local
-npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown
+npm run cli -- phase verify --local-only --refresh-cache --format markdown
 ```
 
 The local compose service binds Postgres to `127.0.0.1:55432` and is intended only for local development. The project scripts wrap the compose file: run `npm run db:local:config` before startup, then use `npm run db:local:up`, `npm run db:local:ps`, and `npm run db:local:down` for the local service lifecycle. Use the commented sample in `.env.example` for `POT_LOCAL_DATABASE_URL`; do not reuse the local compose credentials for cloud, Vercel, or Neon.

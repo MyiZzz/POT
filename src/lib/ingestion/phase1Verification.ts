@@ -1885,7 +1885,7 @@ function deploymentEnvAuditCheck(envAudit?: DeploymentEnvAudit): Phase1Verificat
 
 function unitTestCommand(scope: Phase1VerificationScope): string {
   return scope === "local"
-    ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests --format markdown"
+    ? "npm run cli -- phase verify --local-only --refresh-cache --format markdown"
     : "npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown";
 }
 

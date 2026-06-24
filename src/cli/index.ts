@@ -1282,7 +1282,7 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
     ? [LOCAL_DB_COMMANDS.config, LOCAL_DB_COMMANDS.up, LOCAL_DB_COMMANDS.ps]
     : [];
   const verifyCommand = status.target === "local"
-    ? "npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests"
+    ? "npm run cli -- phase verify --local-only --refresh-cache"
     : "npm run cli -- phase verify --refresh-cache --include-unit-tests";
   const inspectionCommands = [
     `npm run cli -- db status${flag}`,
@@ -3358,8 +3358,8 @@ async function run(): Promise<void> {
   }
 
   if (group === "phase" && action === "verify") {
-    const unitTestEvidence = hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const localOnly = hasFlag(args, "--local-only");
+    const unitTestEvidence = localOnly || hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const productionUrl = localOnly ? undefined : productionUrlFromSources(argValue(args, "--production-url"));
     const refreshCache = hasFlag(args, "--refresh-cache");
     const schedulerAudit = !localOnly && hasFlag(args, "--include-scheduler") ? runGithubActionsSchedulerAudit(args) : undefined;

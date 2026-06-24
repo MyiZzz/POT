@@ -890,7 +890,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run db:local:ps");
     expect(result.stdout).toContain("npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain("npm run cli -- data audit --local");
-    expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
+    expect(result.stdout).toContain("npm run cli -- phase verify --local-only --refresh-cache");
     expect(result.stdout).not.toContain("- npm run cli -- db migrate --local");
     expect(result.stdout).not.toContain("- npm run cli -- data refresh --persist-postgres --local");
     expect(result.stdout).not.toContain("postgres://");
@@ -959,7 +959,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.commands).toContain("npm run db:local:ps");
     expect(report.commands).toContain("npm run cli -- db migrate --dry-run --local");
     expect(report.commands).toContain("npm run cli -- data audit --local");
-    expect(report.commands).toContain("npm run cli -- phase verify --local-only --refresh-cache --include-unit-tests");
+    expect(report.commands).toContain("npm run cli -- phase verify --local-only --refresh-cache");
     expect(report.commands).not.toContain("npm run cli -- db migrate --local");
     expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local");
     expect(result.stdout).not.toContain("postgres://");
