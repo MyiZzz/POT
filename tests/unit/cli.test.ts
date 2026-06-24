@@ -73,7 +73,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
-    expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
     expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks");
@@ -186,6 +186,25 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.graphAudit.maxEdges).toBe(25);
     expect(report.graphAudit.maxOutgoing).toBe(2);
     expect(report.graphAudit.retainedEdges).toBeLessThanOrEqual(25);
+  }, 60_000);
+
+  it("applies route graph caps to manual arbitrage reports", () => {
+    const result = runCli(["report", "--graph-max-edges", "30", "--graph-max-outgoing", "3", "--format", "json"], 60_000);
+    const report = JSON.parse(result.stdout) as {
+      dryRun: {
+        graphAudit: {
+          maxEdges: number;
+          maxOutgoing: number;
+          retainedEdges: number;
+        };
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.dryRun.graphAudit.maxEdges).toBe(30);
+    expect(report.dryRun.graphAudit.maxOutgoing).toBe(3);
+    expect(report.dryRun.graphAudit.retainedEdges).toBeLessThanOrEqual(30);
   }, 60_000);
 
   it("reports data refresh dry-run Postgres intent in JSON without writing", () => {

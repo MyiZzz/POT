@@ -188,7 +188,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
-  "npm run cli -- report --refresh --top 20 --format markdown|json|csv",
+  "npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
 ];
 
 const CLI_USAGE_FOOTER = [
@@ -3602,6 +3602,8 @@ async function run(): Promise<void> {
       realm,
       top: numberArg(args, "--top", 20),
       minRoi: numberArg(args, "--min-roi", 0.05),
+      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
+      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
     });
     await saveLatestStrategies(dryRun.strategies);
     const latestBacktest = (await loadLatestBacktest()) ?? runBacktest({ league, capitalEx: numberArg(args, "--capital-ex", 1000) });
