@@ -139,4 +139,4 @@ Market APIs:
 
 Use the commands in Quick Start. If public sources fail, the app degrades and uses fixture data for tests and UI continuity.
 
-See `docs/` for source policy, architecture, algorithms, backtesting, and Vercel deployment notes.
+See `docs/` for source policy, architecture, algorithms, backtesting, Vercel deployment notes, and the checkpoint template.
