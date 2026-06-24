@@ -71,6 +71,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
@@ -168,6 +169,23 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("# PoE2 Manual Arbitrage Dry Run");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+  }, 60_000);
+
+  it("applies route graph caps to standalone graph-audit reports", () => {
+    const result = runCli(["report", "graph-audit", "--graph-max-edges", "25", "--graph-max-outgoing", "2", "--format", "json"], 60_000);
+    const report = JSON.parse(result.stdout) as {
+      graphAudit: {
+        maxEdges: number;
+        maxOutgoing: number;
+        retainedEdges: number;
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.graphAudit.maxEdges).toBe(25);
+    expect(report.graphAudit.maxOutgoing).toBe(2);
+    expect(report.graphAudit.retainedEdges).toBeLessThanOrEqual(25);
   }, 60_000);
 
   it("reports data refresh dry-run Postgres intent in JSON without writing", () => {

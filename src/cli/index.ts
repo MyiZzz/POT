@@ -186,7 +186,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
-  "npm run cli -- report graph-audit [--refresh] --format markdown|json|csv",
+  "npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
   "npm run cli -- report --refresh --top 20 --format markdown|json|csv",
 ];
@@ -3567,7 +3567,12 @@ async function run(): Promise<void> {
       state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
       await saveMarketState(state);
     }
-    const dryRun = runDryRun(state, { league, realm });
+    const dryRun = runDryRun(state, {
+      league,
+      realm,
+      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
+      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
+    });
     const report = {
       generatedAt: dryRun.generatedAt,
       league: state.league,
