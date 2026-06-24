@@ -221,7 +221,7 @@ type HistoryBackfillCliSummary = Omit<HistoryBackfillBuildResult, "states"> & {
 
 const PHASE_VERIFY_FETCH_TIMEOUT_MS = 8_000;
 const PHASE_VERIFY_FETCH_RETRIES = 0;
-const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 240_000;
+const PHASE_VERIFY_UNIT_TEST_TIMEOUT_MS = 360_000;
 
 function argValue(args: string[], name: string, fallback?: string): string | undefined {
   const index = args.indexOf(name);
