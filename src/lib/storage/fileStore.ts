@@ -9,6 +9,7 @@ const STRATEGIES_FILE = "latest-strategies.json";
 const BACKTEST_FILE = "latest-backtest.json";
 const BLOB_PREFIX = "pot-cache";
 export const DEFAULT_BLOB_READ_TIMEOUT_MS = 2500;
+const MAX_BLOB_READ_TIMEOUT_MS = 10_000;
 
 export type FileCacheTempFile = {
   relativePath: string;
@@ -32,7 +33,9 @@ function blobPath(fileName: string): string {
 
 export function blobReadTimeoutMs(envValue = process.env.POE2ARB_BLOB_READ_TIMEOUT_MS): number {
   const parsed = Number(envValue);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_BLOB_READ_TIMEOUT_MS;
+  return Number.isFinite(parsed) && parsed > 0
+    ? Math.min(MAX_BLOB_READ_TIMEOUT_MS, Math.floor(parsed))
+    : DEFAULT_BLOB_READ_TIMEOUT_MS;
 }
 
 export function getDataDir(): string {

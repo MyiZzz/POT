@@ -78,6 +78,15 @@ describe("file storage", () => {
     }));
   });
 
+  it("bounds blob read timeout environment values", async () => {
+    const { DEFAULT_BLOB_READ_TIMEOUT_MS, blobReadTimeoutMs } = await import("@/lib/storage/fileStore");
+
+    expect(blobReadTimeoutMs("999999")).toBe(10_000);
+    expect(blobReadTimeoutMs("25.9")).toBe(25);
+    expect(blobReadTimeoutMs("0")).toBe(DEFAULT_BLOB_READ_TIMEOUT_MS);
+    expect(blobReadTimeoutMs("bad")).toBe(DEFAULT_BLOB_READ_TIMEOUT_MS);
+  });
+
   it("writes local JSON through a temporary file before publishing the cache", async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "pot-file-store-"));
     process.env.POE2ARB_STORAGE = "file";
