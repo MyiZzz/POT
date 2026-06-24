@@ -45,6 +45,20 @@ describe("asset detail page", () => {
     expect(html).toContain("0.3122");
   });
 
+  it("shows fill and source evidence for related asset strategies", async () => {
+    const element = await AssetDetailPage({
+      params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
+      searchParams: Promise.resolve({}),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Related strategies");
+    expect(html).toContain("<th>Fill</th>");
+    expect(html).toContain("<th>Sources</th>");
+    expect(html).toContain("68.8%");
+    expect(html).toContain("poe2db, poe2scout");
+  });
+
   it("renders market movers in the selected price unit", async () => {
     const element = await MarketPage({
       searchParams: Promise.resolve({ unit: "chaos" }),

@@ -7,6 +7,7 @@ import { StrategyGlyph } from "@/components/StrategyGlyph";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { quantSignalDrilldownGroups } from "@/lib/quant/view";
+import { strategySourceIds } from "@/lib/strategies/strategyFilters";
 import {
   getMarketBrowserData,
   marketPriceQuotes,
@@ -335,7 +336,7 @@ export default async function AssetDetailPage({
         <div className="tableWrap marketTable">
           <table>
             <thead>
-              <tr><th>Type</th><th>Route</th><th>Net ROI</th><th>Net</th><th>Risk</th></tr>
+              <tr><th>Type</th><th>Route</th><th>Net ROI</th><th>Net</th><th>Fill</th><th>Sources</th><th>Risk</th></tr>
             </thead>
             <tbody>
               {detail.relatedStrategies.map((strategy) => (
@@ -344,11 +345,13 @@ export default async function AssetDetailPage({
                   <td><Link href={localeHref(`/strategies/${strategy.id}`, locale)}>{strategy.title}</Link></td>
                   <td className="profitCell">{percent(strategy.netRoi)}</td>
                   <td>{ex(strategy.netProfitEx)}</td>
+                  <td>{percent(strategy.fillProbabilityEstimate)}</td>
+                  <td>{strategySourceIds(strategy).join(", ")}</td>
                   <td>{strategy.riskLevel}</td>
                 </tr>
               ))}
               {detail.relatedStrategies.length === 0 ? (
-                <tr><td colSpan={5}>No current strategy candidate references this asset.</td></tr>
+                <tr><td colSpan={7}>No current strategy candidate references this asset.</td></tr>
               ) : null}
             </tbody>
           </table>
