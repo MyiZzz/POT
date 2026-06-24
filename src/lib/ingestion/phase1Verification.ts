@@ -1561,7 +1561,7 @@ function syncAuditCheck(target: DatabaseTarget, comparison: RemoteDataComparison
 function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1VerificationCheck {
   const statuses = Object.values(dryRun.audit.sourceStatuses);
   const degraded = statuses.filter((status) => status === "degraded" || status === "down" || status === "disabled").length;
-  const ok = dryRun.audit.marketSnapshots > 0 && dryRun.audit.rawSamples > 0;
+  const ok = dryRun.audit.marketSnapshots > 0 && dryRun.audit.rawSamples > 0 && dryRun.audit.sourceHealth > 0 && statuses.length > 0;
   return check(ok ? "pass" : "blocked", {
     id: "degraded_source_handling",
     label: "Degraded source handling",
@@ -1569,10 +1569,11 @@ function degradedSourceHandlingCheck(dryRun: IngestionDryRunSummary): Phase1Veri
       ? `Dry run remained usable with ${degraded} degraded/down/disabled source status row(s).`
       : "Dry run remained usable; no degraded source status rows were present.",
     evidence: [
+      `source health rows: ${dryRun.audit.sourceHealth}`,
       ...Object.entries(dryRun.audit.sourceStatuses).map(([sourceId, status]) => `${sourceId}: ${status}`),
       ...boundedDryRunNoteEvidence(dryRun.notes),
     ],
-    actionItems: ok ? [] : ["Inspect dry-run notes and source validation output for source fallback failures."],
+    actionItems: ok ? [] : ["Inspect dry-run notes, source health rows, and source validation output for source fallback failures."],
   });
 }
 

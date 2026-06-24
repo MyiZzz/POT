@@ -255,6 +255,44 @@ describe("Phase 1 verification report", () => {
     expect(markdown).toContain("- source note: POE2 Scout categories failed: Items categories endpoint failed; falling back to built-in categories.");
   });
 
+  it("blocks degraded source handling when source health rows are missing", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const stateWithoutSourceHealth = {
+      ...fixtureMarketState,
+      sourceHealth: [],
+    };
+    const local = auditLocalMarketState(stateWithoutSourceHealth);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: stateWithoutSourceHealth.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(stateWithoutSourceHealth),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "degraded_source_handling");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("source health rows: 0");
+    expect(check?.actionItems.join(" ")).toContain("source health rows");
+  });
+
   it("includes dry-run notes when ingestion dry-run evidence is incomplete", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
