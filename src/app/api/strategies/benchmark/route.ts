@@ -4,6 +4,7 @@ import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
 import {
+  scannerStrategyGraphCapsFromParams,
   scannerStrategyLimitFromParams,
   scannerStrategyPoolFromParams,
 } from "@/lib/strategies/strategyFilters";
@@ -33,10 +34,12 @@ export async function GET(request: Request) {
   const minLiquidity = numberParam(params, "minLiquidity", 10);
   const top = scannerStrategyLimitFromParams(params, 50);
   const pool = scannerStrategyPoolFromParams(params, Math.max(top, 250));
+  const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const report = buildStrategyBenchmarkEvidence(state, {
     top: pool,
     minRoi,
     minLiquidity,
+    ...graphCaps,
     includeBacktest: params.get("backtest") !== "false",
     backtestCapitalEx: numberParam(params, "capitalEx", 1000),
     backtestScanTop: pool,

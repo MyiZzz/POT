@@ -517,13 +517,14 @@ describe("dry-run strategy scanner", () => {
   });
 
   it("exposes strategy benchmark evidence through the read-only API", async () => {
-    const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10&minPersistenceWindows=1"));
+    const response = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=50&minRoi=0.02&minLiquidity=10&minPersistenceWindows=1&graphMaxEdges=30&graphMaxOutgoing=3"));
     const body = await response.json();
     const quadrilateral = body.report.families.find((family: { type: string }) => family.type === "quadrilateral");
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.report.benchmarkBaseline).toBe("triangular");
+    expect(body.report.graphCaps).toEqual({ maxEdges: 30, maxOutgoing: 3 });
     expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
     expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
     expect(body.report.families.every((family: { routeSizingProfile: string }) =>
@@ -550,7 +551,7 @@ describe("dry-run strategy scanner", () => {
   }, 15_000);
 
   it("exports scanner strategies from the API route as markdown and csv", async () => {
-    const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5"));
+    const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&graphMaxEdges=30&graphMaxOutgoing=3"));
     const baselineResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&family=baseline"));
     const allResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=50&family=all&minRoi=0.02&minLiquidityScore=10"));
     const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
@@ -562,6 +563,8 @@ describe("dry-run strategy scanner", () => {
     const csv = await csvResponse.text();
 
     expect(jsonResponse.status).toBe(200);
+    expect(json.graphAudit.maxEdges).toBe(30);
+    expect(json.graphAudit.maxOutgoing).toBe(3);
     expect(json.filters.family).toBe("baseline");
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
     expect(json.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);

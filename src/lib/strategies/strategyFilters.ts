@@ -16,6 +16,11 @@ export type ScannerStrategyFilters = {
   freshness: StrategyFreshnessFilter;
 };
 
+export type ScannerStrategyGraphCaps = {
+  graphMaxEdges?: number;
+  graphMaxOutgoing?: number;
+};
+
 export const defaultScannerStrategyFilters: ScannerStrategyFilters = {
   minRoiPct: 3,
   minLiquidityScore: 0,
@@ -106,6 +111,18 @@ export function scannerStrategyLimitFromParams(params: ScannerStrategyParamSourc
 
 export function scannerStrategyPoolFromParams(params: ScannerStrategyParamSource, fallback = 250): number {
   return Math.round(boundedNumber(finiteNumberParam(paramValue(params, "pool")), fallback, 20, 500));
+}
+
+function positiveIntegerParam(params: ScannerStrategyParamSource, key: string, legacyKey: string): number | undefined {
+  const parsed = finiteNumberParam(paramValue(params, key) ?? paramValue(params, legacyKey));
+  return parsed !== null && parsed > 0 ? Math.round(parsed) : undefined;
+}
+
+export function scannerStrategyGraphCapsFromParams(params: ScannerStrategyParamSource): ScannerStrategyGraphCaps {
+  return {
+    graphMaxEdges: positiveIntegerParam(params, "graphMaxEdges", "graph-max-edges"),
+    graphMaxOutgoing: positiveIntegerParam(params, "graphMaxOutgoing", "graph-max-outgoing"),
+  };
 }
 
 export function strategySourceIds(strategy: Strategy): string[] {

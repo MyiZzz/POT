@@ -5,6 +5,7 @@ import {
   filterStrategiesForScanner,
   freshnessMinutes,
   scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
   scannerStrategyLimitFromParams,
   scannerStrategyPoolFromParams,
   strategySourceIds,
@@ -143,6 +144,17 @@ describe("scannerStrategyFiltersFromParams", () => {
     expect(scannerStrategyLimitFromParams({ top: "999" })).toBe(250);
     expect(scannerStrategyPoolFromParams({ pool: "5" })).toBe(20);
     expect(scannerStrategyPoolFromParams({ pool: "999" })).toBe(500);
+  });
+
+  it("parses scanner graph caps from API and CLI-style query params", () => {
+    expect(scannerStrategyGraphCapsFromParams({
+      graphMaxEdges: "30.4",
+      graphMaxOutgoing: "3",
+    })).toEqual({ graphMaxEdges: 30, graphMaxOutgoing: 3 });
+    expect(scannerStrategyGraphCapsFromParams(new URLSearchParams({
+      "graph-max-edges": "25",
+      "graph-max-outgoing": "2.2",
+    }))).toEqual({ graphMaxEdges: 25, graphMaxOutgoing: 2 });
   });
 });
 

@@ -7,6 +7,7 @@ import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import {
   filterStrategiesForScanner,
   scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
   scannerStrategyLimitFromParams,
   scannerStrategyPoolFromParams,
 } from "@/lib/strategies/strategyFilters";
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const format = strategyReportFormat(params.get("format"));
   const filters = scannerStrategyFiltersFromParams(params);
+  const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const top = scannerStrategyLimitFromParams(params, 20);
   const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
   const state = await loadMarketState(true);
@@ -34,6 +36,7 @@ export async function GET(request: Request) {
     minLiquidity,
     minSpreadPersistence: filters.minSpreadPersistencePct / 100,
     maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+    ...graphCaps,
   });
   const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
   const candidateFamilySummary = summarizeStrategyFamilies(result.strategies);
