@@ -10,6 +10,7 @@ vi.mock("@/lib/storage", () => ({
 }));
 
 import AssetDetailPage from "@/app/market/[assetId]/page";
+import MarketPage from "@/app/market/page";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 
 describe("asset detail page", () => {
@@ -28,5 +29,16 @@ describe("asset detail page", () => {
     expect(loadMarketStateMock).toHaveBeenCalledWith(true);
     expect(html).toContain("Storm Rune");
     expect(html).toContain("href=\"/market?category=runes&amp;unit=chaos\"");
+  });
+
+  it("renders market movers in the selected price unit", async () => {
+    const element = await MarketPage({
+      searchParams: Promise.resolve({ unit: "chaos" }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Chaos");
+    expect(html).toContain("Storm Rune");
+    expect(html).toContain("0.274 Chaos");
   });
 });

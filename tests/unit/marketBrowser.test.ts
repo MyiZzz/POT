@@ -272,6 +272,9 @@ describe("market browser", () => {
   });
 
   it("builds market movers from price history and quantity proxies", () => {
+    const fixtureAssets = summarizeMarketAssets(fixtureMarketState);
+    const stormRune = fixtureAssets.find((asset) => asset.assetName === "Storm Rune");
+    const fixtureMovers = marketMovers(fixtureAssets, 5);
     const movers = marketMovers(
       [
         testAsset("Large Gainer", [1, 1.5], [10, 11]),
@@ -287,6 +290,7 @@ describe("market browser", () => {
     expect(movers.volumeExpansion.map((mover) => mover.assetName)).toEqual(["Volume Breakout", "Small Gainer"]);
     expect(movers.gainers[0].changePercent).toBeCloseTo(0.5);
     expect(movers.volumeExpansion[0].quantityChangePercent).toBeCloseTo(9);
+    expect(fixtureMovers.gainers.find((mover) => mover.assetName === "Storm Rune")?.toPriceChaos).toBe(stormRune?.priceChaos);
   });
 
   it("sorts market assets by URL-selectable research dimensions", () => {

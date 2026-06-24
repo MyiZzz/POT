@@ -27,6 +27,8 @@ export type MarketMover = {
   toTime: string;
   fromPriceEx: number;
   toPriceEx: number;
+  toPriceDiv: number | null;
+  toPriceChaos: number | null;
   changeEx: number;
   changePercent: number;
   latestQuantity: number | null;
@@ -267,6 +269,8 @@ function marketMoverForAsset(asset: MarketAssetSummary): MarketMover | null {
     toTime: last.time,
     fromPriceEx: first.priceEx,
     toPriceEx: last.priceEx,
+    toPriceDiv: asset.priceDiv,
+    toPriceChaos: asset.priceChaos,
     changeEx: last.priceEx - first.priceEx,
     changePercent: (last.priceEx - first.priceEx) / first.priceEx,
     latestQuantity: lastQuantity,

@@ -17,6 +17,16 @@ function assetHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): str
   return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
 }
 
+function moverPriceLabel(mover: MarketMover, unit: MarketPriceUnit): string {
+  if (unit === "div") {
+    return mover.toPriceDiv === null ? "n/a Divine" : `${mover.toPriceDiv.toFixed(3)} Divine`;
+  }
+  if (unit === "chaos") {
+    return mover.toPriceChaos === null ? "n/a Chaos" : `${mover.toPriceChaos.toFixed(3)} Chaos`;
+  }
+  return ex(mover.toPriceEx);
+}
+
 function MoverList({
   empty,
   icon,
@@ -43,7 +53,7 @@ function MoverList({
             <li key={`${title}-${mover.assetKey}`}>
               <span>
                 <Link href={assetHref(mover.assetKey, locale, unit)}>{assetNameLabel(mover.assetName, locale)}</Link>
-                <small>{mover.category} / {ex(mover.toPriceEx)}</small>
+                <small>{mover.category} / {moverPriceLabel(mover, unit)}</small>
               </span>
               <strong>{value(mover)}</strong>
             </li>
