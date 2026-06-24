@@ -33,6 +33,19 @@ function formatDelta(value: number): string {
 
 const PRICE_UNITS: MarketPriceUnit[] = ["ex", "div", "chaos"];
 
+function selectedUnitRatio(asset: { priceEx: number; priceDiv: number | null; priceChaos: number | null }, unit: MarketPriceUnit): number | null {
+  const current = priceInUnit(asset, unit);
+  return current !== null && Number.isFinite(current) && current > 0 && asset.priceEx > 0 ? current / asset.priceEx : null;
+}
+
+function priceExInSelectedUnit(priceEx: number, ratio: number | null): number | null {
+  return ratio !== null && Number.isFinite(priceEx) && priceEx > 0 ? priceEx * ratio : null;
+}
+
+function selectedPriceText(priceEx: number, ratio: number | null): string {
+  return formatPrice(priceExInSelectedUnit(priceEx, ratio));
+}
+
 function assetUnitHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): string {
   const search = new URLSearchParams();
   if (unit !== "ex") {
@@ -74,6 +87,10 @@ export default async function AssetDetailPage({
   }
   const spread = sourcePriceSpread(detail.sourceComparisons, unit);
   const drilldownGroups = quantSignalDrilldownGroups(detail.quantSignals, 1);
+  const unitLabel = marketPriceUnitLabel(unit);
+  const unitRatio = selectedUnitRatio(detail, unit);
+  const hourlyPriceData = unitRatio === null ? [] : detail.history.map((point) => ({ time: point.time, equityEx: point.priceEx * unitRatio }));
+  const dailyCloseData = unitRatio === null ? [] : detail.dailyOhlcHistory.map((point) => ({ time: point.day, equityEx: point.closeEx * unitRatio }));
 
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
@@ -135,10 +152,10 @@ export default async function AssetDetailPage({
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Hourly price</p>
-              <h2>{detail.assetName}</h2>
+              <h2>{detail.assetName} ({unitLabel})</h2>
             </div>
           </div>
-          <PriceChart data={detail.history.map((point) => ({ time: point.time, equityEx: point.priceEx }))} label={`${detail.assetName} price history`} />
+          <PriceChart data={hourlyPriceData} label={`${detail.assetName} ${unitLabel} price history`} />
         </article>
 
         <article className="panel">
@@ -157,12 +174,12 @@ export default async function AssetDetailPage({
           <div className="panelHeader">
             <div>
               <p className="eyebrow">Daily close</p>
-              <h2>{detail.dailyOhlcHistory.length} OHLC bars</h2>
+              <h2>{detail.dailyOhlcHistory.length} OHLC bars ({unitLabel})</h2>
             </div>
           </div>
           <PriceChart
-            data={detail.dailyOhlcHistory.map((point) => ({ time: point.day, equityEx: point.closeEx }))}
-            label={`${detail.assetName} daily close history`}
+            data={dailyCloseData}
+            label={`${detail.assetName} ${unitLabel} daily close history`}
           />
         </article>
 
@@ -176,16 +193,16 @@ export default async function AssetDetailPage({
           <div className="tableWrap compactTable">
             <table>
               <thead>
-                <tr><th>Day</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr>
+                <tr><th>Day</th><th>Open ({unitLabel})</th><th>High ({unitLabel})</th><th>Low ({unitLabel})</th><th>Close ({unitLabel})</th><th>Volume</th></tr>
               </thead>
               <tbody>
                 {detail.dailyOhlcHistory.map((point) => (
                   <tr key={point.day}>
                     <td>{point.day}</td>
-                    <td>{ex(point.openEx)}</td>
-                    <td>{ex(point.highEx)}</td>
-                    <td>{ex(point.lowEx)}</td>
-                    <td>{ex(point.closeEx)}</td>
+                    <td>{selectedPriceText(point.openEx, unitRatio)}</td>
+                    <td>{selectedPriceText(point.highEx, unitRatio)}</td>
+                    <td>{selectedPriceText(point.lowEx, unitRatio)}</td>
+                    <td>{selectedPriceText(point.closeEx, unitRatio)}</td>
                     <td>{point.volume.toLocaleString("en-US", { maximumFractionDigits: 1 })}</td>
                   </tr>
                 ))}

@@ -31,6 +31,20 @@ describe("asset detail page", () => {
     expect(html).toContain("href=\"/market?category=runes&amp;unit=chaos\"");
   });
 
+  it("renders asset detail history in the selected price unit", async () => {
+    const element = await AssetDetailPage({
+      params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
+      searchParams: Promise.resolve({ unit: "chaos" }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("Storm Rune (Chaos)");
+    expect(html).toContain("Storm Rune Chaos price history");
+    expect(html).toContain("Open (Chaos)");
+    expect(html).toContain("Close (Chaos)");
+    expect(html).toContain("0.3122");
+  });
+
   it("renders market movers in the selected price unit", async () => {
     const element = await MarketPage({
       searchParams: Promise.resolve({ unit: "chaos" }),
