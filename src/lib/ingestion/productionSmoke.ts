@@ -233,7 +233,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedContentType: "text/html",
     bodyIncludes: ["Sources and ingestion", "Local cache audit", "Raw samples"],
   },
-  { id: "sources", method: "GET", path: "/api/sources", expectedStatus: 200 },
+  {
+    id: "sources",
+    method: "GET",
+    path: "/api/sources",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"sourceId\"",
+  },
   {
     id: "sources_markdown",
     method: "GET",
@@ -250,7 +257,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedContentType: "text/csv",
     bodyIncludes: "source_id",
   },
-  { id: "ingestion", method: "GET", path: "/api/ingestion", expectedStatus: 200 },
+  {
+    id: "ingestion",
+    method: "GET",
+    path: "/api/ingestion",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"cache\"",
+  },
   {
     id: "ingestion_markdown",
     method: "GET",

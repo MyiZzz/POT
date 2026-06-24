@@ -603,6 +603,18 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/html; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "sources")).toMatchObject({
+      path: "/api/sources",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion")).toMatchObject({
+      path: "/api/ingestion",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "ingestion_markdown")).toMatchObject({
       path: "/api/ingestion?format=markdown",
       status: 200,
