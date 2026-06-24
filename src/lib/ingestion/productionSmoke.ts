@@ -38,6 +38,7 @@ export type ProductionSmokeEndpoint = {
     | "quant_backtest"
     | "quant_backtest_markdown"
     | "quant_backtest_csv"
+    | "strategy_benchmark"
     | "strategy_benchmark_markdown"
     | "strategy_benchmark_csv"
     | "strategy_detail"
@@ -409,6 +410,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/csv",
     bodyIncludes: "direction_adjusted_return",
+  },
+  {
+    id: "strategy_benchmark",
+    method: "GET",
+    path: "/api/strategies/benchmark?backtest=false&top=50",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"report\"",
   },
   {
     id: "strategy_benchmark_markdown",

@@ -176,7 +176,7 @@ function benchmarkSmokeResponse(url: URL, method: string): Response | null {
       headers: { "content-type": "text/csv; charset=utf-8" },
     });
   }
-  return null;
+  return jsonResponse({ ok: true, report: { generatedAt: "2026-06-11T00:00:00.000Z" } });
 }
 
 function backtestSmokeResponse(url: URL, method: string): Response | null {
@@ -723,6 +723,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/csv; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark")).toMatchObject({
+      path: "/api/strategies/benchmark?backtest=false&top=50",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "strategy_benchmark_markdown")).toMatchObject({
       path: "/api/strategies/benchmark?format=markdown&backtest=false&top=50",
       status: 200,
@@ -833,6 +839,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=csv");
+    expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/benchmark?format=markdown&backtest=false&top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/market?format=csv");
