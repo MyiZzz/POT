@@ -1046,6 +1046,38 @@ describe("production deployment smoke", () => {
     expect(maxActiveFetches).toBeLessThanOrEqual(2);
   });
 
+  it("bounds retry and concurrency options for production smoke probes", async () => {
+    let activeFetches = 0;
+    let maxActiveFetches = 0;
+    const attemptsByPath = new Map<string, number>();
+    const fetcher: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      const path = `${url.pathname}${url.search}`;
+      attemptsByPath.set(path, (attemptsByPath.get(path) ?? 0) + 1);
+      activeFetches += 1;
+      maxActiveFetches = Math.max(maxActiveFetches, activeFetches);
+      await wait(1);
+      activeFetches -= 1;
+
+      return new Response("temporary failure", {
+        status: 503,
+        headers: { "content-type": "text/plain" },
+      });
+    };
+
+    const report = await runProductionSmoke({
+      baseUrl: "https://pot.example.com",
+      fetcher,
+      retryCount: 999,
+      retryDelayMs: -1,
+      concurrency: 999,
+    });
+
+    expect(report.endpointOk).toBe(false);
+    expect(maxActiveFetches).toBeLessThanOrEqual(8);
+    expect(Math.max(...attemptsByPath.values())).toBe(6);
+  });
+
   it("fails when protected refresh endpoints are accidentally public", async () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));

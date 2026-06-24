@@ -175,6 +175,9 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_COUNT = 2;
 const DEFAULT_RETRY_DELAY_MS = 750;
 const DEFAULT_CONCURRENCY = 2;
+const MAX_RETRY_COUNT = 5;
+const MAX_RETRY_DELAY_MS = 10_000;
+const MAX_CONCURRENCY = 8;
 const BODY_PREVIEW_LIMIT = 180;
 type CacheRefreshPath = `/api/cron/refresh?force=1&persist=${CacheRefreshPersistMode}`;
 const PRODUCTION_SMOKE_MANUAL_BOUNDARY = "deployment smoke evidence only; does not deploy, trade, click, order, or send game input";
@@ -676,7 +679,21 @@ function normalizedConcurrency(value: number | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return DEFAULT_CONCURRENCY;
   }
-  return Math.max(1, Math.floor(value));
+  return Math.min(MAX_CONCURRENCY, Math.max(1, Math.floor(value)));
+}
+
+function normalizedRetryCount(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_RETRY_COUNT;
+  }
+  return Math.min(MAX_RETRY_COUNT, Math.max(0, Math.floor(value)));
+}
+
+function normalizedRetryDelayMs(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_RETRY_DELAY_MS;
+  }
+  return Math.min(MAX_RETRY_DELAY_MS, Math.max(0, Math.floor(value)));
 }
 
 function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown" | "market_asset_csv", path: string): InternalEndpoint {
@@ -1004,6 +1021,9 @@ function toPublicEndpoint(endpoint: InternalEndpoint): ProductionSmokeEndpoint {
 export async function runProductionSmoke(options: ProductionSmokeOptions): Promise<ProductionSmokeReport> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const fetcher = smokeFetch(options);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const retryCount = normalizedRetryCount(options.retryCount);
+  const retryDelayMs = normalizedRetryDelayMs(options.retryDelayMs);
   const concurrency = normalizedConcurrency(options.concurrency);
   const endpoints = await mapWithConcurrency(
     ENDPOINTS,
@@ -1011,10 +1031,10 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
     (endpoint) => probeEndpointWithRetry(
       baseUrl,
       endpoint,
-      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs,
       fetcher,
-      options.retryCount ?? DEFAULT_RETRY_COUNT,
-      options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+      retryCount,
+      retryDelayMs,
     ),
   );
   const marketEndpoint = endpoints.find((endpoint) => endpoint.id === "market");
@@ -1022,19 +1042,19 @@ export async function runProductionSmoke(options: ProductionSmokeOptions): Promi
   const marketAssetEndpoints = await probeMarketAssetEndpoints(
     baseUrl,
     marketEndpoint,
-    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    timeoutMs,
     fetcher,
-    options.retryCount ?? DEFAULT_RETRY_COUNT,
-    options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    retryCount,
+    retryDelayMs,
     concurrency,
   );
   const strategyDetailEndpoints = await probeStrategyDetailEndpoints(
     baseUrl,
     strategiesEndpoint,
-    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    timeoutMs,
     fetcher,
-    options.retryCount ?? DEFAULT_RETRY_COUNT,
-    options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+    retryCount,
+    retryDelayMs,
     concurrency,
   );
   const allEndpoints = [...endpoints, ...marketAssetEndpoints, ...strategyDetailEndpoints];
