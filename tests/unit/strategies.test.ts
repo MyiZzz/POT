@@ -58,6 +58,12 @@ describe("dry-run strategy scanner", () => {
     expect(types.has("quadrilateral")).toBe(true);
   });
 
+  it("clamps direct scanner top options to at least one candidate", () => {
+    const result = runDryRun(fixtureMarketState, { top: -2, minRoi: 0.03, minLiquidity: 10 });
+
+    expect(result.strategies).toHaveLength(1);
+  });
+
   it("groups cross-source spreads by normalized asset name when source ids differ", () => {
     const capturedAt = "2026-06-25T00:00:00.000Z";
     const state: MarketState = {

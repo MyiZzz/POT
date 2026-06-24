@@ -4,7 +4,8 @@ import { scanTriangularAndMultiHop } from "@/lib/strategies/triangularArbitrage"
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 export function scanStrategies(state: MarketState, options: ScanOptions = {}): Strategy[] {
-  const top = options.top ?? 20;
+  const requestedTop = Math.floor(options.top ?? 20);
+  const top = Number.isFinite(requestedTop) ? Math.max(1, requestedTop) : 20;
   const strategies = [
     ...scanRecipe3To1(state, options),
     ...scanCrossCurrencyFlips(state, options),
