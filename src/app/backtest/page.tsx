@@ -91,6 +91,38 @@ function withBacktestPreset(
   return `${path}?${params.toString()}`;
 }
 
+function backtestReplayHref(
+  locale: "en" | "zh-Hant",
+  current: Pick<QuantSignalFilterState, "category" | "family" | "label" | "preset"> & {
+    top: number;
+    horizonHours: number;
+    maxWindows: number;
+  },
+  omit?: "category" | "family" | "label",
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (current.preset && omit !== "family" && omit !== "label") {
+    params.set("preset", current.preset);
+  } else {
+    if (omit !== "family" && current.family) {
+      params.set("family", current.family);
+    }
+    if (omit !== "label" && current.label) {
+      params.set("label", labelParam(current.label));
+    }
+  }
+  if (omit !== "category" && current.category) {
+    params.set("category", current.category);
+  }
+  params.set("top", String(current.top));
+  params.set("horizonHours", String(current.horizonHours));
+  params.set("maxWindows", String(current.maxWindows));
+  return `/backtest?${params.toString()}`;
+}
+
 function backtestHistoryHref(
   runId: string,
   target: DatabaseTarget,
@@ -341,6 +373,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
     filters.family === preset.family && filters.label === preset.label
   ))?.id;
   const replayPresetState = { category, top: quantTop, horizonHours, maxWindows };
+  const replayLinkState = { ...filters, top: quantTop, horizonHours, maxWindows };
   const replayExportState = { top: quantTop, horizonHours, maxWindows };
   const persistedRunSummaries = persistedRunTypeSummaries(backtestHistory.runs);
 
@@ -587,7 +620,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
               <p className="eyebrow">Research labels</p>
               <h2>{label ?? "Bucket performance"}</h2>
             </div>
-            {label ? <Link className="textLink" href={localeHref("/backtest", locale)}>Clear</Link> : null}
+            {label ? <Link className="textLink" href={backtestReplayHref(locale, replayLinkState, "label")}>Clear</Link> : null}
           </div>
           <div className="tableWrap compactTable">
             <table>
@@ -618,7 +651,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
               <p className="eyebrow">Category filter</p>
               <h2>By-category replay</h2>
             </div>
-            {category ? <Link className="textLink" href={localeHref("/backtest", locale)}>Clear</Link> : null}
+            {category ? <Link className="textLink" href={backtestReplayHref(locale, replayLinkState, "category")}>Clear</Link> : null}
           </div>
           <div className="tableWrap compactTable">
             <table>
