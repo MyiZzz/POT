@@ -1,10 +1,10 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
+import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, marketAssetsMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
-import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
+import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -88,6 +88,7 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
 import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
+import { filterMarketAssets, getMarketBrowserData } from "@/lib/market/browser";
 import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
@@ -187,13 +188,14 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- deploy smoke [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--proxy http://127.0.0.1:7890] [--refresh-cache] [--refresh-persist disabled|required] [--strict] [--require-phase-ready] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
+  "npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
   "npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
 ];
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -3586,6 +3588,47 @@ async function run(): Promise<void> {
     }
     const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId, runType);
     print(format === "json" ? toJson(report) : format === "csv" ? backtestRunHistoryCsv(report) : backtestRunHistoryMarkdown(report));
+    return;
+  }
+
+  if (group === "report" && action === "market") {
+    const { assets, categories, state } = await getMarketBrowserData();
+    const category = argValue(args, "--category");
+    const query = argValue(args, "--q", argValue(args, "--query"));
+    const top = boundedNumberArg(args, ["--top", "--limit"], 50, 1, 500, true);
+    const filteredAssets = filterMarketAssets(assets, { category, query });
+    const returnedAssets = filteredAssets.slice(0, top);
+    const report = {
+      ok: true,
+      refreshedAt: state.refreshedAt,
+      league: state.league,
+      realm: state.realm,
+      filters: {
+        category: category ?? null,
+        query: query ?? null,
+        top,
+      },
+      counts: {
+        totalAssets: assets.length,
+        filteredAssets: filteredAssets.length,
+        returnedAssets: returnedAssets.length,
+        categories: categories.length,
+      },
+      categories,
+      assets: returnedAssets,
+    };
+    print(format === "json"
+      ? toJson(report)
+      : format === "csv"
+        ? marketAssetsCsv(returnedAssets)
+        : marketAssetsMarkdown({
+          refreshedAt: state.refreshedAt,
+          league: state.league,
+          realm: state.realm,
+          categories,
+          assets: returnedAssets,
+          filters: { category, query },
+        }));
     return;
   }
 

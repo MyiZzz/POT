@@ -73,11 +73,12 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8]");
+    expect(result.stdout).toContain("npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -183,6 +184,35 @@ describe("CLI Phase 1 audit output", () => {
     });
     expect(result.stdout).not.toContain("Bearer ");
     expect(result.stdout).not.toContain("test-refresh-secret");
+  }, 30_000);
+
+  it("reports market assets as filtered JSON", () => {
+    const result = runCli(["report", "market", "--q", "divine", "--top", "3", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      ok: boolean;
+      filters: { query: string; top: number };
+      counts: { totalAssets: number; filteredAssets: number; returnedAssets: number };
+      assets: { assetKey: string; assetName: string }[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.ok).toBe(true);
+    expect(report.filters).toMatchObject({ query: "divine", top: 3 });
+    expect(report.counts.totalAssets).toBeGreaterThan(0);
+    expect(report.counts.returnedAssets).toBeLessThanOrEqual(3);
+    expect(report.assets.length).toBe(report.counts.returnedAssets);
+    expect(report.assets.every((asset) => `${asset.assetKey} ${asset.assetName}`.toLowerCase().includes("divine"))).toBe(true);
+  }, 30_000);
+
+  it("reports market assets as CSV", () => {
+    const result = runCli(["report", "market", "--q", "divine", "--top", "2", "--format", "csv"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n")[0]).toBe("asset_key,source_id,asset_id,asset_name,category,price_ex,price_div,price_chaos,volume_24h,confidence,source_count,latest_captured_at");
+    expect(result.stdout).toContain("divine");
+    expect(result.stdout).not.toContain("# Market Assets");
   }, 30_000);
 
   it("rejects unknown report subcommands instead of silently running the manual report", () => {
