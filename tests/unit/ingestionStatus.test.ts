@@ -223,6 +223,7 @@ describe("ingestion status cache freshness", () => {
       staleByMinutes: 135,
     });
     expect(freshness.actionItems.join(" ")).toContain("cron");
+    expect(freshness.actionItems.join(" ")).toContain("phase verify --refresh-cache");
     expect(freshness.actionItems.join(" ")).toContain("workflow_dispatch");
     expect(freshness.actionItems.join(" ")).toContain("deploy smoke --refresh-cache");
   });
@@ -235,6 +236,7 @@ describe("ingestion status cache freshness", () => {
       ageMinutes: null,
       staleByMinutes: null,
     });
+    expect(freshness.actionItems.join(" ")).toContain("phase verify --refresh-cache");
     expect(freshness.actionItems.join(" ")).toContain("workflow_dispatch");
   });
 

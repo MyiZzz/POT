@@ -139,7 +139,7 @@ export function buildCacheFreshness(
       staleByMinutes: null,
       summary: "No local market cache is available.",
       actionItems: [
-        "Run npm run cli -- data refresh or configure the protected production refresh path.",
+        "Run npm run cli -- data refresh or npm run cli -- phase verify --refresh-cache to rebuild the local market cache.",
         "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
       ],
     };
@@ -176,7 +176,7 @@ export function buildCacheFreshness(
     staleByMinutes: Math.max(0, ageMinutes - targetMaxAgeMinutes),
     summary: "Market cache exceeds the near-hourly freshness target.",
     actionItems: [
-      "Run npm run cli -- data refresh or verify the protected cron/GitHub Actions refresh path.",
+      "Run npm run cli -- data refresh or npm run cli -- phase verify --refresh-cache to rebuild the local market cache, or verify the protected cron/GitHub Actions refresh path.",
       "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
     ],
   };
