@@ -927,6 +927,15 @@ describe("quant signal report", () => {
     expect(report.trades.every((trade) => Date.parse(trade.openedAt) < Date.parse(trade.closedAt))).toBe(true);
   });
 
+  it("does not mutate caller-provided backtest state order", () => {
+    const states = buildQuantBacktestStatesFromMarketState(fixtureMarketState, { maxWindows: 4 }).reverse();
+    const inputOrder = states.map((state) => state.refreshedAt);
+    const report = runQuantSignalBacktest({ states, top: 5, horizonHours: 1 });
+
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(states.map((state) => state.refreshedAt)).toEqual(inputOrder);
+  });
+
   it("builds family and label drilldowns from quant backtest trades", () => {
     const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 20, horizonHours: 1 });
     const rows = quantBacktestFamilyLabelDrilldowns(report, 8);

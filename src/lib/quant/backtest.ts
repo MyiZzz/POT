@@ -268,9 +268,9 @@ export function runQuantSignalBacktest(options: {
   maxWindows?: number;
   assetLimit?: number;
 } = {}): QuantSignalBacktestReport {
-  const states = (options.states ?? buildQuantBacktestStatesFromMarketState(options.state ?? fixtureMarketState, {
+  const states = [...(options.states ?? buildQuantBacktestStatesFromMarketState(options.state ?? fixtureMarketState, {
     maxWindows: options.maxWindows,
-  })).sort((a, b) => Date.parse(a.refreshedAt) - Date.parse(b.refreshedAt));
+  }))].sort((a, b) => Date.parse(a.refreshedAt) - Date.parse(b.refreshedAt));
   const horizonHours = Math.max(1, Math.floor(options.horizonHours ?? 1));
   const trades: QuantSignalBacktestTrade[] = [];
   const equityCurve: { time: string; equity: number }[] = [{ time: states[0]?.refreshedAt ?? "fixture-start", equity: 1 }];
