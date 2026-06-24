@@ -168,6 +168,7 @@ describe("market refresh cache", () => {
       status: 401,
     });
     expect(validateRefreshSecret({ configuredSecret: "secret", authorization: "Bearer secret" })).toEqual({ ok: true });
+    expect(validateRefreshSecret({ configuredSecret: "secret", authorization: "bearer secret" })).toEqual({ ok: true });
     expect(validateRefreshSecret({ configuredSecret: "secret", headerSecret: "secret" })).toEqual({ ok: true });
     expect(validateRefreshSecret({ configuredSecret: "secret", querySecret: "secret" })).toEqual({ ok: true });
   });

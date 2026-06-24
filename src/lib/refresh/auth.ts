@@ -27,7 +27,7 @@ export function validateRefreshSecret({
   configuredSecret,
   vercelEnv,
 }: RefreshAuthInput): RefreshAuthResult {
-  const bearerSecret = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : null;
+  const bearerSecret = authorization?.toLowerCase().startsWith("bearer ") ? authorization.slice("Bearer ".length) : null;
   const providedSecret = bearerSecret ?? querySecret ?? headerSecret;
 
   if (configuredSecret && providedSecret !== configuredSecret) {
