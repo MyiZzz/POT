@@ -196,7 +196,7 @@ function backtestSmokeResponse(url: URL, method: string): Response | null {
         headers: { "content-type": "text/csv; charset=utf-8" },
       });
     }
-    return null;
+    return jsonResponse({ trades: [{ strategyId: "fixture-strategy" }] });
   }
   if (url.pathname !== "/api/backtest/history") {
     return null;
@@ -733,6 +733,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/csv; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "backtest")).toMatchObject({
+      path: "/api/backtest",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "backtest_markdown")).toMatchObject({
       path: "/api/backtest?format=markdown",
       status: 200,
@@ -800,6 +806,7 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/sources?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/ingestion?format=csv");
+    expect(productionSmokeMarkdown(report)).toContain("/api/backtest");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest?format=csv");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history");

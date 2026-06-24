@@ -29,6 +29,7 @@ export type ProductionSmokeEndpoint = {
     | "backtest_history"
     | "backtest_history_markdown"
     | "backtest_history_csv"
+    | "backtest"
     | "backtest_markdown"
     | "backtest_csv"
     | "quant_signals_markdown"
@@ -310,6 +311,14 @@ const ENDPOINTS: EndpointProbe[] = [
     expectedStatus: 200,
     expectedContentType: "text/csv",
     bodyIncludes: "net_roi",
+  },
+  {
+    id: "backtest",
+    method: "GET",
+    path: "/api/backtest",
+    expectedStatus: 200,
+    expectedContentType: "application/json",
+    bodyIncludes: "\"trades\"",
   },
   {
     id: "backtest_markdown",
