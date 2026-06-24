@@ -144,15 +144,19 @@ describe("market asset API route", () => {
     expect(body).not.toContain("password");
   });
 
-  it("keeps missing assets as JSON 404 responses", async () => {
+  it("keeps missing asset Markdown requests in Markdown form", async () => {
     const response = await assetApiGET(
       new NextRequest("https://pot.test/api/market/missing?format=markdown"),
       assetParams("missing"),
     );
-    const body = await response.json() as { ok: boolean; error: string };
+    const body = await response.text();
 
     expect(response.status).toBe(404);
-    expect(body).toEqual({ ok: false, error: "Asset not found." });
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"asset-research-not-found.md\"");
+    expect(body).toContain("# Asset Research");
+    expect(body).toContain("asset_not_found");
+    expect(body).toContain("missing");
   });
 
   it("keeps missing asset CSV requests in CSV form", async () => {

@@ -668,6 +668,22 @@ export function assetResearchMarkdown(asset: AssetResearch): string {
   ].join("\n");
 }
 
+export function assetResearchNotFoundMarkdown(id: string): string {
+  return [
+    "# Asset Research",
+    "",
+    "- ok: no",
+    "- error: asset_not_found",
+    `- asset id: ${markdownCell(id)}`,
+    "",
+    "## Notes",
+    "- The asset id is not present in the current market browser state.",
+    "- It may have disappeared from the source feed, changed source id, or been filtered out by the latest refresh.",
+    "",
+    "Manual boundary: this report is research-only. It does not execute trades, clicks, orders, or game input.",
+  ].join("\n");
+}
+
 export function routeGraphAuditMarkdown(audit: ExchangeGraphAudit, guide: ExchangeGraphAuditGuide): string {
   const guideRows = guide.items.map((item) =>
     `| ${item.label} | ${item.value} | ${item.meaning} | ${item.action} |`,

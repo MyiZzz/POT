@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
 import { assetResearchCsv, assetResearchNotFoundCsv } from "@/lib/reports/csv";
-import { assetResearchMarkdown } from "@/lib/reports/markdown";
+import { assetResearchMarkdown, assetResearchNotFoundMarkdown } from "@/lib/reports/markdown";
 
 function parseMarketAssetFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
@@ -23,6 +23,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { state } = await getMarketBrowserData();
   const detail = buildAssetResearch(state, decodeURIComponent(assetId));
   if (!detail) {
+    if (format === "markdown") {
+      return new NextResponse(assetResearchNotFoundMarkdown(assetId), {
+        status: 404,
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "content-disposition": "attachment; filename=\"asset-research-not-found.md\"",
+        },
+      });
+    }
     if (format === "csv") {
       return new NextResponse(assetResearchNotFoundCsv(assetId), {
         status: 404,
