@@ -242,6 +242,7 @@ function quantSmokeResponse(url: URL, method: string): Response | null {
         headers: { "content-type": "text/csv; charset=utf-8" },
       });
     }
+    return jsonResponse({ signals: [{ id: "signal-1", assetKey: "poe2scout:divine" }] });
   }
   if (url.pathname === "/api/quant/backtest") {
     if (url.searchParams.get("format") === "markdown") {
@@ -256,6 +257,7 @@ function quantSmokeResponse(url: URL, method: string): Response | null {
         headers: { "content-type": "text/csv; charset=utf-8" },
       });
     }
+    return jsonResponse({ trades: [{ signalId: "signal-1", assetKey: "poe2scout:divine" }] });
   }
   return null;
 }
@@ -769,6 +771,12 @@ describe("production deployment smoke", () => {
       ok: true,
       contentType: "text/csv; charset=utf-8",
     });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals")).toMatchObject({
+      path: "/api/quant?top=50",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
+    });
     expect(report.endpoints.find((endpoint) => endpoint.id === "quant_signals_markdown")).toMatchObject({
       path: "/api/quant?format=markdown&top=50",
       status: 200,
@@ -780,6 +788,12 @@ describe("production deployment smoke", () => {
       status: 200,
       ok: true,
       contentType: "text/csv; charset=utf-8",
+    });
+    expect(report.endpoints.find((endpoint) => endpoint.id === "quant_backtest")).toMatchObject({
+      path: "/api/quant/backtest?top=20&maxWindows=4",
+      status: 200,
+      ok: true,
+      contentType: "application/json",
     });
     expect(report.endpoints.find((endpoint) => endpoint.id === "quant_backtest_markdown")).toMatchObject({
       path: "/api/quant/backtest?format=markdown&top=20&maxWindows=4",
@@ -812,7 +826,9 @@ describe("production deployment smoke", () => {
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history?format=markdown");
     expect(productionSmokeMarkdown(report)).toContain("/api/backtest/history?format=csv");
+    expect(productionSmokeMarkdown(report)).toContain("/api/quant?top=50");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant?format=markdown&top=50");
+    expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?top=20&maxWindows=4");
     expect(productionSmokeMarkdown(report)).toContain("/api/quant/backtest?format=csv&top=20&maxWindows=4");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies?format=markdown&top=5");
     expect(productionSmokeMarkdown(report)).toContain("/api/strategies/fixture-strategy?format=markdown");
