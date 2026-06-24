@@ -287,13 +287,15 @@ export function StrategyTable({
                   </td>
                   <td className={strategy.netRoi >= 0 ? "profitCell" : "lossCell"}>
                     {percent(strategy.netRoi)}
-                    <small>{riskLabel(strategy.riskLevel, locale)} / {relativeTimeLabel(strategy.generatedAt, locale)}</small>
+                    <small>{t.expectedNextHour} {percent(strategy.expectedNetRoiNext1h)} / {riskLabel(strategy.riskLevel, locale)}</small>
+                    <small>{relativeTimeLabel(strategy.generatedAt, locale)}</small>
                   </td>
                   <td>{ex(strategy.netProfitEx)}</td>
                   <td>
                     {ex(strategy.maxRecommendedSizeEx)}
                     <small>{t.liquidity} {score(strategy.liquidityScore)} / {t.spreadPersistence} {percent(strategy.spreadPersistence)}</small>
-                    <small>{t.prediction} {score(strategy.predictionScore)} / Source {percent(strategy.sourceDisagreement)}</small>
+                    <small>{t.fillProbability} {percent(strategy.fillProbabilityEstimate)} / {t.prediction} {score(strategy.predictionScore)}</small>
+                    <small>Source {percent(strategy.sourceDisagreement)}</small>
                   </td>
                   <td>
                     {compactNumber(strategy.wear.goldCost)}
