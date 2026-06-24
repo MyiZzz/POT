@@ -80,7 +80,7 @@ describe("market API route", () => {
   });
 
   it("exports market assets as CSV when requested", async () => {
-    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=csv&q=storm"));
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=%20CSV%20&q=storm"));
     const body = await response.text();
 
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");

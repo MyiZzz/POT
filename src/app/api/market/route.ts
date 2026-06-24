@@ -4,10 +4,11 @@ import { marketAssetsCsv } from "@/lib/reports/csv";
 import { marketAssetsMarkdown } from "@/lib/reports/markdown";
 
 function marketFormat(value: string | null): "json" | "markdown" | "csv" {
-  if (value === "markdown" || value === "md") {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "markdown" || normalized === "md") {
     return "markdown";
   }
-  if (value === "csv") {
+  if (normalized === "csv") {
     return "csv";
   }
   return "json";

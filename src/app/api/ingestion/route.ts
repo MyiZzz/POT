@@ -5,9 +5,17 @@ import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
 
 export const dynamic = "force-dynamic";
 
+function ingestionFormat(value: string | null): "json" | "markdown" | "csv" {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "markdown" || normalized === "md") {
+    return "markdown";
+  }
+  return normalized === "csv" ? "csv" : "json";
+}
+
 export async function GET(request: NextRequest) {
   const status = await getIngestionStatus();
-  const format = request.nextUrl.searchParams.get("format");
+  const format = ingestionFormat(request.nextUrl.searchParams.get("format"));
   if (format === "csv") {
     return new NextResponse(ingestionStatusCsv(status), {
       headers: {

@@ -137,7 +137,7 @@ describe("ingestion API route", () => {
   it("returns an ops-safe Markdown attachment when requested", async () => {
     getIngestionStatusMock.mockResolvedValueOnce(statusFixture());
 
-    const response = await GET(new NextRequest("https://pot.test/api/ingestion?format=markdown"));
+    const response = await GET(new NextRequest("https://pot.test/api/ingestion?format=%20MD%20"));
     const body = await response.text();
 
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
