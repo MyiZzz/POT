@@ -15,6 +15,7 @@ import {
   filterStrategiesForScanner,
   strategySourceIds,
   type StrategyFamilyFilter,
+  type ScannerStrategyGraphCaps,
   type ScannerStrategyFilters,
   type StrategyFreshnessFilter,
 } from "@/lib/strategies/strategyFilters";
@@ -66,11 +67,13 @@ export function StrategyTable({
   strategies,
   locale,
   initialFilters = defaultScannerStrategyFilters,
+  initialGraphCaps = {},
   graphAudit,
 }: {
   strategies: Strategy[];
   locale: Locale;
   initialFilters?: ScannerStrategyFilters;
+  initialGraphCaps?: ScannerStrategyGraphCaps;
   graphAudit?: ExchangeGraphAudit;
 }) {
   const [filters, setFilters] = useState<ScannerStrategyFilters>(initialFilters);
@@ -185,6 +188,26 @@ export function StrategyTable({
               <option value="24h">24h</option>
               <option value="stale">stale</option>
             </select>
+          </label>
+          <label>
+            Graph edges
+            <input
+              type="number"
+              name="graphMaxEdges"
+              min="1"
+              max="1000"
+              defaultValue={initialGraphCaps.graphMaxEdges ?? ""}
+            />
+          </label>
+          <label>
+            Graph outgoing
+            <input
+              type="number"
+              name="graphMaxOutgoing"
+              min="1"
+              max="100"
+              defaultValue={initialGraphCaps.graphMaxOutgoing ?? ""}
+            />
           </label>
           <button className="iconButton" type="submit"><SlidersHorizontal aria-hidden size={16} />{t.applyFilters}</button>
           <Link className="textLink" href={localeHref("/scanner", locale)}>{t.clearFilters}</Link>

@@ -23,7 +23,13 @@ describe("scanner page", () => {
   });
 
   it("renders scanner strategy detail and filters without the dashboard data loader", async () => {
-    const element = await ScannerPage({ searchParams: Promise.resolve({ family: "experimental" }) });
+    const element = await ScannerPage({
+      searchParams: Promise.resolve({
+        family: "experimental",
+        graphMaxEdges: "30",
+        graphMaxOutgoing: "3",
+      }),
+    });
     const html = renderToStaticMarkup(element);
 
     expect(loadMarketStateMock).toHaveBeenCalledTimes(1);
@@ -33,6 +39,11 @@ describe("scanner page", () => {
     expect(html).toContain("retained graph edges");
     expect(html).toContain("Manual playbook");
     expect(html).toContain("Top manual strategy candidates");
+    expect(html).toContain("name=\"graphMaxEdges\"");
+    expect(html).toContain("value=\"30\"");
+    expect(html).toContain("name=\"graphMaxOutgoing\"");
+    expect(html).toContain("value=\"3\"");
+    expect(html).toContain("global maxEdges=30");
     expect(html).toContain("FP proxy");
     expect(html).toContain("benchmark triangular");
     expect(html).toContain("Experimental candidates need stronger fill");

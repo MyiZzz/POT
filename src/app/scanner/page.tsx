@@ -12,7 +12,12 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadLatestStrategies, loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
-import { filterStrategiesForScanner, scannerStrategyFiltersFromParams } from "@/lib/strategies/strategyFilters";
+import {
+  filterStrategiesForScanner,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
+  type ScannerStrategyGraphCaps,
+} from "@/lib/strategies/strategyFilters";
 import type { Strategy } from "@/lib/types";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
@@ -23,12 +28,16 @@ function scannerStrategyHasExecutionEconomics(strategy: Strategy): boolean {
   return Number.isFinite(strategy.volumeMinEx) && Number.isFinite(strategy.roundingLossEx);
 }
 
-async function loadScannerPageData() {
+function hasCustomGraphCaps(graphCaps: ScannerStrategyGraphCaps): boolean {
+  return graphCaps.graphMaxEdges !== undefined || graphCaps.graphMaxOutgoing !== undefined;
+}
+
+async function loadScannerPageData(graphCaps: ScannerStrategyGraphCaps) {
   const latestStrategiesPromise = loadLatestStrategies();
   const state = await loadMarketState(true);
-  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10 });
+  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10, ...graphCaps });
   const latestStrategies = await latestStrategiesPromise;
-  const strategies = latestStrategies?.every(scannerStrategyHasExecutionEconomics)
+  const strategies = !hasCustomGraphCaps(graphCaps) && latestStrategies?.every(scannerStrategyHasExecutionEconomics)
     ? latestStrategies
     : dryRun.strategies;
 
@@ -43,6 +52,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const locale = resolveLocale(params);
   const filters = scannerStrategyFiltersFromParams(params);
+  const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const selectedStrategyId = valueFromParam(params.detail);
   const filterKey = [
     filters.minRoiPct,
@@ -54,9 +64,11 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
     filters.family,
     filters.sourceId,
     filters.freshness,
+    graphCaps.graphMaxEdges ?? "",
+    graphCaps.graphMaxOutgoing ?? "",
   ].join("|");
   const t = uiText[locale];
-  const { state, strategies, dryRun } = await loadScannerPageData();
+  const { state, strategies, dryRun } = await loadScannerPageData(graphCaps);
   const visibleStrategies = filterStrategiesForScanner(strategies, filters);
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(strategies);
@@ -110,7 +122,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
           <StrategyDetail strategy={selectedStrategy} locale={locale} benchmarkFamily={selectedBenchmarkFamily} />
         </div>
       ) : null}
-      <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} graphAudit={dryRun.graphAudit} />
+      <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} initialGraphCaps={graphCaps} graphAudit={dryRun.graphAudit} />
     </AppChrome>
   );
 }
