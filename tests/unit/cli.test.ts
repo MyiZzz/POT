@@ -74,11 +74,12 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- report asset-history <assetKey> [--asset poe2scout:divine] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
-    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks");
+    expect(result.stdout).toContain("CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, asset history reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks");
   }, 30_000);
 
   it("reports source validation JSON with summary and recovery guidance", () => {
@@ -215,6 +216,27 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("# Market Assets");
   }, 30_000);
 
+  it("reports asset history from the CLI", () => {
+    const result = runCli(["report", "asset-history", "poe2scout%3Adivine", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      ok: boolean;
+      asset: { assetKey: string; assetName: string; category: string };
+      hourly: unknown[];
+      dailyOhlc: unknown[];
+      volume: unknown[];
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.ok).toBe(true);
+    expect(report.asset.assetKey).toBe("poe2scout:divine");
+    expect(report.asset.assetName.toLowerCase()).toContain("divine");
+    expect(report.asset.category).toEqual(expect.any(String));
+    expect(report.hourly.length).toBeGreaterThan(0);
+    expect(report.dailyOhlc.length).toBeGreaterThan(0);
+    expect(Array.isArray(report.volume)).toBe(true);
+  }, 30_000);
+
   it("rejects unknown report subcommands instead of silently running the manual report", () => {
     const result = runCli(["report", "unknown"]);
 
@@ -223,6 +245,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Unknown report command: unknown.");
     expect(result.stdout).toContain("Usage for report:");
     expect(result.stdout).toContain("npm run cli -- report graph-audit");
+    expect(result.stdout).toContain("npm run cli -- report asset-history");
     expect(result.stdout).toContain("npm run cli -- report backtests");
     expect(result.stdout).toContain("npm run cli -- report --refresh");
     expect(result.stdout).not.toContain("# PoE2 Manual Arbitrage Dry Run");

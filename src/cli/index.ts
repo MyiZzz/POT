@@ -1,10 +1,10 @@
 import { config as loadEnv } from "dotenv";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, marketAssetsMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
+import { assetHistoryMarkdown, assetHistoryNotFoundMarkdown, backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, marketAssetsMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
 import { toJson } from "@/lib/reports/json";
-import { backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
+import { assetHistoryCsv, assetHistoryNotFoundCsv, backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -88,6 +88,7 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
 import { buildStrategyBenchmarkEvidence } from "@/lib/strategies/benchmarkEvidence";
+import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { filterMarketAssets, getMarketBrowserData } from "@/lib/market/browser";
 import {
   defaultScannerStrategyFilters,
@@ -189,13 +190,14 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50] [--min-roi 0.02] [--min-liquidity 10] [--max-trades 5] [--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
   "npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv",
+  "npm run cli -- report asset-history <assetKey> [--asset poe2scout:divine] --format markdown|json|csv",
   "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
   "npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
 ];
 
 const CLI_USAGE_FOOTER = [
   "All commands are analysis-only. No game input, clicking, order placement, or trading is performed.",
-  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
+  "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, asset history reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
 ];
 
 type BackfillPersistResult = PersistAttempt<{
@@ -231,6 +233,14 @@ function argValue(args: string[], name: string, fallback?: string): string | und
     return fallback;
   }
   return args[index + 1] ?? fallback;
+}
+
+function decodeCliComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function hasFlag(args: string[], name: string): boolean {
@@ -3629,6 +3639,44 @@ async function run(): Promise<void> {
           assets: returnedAssets,
           filters: { category, query },
         }));
+    return;
+  }
+
+  if (group === "report" && (action === "asset-history" || action === "market-history")) {
+    const rawAssetKey = argValue(args, "--asset", argValue(args, "--asset-id", args[2]));
+    if (!rawAssetKey) {
+      print(`report asset-history requires <assetKey> or --asset.\n\n${cliUsage("report")}`);
+      process.exitCode = 1;
+      return;
+    }
+    const { state } = await getMarketBrowserData();
+    const assetKey = decodeCliComponent(rawAssetKey);
+    const asset = buildAssetResearch(state, assetKey);
+    if (!asset) {
+      print(format === "json"
+        ? toJson({ ok: false, error: "Asset not found.", assetKey })
+        : format === "csv"
+          ? assetHistoryNotFoundCsv(assetKey)
+          : assetHistoryNotFoundMarkdown(assetKey));
+      process.exitCode = 1;
+      return;
+    }
+    print(format === "json"
+      ? toJson({
+        ok: true,
+        asset: {
+          assetKey: asset.assetKey,
+          assetName: asset.assetName,
+          category: asset.category,
+          latestCapturedAt: asset.latestCapturedAt,
+        },
+        hourly: asset.history,
+        dailyOhlc: asset.dailyOhlcHistory,
+        volume: asset.volumeHistory,
+      })
+      : format === "csv"
+        ? assetHistoryCsv(asset)
+        : assetHistoryMarkdown(asset));
     return;
   }
 
