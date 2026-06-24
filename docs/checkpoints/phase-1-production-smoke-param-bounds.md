@@ -3,7 +3,7 @@
 Date: 2026-06-25
 Phase: Phase 1
 Git tag: `phase-1-production-smoke-param-bounds`
-Code commit: `5b99534bc97c0d4e8517e268745f12a3509d1ae5`
+Code commit: `dd1d9b5b7e306ea7a311c26b1dcb81deaa98f8f0`
 
 ## Objective
 
