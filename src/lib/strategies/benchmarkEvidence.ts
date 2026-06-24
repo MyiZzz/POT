@@ -18,6 +18,8 @@ export type StrategyBenchmarkEvidenceOptions = {
   backtestMaxTradesPerWindow?: number;
   backtestMaxTradesPerType?: number;
   minimumPersistenceWindows?: number;
+  graphMaxEdges?: number;
+  graphMaxOutgoing?: number;
 };
 
 export function buildStrategyBenchmarkEvidence(
@@ -30,6 +32,8 @@ export function buildStrategyBenchmarkEvidence(
     top: options.top ?? 50,
     minRoi: options.minRoi ?? 0.02,
     minLiquidity: options.minLiquidity ?? 10,
+    graphMaxEdges: options.graphMaxEdges,
+    graphMaxOutgoing: options.graphMaxOutgoing,
     backtest,
     backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? "fixture_family_balanced" : undefined,
     minimumPersistenceWindows: options.minimumPersistenceWindows,

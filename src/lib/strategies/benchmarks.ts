@@ -85,6 +85,10 @@ export type StrategyBenchmarkReport = {
   league: string;
   realm: string;
   benchmarkBaseline: StrategyType;
+  graphCaps?: {
+    maxEdges?: number;
+    maxOutgoing?: number;
+  };
   totalCandidates: number;
   promotedCandidates: number;
   families: StrategyBenchmarkFamily[];
@@ -483,7 +487,22 @@ export function buildStrategyBenchmarkReport(state: MarketState, options: Strate
     minLiquidity: options.minLiquidity ?? 10,
   };
   const candidates = scanStrategies(state, candidateOptions);
-  return buildStrategyBenchmarkReportFromStrategies(state, candidates, options);
+  const report = buildStrategyBenchmarkReportFromStrategies(state, candidates, options);
+  const graphCaps = {
+    maxEdges: candidateOptions.graphMaxEdges,
+    maxOutgoing: candidateOptions.graphMaxOutgoing,
+  };
+  if (graphCaps.maxEdges === undefined && graphCaps.maxOutgoing === undefined) {
+    return report;
+  }
+  return {
+    ...report,
+    graphCaps,
+    notes: [
+      ...report.notes,
+      `Route graph caps: maxEdges ${graphCaps.maxEdges ?? "default"}, maxOutgoing ${graphCaps.maxOutgoing ?? "default"}.`,
+    ],
+  };
 }
 
 export function buildStrategyBenchmarkReportFromStrategies(

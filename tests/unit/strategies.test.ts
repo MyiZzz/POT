@@ -427,6 +427,19 @@ describe("dry-run strategy scanner", () => {
     expect(byType.multi_hop.benchmarkBaseline).toBe("triangular");
   });
 
+  it("records graph caps in strategy benchmark evidence", () => {
+    const report = buildStrategyBenchmarkEvidence(fixtureMarketState, {
+      top: 20,
+      minRoi: 0.02,
+      minLiquidity: 10,
+      graphMaxEdges: 30,
+      graphMaxOutgoing: 3,
+    });
+
+    expect(report.graphCaps).toEqual({ maxEdges: 30, maxOutgoing: 3 });
+    expect(report.notes).toContain("Route graph caps: maxEdges 30, maxOutgoing 3.");
+  });
+
   it("summarizes baseline and experimental strategy families for scanner outputs", () => {
     const strategies = runDryRun(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 }).strategies;
     const summary = summarizeStrategyFamilies(strategies);
