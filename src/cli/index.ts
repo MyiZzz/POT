@@ -235,6 +235,11 @@ function hasFlag(args: string[], name: string): boolean {
   return args.includes(name);
 }
 
+function unexpectedLeafAction(args: string[]): string | null {
+  const action = args[1];
+  return action && !action.startsWith("-") ? action : null;
+}
+
 function isHelpRequest(args: string[]): boolean {
   return args[0] === "help" || hasFlag(args, "--help") || hasFlag(args, "-h");
 }
@@ -3150,6 +3155,12 @@ async function run(): Promise<void> {
   }
 
   if (group === "scan") {
+    const unknownAction = unexpectedLeafAction(args);
+    if (unknownAction) {
+      print(`Unknown scan command: ${unknownAction}.\n\n${cliUsage("scan")}`);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const scannerParams = scannerFilterParamsFromArgs(args);
     const filters = scannerStrategyFiltersFromParams(scannerParams, {
@@ -3213,6 +3224,12 @@ async function run(): Promise<void> {
   }
 
   if (group === "backtest") {
+    const unknownAction = unexpectedLeafAction(args);
+    if (unknownAction) {
+      print(`Unknown backtest command: ${unknownAction}.\n\n${cliUsage("backtest")}`);
+      process.exitCode = 1;
+      return;
+    }
     const parameters = backtestParametersFromArgs(args, league);
     const result = runBacktest(parameters);
     await saveLatestBacktest(result);
@@ -3597,8 +3614,9 @@ async function run(): Promise<void> {
     return;
   }
 
-  if (group === "report" && action && !action.startsWith("-")) {
-    print(`Unknown report command: ${action}.\n\n${cliUsage("report")}`);
+  const unknownReportAction = group === "report" ? unexpectedLeafAction(args) : null;
+  if (unknownReportAction) {
+    print(`Unknown report command: ${unknownReportAction}.\n\n${cliUsage("report")}`);
     process.exitCode = 1;
     return;
   }

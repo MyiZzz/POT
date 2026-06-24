@@ -167,6 +167,17 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("# PoE2 Manual Arbitrage Dry Run");
   }, 30_000);
 
+  it("rejects unknown scan and backtest subcommands before running a job", () => {
+    for (const group of ["scan", "backtest"]) {
+      const result = runCli([group, "unknown"]);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain(`Unknown ${group} command: unknown.`);
+      expect(result.stdout).toContain(`Usage for ${group}:`);
+    }
+  }, 30_000);
+
   it("renders the manual arbitrage report as a portable CSV handoff", () => {
     const result = runCli(["report", "--top", "5", "--format", "csv"], 60_000);
     const rows = result.stdout.trim().split("\n");
