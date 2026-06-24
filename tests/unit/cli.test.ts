@@ -776,6 +776,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- ps command: npm run db:local:ps");
     expect(result.stdout).toContain("- down command: npm run db:local:down");
     expect(result.stdout).toContain("Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("Copy the commented POT_LOCAL_DATABASE_URL sample from .env.example into .env.local when using docker-compose.local.yml.");
     expect(result.stdout).toContain("npm run db:local:config");
     expect(result.stdout).toContain("npm run db:local:up");
     expect(result.stdout).toContain("npm run db:local:ps");
@@ -826,6 +827,7 @@ describe("CLI Phase 1 audit output", () => {
       migrationsPlanned: 2,
     });
     expect(report.actionItems.join(" ")).toContain("POT_LOCAL_DATABASE_URL");
+    expect(report.actionItems).toContain("Copy the commented POT_LOCAL_DATABASE_URL sample from .env.example into .env.local when using docker-compose.local.yml.");
     expect(report.localRuntime).toMatchObject({
       composeFilePresent: true,
       commands: {
@@ -870,6 +872,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("local_runtime,local,local_runtime,status,");
     expect(result.stdout).toContain("local_runtime,local,local_runtime,config_command,npm run db:local:config");
     expect(result.stdout).toContain("action_item,local,preflight,action_1,Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.");
+    expect(result.stdout).toContain("action_item,local,preflight,action_2,Copy the commented POT_LOCAL_DATABASE_URL sample from .env.example into .env.local when using docker-compose.local.yml.");
     expect(result.stdout).toContain("command,local,preflight,command_1,npm run db:local:config");
     expect(result.stdout).toContain("command,local,preflight,command_5,npm run cli -- db migrate --dry-run --local");
     expect(result.stdout).toContain('note,local,preflight,note_1,"This preflight does not apply migrations');

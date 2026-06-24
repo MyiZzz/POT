@@ -1240,9 +1240,13 @@ function buildDatabasePreflight(status: DatabaseStatus, dryRun: MigrationDryRunR
         ? "migrations_pending"
         : "ready";
   const targetLabel = status.target === "local" ? "local research warehouse" : "remote authority warehouse";
+  const localEnvSampleAction = status.target === "local"
+    ? ["Copy the commented POT_LOCAL_DATABASE_URL sample from .env.example into .env.local when using docker-compose.local.yml."]
+    : [];
   const databaseActionItems = !status.configured
     ? [
         `Set ${status.envVar} in .env.local for the ${targetLabel}.`,
+        ...localEnvSampleAction,
         `Run npm run cli -- db status${flag} after configuring ${status.envVar}.`,
       ]
     : !status.connected
