@@ -280,7 +280,11 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
 }
 
 export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptions = {}): Strategy[] {
-  const graph = buildExchangeGraph(state.exchangeEdges, DEFAULT_EXCHANGE_GRAPH_OPTIONS);
+  const graph = buildExchangeGraph(state.exchangeEdges, {
+    ...DEFAULT_EXCHANGE_GRAPH_OPTIONS,
+    maxEdges: options.graphMaxEdges ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxEdges,
+    maxOutgoing: options.graphMaxOutgoing ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxOutgoing,
+  });
   const strategies: Strategy[] = [];
   const icons = assetIconLookup(state);
   const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number }[] = [

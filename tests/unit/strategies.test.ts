@@ -281,6 +281,22 @@ describe("dry-run strategy scanner", () => {
     expect(result.notes.some((note) => note.startsWith("Route graph audit:"))).toBe(true);
   });
 
+  it("uses scan graph caps in dry-run audit evidence", () => {
+    const result = runDryRun(fixtureMarketState, {
+      top: 20,
+      minRoi: 0.03,
+      minLiquidity: 10,
+      graphMaxEdges: 1,
+      graphMaxOutgoing: 1,
+    });
+
+    expect(result.graphAudit.maxEdges).toBe(1);
+    expect(result.graphAudit.maxOutgoing).toBe(1);
+    expect(result.graphAudit.retainedEdges).toBeLessThanOrEqual(1);
+    expect(result.notes.some((note) => note.includes("maxEdges=1"))).toBe(true);
+    expect(result.notes.some((note) => note.includes("maxOutgoing=1"))).toBe(true);
+  });
+
   it("builds integer graph route execution plans with explicit dust", () => {
     const graph = buildExchangeGraph(fixtureMarketState.exchangeEdges);
     const cycle = findSimpleCycles(graph, { length: 3 })[0];

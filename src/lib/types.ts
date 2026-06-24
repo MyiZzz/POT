@@ -226,6 +226,8 @@ export type ScanOptions = {
   minLiquidity?: number;
   minSpreadPersistence?: number;
   maxSourceDisagreement?: number;
+  graphMaxEdges?: number;
+  graphMaxOutgoing?: number;
 };
 
 export type BacktestTrade = {

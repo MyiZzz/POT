@@ -38,11 +38,15 @@ function droppedEdgeNote(audit: ExchangeGraphAudit): string | null {
 
 export function runDryRun(state: MarketState, options: ScanOptions = {}): DryRunResult {
   const strategies = scanStrategies(state, options);
-  return buildDryRunEvidence(state, strategies);
+  return buildDryRunEvidence(state, strategies, options);
 }
 
-export function buildDryRunEvidence(state: MarketState, strategies: Strategy[]): DryRunResult {
-  const graphAudit = buildExchangeGraph(state.exchangeEdges, DEFAULT_EXCHANGE_GRAPH_OPTIONS).audit;
+export function buildDryRunEvidence(state: MarketState, strategies: Strategy[], options: ScanOptions = {}): DryRunResult {
+  const graphAudit = buildExchangeGraph(state.exchangeEdges, {
+    ...DEFAULT_EXCHANGE_GRAPH_OPTIONS,
+    maxEdges: options.graphMaxEdges ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxEdges,
+    maxOutgoing: options.graphMaxOutgoing ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxOutgoing,
+  }).audit;
   const graphAuditGuide = buildExchangeGraphAuditGuide(graphAudit);
   const nextValidationTarget = new Date(Date.parse(state.refreshedAt) + 60 * 60 * 1000).toISOString();
   const optionalDroppedEdgeNote = droppedEdgeNote(graphAudit);
