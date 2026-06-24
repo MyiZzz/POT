@@ -950,6 +950,32 @@ describe("Postgres warehouse foundation", () => {
         latestIngestionRun: null,
       },
     }));
+    const failedIngestion = compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples,
+        sourceHealthRows: local.sourceHealth,
+        latestSnapshotHour: localLatest,
+        latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: {
+          runId: "manual:poe2scout:2026-06-12T18:00:00.000Z",
+          mode: "manual",
+          sourceId: "poe2scout",
+          startedAt: "2026-06-12T18:00:00.000Z",
+          finishedAt: "2026-06-12T18:01:00.000Z",
+          status: "failed",
+          rowsInserted: 0,
+          rowsUpdated: 0,
+          errorMessages: ["sentinel ingestion failure detail"],
+          notes: null,
+        },
+      },
+    }));
 
     expect(notConfigured).toMatchObject({
       status: "not_configured",
@@ -1014,6 +1040,20 @@ describe("Postgres warehouse foundation", () => {
       },
       actionItems: ["No warehouse repair action is required for this target."],
     });
+    expect(failedIngestion).toMatchObject({
+      status: "unknown",
+      latestSnapshotHashMatches: true,
+      rowDeltaDirections: {
+        marketSnapshots: "matched",
+        exchangePairs: "matched",
+      },
+      notes: [expect.stringContaining("ended with status failed")],
+      actionItems: expect.arrayContaining([
+        expect.stringContaining("Inspect latest remote warehouse ingestion run"),
+        expect.stringContaining("ingestion status"),
+      ]),
+    });
+    expect(JSON.stringify(failedIngestion)).not.toContain("sentinel ingestion failure detail");
   });
 
   it("classifies unreachable, empty, stale, ahead, and unknown warehouse audit states", () => {
