@@ -36,6 +36,7 @@ export type HistoryBackfillBuildResult = {
 };
 
 const DEFAULT_MAX_HOURS = 744;
+const MAX_BACKFILL_HOURS = 744;
 const TIMEZONE_SUFFIX = /(?:z|[+-]\d{2}:?\d{2})$/i;
 
 function parseUtc(value: string, name: string): string {
@@ -117,6 +118,14 @@ function makeState(source: MarketState, snapshotHourValue: string, snapshots: Ma
   };
 }
 
+export function historyBackfillMaxHours(value: number | undefined): number {
+  const parsed = Number(value ?? DEFAULT_MAX_HOURS);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_MAX_HOURS;
+  }
+  return Math.min(MAX_BACKFILL_HOURS, Math.max(1, Math.floor(parsed)));
+}
+
 export function buildHistoryBackfillFromState(
   state: MarketState,
   options: HistoryBackfillOptions,
@@ -129,7 +138,7 @@ export function buildHistoryBackfillFromState(
 
   const league = options.league ?? state.league;
   const realm = options.realm ?? state.realm;
-  const maxHours = Math.max(1, Math.floor(options.maxHours ?? DEFAULT_MAX_HOURS));
+  const maxHours = historyBackfillMaxHours(options.maxHours);
   const snapshotsByHour = new Map<string, Map<string, MarketSnapshot>>();
   let candidateHistoryPoints = 0;
 

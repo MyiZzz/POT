@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase, compareLocalToDatabaseTargets } from "@/lib/db/audit";
 import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl, postgresPoolMax } from "@/lib/db/client";
-import { buildHistoryBackfillFromState } from "@/lib/db/historyBackfill";
+import { buildHistoryBackfillFromState, historyBackfillMaxHours } from "@/lib/db/historyBackfill";
 import {
   assetRowsFromMarketState,
   canonicalAssetId,
@@ -1624,6 +1624,34 @@ describe("Postgres warehouse foundation", () => {
     expect(backfillState.snapshots.every((snapshot) => snapshot.history?.length === 1)).toBe(true);
     expect(rows.every((row) => row.snapshotHour === backfillState.refreshedAt)).toBe(true);
     expect(result.notes.join(" ")).toContain("Exchange pair history is not reconstructed");
+  });
+
+  it("bounds history backfill max hour limits", () => {
+    expect(historyBackfillMaxHours(undefined)).toBe(744);
+    expect(historyBackfillMaxHours(Number.NaN)).toBe(744);
+    expect(historyBackfillMaxHours(0)).toBe(1);
+    expect(historyBackfillMaxHours(25.9)).toBe(25);
+    expect(historyBackfillMaxHours(999_999)).toBe(744);
+
+    const snapshot = fixtureMarketState.snapshots.find((item) => item.history?.length);
+    expect(snapshot).toBeDefined();
+    const oversizedState: MarketState = {
+      ...fixtureMarketState,
+      snapshots: [{
+        ...snapshot!,
+        history: Array.from({ length: 745 }, (_, index) => ({
+          time: new Date(Date.UTC(2026, 0, 1, index)).toISOString(),
+          priceEx: 1 + index / 1000,
+          quantity: 1,
+        })),
+      }],
+    };
+
+    expect(() => buildHistoryBackfillFromState(oversizedState, {
+      from: "2026-01-01T00:00:00Z",
+      to: "2026-02-01T00:00:00Z",
+      maxHours: 999_999,
+    })).toThrow("above the safety limit of 744");
   });
 
   it("rejects unsafe or invalid history backfill windows", () => {
