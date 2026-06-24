@@ -2017,8 +2017,8 @@ describe("Phase 1 verification report", () => {
         local: migrationDryRun("local"),
       },
       checkpointDocs: {
-        tags: ["phase-1-alpha", "phase-1-beta"],
-        docs: ["phase-1-alpha", "phase-1-beta"],
+        tags: ["phase-1-alpha", "phase-1-alpha-local"],
+        docs: ["phase-1-alpha"],
         missingDocs: [],
       },
       audit: {
@@ -2040,6 +2040,8 @@ describe("Phase 1 verification report", () => {
 
     expect(check).toMatchObject({ status: "pass" });
     expect(check?.summary).toBe("Every phase tag has a matching checkpoint document.");
+    expect(check?.evidence).toContain("covered phase tags: 2/2");
+    expect(check?.evidence).toContain("checkpoint docs total: 1");
     expect(check?.evidence).toContain("missing docs: none");
   });
 
@@ -2078,6 +2080,7 @@ describe("Phase 1 verification report", () => {
     const check = report.checks.find((item) => item.id === "checkpoint_docs_coverage");
 
     expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("covered phase tags: 1/2");
     expect(check?.evidence).toContain("missing docs: docs/checkpoints/phase-1-missing.md");
     expect(check?.actionItems).toContain("Add docs/checkpoints/phase-1-missing.md before checkpointing or pushing the tag.");
   });
@@ -2118,6 +2121,7 @@ describe("Phase 1 verification report", () => {
     const check = report.checks.find((item) => item.id === "checkpoint_docs_coverage");
 
     expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("checkpoint docs total: 1");
     expect(check?.evidence).toContain("error: git tag --list failed");
   });
 

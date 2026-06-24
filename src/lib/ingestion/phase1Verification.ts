@@ -1900,7 +1900,7 @@ function checkpointDocsCheck(evidence?: Phase1CheckpointDocsEvidence): Phase1Ver
       summary: "Checkpoint document coverage could not be verified.",
       evidence: [
         `phase tags: ${evidence.tags.length}`,
-        `checkpoint docs: ${evidence.docs.length}`,
+        `checkpoint docs total: ${evidence.docs.length}`,
         `missing docs: ${evidence.missingDocs.join(", ") || "unverified"}`,
         `error: ${evidence.errorMessage}`,
       ],
@@ -1908,6 +1908,7 @@ function checkpointDocsCheck(evidence?: Phase1CheckpointDocsEvidence): Phase1Ver
     })];
   }
   const missingDocPaths = evidence.missingDocs.map((tag) => `docs/checkpoints/${tag}.md`);
+  const coveredTagCount = evidence.tags.length - evidence.missingDocs.length;
   return [check(evidence.missingDocs.length === 0 ? "pass" : "blocked", {
     id: "checkpoint_docs_coverage",
     label: "Checkpoint document coverage",
@@ -1916,7 +1917,8 @@ function checkpointDocsCheck(evidence?: Phase1CheckpointDocsEvidence): Phase1Ver
       : "Some phase tags are missing checkpoint documents.",
     evidence: [
       `phase tags: ${evidence.tags.length}`,
-      `checkpoint docs: ${evidence.docs.length}`,
+      `covered phase tags: ${coveredTagCount}/${evidence.tags.length}`,
+      `checkpoint docs total: ${evidence.docs.length}`,
       `missing docs: ${missingDocPaths.join(", ") || "none"}`,
       `recent tags: ${evidence.tags.slice(-8).join(", ") || "none"}`,
     ],
