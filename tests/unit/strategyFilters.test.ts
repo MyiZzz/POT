@@ -155,6 +155,10 @@ describe("scannerStrategyFiltersFromParams", () => {
       "graph-max-edges": "25",
       "graph-max-outgoing": "2.2",
     }))).toEqual({ graphMaxEdges: 25, graphMaxOutgoing: 2 });
+    expect(scannerStrategyGraphCapsFromParams({
+      graphMaxEdges: "0.2",
+      graphMaxOutgoing: "999",
+    })).toEqual({ graphMaxEdges: 1, graphMaxOutgoing: 50 });
   });
 });
 

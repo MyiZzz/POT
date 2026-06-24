@@ -18,6 +18,11 @@ function numberParam(params: URLSearchParams, key: string, fallback: number): nu
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function boundedNumberParam(params: URLSearchParams, key: string, fallback: number, min: number, max: number, integer = false): number {
+  const bounded = Math.min(max, Math.max(min, numberParam(params, key, fallback)));
+  return integer ? Math.round(bounded) : bounded;
+}
+
 function benchmarkFormat(value: string | null): "json" | "markdown" | "csv" {
   const normalized = value?.trim().toLowerCase();
   if (normalized === "markdown" || normalized === "md") {
@@ -30,8 +35,8 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const state = await loadMarketState(true);
   const format = benchmarkFormat(params.get("format"));
-  const minRoi = numberParam(params, "minRoi", 0.02);
-  const minLiquidity = numberParam(params, "minLiquidity", 10);
+  const minRoi = boundedNumberParam(params, "minRoi", 0.02, 0, 5);
+  const minLiquidity = boundedNumberParam(params, "minLiquidity", 10, 0, 100);
   const top = scannerStrategyLimitFromParams(params, 50);
   const pool = scannerStrategyPoolFromParams(params, Math.max(top, 250));
   const graphCaps = scannerStrategyGraphCapsFromParams(params);
@@ -41,11 +46,11 @@ export async function GET(request: Request) {
     minLiquidity,
     ...graphCaps,
     includeBacktest: params.get("backtest") !== "false",
-    backtestCapitalEx: numberParam(params, "capitalEx", 1000),
+    backtestCapitalEx: boundedNumberParam(params, "capitalEx", 1000, 1, 1_000_000),
     backtestScanTop: pool,
-    backtestMaxTradesPerWindow: numberParam(params, "backtestMaxTrades", 5),
-    backtestMaxTradesPerType: numberParam(params, "backtestMaxPerType", 1),
-    minimumPersistenceWindows: numberParam(params, "minPersistenceWindows", 2),
+    backtestMaxTradesPerWindow: boundedNumberParam(params, "backtestMaxTrades", 5, 1, 50, true),
+    backtestMaxTradesPerType: boundedNumberParam(params, "backtestMaxPerType", 1, 1, 10, true),
+    minimumPersistenceWindows: boundedNumberParam(params, "minPersistenceWindows", 2, 1, 50, true),
   });
 
   if (format === "markdown") {

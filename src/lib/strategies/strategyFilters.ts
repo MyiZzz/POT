@@ -113,15 +113,15 @@ export function scannerStrategyPoolFromParams(params: ScannerStrategyParamSource
   return Math.round(boundedNumber(finiteNumberParam(paramValue(params, "pool")), fallback, 20, 500));
 }
 
-function positiveIntegerParam(params: ScannerStrategyParamSource, key: string, legacyKey: string): number | undefined {
+function positiveIntegerParam(params: ScannerStrategyParamSource, key: string, legacyKey: string, max = Number.POSITIVE_INFINITY): number | undefined {
   const parsed = finiteNumberParam(paramValue(params, key) ?? paramValue(params, legacyKey));
-  return parsed !== null && parsed > 0 ? Math.round(parsed) : undefined;
+  return parsed !== null && parsed > 0 ? Math.max(1, Math.round(Math.min(parsed, max))) : undefined;
 }
 
 export function scannerStrategyGraphCapsFromParams(params: ScannerStrategyParamSource): ScannerStrategyGraphCaps {
   return {
-    graphMaxEdges: positiveIntegerParam(params, "graphMaxEdges", "graph-max-edges"),
-    graphMaxOutgoing: positiveIntegerParam(params, "graphMaxOutgoing", "graph-max-outgoing"),
+    graphMaxEdges: positiveIntegerParam(params, "graphMaxEdges", "graph-max-edges", 500),
+    graphMaxOutgoing: positiveIntegerParam(params, "graphMaxOutgoing", "graph-max-outgoing", 50),
   };
 }
 

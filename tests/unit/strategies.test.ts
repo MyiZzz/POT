@@ -595,6 +595,42 @@ describe("dry-run strategy scanner", () => {
     )).toBe(true);
   });
 
+  it("bounds strategy benchmark API numeric parameters", async () => {
+    const invalidResponse = await strategyBenchmarkApiGET(new Request(
+      "https://pot.test/api/strategies/benchmark?top=50&pool=50&minRoi=-1&minLiquidity=-20&capitalEx=-10&backtestMaxTrades=0&backtestMaxPerType=99&minPersistenceWindows=0&graphMaxEdges=9999&graphMaxOutgoing=999",
+    ));
+    const boundedResponse = await strategyBenchmarkApiGET(new Request(
+      "https://pot.test/api/strategies/benchmark?top=50&pool=50&minRoi=0&minLiquidity=0&capitalEx=1&backtestMaxTrades=1&backtestMaxPerType=10&minPersistenceWindows=1&graphMaxEdges=500&graphMaxOutgoing=50",
+    ));
+    const invalid = await invalidResponse.json();
+    const bounded = await boundedResponse.json();
+    const familyShape = (family: {
+      type: string;
+      candidateCount: number;
+      promotedCount: number;
+      rejectedCount: number;
+      persistenceEvidence: { requiredWindows: number };
+      drawdownEvidence: { tradeCount: number };
+    }) => ({
+      type: family.type,
+      candidateCount: family.candidateCount,
+      promotedCount: family.promotedCount,
+      rejectedCount: family.rejectedCount,
+      requiredWindows: family.persistenceEvidence.requiredWindows,
+      drawdownTradeCount: family.drawdownEvidence.tradeCount,
+    });
+
+    expect(invalidResponse.status).toBe(200);
+    expect(boundedResponse.status).toBe(200);
+    expect(invalid.ok).toBe(true);
+    expect(invalid.report.graphCaps).toEqual({ maxEdges: 500, maxOutgoing: 50 });
+    expect(invalid.report.totalCandidates).toBe(bounded.report.totalCandidates);
+    expect(invalid.report.families.map(familyShape)).toEqual(bounded.report.families.map(familyShape));
+    expect(invalid.report.families.every((family: { persistenceEvidence: { requiredWindows: number } }) =>
+      family.persistenceEvidence.requiredWindows >= 1,
+    )).toBe(true);
+  }, 15_000);
+
   it("renders strategy benchmark API evidence as markdown and csv", async () => {
     const markdownResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=markdown&top=50&minPersistenceWindows=1"));
     const csvResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=csv&top=50&minPersistenceWindows=1"));
