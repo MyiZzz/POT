@@ -154,6 +154,19 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
 
+  it("rejects unknown report subcommands instead of silently running the manual report", () => {
+    const result = runCli(["report", "unknown"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Unknown report command: unknown.");
+    expect(result.stdout).toContain("Usage for report:");
+    expect(result.stdout).toContain("npm run cli -- report graph-audit");
+    expect(result.stdout).toContain("npm run cli -- report backtests");
+    expect(result.stdout).toContain("npm run cli -- report --refresh");
+    expect(result.stdout).not.toContain("# PoE2 Manual Arbitrage Dry Run");
+  }, 30_000);
+
   it("renders the manual arbitrage report as a portable CSV handoff", () => {
     const result = runCli(["report", "--top", "5", "--format", "csv"], 60_000);
     const rows = result.stdout.trim().split("\n");

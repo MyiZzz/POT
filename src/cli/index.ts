@@ -3597,6 +3597,12 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (group === "report" && action && !action.startsWith("-")) {
+    print(`Unknown report command: ${action}.\n\n${cliUsage("report")}`);
+    process.exitCode = 1;
+    return;
+  }
+
   if (group === "report") {
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
