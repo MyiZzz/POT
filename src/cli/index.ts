@@ -417,12 +417,25 @@ function unknownDatabaseTargetMessage(value: string): string {
   return `Unknown database target: ${value}. Use "remote" or "local".`;
 }
 
+function conflictingDatabaseTargetMessage(target: DatabaseTarget, flag: string): string {
+  return `Conflicting database target flags: --db-target ${target} cannot be combined with ${flag}. Choose one target.`;
+}
+
 function invalidDatabaseTargetArg(args: string[]): string | null {
   const targetIndex = args.indexOf("--db-target");
   if (targetIndex !== -1) {
     const value = args[targetIndex + 1];
     if (!isDatabaseTarget(value)) {
       return unknownDatabaseTargetMessage(value ?? "(missing)");
+    }
+    if (value === "remote" && hasFlag(args, "--local")) {
+      return conflictingDatabaseTargetMessage(value, "--local");
+    }
+    if (value === "local") {
+      const remoteFlag = hasFlag(args, "--remote") ? "--remote" : hasFlag(args, "--db") ? "--db" : null;
+      if (remoteFlag) {
+        return conflictingDatabaseTargetMessage(value, remoteFlag);
+      }
     }
   }
   if (args[0] === "sync" && args[1] === "pull") {

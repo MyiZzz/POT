@@ -186,6 +186,21 @@ describe("CLI Phase 1 audit output", () => {
     expect(sync.stdout).not.toContain("# Sync Pull");
   }, 30_000);
 
+  it("rejects conflicting database target flags through clean CLI output", () => {
+    const remoteLocal = runCli(["db", "status", "--local", "--db-target", "remote", "--format", "json"]);
+    const localRemote = runCli(["db", "status", "--remote", "--db-target", "local", "--format", "json"]);
+
+    expect(remoteLocal.status).toBe(1);
+    expect(remoteLocal.stderr).toBe("");
+    expect(remoteLocal.stdout).toContain("Conflicting database target flags: --db-target remote cannot be combined with --local. Choose one target.");
+    expect(remoteLocal.stdout).not.toContain("\"target\": \"remote\"");
+
+    expect(localRemote.status).toBe(1);
+    expect(localRemote.stderr).toBe("");
+    expect(localRemote.stdout).toContain("Conflicting database target flags: --db-target local cannot be combined with --remote. Choose one target.");
+    expect(localRemote.stdout).not.toContain("\"target\": \"local\"");
+  }, 30_000);
+
   it("parses deploy smoke refresh persistence before sending refresh credentials", () => {
     const result = runCli([
       "deploy",
