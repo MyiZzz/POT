@@ -159,6 +159,20 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("Unknown command.");
   }, 30_000);
 
+  it("rejects unknown output formats before running expensive jobs", () => {
+    const audit = runCli(["data", "audit", "--local", "--format", "jsn"]);
+    const phaseVerify = runCli(["phase", "verify", "--local-only", "--format", "jsn"]);
+
+    for (const result of [audit, phaseVerify]) {
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain("Unknown format: jsn.");
+      expect(result.stdout).toContain("Supported formats: markdown, json, csv.");
+    }
+    expect(audit.stdout).not.toContain("# Data Audit");
+    expect(phaseVerify.stdout).not.toContain("# Phase 1 Verification");
+  }, 30_000);
+
   it("parses deploy smoke refresh persistence before sending refresh credentials", () => {
     const result = runCli([
       "deploy",

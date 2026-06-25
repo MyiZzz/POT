@@ -395,9 +395,22 @@ function hasPostScanStrategyFilter(args: string[]): boolean {
   ].some((name) => hasFlag(args, name));
 }
 
+function isFormat(value: string | undefined): value is Format {
+  return value === "json" || value === "csv" || value === "markdown";
+}
+
+function invalidFormatArg(args: string[]): string | null {
+  const index = args.indexOf("--format");
+  if (index === -1) {
+    return null;
+  }
+  const value = args[index + 1];
+  return isFormat(value) ? null : value ?? "(missing)";
+}
+
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
   const value = argValue(args, "--format", fallback);
-  return value === "json" || value === "csv" || value === "markdown" ? value : fallback;
+  return isFormat(value) ? value : fallback;
 }
 
 function backtestRunTypeArg(args: string[]): BacktestRunTypeFilter | undefined {
@@ -3011,6 +3024,12 @@ async function run(): Promise<void> {
   const args = process.argv.slice(2);
   if (isHelpRequest(args)) {
     print(cliUsage(helpGroupArg(args)));
+    return;
+  }
+  const invalidFormat = invalidFormatArg(args);
+  if (invalidFormat) {
+    print(`Unknown format: ${invalidFormat}.\nSupported formats: markdown, json, csv.`);
+    process.exitCode = 1;
     return;
   }
   const group = args[0];
