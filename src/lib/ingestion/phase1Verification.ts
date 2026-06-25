@@ -429,6 +429,7 @@ function boundedDryRunNoteEvidence(notes: string[], label = "source note"): stri
 }
 
 function ingestionDryRunCheck(dryRun: IngestionDryRunSummary): Phase1VerificationCheck {
+  const hasPrimaryRawSamples = (dryRun.audit.rawSampleSourceCounts.poe2scout ?? 0) > 0;
   const ok =
     dryRun.dryRun &&
     !dryRun.localCacheWritten &&
@@ -437,6 +438,7 @@ function ingestionDryRunCheck(dryRun: IngestionDryRunSummary): Phase1Verificatio
     dryRun.audit.marketSnapshots > 0 &&
     dryRun.audit.exchangePairs > 0 &&
     dryRun.audit.rawSamples > 0 &&
+    hasPrimaryRawSamples &&
     dryRun.audit.latestSnapshotHash !== null;
 
   return check(ok ? "pass" : "blocked", {
@@ -448,12 +450,17 @@ function ingestionDryRunCheck(dryRun: IngestionDryRunSummary): Phase1Verificatio
       `market snapshots: ${dryRun.audit.marketSnapshots}`,
       `exchange pairs: ${dryRun.audit.exchangePairs}`,
       `raw samples: ${dryRun.audit.rawSamples}`,
+      `primary source raw samples: ${hasPrimaryRawSamples ? "yes" : "no"}`,
       `latest snapshot hash: ${dryRun.audit.latestSnapshotHash ?? "none"}`,
       `local cache written: ${dryRun.localCacheWritten ? "yes" : "no"}`,
       `Postgres written: ${dryRun.postgresWritten ? "yes" : "no"}`,
       ...(ok ? [] : boundedDryRunNoteEvidence(dryRun.notes, "dry-run note")),
     ],
-    actionItems: ok ? [] : ["Run npm run cli -- data refresh --dry-run --format json and inspect source notes."],
+    actionItems: ok
+      ? []
+      : hasPrimaryRawSamples
+        ? ["Run npm run cli -- data refresh --dry-run --format json and inspect source notes."]
+        : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout raw sample output."],
   });
 }
 

@@ -201,6 +201,47 @@ describe("Phase 1 verification report", () => {
     expect(csv).not.toContain(alternateDatabaseUrl);
   });
 
+  it("blocks ingestion dry-run evidence when primary raw samples are missing", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const dryRun = buildIngestionDryRunSummary(fixtureMarketState);
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: {
+        ...dryRun,
+        audit: {
+          ...dryRun.audit,
+          rawSampleSourceCounts: { poe_ninja: dryRun.audit.rawSamples },
+        },
+      },
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "ingestion_dry_run");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("primary source raw samples: no");
+    expect(check?.actionItems.join(" ")).toContain("POE2Scout raw sample output");
+  });
+
   it("includes dry-run source notes in degraded source handling evidence", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
