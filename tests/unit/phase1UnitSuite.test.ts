@@ -5,6 +5,7 @@ describe("Phase 1 verifier unit suite", () => {
   it("covers production deployment, scheduler, warehouse, and sync guardrails", () => {
     expect(PHASE1_UNIT_TEST_FILES).toEqual(expect.arrayContaining([
       "tests/unit/db.test.ts",
+      "tests/unit/refreshRoutes.test.ts",
       "tests/unit/syncPull.test.ts",
       "tests/unit/deploymentEnvAudit.test.ts",
       "tests/unit/productionSmoke.test.ts",
@@ -19,6 +20,12 @@ describe("Phase 1 verifier unit suite", () => {
   it("keeps sync pull write-safety evidence visible in the verifier handoff", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
       "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
+    );
+  });
+
+  it("keeps cron refresh route evidence visible in the verifier handoff", () => {
+    expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
+      "tests/unit/refreshRoutes.test.ts covers cron refresh authorization, credential-safe failures, and persistence mode wiring.",
     );
   });
 

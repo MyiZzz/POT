@@ -16,6 +16,29 @@ describe("refresh API route failures", () => {
     refreshMarketCacheMock.mockReset();
   });
 
+  it("rejects cron refreshes without the configured refresh secret", async () => {
+    const originalSecret = process.env.CRON_SECRET;
+    try {
+      process.env.CRON_SECRET = "secret";
+
+      const response = await cronRefresh(new NextRequest("https://pot.test/api/cron/refresh"));
+      const body = await response.json();
+
+      expect(response.status).toBe(401);
+      expect(body).toEqual({
+        ok: false,
+        error: "Unauthorized refresh secret.",
+      });
+      expect(refreshMarketCacheMock).not.toHaveBeenCalled();
+    } finally {
+      if (originalSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalSecret;
+      }
+    }
+  });
+
   it("returns structured 503 JSON when required cron persistence has no database URL", async () => {
     const originalSecret = process.env.CRON_SECRET;
     try {

@@ -1,6 +1,7 @@
 export const PHASE1_UNIT_TEST_FILES = [
   "tests/unit/sources.test.ts",
   "tests/unit/refresh.test.ts",
+  "tests/unit/refreshRoutes.test.ts",
   "tests/unit/db.test.ts",
   "tests/unit/strategies.test.ts",
   "tests/unit/strategyFilters.test.ts",
@@ -18,6 +19,7 @@ export const PHASE1_UNIT_TEST_FILES = [
 export const PHASE1_UNIT_COVERAGE_NOTES = [
   "tests/unit/sources.test.ts covers POE2Scout and poe.ninja response-shape drift with fixtures.",
   "tests/unit/refresh.test.ts covers refresh persistence, cache writes, and source degradation behavior.",
+  "tests/unit/refreshRoutes.test.ts covers cron refresh authorization, credential-safe failures, and persistence mode wiring.",
   "tests/unit/db.test.ts covers migration dry-runs, migration execution transactions, idempotent upserts, raw sample conflicts, and warehouse audits.",
   "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
   "tests/unit/productionUrl.test.ts covers production URL source priority across explicit URL, POT_PRODUCTION_URL, and REFRESH_URL.",
