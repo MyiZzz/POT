@@ -13,6 +13,7 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/backtestApi.test.ts",
       "tests/unit/syncPull.test.ts",
       "tests/unit/deploymentEnvAudit.test.ts",
+      "tests/unit/vercelConfig.test.ts",
       "tests/unit/productionSmoke.test.ts",
       "tests/unit/githubActionsScheduler.test.ts",
       "tests/unit/ingestionStatus.test.ts",
@@ -59,6 +60,7 @@ describe("Phase 1 verifier unit suite", () => {
   it("keeps deployment and ingestion ops evidence visible in the verifier handoff", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toEqual(expect.arrayContaining([
       "tests/unit/deploymentEnvAudit.test.ts covers deployment environment blocker classification and credential-safe evidence.",
+      "tests/unit/vercelConfig.test.ts covers Vercel Cron, GitHub fallback scheduling, and deploy workflow guardrails.",
       "tests/unit/productionSmoke.test.ts covers production smoke checks, refresh probes, retries, and safe failure summaries.",
       "tests/unit/githubActionsScheduler.test.ts covers hourly refresh scheduler evidence and deployment-disabled diagnosis.",
       "tests/unit/ingestionStatus.test.ts covers ingestion status Markdown, CSV, and cache status reporting.",
