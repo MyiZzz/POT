@@ -68,6 +68,7 @@ export type RunSyncPullOptions = {
   realm?: Realm;
   since?: string;
   until?: string;
+  rawSampleLimit?: number;
   hasDatabaseUrlForSource?: (source: DatabaseTarget) => boolean;
   pullMarketState?: (options: PullMarketStateOptions) => Promise<MarketState>;
   loadLocalMarketState?: () => Promise<MarketState>;
@@ -439,6 +440,7 @@ export async function runSyncPull(options: RunSyncPullOptions): Promise<SyncPull
       realm: options.realm,
       since: options.since,
       until: options.until,
+      rawSampleLimit: options.rawSampleLimit,
       databaseTarget: options.source,
     });
     const audit = auditLocalMarketState(state);

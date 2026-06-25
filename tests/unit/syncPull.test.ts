@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditLocalMarketState } from "@/lib/db/audit";
+import type { PullMarketStateOptions } from "@/lib/db/postgresPull";
 import { compareSyncPullAudits, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { syncPullCsv } from "@/lib/reports/csv";
@@ -255,6 +256,34 @@ describe("runSyncPull", () => {
     expect(result.commands).not.toContain("npm run cli -- db migrate --local");
     expect(JSON.stringify(result)).not.toContain("postgres://");
     expect(JSON.stringify(result)).not.toContain("password");
+  });
+
+  it("forwards pull window and raw sample limit to the selected warehouse source", async () => {
+    let pulledOptions: PullMarketStateOptions | undefined;
+    const result = await runSyncPull({
+      source: "local",
+      write: false,
+      league: "Runes of Aldur",
+      realm: "poe2",
+      since: "2026-06-10T00:00:00.000Z",
+      until: "2026-06-11T00:00:00.000Z",
+      rawSampleLimit: 200,
+      hasDatabaseUrlForSource: () => true,
+      pullMarketState: async (options) => {
+        pulledOptions = options;
+        return stateAt("2026-06-10T11:15:00.000Z");
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(pulledOptions).toMatchObject({
+      databaseTarget: "local",
+      league: "Runes of Aldur",
+      realm: "poe2",
+      since: "2026-06-10T00:00:00.000Z",
+      until: "2026-06-11T00:00:00.000Z",
+      rawSampleLimit: 200,
+    });
   });
 
   it("rejects writes without a local cache reader unless replacement is forced", async () => {

@@ -122,7 +122,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage:");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
-    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--raw-sample-limit 200] [--format markdown|json|csv]");
     expect(result.stdout).toContain("All commands are analysis-only.");
     expect(result.stdout).toContain("Supported formats:");
     expect(result.stdout).not.toContain("Unknown command.");
@@ -151,6 +151,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage for sync:");
     expect(result.stdout).toContain("npm run cli -- sync status [--remote] [--local]");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local");
+    expect(result.stdout).toContain("[--raw-sample-limit 200]");
     expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).not.toContain("npm run cli -- data refresh");
     expect(result.stdout).not.toContain("Unknown command.");
