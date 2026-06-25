@@ -95,6 +95,9 @@ type RouteSizeEvaluation = {
 };
 
 function routeMaxRecommendedSizeEx(volumeCap: number): number {
+  if (volumeCap <= 0) {
+    return 0;
+  }
   return Math.max(5, Math.min(100, volumeCap * 0.05));
 }
 
@@ -120,7 +123,10 @@ function evaluateRouteSize(
     return null;
   }
   const capitalRequiredEx = execution.startingQuantity * routeStartPriceEx(edges[0]);
-  const maxRecommendedSizeEx = Math.max(capitalRequiredEx, routeMaxRecommendedSizeEx(volumeCap));
+  if (capitalRequiredEx > volumeCap) {
+    return null;
+  }
+  const maxRecommendedSizeEx = Math.min(volumeCap, Math.max(capitalRequiredEx, routeMaxRecommendedSizeEx(volumeCap)));
   const grossRoi = execution.realizedProduct - 1;
   if (grossRoi <= 0) {
     return null;

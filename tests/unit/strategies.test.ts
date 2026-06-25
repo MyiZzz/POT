@@ -16,7 +16,7 @@ import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { buildStrategyBenchmarkEvidence, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
-import { routeGraphAuditCsv } from "@/lib/reports/csv";
+import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import type { ExchangeRateEdge, MarketState } from "@/lib/types";
@@ -114,11 +114,17 @@ describe("dry-run strategy scanner", () => {
     const result = runDryRun(state, { top: 5, minRoi: 0.01, minLiquidity: 0 });
     const flip = result.strategies.find((strategy) => strategy.type === "cross_currency_flip");
 
-    expect(flip?.sourceRefs.map((ref) => ref.sourceId).sort()).toEqual(["poe-ninja", "poe2scout"]);
-    expect(flip?.sourceRefs.map((ref) => ref.assetId).sort()).toEqual([
+    expect(flip).toBeDefined();
+    if (!flip) {
+      throw new Error("Expected cross-source flip");
+    }
+    expect(flip.sourceRefs.map((ref) => ref.sourceId).sort()).toEqual(["poe-ninja", "poe2scout"]);
+    expect(flip.sourceRefs.map((ref) => ref.assetId).sort()).toEqual([
       "ninja-perfect-jeweller",
       "poe2scout-perfect-jeweller",
     ]);
+    expect(flip.sourceRefs.map((ref) => ref.category)).toEqual(["currency", "currency"]);
+    expect(strategiesCsv([flip])).toContain("category=currency");
   });
 
   it("does not group cross-source spreads across different asset categories", () => {
@@ -560,6 +566,122 @@ describe("dry-run strategy scanner", () => {
     )).toBe(true);
   });
 
+  it("rejects graph routes when the minimum recommended size exceeds route capacity", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      snapshots: [],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      exchangeEdges: [
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "thin-a",
+          fromAssetName: "Thin A",
+          toAssetId: "thin-b",
+          toAssetName: "Thin B",
+          rate: 3,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: 2,
+          confidence: 1,
+        }),
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "thin-b",
+          fromAssetName: "Thin B",
+          toAssetId: "thin-c",
+          toAssetName: "Thin C",
+          rate: 1.5,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: 2,
+          confidence: 1,
+        }),
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "thin-c",
+          fromAssetName: "Thin C",
+          toAssetId: "thin-a",
+          toAssetName: "Thin A",
+          rate: 0.5,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: 2,
+          confidence: 1,
+        }),
+      ],
+    };
+
+    const result = runDryRun(state, { top: 10, minRoi: 0.01, minLiquidity: 0 });
+
+    expect(result.strategies.some((strategy) => strategy.type === "triangular")).toBe(false);
+  });
+
+  it("rejects graph routes without observed volume or stock capacity", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      snapshots: [],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      exchangeEdges: [
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "unknown-a",
+          fromAssetName: "Unknown A",
+          toAssetId: "unknown-b",
+          toAssetName: "Unknown B",
+          rate: 3,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: undefined,
+          stock: undefined,
+          confidence: 1,
+        }),
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "unknown-b",
+          fromAssetName: "Unknown B",
+          toAssetId: "unknown-c",
+          toAssetName: "Unknown C",
+          rate: 2,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: undefined,
+          stock: undefined,
+          confidence: 1,
+        }),
+        exchangeEdge({
+          capturedAt,
+          fromAssetId: "unknown-c",
+          fromAssetName: "Unknown C",
+          toAssetId: "unknown-a",
+          toAssetName: "Unknown A",
+          rate: 0.5,
+          fromPriceEx: 1,
+          toPriceEx: 1,
+          volumeEx: undefined,
+          stock: undefined,
+          confidence: 1,
+        }),
+      ],
+    };
+
+    const result = runDryRun(state, { top: 10, minRoi: 0.01, minLiquidity: 0 });
+
+    expect(routeVolumeCap(state.exchangeEdges)).toBe(0);
+    expect(result.strategies.some((strategy) => strategy.type === "triangular")).toBe(false);
+  });
+
   it("prices graph route volatility from route asset history", () => {
     const routeAssetIds = new Set(["exalted", "chaos", "vaal"]);
     const withRouteHistory = (multipliers: number[]): MarketState => ({
@@ -623,7 +745,7 @@ describe("dry-run strategy scanner", () => {
     expect(routeVolumeCap([
       exchangeEdge(),
       exchangeEdge({ volumeEx: Number.NaN, stock: -1 }),
-    ])).toBe(100);
+    ])).toBe(0);
   });
 
   it("benchmarks baseline and experimental strategy families separately", () => {

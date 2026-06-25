@@ -74,6 +74,7 @@ function strategySourceRefsCell(strategy: Strategy): string {
     return [
       `source=${safeText(ref.sourceId)}`,
       asset ? `asset=${safeText(asset)}` : "",
+      ref.category ? `category=${safeText(ref.category)}` : "",
       `captured=${safeText(ref.capturedAt)}`,
       `field=${safeText(ref.priceField)}`,
       ref.priceEx === undefined ? "" : `price_ex=${ref.priceEx}`,

@@ -138,6 +138,7 @@ export type SourceRef = {
   sourceId: string;
   assetId?: string;
   assetName?: string;
+  category?: string;
   iconUrl?: string;
   capturedAt: string;
   priceField: string;

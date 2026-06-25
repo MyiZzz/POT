@@ -219,8 +219,8 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...persistenceRiskReasons, ...prediction.riskReasons],
       predictionExplanation: prediction.explanation,
       sourceRefs: [
-        { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, iconUrl: buy.iconUrl, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
-        { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, iconUrl: sell.iconUrl, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
+        { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, category: buy.category, iconUrl: buy.iconUrl, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },
+        { sourceId: sell.sourceId, assetId: sell.assetId, assetName: sell.assetName, category: sell.category, iconUrl: sell.iconUrl, capturedAt: sell.capturedAt, priceField: sell.priceField, priceEx: sell.priceEx },
       ],
       manualExecution: [
         `Step 1: verify the ${buy.sourceId} buy quote for ${buy.assetName} at about ${round(buy.priceEx)} Ex each.`,
