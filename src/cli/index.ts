@@ -519,6 +519,18 @@ function availableSourceIds(state: { sourceHealth: { sourceId: string }[]; snaps
   ])].sort();
 }
 
+function positiveIntegerArg(args: string[], name: string): { value?: number; error?: string } {
+  const raw = argValue(args, name);
+  if (raw === undefined) {
+    return {};
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    return { error: `Invalid ${name}: ${raw}. Use a positive integer.` };
+  }
+  return { value };
+}
+
 function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
@@ -3210,6 +3222,12 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    const maxHours = positiveIntegerArg(args, "--max-hours");
+    if (maxHours.error) {
+      print(maxHours.error);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const sourceId = argValue(args, "--source");
     if (sourceId) {
@@ -3226,7 +3244,7 @@ async function run(): Promise<void> {
       league,
       realm,
       sourceId,
-      maxHours: numberArg(args, "--max-hours", 744),
+      maxHours: maxHours.value,
     });
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
     if (format === "json") {

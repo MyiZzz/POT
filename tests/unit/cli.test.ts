@@ -786,6 +786,28 @@ describe("CLI Phase 1 audit output", () => {
     expect(reversed.stdout).not.toContain("# Data Backfill");
   }, 30_000);
 
+  it("rejects invalid data backfill max-hours through clean CLI output", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-18",
+      "--to",
+      "2026-06-19",
+      "--max-hours",
+      "nope",
+      "--format",
+      "json",
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Invalid --max-hours: nope. Use a positive integer.");
+    expect(result.stdout).not.toContain("candidateHistoryPoints");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("rejects unknown data backfill sources through clean CLI output", () => {
     const result = runCli([
       "data",
