@@ -374,6 +374,54 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("poe2scout");
   });
 
+  it("warns when primary source validation is degraded", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const stateWithPrimarySourceDegraded = {
+      ...fixtureMarketState,
+      sourceHealth: fixtureMarketState.sourceHealth.map((health) =>
+        health.sourceId === "poe2scout"
+          ? {
+              ...health,
+              status: "degraded" as const,
+              errorMessage: "POE2Scout category validation fell back to cached metadata.",
+            }
+          : health,
+      ),
+    };
+    const local = auditLocalMarketState(stateWithPrimarySourceDegraded);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: stateWithPrimarySourceDegraded.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(stateWithPrimarySourceDegraded),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "source_validation");
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.summary).toContain("poe2scout");
+    expect(check?.summary).toContain("degraded");
+    expect(check?.evidence).toContain("poe2scout: degraded");
+    expect(check?.actionItems.join(" ")).toContain("POE2Scout category validation fell back to cached metadata.");
+  });
+
   it("blocks source validation when primary source is down", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

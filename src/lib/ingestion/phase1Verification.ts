@@ -408,6 +408,15 @@ function sourceValidationCheck(sourceHealth: SourceHealth[]): Phase1Verification
       actionItems: [`Inspect ${primarySourceId}: ${primarySource.errorMessage ?? "no error message"}`],
     });
   }
+  if (primarySource.status === "degraded") {
+    return check("warning", {
+      id: "source_validation",
+      label: "Source validation",
+      summary: `Primary source ${primarySourceId} is degraded.`,
+      evidence: sourceHealth.map((source) => `${source.sourceId}: ${source.status}`),
+      actionItems: [`Inspect ${primarySourceId}: ${primarySource.errorMessage ?? "no error message"}`],
+    });
+  }
   return check(down.length ? "warning" : "pass", {
     id: "source_validation",
     label: "Source validation",
