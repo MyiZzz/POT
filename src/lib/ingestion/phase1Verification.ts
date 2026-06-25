@@ -1188,7 +1188,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
   const status: Phase1VerificationStatus = !coreEvidenceOk
     ? "blocked"
     : missingRequiredCategories.length || missingBusinessAreas.length
-      ? "warning"
+      ? "blocked"
       : "pass";
   const topCategories = scope.categoryCounts
     .slice(0, 10)
@@ -1223,8 +1223,8 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       label: "Market scope coverage",
       summary: status === "pass"
         ? "Market ingestion covers the required POE2Scout category baseline plus exchange, history, daily stat, and raw sample evidence."
-        : status === "warning"
-          ? "Market ingestion has broad exchange, history, daily stat, and raw sample evidence, but one or more baseline categories or business areas are missing."
+        : missingRequiredCategories.length || missingBusinessAreas.length
+          ? "Market ingestion has broad exchange, history, daily stat, and raw sample evidence, but required baseline categories or business areas are missing."
           : "Market ingestion is missing required POE2Scout market coverage evidence.",
       evidence: [
         `required categories: ${scope.requiredCategories.length}`,
@@ -1359,11 +1359,21 @@ function sourceComparisonCoverageCheck(comparison?: Phase1SourceComparisonEviden
   ];
 }
 
-function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Phase1VerificationCheck[] {
+function activeCacheRefreshCheck(cacheRefresh: Phase1CacheRefreshEvidence | undefined, generatedAt: string): Phase1VerificationCheck[] {
   if (!cacheRefresh) {
     return [];
   }
-  const ok = cacheRefresh.marketSnapshots > 0 && cacheRefresh.exchangePairs > 0 && cacheRefresh.rawSamples > 0;
+  const generatedTime = new Date(generatedAt);
+  const ageMinutes = marketStateAgeMinutes(
+    { refreshedAt: cacheRefresh.refreshedAt },
+    Number.isNaN(generatedTime.getTime()) ? new Date() : generatedTime,
+  );
+  const freshness = buildCacheFreshness(true, ageMinutes);
+  const ok =
+    freshness.status === "fresh" &&
+    cacheRefresh.marketSnapshots > 0 &&
+    cacheRefresh.exchangePairs > 0 &&
+    cacheRefresh.rawSamples > 0;
   return [
     check(ok ? "pass" : "blocked", {
       id: "active_cache_refresh",
@@ -1373,12 +1383,19 @@ function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Pha
         : "Active market cache refresh did not produce usable market evidence.",
       evidence: [
         `refreshed at: ${cacheRefresh.refreshedAt}`,
+        `status: ${freshness.status}`,
+        `age minutes: ${freshness.ageMinutes ?? "unknown"}`,
+        `target max age minutes: ${freshness.targetMaxAgeMinutes}`,
         `market snapshots: ${cacheRefresh.marketSnapshots}`,
         `exchange pairs: ${cacheRefresh.exchangePairs}`,
         `raw samples: ${cacheRefresh.rawSamples}`,
         "Postgres written: no",
       ],
-      actionItems: ok ? [] : ["Rerun npm run cli -- phase verify --refresh-cache --format markdown and inspect source refresh output."],
+      actionItems: ok
+        ? []
+        : freshness.actionItems.length
+          ? freshness.actionItems
+          : ["Rerun npm run cli -- phase verify --refresh-cache --format markdown and inspect source refresh output."],
     }),
   ];
 }
@@ -2061,7 +2078,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
     ...sourceComparisonCoverageCheck(input.sourceComparison),
-    ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...activeCacheRefreshCheck(input.cacheRefresh, input.generatedAt),
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),
@@ -2091,7 +2108,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     ...marketScopeCoverageCheck(input.marketScope),
     ...assetCoverageCheck(input.assetCoverage),
     ...sourceComparisonCoverageCheck(input.sourceComparison),
-    ...activeCacheRefreshCheck(input.cacheRefresh),
+    ...activeCacheRefreshCheck(input.cacheRefresh, input.generatedAt),
     ...localPostgresSetupCheck(input.localSetup),
     ...localRuntimeReadinessCheck(input.localRuntime),
     ...backfillPreviewCheck(input.backfillPreview),

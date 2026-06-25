@@ -1801,6 +1801,48 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("phase verify");
   });
 
+  it("blocks active cache refresh evidence when refreshed cache is stale", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T12:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      cacheRefresh: {
+        refreshedAt: "2026-06-07T10:30:00.000Z",
+        marketSnapshots: fixtureMarketState.snapshots.length,
+        exchangePairs: fixtureMarketState.exchangeEdges.length,
+        rawSamples: fixtureMarketState.rawSamples.length,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "active_cache_refresh");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("status: stale");
+    expect(check?.evidence).toContain("age minutes: 120");
+    expect(check?.evidence).toContain("target max age minutes: 60");
+    expect(check?.actionItems.join(" ")).toContain("rebuild the local market cache");
+  });
+
   it("records bounded history backfill preview evidence", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
@@ -1997,7 +2039,7 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Market scope coverage");
   });
 
-  it("warns when required market scope categories are missing but broad market evidence exists", () => {
+  it("blocks when required market scope categories are missing but broad market evidence exists", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
     const local = auditLocalMarketState(fixtureMarketState);
@@ -2038,7 +2080,7 @@ describe("Phase 1 verification report", () => {
     });
 
     const check = report.checks.find((item) => item.id === "market_scope_coverage");
-    expect(check).toMatchObject({ status: "warning" });
+    expect(check).toMatchObject({ status: "blocked" });
     expect(check?.evidence).toContain("missing required categories: essences, runes");
     expect(check?.evidence).toContain("observed categories: currency");
     expect(check?.actionItems).toContain("Inspect missing POE2Scout categories: essences, runes.");
@@ -2047,7 +2089,7 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems).toContain("If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.");
   });
 
-  it("warns when market scope present categories do not cover required categories", () => {
+  it("blocks when market scope present categories do not cover required categories", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
     const local = auditLocalMarketState(fixtureMarketState);
@@ -2089,12 +2131,12 @@ describe("Phase 1 verification report", () => {
 
     const check = report.checks.find((item) => item.id === "market_scope_coverage");
 
-    expect(check).toMatchObject({ status: "warning" });
+    expect(check).toMatchObject({ status: "blocked" });
     expect(check?.evidence).toContain("missing required categories: essences, runes");
     expect(check?.actionItems).toContain("Inspect missing POE2Scout categories: essences, runes.");
   });
 
-  it("warns when goal-level market business areas are not covered", () => {
+  it("blocks when goal-level market business areas are not covered", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
     const local = auditLocalMarketState(fixtureMarketState);
@@ -2140,7 +2182,7 @@ describe("Phase 1 verification report", () => {
     });
 
     const check = report.checks.find((item) => item.id === "market_scope_coverage");
-    expect(check).toMatchObject({ status: "warning" });
+    expect(check).toMatchObject({ status: "blocked" });
     expect(check?.evidence).toContain("business areas covered: 2/3");
     expect(check?.evidence).toContain("missing business areas: catalysts");
     expect(check?.evidence).toContain("business area catalysts: no (none; rows: 0)");
