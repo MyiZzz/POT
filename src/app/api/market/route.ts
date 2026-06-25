@@ -1,25 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { filterMarketAssets, getMarketBrowserData } from "@/lib/market/browser";
 import { marketAssetsCsv } from "@/lib/reports/csv";
 import { marketAssetsMarkdown } from "@/lib/reports/markdown";
 
-function marketFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  if (normalized === "csv") {
-    return "csv";
-  }
-  return "json";
-}
-
 export async function GET(request: NextRequest) {
+  const requestedFormat = request.nextUrl.searchParams.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const { assets, categories, state } = await getMarketBrowserData();
   const category = request.nextUrl.searchParams.get("category") ?? undefined;
   const query = request.nextUrl.searchParams.get("q") ?? undefined;
   const filteredAssets = filterMarketAssets(assets, { category, query });
-  const format = marketFormat(request.nextUrl.searchParams.get("format"));
 
   if (format === "markdown") {
     return new NextResponse(marketAssetsMarkdown({

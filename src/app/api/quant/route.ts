@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
-import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantReportFormat, parseQuantSignalFilters } from "@/lib/quant/view";
+import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantSignalCsv } from "@/lib/reports/quantCsv";
 import { quantSignalMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
 
 export async function GET(request: NextRequest) {
+  const requestedFormat = request.nextUrl.searchParams.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const state = await loadMarketState(true);
   const filters = parseQuantSignalFilters(Object.fromEntries(request.nextUrl.searchParams));
-  const format = parseQuantReportFormat(request.nextUrl.searchParams.get("format"));
   const sourceReport = buildQuantSignalReport(state, { top: MAX_QUANT_VIEW_SOURCE_SIGNALS });
   const report = filterQuantSignalReport(sourceReport, filters);
 

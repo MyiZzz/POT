@@ -27,6 +27,30 @@ function assetParams(assetKey: string) {
 }
 
 describe("market API route", () => {
+  it("rejects unknown market API report formats", async () => {
+    const listResponse = await marketApiGET(new NextRequest("https://pot.test/api/market?format=yaml"));
+    const asset = firstStormRune();
+    const detailResponse = await assetApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}?format=yaml`),
+      assetParams(asset.assetKey),
+    );
+    const historyResponse = await assetHistoryApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}/history?format=yaml`),
+      assetParams(asset.assetKey),
+    );
+
+    for (const response of [listResponse, detailResponse, historyResponse]) {
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body).toMatchObject({
+        ok: false,
+        error: "unknown_format",
+        format: "yaml",
+        supportedFormats: ["json", "markdown", "md", "csv"],
+      });
+    }
+  });
+
   it("returns market asset JSON by default", async () => {
     const response = await marketApiGET(new NextRequest("https://pot.test/api/market"));
     const body = await response.json() as {

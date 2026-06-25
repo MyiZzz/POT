@@ -1,21 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { getIngestionStatus } from "@/lib/ingestion/status";
 import { ingestionStatusCsv } from "@/lib/reports/csv";
 import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
 
 export const dynamic = "force-dynamic";
 
-function ingestionFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
-
 export async function GET(request: NextRequest) {
+  const requestedFormat = request.nextUrl.searchParams.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const status = await getIngestionStatus();
-  const format = ingestionFormat(request.nextUrl.searchParams.get("format"));
   if (format === "csv") {
     return new NextResponse(ingestionStatusCsv(status), {
       headers: {

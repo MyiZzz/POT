@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { MAX_QUANT_VIEW_TOP, parseQuantReportFormat, parseQuantSignalFilters } from "@/lib/quant/view";
+import { MAX_QUANT_VIEW_TOP, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantBacktestCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
@@ -26,12 +27,16 @@ function boundedIntegerParam(params: URLSearchParams, key: string, fallback: num
 }
 
 export async function GET(request: NextRequest) {
+  const requestedFormat = request.nextUrl.searchParams.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const state = await loadMarketState(true);
   const filters = parseQuantSignalFilters(Object.fromEntries(request.nextUrl.searchParams.entries()));
   const top = boundedIntegerParam(request.nextUrl.searchParams, "top", DEFAULT_BACKTEST_TOP, 1, MAX_QUANT_VIEW_TOP);
   const horizonHours = boundedIntegerParam(request.nextUrl.searchParams, "horizonHours", DEFAULT_HORIZON_HOURS, 1, MAX_HORIZON_HOURS);
   const maxWindows = boundedIntegerParam(request.nextUrl.searchParams, "maxWindows", DEFAULT_MAX_WINDOWS, 2, MAX_WINDOWS);
-  const format = parseQuantReportFormat(request.nextUrl.searchParams.get("format"));
   const report = runQuantSignalBacktest({
     state,
     top,

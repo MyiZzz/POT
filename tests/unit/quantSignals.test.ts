@@ -1075,6 +1075,22 @@ describe("quant signal report", () => {
     expect(markdown).toContain("| rank | asset | family | label |");
   });
 
+  it("rejects unknown quant API report formats", async () => {
+    const signalsResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?format=yaml"));
+    const backtestResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?format=yaml"));
+
+    for (const response of [signalsResponse, backtestResponse]) {
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body).toMatchObject({
+        ok: false,
+        error: "unknown_format",
+        format: "yaml",
+        supportedFormats: ["json", "markdown", "md", "csv"],
+      });
+    }
+  });
+
   it("accepts quant backtest label filters through the API route", async () => {
     const response = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=accumulate_candidate&top=10&maxWindows=2"));
     const report = await response.json() as {

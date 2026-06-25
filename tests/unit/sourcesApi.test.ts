@@ -23,6 +23,19 @@ vi.mock("@/lib/sources", () => ({
 import { GET as sourcesApiGET } from "@/app/api/sources/route";
 
 describe("sources API report", () => {
+  it("rejects unknown source report formats", async () => {
+    const response = await sourcesApiGET(new NextRequest("https://pot.test/api/sources?live=1&format=yaml"));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_format",
+      format: "yaml",
+      supportedFormats: ["json", "markdown", "md", "csv"],
+    });
+  });
+
   it("returns cached source health as markdown", async () => {
     const response = await sourcesApiGET(new NextRequest("https://pot.test/api/sources?format=markdown"));
     const markdown = await response.text();

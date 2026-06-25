@@ -1,16 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
 import { assetResearchCsv, assetResearchNotFoundCsv } from "@/lib/reports/csv";
 import { assetResearchMarkdown, assetResearchNotFoundMarkdown } from "@/lib/reports/markdown";
-
-function parseMarketAssetFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
 
 function assetResearchFilename(assetName: string, extension: "csv" | "md"): string {
   const slug = assetName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -19,7 +12,11 @@ function assetResearchFilename(assetName: string, extension: "csv" | "md"): stri
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ assetId: string }> }) {
   const { assetId } = await params;
-  const format = parseMarketAssetFormat(request.nextUrl.searchParams.get("format"));
+  const requestedFormat = request.nextUrl.searchParams.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const { state } = await getMarketBrowserData();
   const detail = buildAssetResearch(state, decodeURIComponent(assetId));
   if (!detail) {

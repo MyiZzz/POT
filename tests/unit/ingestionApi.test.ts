@@ -140,6 +140,20 @@ describe("ingestion API route", () => {
     expect(body.commands).toContain("npm run cli -- ingestion status --format markdown");
   });
 
+  it("rejects unknown ingestion report formats before loading status", async () => {
+    const response = await GET(new NextRequest("https://pot.test/api/ingestion?format=yaml"));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_format",
+      format: "yaml",
+      supportedFormats: ["json", "markdown", "md", "csv"],
+    });
+    expect(getIngestionStatusMock).not.toHaveBeenCalled();
+  });
+
   it("returns an ops-safe Markdown attachment when requested", async () => {
     getIngestionStatusMock.mockResolvedValueOnce(statusFixture());
 
