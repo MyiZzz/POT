@@ -1726,6 +1726,7 @@ function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?:
 
   return {
     ...cron,
+    status: missingRequirements.length === 0 ? "ready" : "blocked",
     protected: protectedByProduction,
     secretConfigured: protectedByProduction,
     databaseConfigured,
@@ -1750,6 +1751,20 @@ function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?:
         : cron.fallbackScheduler.hourly
           ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron is off target."
           : "No hourly production scheduler is configured.",
+    ],
+  };
+}
+
+function localSkippedCronReadiness(cron: PublicCronReadiness): PublicCronReadiness {
+  return {
+    ...cron,
+    status: "skipped",
+    productionReady: false,
+    missingRequirements: [],
+    actionItems: [],
+    notes: [
+      "Production cron readiness is skipped for local-only phase verification.",
+      "Run phase verify without --local-only before production or Vercel deployment verification.",
     ],
   };
 }
@@ -2085,7 +2100,8 @@ function unitTestEvidenceCheck(scope: Phase1VerificationScope, evidence?: Phase1
 export function buildPhase1VerificationReport(input: Phase1VerificationInput): Phase1VerificationReport {
   const scope = input.scope ?? "full";
   const cacheFreshness = cacheFreshnessFromAudit(input.audit, input.generatedAt);
-  const cron = cronWithProductionEvidence(input.cron, input.productionSmoke);
+  const productionCron = cronWithProductionEvidence(input.cron, input.productionSmoke);
+  const cron = scope === "local" ? localSkippedCronReadiness(input.cron) : productionCron;
   const apiSurface = input.apiSurface ?? buildPhase1ApiSurfaceEvidence();
   const baseChecks = [
     sourceValidationCheck(input.sourceHealth),

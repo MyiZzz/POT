@@ -21,6 +21,7 @@ export type PublicDatabaseStatus = {
 };
 
 export type PublicCronReadiness = {
+  status?: "ready" | "blocked" | "skipped";
   route: typeof CRON_REFRESH_PATH;
   schedule: string;
   targetSchedule: string;
@@ -250,6 +251,7 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
   });
 
   return {
+    status: missingRequirements.length === 0 ? "ready" : "blocked",
     route: CRON_REFRESH_PATH,
     schedule: CRON_REFRESH_SCHEDULE,
     targetSchedule: CRON_REFRESH_TARGET_SCHEDULE,

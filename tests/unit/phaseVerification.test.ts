@@ -636,6 +636,12 @@ describe("Phase 1 verification report", () => {
     expect(checkIds).not.toContain("deployment_evidence_required");
     expect(checkIds).not.toContain("github_actions_scheduler");
     expect(checkIds).not.toContain("production_deployment_smoke");
+    expect(report.cron.status).toBe("skipped");
+    expect(report.cron.missingRequirements).toEqual([]);
+    expect(report.cron.actionItems).toEqual([]);
+    expect(report.cron.notes.join(" ")).toContain("skipped for local-only phase verification");
+    expect(JSON.stringify(report.cron)).not.toContain("CRON_SECRET or POE2ARB_REFRESH_SECRET");
+    expect(JSON.stringify(report.cron)).not.toContain("Set DATABASE_URL in the Vercel production environment.");
     expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
     expect(markdown).toContain("- scope: local");
     expect(markdown).toContain("## File cache temp files");
