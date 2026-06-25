@@ -1360,11 +1360,14 @@ function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Pha
   if (!cacheRefresh) {
     return [];
   }
+  const ok = cacheRefresh.marketSnapshots > 0 && cacheRefresh.exchangePairs > 0 && cacheRefresh.rawSamples > 0;
   return [
-    check("pass", {
+    check(ok ? "pass" : "blocked", {
       id: "active_cache_refresh",
       label: "Active cache refresh",
-      summary: "Active market cache was refreshed before warehouse audit evidence was collected.",
+      summary: ok
+        ? "Active market cache was refreshed before warehouse audit evidence was collected."
+        : "Active market cache refresh did not produce usable market evidence.",
       evidence: [
         `refreshed at: ${cacheRefresh.refreshedAt}`,
         `market snapshots: ${cacheRefresh.marketSnapshots}`,
@@ -1372,7 +1375,7 @@ function activeCacheRefreshCheck(cacheRefresh?: Phase1CacheRefreshEvidence): Pha
         `raw samples: ${cacheRefresh.rawSamples}`,
         "Postgres written: no",
       ],
-      actionItems: [],
+      actionItems: ok ? [] : ["Rerun npm run cli -- phase verify --refresh-cache --format markdown and inspect source refresh output."],
     }),
   ];
 }

@@ -1574,6 +1574,48 @@ describe("Phase 1 verification report", () => {
     expect(report.notes.join(" ")).not.toContain("This report is read-only");
   });
 
+  it("blocks active cache refresh evidence when refreshed cache has no market rows", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      cacheRefresh: {
+        refreshedAt: fixtureMarketState.refreshedAt,
+        marketSnapshots: 0,
+        exchangePairs: 0,
+        rawSamples: 0,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "active_cache_refresh");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("market snapshots: 0");
+    expect(check?.evidence).toContain("exchange pairs: 0");
+    expect(check?.evidence).toContain("raw samples: 0");
+    expect(check?.actionItems.join(" ")).toContain("phase verify");
+  });
+
   it("records bounded history backfill preview evidence", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
