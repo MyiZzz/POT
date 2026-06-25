@@ -41,4 +41,18 @@ describe("source health reports", () => {
     expect(markdown).toContain("- npm run cli -- data refresh --dry-run --format markdown");
     expect(markdown).toContain("- npm run cli -- ingestion status --format markdown");
   });
+
+  it("escapes source health table cells without hiding action item details", () => {
+    const markdown = sourceHealthMarkdown([
+      source({
+        sourceId: "poe|ninja",
+        status: "degraded",
+        lastCheckedAt: "2026-06-14T00:00:00.000Z\nretry",
+        errorMessage: "HTTP 500 | upstream\nretry later",
+      }),
+    ]);
+
+    expect(markdown).toContain("| poe\\|ninja | degraded | 2026-06-14T00:00:00.000Z retry | n/a | 0 | HTTP 500 \\| upstream retry later |");
+    expect(markdown).toContain("- Review poe|ninja degraded source health: HTTP 500 | upstream\nretry later");
+  });
 });

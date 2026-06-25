@@ -13,7 +13,7 @@ import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 export function sourceHealthMarkdown(health: SourceHealth[]): string {
   const rows = health.map((item) =>
-    `| ${item.sourceId} | ${item.status} | ${item.lastCheckedAt} | ${item.freshnessMinutes ?? "n/a"} | ${item.sampleItemCount} | ${item.errorMessage ?? ""} |`,
+    `| ${markdownCell(item.sourceId)} | ${markdownCell(item.status)} | ${markdownCell(item.lastCheckedAt)} | ${markdownCell(item.freshnessMinutes)} | ${markdownCell(item.sampleItemCount)} | ${markdownCell(item.errorMessage)} |`,
   );
   const problemSources = health.filter((item) => item.status !== "ok");
   const downSources = health.filter((item) => item.status === "down");
