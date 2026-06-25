@@ -1485,6 +1485,7 @@ function backfillPreviewCheck(backfill?: Phase1BackfillPreviewEvidence): Phase1V
   }
   const ok =
     !backfill.errorMessage &&
+    Boolean(backfill.sourceStateRefreshedAt) &&
     (backfill.candidateHistoryPoints ?? 0) > 0 &&
     (backfill.hours ?? 0) > 0 &&
     (backfill.totalSnapshots ?? 0) > 0 &&

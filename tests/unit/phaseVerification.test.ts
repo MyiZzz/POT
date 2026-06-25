@@ -1665,6 +1665,49 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("data backfill");
   });
 
+  it("blocks when bounded history backfill preview lacks source refresh evidence", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      backfillPreview: {
+        from: "2026-06-06T00:00:00.000Z",
+        to: "2026-06-07T00:00:00.000Z",
+        maxHours: 25,
+        candidateHistoryPoints: 12,
+        hours: 2,
+        totalSnapshots: 12,
+        postgresWritten: false,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "backfill_preview");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("source state refreshed at: unavailable");
+    expect(check?.actionItems.join(" ")).toContain("data backfill");
+  });
+
   it("records broad POE2Scout market scope coverage evidence", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
