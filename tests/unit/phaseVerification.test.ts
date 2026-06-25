@@ -333,6 +333,54 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("poe2scout");
   });
 
+  it("blocks source validation when primary source is down", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const stateWithPrimarySourceDown = {
+      ...fixtureMarketState,
+      sourceHealth: fixtureMarketState.sourceHealth.map((health) =>
+        health.sourceId === "poe2scout"
+          ? {
+              ...health,
+              status: "down" as const,
+              errorMessage: "POE2Scout validation failed.",
+            }
+          : health,
+      ),
+    };
+    const local = auditLocalMarketState(stateWithPrimarySourceDown);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: stateWithPrimarySourceDown.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(stateWithPrimarySourceDown),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "source_validation");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.summary).toContain("poe2scout");
+    expect(check?.summary).toContain("down");
+    expect(check?.evidence).toContain("poe2scout: down");
+    expect(check?.actionItems.join(" ")).toContain("POE2Scout validation failed.");
+  });
+
   it("includes dry-run notes when ingestion dry-run evidence is incomplete", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
