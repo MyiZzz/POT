@@ -1173,6 +1173,8 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
     return [];
   }
   const businessAreas = scope.businessAreas ?? [];
+  const presentRequiredCategorySet = new Set(scope.presentRequiredCategories);
+  const missingRequiredCategories = scope.requiredCategories.filter((category) => !presentRequiredCategorySet.has(category));
   const businessAreaCovered = (area: NonNullable<Phase1MarketScopeEvidence["businessAreas"]>[number]) =>
     area.count > 0 && (area.categoryIds.length === 0 || area.presentCategoryIds.length > 0);
   const coveredBusinessAreas = businessAreas.filter(businessAreaCovered);
@@ -1185,7 +1187,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
     scope.rawSamples > 0;
   const status: Phase1VerificationStatus = !coreEvidenceOk
     ? "blocked"
-    : scope.missingRequiredCategories.length || missingBusinessAreas.length
+    : missingRequiredCategories.length || missingBusinessAreas.length
       ? "warning"
       : "pass";
   const topCategories = scope.categoryCounts
@@ -1196,9 +1198,9 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
     .map((entry) => entry.category)
     .sort()
     .join(", ");
-  const missingCategoryActionItems = scope.missingRequiredCategories.length
+  const missingCategoryActionItems = missingRequiredCategories.length
     ? [
-        `Inspect missing POE2Scout categories: ${scope.missingRequiredCategories.join(", ")}.`,
+        `Inspect missing POE2Scout categories: ${missingRequiredCategories.join(", ")}.`,
         "Run npm run cli -- data refresh --dry-run --format json and inspect marketScope.missingRequiredCategories plus source notes.",
         "Run npm run cli -- sources validate --format markdown to confirm POE2Scout category discovery is not degraded.",
         "If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.",
@@ -1227,7 +1229,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       evidence: [
         `required categories: ${scope.requiredCategories.length}`,
         `present required categories: ${scope.presentRequiredCategories.length}`,
-        `missing required categories: ${scope.missingRequiredCategories.join(", ") || "none"}`,
+        `missing required categories: ${missingRequiredCategories.join(", ") || "none"}`,
         `business areas covered: ${businessAreas.length ? `${coveredBusinessAreas.length}/${businessAreas.length}` : "not evaluated"}`,
         `missing business areas: ${missingBusinessAreas.map((area) => area.area).join(", ") || "none"}`,
         ...businessAreaEvidence,
@@ -1242,7 +1244,7 @@ function marketScopeCoverageCheck(scope?: Phase1MarketScopeEvidence): Phase1Veri
       ],
       actionItems: status === "pass"
         ? []
-        : scope.missingRequiredCategories.length || missingBusinessAreas.length
+        : missingRequiredCategories.length || missingBusinessAreas.length
           ? [...missingCategoryActionItems, ...missingBusinessAreaActionItems]
           : ["Run npm run cli -- data refresh --dry-run --format json and inspect POE2Scout category or history coverage."],
     }),
@@ -1682,7 +1684,7 @@ function cronActionItemsFromRequirements(cron: PublicCronReadiness, missingRequi
     missingRequirements.includes("applied database migrations")
       ? "Run npm run cli -- db migrate after verifying the production database connection."
       : null,
-    missingRequirements.includes("Vercel Pro plan for hourly cron")
+    missingRequirements.includes("Vercel Pro plan for hourly cron") || missingRequirements.includes("hourly production scheduler")
       ? "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured."
       : null,
   ].filter((item): item is string => item !== null);

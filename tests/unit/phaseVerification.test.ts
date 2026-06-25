@@ -899,6 +899,75 @@ describe("Phase 1 verification report", () => {
     }
   });
 
+  it("keeps production cron scheduler gaps actionable", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      productionSmoke: {
+        generatedAt: "2026-06-07T10:31:00.000Z",
+        baseUrl: "https://pot.example.test",
+        ok: true,
+        endpointOk: true,
+        phase1Ready: false,
+        endpoints: [],
+        ingestion: {
+          cacheStatus: "fresh",
+          cacheAgeMinutes: 5,
+          refreshedAt: fixtureMarketState.refreshedAt,
+          marketSnapshots: fixtureMarketState.snapshots.length,
+          exchangePairs: fixtureMarketState.exchangeEdges.length,
+          rawSamples: fixtureMarketState.rawSamples.length,
+          latestStrategies: 20,
+          backtestAvailable: true,
+          databaseConfigured: true,
+          databaseConnected: true,
+          migrationsPending: 0,
+          cronProtected: true,
+          cronProductionReady: false,
+          cronMissingRequirements: ["hourly production scheduler"],
+          remoteSyncStatus: "in_sync",
+          localSyncStatus: "in_sync",
+          sourceStatuses: { poe2scout: "ok" },
+          actionItems: ["Fix production hourly scheduler coverage."],
+        },
+        phase1Blockers: ["hourly production scheduler"],
+        notes: ["production evidence fixture"],
+      },
+    });
+
+    const cronCheck = report.checks.find((check) => check.id === "cron_readiness");
+
+    expect(cronCheck).toMatchObject({ status: "blocked" });
+    expect(report.cron.missingRequirements).toEqual(["hourly production scheduler"]);
+    expect(report.cron.actionItems).toContain(
+      "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+    );
+    expect(report.cron.actionItems).not.toContain("No cron readiness action is required.");
+    expect(cronCheck?.evidence).toContain("missing requirements: hourly production scheduler");
+  });
+
   it("propagates production cache stale recovery actions into phase verification", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
@@ -1860,6 +1929,53 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems).toContain("Run npm run cli -- data refresh --dry-run --format json and inspect marketScope.missingRequiredCategories plus source notes.");
     expect(check?.actionItems).toContain("Run npm run cli -- sources validate --format markdown to confirm POE2Scout category discovery is not degraded.");
     expect(check?.actionItems).toContain("If POE2Scout has retired or renamed a category, update the fallback category list with fixture evidence before treating it as covered.");
+  });
+
+  it("warns when market scope present categories do not cover required categories", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      marketScope: {
+        requiredCategories: ["currency", "essences", "runes"],
+        presentRequiredCategories: ["currency"],
+        missingRequiredCategories: [],
+        totalCategories: 1,
+        categoryCounts: [{ category: "currency", count: 8 }],
+        marketSnapshots: 8,
+        exchangePairs: 10,
+        itemHistoryRows: 20,
+        dailyMarketStats: 20,
+        rawSamples: 5,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "market_scope_coverage");
+
+    expect(check).toMatchObject({ status: "warning" });
+    expect(check?.evidence).toContain("missing required categories: essences, runes");
+    expect(check?.actionItems).toContain("Inspect missing POE2Scout categories: essences, runes.");
   });
 
   it("warns when goal-level market business areas are not covered", () => {
