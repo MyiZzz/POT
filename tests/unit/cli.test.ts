@@ -114,6 +114,17 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 60_000);
 
+  it("rejects unknown realms before source fetches", () => {
+    const result = runCli(["data", "refresh", "--dry-run", "--realm", "poe1", "--format", "json"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Unknown realm: poe1. Supported realms: poe2.");
+    expect(result.stdout).not.toContain("\"dryRun\"");
+    expect(result.stdout).not.toContain("\"sourceHealth\"");
+    expect(result.stdout).not.toContain("https://api.poe2scout.com");
+  }, 30_000);
+
   it("renders top-level CLI help as a successful command", () => {
     const result = runCli(["--help"]);
 

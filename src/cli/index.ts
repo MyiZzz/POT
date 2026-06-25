@@ -409,6 +409,19 @@ function invalidFormatArg(args: string[]): string | null {
   return isFormat(value) ? null : value ?? "(missing)";
 }
 
+function isRealm(value: string | undefined): value is Realm {
+  return value === DEFAULT_REALM;
+}
+
+function invalidRealmArg(args: string[]): string | null {
+  const index = args.indexOf("--realm");
+  if (index === -1) {
+    return null;
+  }
+  const value = args[index + 1];
+  return isRealm(value) ? null : `Unknown realm: ${value ?? "(missing)"}. Supported realms: ${DEFAULT_REALM}.`;
+}
+
 function isDatabaseTarget(value: string | undefined): value is DatabaseTarget {
   return value === "remote" || value === "local";
 }
@@ -3087,6 +3100,12 @@ async function run(): Promise<void> {
   const invalidFormat = invalidFormatArg(args);
   if (invalidFormat) {
     print(`Unknown format: ${invalidFormat}.\nSupported formats: markdown, json, csv.`);
+    process.exitCode = 1;
+    return;
+  }
+  const invalidRealm = invalidRealmArg(args);
+  if (invalidRealm) {
+    print(invalidRealm);
     process.exitCode = 1;
     return;
   }
