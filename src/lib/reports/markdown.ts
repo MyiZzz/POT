@@ -2,7 +2,7 @@ import { ex, percent, score } from "@/lib/market/currencyUnits";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport, BacktestRunQuantDetailGroup } from "@/lib/reports/backtestHistory";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { AssetResearch } from "@/lib/market/assetResearch";
-import type { MarketAssetSummary } from "@/lib/market/browser";
+import type { MarketAssetSummary, MarketPriceUnit, MarketSortKey } from "@/lib/market/browser";
 import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
@@ -60,7 +60,7 @@ export function marketAssetsMarkdown(input: {
   realm: string;
   assets: MarketAssetSummary[];
   categories: { category: string; count: number }[];
-  filters?: { category?: string; query?: string };
+  filters?: { category?: string; query?: string; unit?: MarketPriceUnit; sort?: MarketSortKey };
 }): string {
   const assetRows = input.assets.map((asset, index) =>
     `| ${index + 1} | ${markdownCell(asset.assetName)} | ${markdownCell(asset.category)} | ${ex(asset.priceEx)} | ${maybeCurrency(asset.priceDiv, "Div")} | ${maybeCurrency(asset.priceChaos, "Chaos")} | ${maybeNumber(asset.volume24h)} | ${percent(asset.confidence)} | ${asset.sourceCount} | ${markdownCell(asset.latestCapturedAt)} |`,
@@ -77,6 +77,8 @@ export function marketAssetsMarkdown(input: {
     `- assets: ${input.assets.length}`,
     input.filters?.category ? `- category filter: ${input.filters.category}` : null,
     input.filters?.query ? `- query filter: ${input.filters.query}` : null,
+    input.filters?.unit ? `- unit: ${input.filters.unit}` : null,
+    input.filters?.sort ? `- sort: ${input.filters.sort}` : null,
     "",
     "## Categories",
     "",

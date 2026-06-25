@@ -512,6 +512,13 @@ function databaseComparisonRequested(args: string[]): boolean {
   return databaseTargetsArg(args).length > 0;
 }
 
+function availableSourceIds(state: { sourceHealth: { sourceId: string }[]; snapshots: { sourceId: string }[] }): string[] {
+  return [...new Set([
+    ...state.sourceHealth.map((source) => source.sourceId),
+    ...state.snapshots.map((snapshot) => snapshot.sourceId),
+  ])].sort();
+}
+
 function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
@@ -3204,12 +3211,21 @@ async function run(): Promise<void> {
       return;
     }
     const state = await loadMarketState(true);
+    const sourceId = argValue(args, "--source");
+    if (sourceId) {
+      const sources = availableSourceIds(state);
+      if (!sources.includes(sourceId)) {
+        print(`Unknown source: ${sourceId}. Available sources: ${sources.join(", ")}.`);
+        process.exitCode = 1;
+        return;
+      }
+    }
     const result = buildHistoryBackfillFromState(state, {
       from: backfillWindow.from,
       to: backfillWindow.to,
       league,
       realm,
-      sourceId: argValue(args, "--source"),
+      sourceId,
       maxHours: numberArg(args, "--max-hours", 744),
     });
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;

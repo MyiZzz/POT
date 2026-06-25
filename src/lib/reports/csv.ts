@@ -1,5 +1,5 @@
 import type { AssetResearch } from "@/lib/market/assetResearch";
-import type { MarketAssetSummary } from "@/lib/market/browser";
+import { priceInUnit, sourceSpreadInUnit, type MarketAssetSummary, type MarketPriceUnit, type MarketSortKey } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import type { BacktestReplayParameters } from "@/lib/reports/markdown";
@@ -895,7 +895,9 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
   return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
 }
 
-export function marketAssetsCsv(assets: MarketAssetSummary[]): string {
+export function marketAssetsCsv(assets: MarketAssetSummary[], options: { unit?: MarketPriceUnit; sort?: MarketSortKey } = {}): string {
+  const unit = options.unit ?? "ex";
+  const sort = options.sort ?? "volume";
   const header = [
     "asset_key",
     "source_id",
@@ -909,21 +911,36 @@ export function marketAssetsCsv(assets: MarketAssetSummary[]): string {
     "confidence",
     "source_count",
     "latest_captured_at",
+    "selected_sort",
+    "selected_unit",
+    "selected_unit_price",
+    "selected_spread_percent",
+    "spread_low_source",
+    "spread_high_source",
   ];
-  const rows = assets.map((asset) => [
-    asset.assetKey,
-    asset.sourceId,
-    asset.assetId,
-    asset.assetName,
-    asset.category,
-    asset.priceEx,
-    asset.priceDiv,
-    asset.priceChaos,
-    asset.volume24h,
-    asset.confidence,
-    asset.sourceCount,
-    asset.latestCapturedAt,
-  ]);
+  const rows = assets.map((asset) => {
+    const spread = sourceSpreadInUnit(asset, unit);
+    return [
+      asset.assetKey,
+      asset.sourceId,
+      asset.assetId,
+      asset.assetName,
+      asset.category,
+      asset.priceEx,
+      asset.priceDiv,
+      asset.priceChaos,
+      asset.volume24h,
+      asset.confidence,
+      asset.sourceCount,
+      asset.latestCapturedAt,
+      sort,
+      unit,
+      priceInUnit(asset, unit),
+      spread?.percent ?? "",
+      spread?.low.sourceId ?? "",
+      spread?.high.sourceId ?? "",
+    ];
+  });
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 

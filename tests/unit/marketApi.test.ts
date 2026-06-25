@@ -12,7 +12,7 @@ import { GET as marketApiGET } from "@/app/api/market/route";
 import { GET as assetApiGET } from "@/app/api/market/[assetId]/route";
 import { GET as assetHistoryApiGET } from "@/app/api/market/[assetId]/history/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { summarizeMarketAssets } from "@/lib/market/browser";
+import { filterMarketAssets, sortMarketAssets, summarizeMarketAssets } from "@/lib/market/browser";
 
 function firstStormRune() {
   const asset = summarizeMarketAssets(fixtureMarketState).find((item) => item.assetName === "Storm Rune");
@@ -55,7 +55,7 @@ describe("market API route", () => {
     const response = await marketApiGET(new NextRequest("https://pot.test/api/market"));
     const body = await response.json() as {
       ok: boolean;
-      filters: { category: string | null; query: string | null };
+      filters: { category: string | null; query: string | null; unit: string; sort: string };
       counts: { totalAssets: number; filteredAssets: number; categories: number };
       categories: { category: string; count: number }[];
       assets: { assetName: string }[];
@@ -63,7 +63,7 @@ describe("market API route", () => {
 
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(body.ok).toBe(true);
-    expect(body.filters).toEqual({ category: null, query: null });
+    expect(body.filters).toEqual({ category: null, query: null, unit: "ex", sort: "volume" });
     expect(body.counts.totalAssets).toBe(body.assets.length);
     expect(body.counts.filteredAssets).toBe(body.assets.length);
     expect(body.counts.categories).toBe(body.categories.length);
@@ -75,14 +75,14 @@ describe("market API route", () => {
     const response = await marketApiGET(new NextRequest("https://pot.test/api/market?category=runes&q=storm"));
     const body = await response.json() as {
       ok: boolean;
-      filters: { category: string | null; query: string | null };
+      filters: { category: string | null; query: string | null; unit: string; sort: string };
       counts: { totalAssets: number; filteredAssets: number; categories: number };
       assets: { assetName: string; category: string }[];
     };
 
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(body.ok).toBe(true);
-    expect(body.filters).toEqual({ category: "runes", query: "storm" });
+    expect(body.filters).toEqual({ category: "runes", query: "storm", unit: "ex", sort: "volume" });
     expect(body.counts.totalAssets).toBeGreaterThan(body.counts.filteredAssets);
     expect(body.counts.filteredAssets).toBe(body.assets.length);
     expect(body.assets.length).toBeGreaterThan(0);
@@ -90,27 +90,57 @@ describe("market API route", () => {
     expect(body.assets.some((asset) => asset.assetName === "Storm Rune")).toBe(true);
   });
 
+  it("keeps market JSON exports aligned with selected unit and sort", async () => {
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?category=currency&unit=chaos&sort=spread"));
+    const body = await response.json() as {
+      ok: boolean;
+      filters: { category: string | null; query: string | null; unit: string; sort: string };
+      assets: { assetName: string }[];
+    };
+    const expected = sortMarketAssets(
+      filterMarketAssets(summarizeMarketAssets(fixtureMarketState), { category: "currency" }),
+      "spread",
+      "chaos",
+    );
+
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(body.ok).toBe(true);
+    expect(body.filters).toEqual({ category: "currency", query: null, unit: "chaos", sort: "spread" });
+    expect(body.assets.map((asset) => asset.assetName)).toEqual(expected.map((asset) => asset.assetName));
+  });
+
   it("exports market assets as markdown when requested", async () => {
-    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=markdown&q=storm"));
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=markdown&q=storm&unit=chaos&sort=spread"));
     const body = await response.text();
 
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"market-assets.md\"");
     expect(body).toContain("# Market Assets");
     expect(body).toContain("## Assets");
+    expect(body).toContain("- query filter: storm");
+    expect(body).toContain("- unit: chaos");
+    expect(body).toContain("- sort: spread");
     expect(body).toContain("Storm Rune");
     expect(body).not.toMatch(/postgres:\/\//);
     expect(body).not.toContain("password");
   });
 
   it("exports market assets as CSV when requested", async () => {
-    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=%20CSV%20&q=storm"));
+    const response = await marketApiGET(new NextRequest("https://pot.test/api/market?format=%20CSV%20&category=currency&unit=chaos&sort=spread"));
     const body = await response.text();
+    const [header, firstRow] = body.split("\n");
+    const expectedFirst = sortMarketAssets(
+      filterMarketAssets(summarizeMarketAssets(fixtureMarketState), { category: "currency" }),
+      "spread",
+      "chaos",
+    )[0];
 
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"market-assets.csv\"");
     expect(body).toContain("asset_key,source_id,asset_id,asset_name");
-    expect(body).toContain("Storm Rune");
+    expect(header).toContain("selected_sort,selected_unit,selected_unit_price,selected_spread_percent,spread_low_source,spread_high_source");
+    expect(firstRow).toContain(expectedFirst.assetName);
+    expect(firstRow).toContain(",spread,chaos,");
     expect(body).not.toMatch(/postgres:\/\//);
     expect(body).not.toContain("password");
   });

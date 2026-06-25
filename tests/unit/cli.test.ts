@@ -256,7 +256,8 @@ describe("CLI Phase 1 audit output", () => {
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout.split("\n")[0]).toBe("asset_key,source_id,asset_id,asset_name,category,price_ex,price_div,price_chaos,volume_24h,confidence,source_count,latest_captured_at");
+    expect(result.stdout.split("\n")[0]).toContain("asset_key,source_id,asset_id,asset_name,category,price_ex,price_div,price_chaos,volume_24h,confidence,source_count,latest_captured_at");
+    expect(result.stdout.split("\n")[0]).toContain("selected_sort,selected_unit,selected_unit_price");
     expect(result.stdout).toContain("divine");
     expect(result.stdout).not.toContain("# Market Assets");
   }, 30_000);
@@ -783,6 +784,29 @@ describe("CLI Phase 1 audit output", () => {
     expect(reversed.stderr).toBe("");
     expect(reversed.stdout).toContain("--from must be before or equal to --to.");
     expect(reversed.stdout).not.toContain("# Data Backfill");
+  }, 30_000);
+
+  it("rejects unknown data backfill sources through clean CLI output", () => {
+    const result = runCli([
+      "data",
+      "backfill",
+      "--from",
+      "2026-06-18",
+      "--to",
+      "2026-06-19",
+      "--source",
+      "not-a-real-source",
+      "--format",
+      "json",
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("Unknown source: not-a-real-source.");
+    expect(result.stdout).toContain("Available sources: poe2db, poe2scout, poe_ninja.");
+    expect(result.stdout).not.toContain("candidateHistoryPoints");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("renders ingestion status as an ops-safe Markdown report", () => {
