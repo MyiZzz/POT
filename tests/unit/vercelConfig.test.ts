@@ -171,10 +171,12 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).toContain("npm run typecheck");
     expect(workflow).toContain("npm run lint");
     expect(workflow).toContain("npm test");
+    expect(workflow).toContain("npm run build");
     expect(workflow).toContain("vercel pull --yes --environment=production");
     expect(workflow).toContain("vercel build --prod");
     expect(workflow).toContain("vercel deploy --prebuilt --prod");
     expect(workflow).toContain('--token="$VERCEL_TOKEN"');
+    expect(workflow.indexOf("npm run build")).toBeLessThan(workflow.indexOf("Check Vercel deployment configuration"));
     expect(workflow).not.toContain("VERCEL_TOKEN=");
     expect(deploymentDoc).toContain(".github/workflows/deploy-vercel.yml");
     expect(deploymentDoc).toContain("This path avoids relying on a local Vercel CLI login cache.");
