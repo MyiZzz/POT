@@ -460,6 +460,27 @@ describe("dry-run strategy scanner", () => {
     expect(volatile?.riskReasons.some((reason) => reason.includes("volatility"))).toBe(true);
   });
 
+  it("prices graph route stale data from edge timestamps", () => {
+    const withEdgeAge = (ageMinutes: number): MarketState => ({
+      ...fixtureMarketState,
+      exchangeEdges: fixtureMarketState.exchangeEdges.map((edge) => ({
+        ...edge,
+        capturedAt: new Date(Date.parse(fixtureMarketState.refreshedAt) - ageMinutes * 60 * 1000).toISOString(),
+      })),
+    });
+    const routeById = (state: MarketState, id: string) => runDryRun(state, { top: 50, minRoi: -1, minLiquidity: 10 }).strategies.find((strategy) => strategy.id === id);
+    const routeId = "triangular-chaos-vaal-exalted";
+    const fresh = routeById(withEdgeAge(0), routeId);
+    const stale = routeById(withEdgeAge(120), routeId);
+
+    expect(fresh).toBeTruthy();
+    expect(stale).toBeTruthy();
+    expect(stale?.freshnessMinutes).toBe(120);
+    expect(stale?.wear.staleDataWearEx).toBeGreaterThan(fresh?.wear.staleDataWearEx ?? 0);
+    expect(stale?.expectedNetRoiNext1h).toBeLessThan(fresh?.expectedNetRoiNext1h ?? 0);
+    expect(stale?.riskReasons.some((reason) => reason.includes("older than 90 minutes"))).toBe(true);
+  });
+
   it("uses stock as the graph route capacity fallback when volume is unavailable", () => {
     expect(routeVolumeCap([
       exchangeEdge({ volumeEx: undefined, stock: 60 }),
