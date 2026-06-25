@@ -274,19 +274,21 @@ export function buildGithubActionsSchedulerAudit(options: {
 
   const latestRun = options.runs[0] ?? null;
   const latestSuccessfulRun = options.runs.find((run) => run.status === "completed" && run.conclusion === "success") ?? null;
-  const lastSuccessAgeMinutes = latestSuccessfulRun
-    ? minutesBetween(completedAt(latestSuccessfulRun), options.generatedAt)
-    : null;
-  const status: GithubActionsSchedulerStatus = !latestSuccessfulRun
-    ? "missing"
-    : lastSuccessAgeMinutes !== null && lastSuccessAgeMinutes <= options.targetMaxAgeMinutes
-      ? "fresh"
-      : "stale";
   const latestFailureDiagnosis = latestRun
     && latestRun.status === "completed"
     && latestRun.conclusion !== "success"
     ? options.latestFailureDiagnosis ?? null
     : null;
+  const lastSuccessAgeMinutes = latestSuccessfulRun
+    ? minutesBetween(completedAt(latestSuccessfulRun), options.generatedAt)
+    : null;
+  const status: GithubActionsSchedulerStatus = latestFailureDiagnosis?.category === "vercel_deployment_disabled" && !latestSuccessfulRun
+    ? "unavailable"
+    : !latestSuccessfulRun
+      ? "missing"
+    : lastSuccessAgeMinutes !== null && lastSuccessAgeMinutes <= options.targetMaxAgeMinutes
+      ? "fresh"
+      : "stale";
   const actionItems = status === "fresh"
     ? []
     : latestFailureDiagnosis

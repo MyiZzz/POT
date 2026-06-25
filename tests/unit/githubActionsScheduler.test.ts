@@ -201,12 +201,14 @@ describe("GitHub Actions scheduler audit", () => {
     const csv = githubActionsSchedulerCsv(report);
 
     expect(diagnosis.category).toBe("vercel_deployment_disabled");
+    expect(report.status).toBe("unavailable");
     expect(report.latestFailureDiagnosis?.category).toBe("vercel_deployment_disabled");
     expect(report.actionItems).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
     expect(markdown).toContain("## Latest Failure Diagnosis");
+    expect(markdown).toContain("- status: unavailable");
     expect(markdown).toContain("- category: vercel_deployment_disabled");
     expect(markdown).toContain("DEPLOYMENT_DISABLED");
-    expect(csv).toContain("diagnosis,latest_failure,category,vercel_deployment_disabled");
+    expect(csv).toContain("diagnosis,latest_failure,category,vercel_deployment_disabled,unavailable");
     expect(csv).toContain("Restore the Vercel project/account live state before rerunning the scheduler.");
   });
 
