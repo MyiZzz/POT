@@ -1318,8 +1318,9 @@ function sourceComparisonCoverageCheck(comparison?: Phase1SourceComparisonEviden
   if (!comparison) {
     return [];
   }
-  const primaryAvailable = comparison.primarySnapshots > 0;
-  const hasComparisonRows = comparison.secondarySnapshots > 0 &&
+  const primaryAvailable = comparison.primarySourceId === "poe2scout" && comparison.primarySnapshots > 0;
+  const hasComparisonRows = comparison.secondarySourceId === "poe_ninja" &&
+    comparison.secondarySnapshots > 0 &&
     comparison.overlappingAssets > 0 &&
     comparison.sourceComparisonGroups > 0;
   const secondaryHealthy = comparison.secondaryHealthStatus === "ok";

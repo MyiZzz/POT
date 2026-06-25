@@ -2226,6 +2226,53 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Secondary source comparison");
   });
 
+  it("blocks secondary source comparison when source roles are swapped", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      sourceComparison: {
+        primarySourceId: "poe_ninja",
+        secondarySourceId: "poe2scout",
+        primarySnapshots: 12,
+        secondarySnapshots: 100,
+        overlappingAssets: 8,
+        sourceComparisonGroups: 8,
+        secondaryCategories: ["currency", "vaal"],
+        secondaryHealthStatus: "ok",
+        notes: [],
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "secondary_source_comparison");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("primary source: poe_ninja");
+    expect(check?.evidence).toContain("secondary source: poe2scout");
+    expect(check?.actionItems).toContain("Restore POE2Scout primary ingestion before relying on secondary comparison evidence.");
+  });
+
   it("warns when secondary source comparison is degraded without blocking primary ingestion", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
