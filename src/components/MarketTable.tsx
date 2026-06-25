@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { assetNameLabel, relativeTimeLabel, type Locale } from "@/lib/i18n";
 import { ex, percent, score } from "@/lib/market/currencyUnits";
 import { marketPriceUnitLabel, priceInUnit, sourceSpreadInUnit, type MarketAssetSummary, type MarketPriceUnit } from "@/lib/market/browser";
+import { marketAssetHref, type MarketNavigationContext } from "@/lib/market/navigation";
 
 function formatNumber(value: number | null, digits = 3): string {
   return value === null ? "n/a" : value.toFixed(digits);
@@ -21,25 +22,15 @@ function compact(value: number | null): string {
   return value.toFixed(value >= 10 ? 0 : 1);
 }
 
-function assetHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): string {
-  const search = new URLSearchParams();
-  if (unit !== "ex") {
-    search.set("unit", unit);
-  }
-  if (locale === "zh-Hant") {
-    search.set("lang", "zh-Hant");
-  }
-  const query = search.toString();
-  return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
-}
-
 export function MarketTable({
   assets,
   locale,
+  navigation,
   unit,
 }: {
   assets: MarketAssetSummary[];
   locale: Locale;
+  navigation: MarketNavigationContext;
   unit: MarketPriceUnit;
 }) {
   return (
@@ -61,7 +52,7 @@ export function MarketTable({
         <tbody>
           {assets.length ? assets.map((asset) => {
             const spread = sourceSpreadInUnit(asset, unit);
-            const href = assetHref(asset.assetKey, locale, unit);
+            const href = marketAssetHref(asset.assetKey, navigation);
             return (
               <tr key={asset.assetKey}>
                 <td>

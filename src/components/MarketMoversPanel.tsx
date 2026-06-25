@@ -1,21 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Activity, TrendingDown, TrendingUp } from "lucide-react";
-import { assetNameLabel, type Locale } from "@/lib/i18n";
+import { assetNameLabel } from "@/lib/i18n";
 import { ex, percent } from "@/lib/market/currencyUnits";
 import type { MarketMover, MarketMovers, MarketPriceUnit } from "@/lib/market/browser";
-
-function assetHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): string {
-  const search = new URLSearchParams();
-  if (unit !== "ex") {
-    search.set("unit", unit);
-  }
-  if (locale === "zh-Hant") {
-    search.set("lang", "zh-Hant");
-  }
-  const query = search.toString();
-  return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
-}
+import { marketAssetHref, type MarketNavigationContext } from "@/lib/market/navigation";
 
 function moverPriceLabel(mover: MarketMover, unit: MarketPriceUnit): string {
   if (unit === "div") {
@@ -30,20 +19,19 @@ function moverPriceLabel(mover: MarketMover, unit: MarketPriceUnit): string {
 function MoverList({
   empty,
   icon,
-  locale,
   movers,
+  navigation,
   title,
-  unit,
   value,
 }: {
   empty: string;
   icon: ReactNode;
-  locale: Locale;
   movers: MarketMover[];
+  navigation: MarketNavigationContext;
   title: string;
-  unit: MarketPriceUnit;
   value: (mover: MarketMover) => string;
 }) {
+  const { locale, unit } = navigation;
   return (
     <div className="moverColumn">
       <h3>{icon}{title}</h3>
@@ -52,7 +40,7 @@ function MoverList({
           {movers.map((mover) => (
             <li key={`${title}-${mover.assetKey}`}>
               <span>
-                <Link href={assetHref(mover.assetKey, locale, unit)}>{assetNameLabel(mover.assetName, locale)}</Link>
+                <Link href={marketAssetHref(mover.assetKey, navigation)}>{assetNameLabel(mover.assetName, locale)}</Link>
                 <small>{mover.category} / {moverPriceLabel(mover, unit)}</small>
               </span>
               <strong>{value(mover)}</strong>
@@ -67,16 +55,13 @@ function MoverList({
 }
 
 export function MarketMoversPanel({
-  category,
-  locale,
   movers,
-  unit,
+  navigation,
 }: {
-  category?: string;
-  locale: Locale;
   movers: MarketMovers;
-  unit: MarketPriceUnit;
+  navigation: MarketNavigationContext;
 }) {
+  const { category } = navigation;
   return (
     <section className="panel">
       <div className="panelHeader">
@@ -89,28 +74,25 @@ export function MarketMoversPanel({
         <MoverList
           empty="No positive price movers in the current filter."
           icon={<TrendingUp aria-hidden size={16} />}
-          locale={locale}
           movers={movers.gainers}
+          navigation={navigation}
           title="Gainers"
-          unit={unit}
           value={(mover) => percent(mover.changePercent)}
         />
         <MoverList
           empty="No negative price movers in the current filter."
           icon={<TrendingDown aria-hidden size={16} />}
-          locale={locale}
           movers={movers.decliners}
+          navigation={navigation}
           title="Decliners"
-          unit={unit}
           value={(mover) => percent(mover.changePercent)}
         />
         <MoverList
           empty="No volume proxy expansion in the current filter."
           icon={<Activity aria-hidden size={16} />}
-          locale={locale}
           movers={movers.volumeExpansion}
+          navigation={navigation}
           title="Volume expansion"
-          unit={unit}
           value={(mover) => percent(mover.quantityChangePercent ?? 0)}
         />
       </div>

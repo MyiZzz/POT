@@ -13,12 +13,14 @@ import {
   marketPriceQuotes,
   marketPriceUnitLabel,
   parseMarketPriceUnit,
+  parseMarketSortKey,
   priceInUnit,
   sourcePriceDelta,
   sourcePriceSpread,
   type MarketPriceUnit,
 } from "@/lib/market/browser";
-import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel, type Locale } from "@/lib/i18n";
+import { marketAssetHref, marketHref } from "@/lib/market/navigation";
+import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(4);
@@ -34,6 +36,10 @@ function formatDelta(value: number): string {
 
 const PRICE_UNITS: MarketPriceUnit[] = ["ex", "div", "chaos"];
 
+function valueFromParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 function selectedUnitRatio(asset: { priceEx: number; priceDiv: number | null; priceChaos: number | null }, unit: MarketPriceUnit): number | null {
   const current = priceInUnit(asset, unit);
   return current !== null && Number.isFinite(current) && current > 0 && asset.priceEx > 0 ? current / asset.priceEx : null;
@@ -45,29 +51,6 @@ function priceExInSelectedUnit(priceEx: number, ratio: number | null): number | 
 
 function selectedPriceText(priceEx: number, ratio: number | null): string {
   return formatPrice(priceExInSelectedUnit(priceEx, ratio));
-}
-
-function assetUnitHref(assetKey: string, locale: Locale, unit: MarketPriceUnit): string {
-  const search = new URLSearchParams();
-  if (unit !== "ex") {
-    search.set("unit", unit);
-  }
-  if (locale === "zh-Hant") {
-    search.set("lang", "zh-Hant");
-  }
-  const query = search.toString();
-  return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
-}
-
-function marketCategoryHref(category: string, locale: Locale, unit: MarketPriceUnit): string {
-  const search = new URLSearchParams({ category });
-  if (unit !== "ex") {
-    search.set("unit", unit);
-  }
-  if (locale === "zh-Hant") {
-    search.set("lang", "zh-Hant");
-  }
-  return `/market?${search.toString()}`;
 }
 
 export default async function AssetDetailPage({
@@ -92,6 +75,13 @@ export default async function AssetDetailPage({
   const unitRatio = selectedUnitRatio(detail, unit);
   const hourlyPriceData = unitRatio === null ? [] : detail.history.map((point) => ({ time: point.time, equityEx: point.priceEx * unitRatio }));
   const dailyCloseData = unitRatio === null ? [] : detail.dailyOhlcHistory.map((point) => ({ time: point.day, equityEx: point.closeEx * unitRatio }));
+  const navigation = {
+    category: valueFromParam(search.category) ?? detail.category,
+    locale,
+    q: valueFromParam(search.q),
+    sort: parseMarketSortKey(search.sort),
+    unit,
+  };
 
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
@@ -107,14 +97,14 @@ export default async function AssetDetailPage({
             <h1>{assetNameLabel(detail.assetName, locale)}</h1>
           </div>
         </div>
-        <Link className="textLink" href={marketCategoryHref(detail.category, locale, unit)}>Market</Link>
+        <Link className="textLink" href={marketHref(navigation)}>Market</Link>
       </header>
 
       <nav className="categoryStrip assetUnitStrip" aria-label="Price unit">
         {PRICE_UNITS.map((candidate) => (
           <Link
             className={unit === candidate ? "active" : ""}
-            href={assetUnitHref(detail.assetKey, locale, candidate)}
+            href={marketAssetHref(detail.assetKey, { ...navigation, unit: candidate })}
             key={candidate}
           >
             {marketPriceUnitLabel(candidate)}

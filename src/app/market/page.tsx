@@ -5,30 +5,10 @@ import { MarketMoversPanel } from "@/components/MarketMoversPanel";
 import { MarketTable } from "@/components/MarketTable";
 import { filterMarketAssets, getMarketBrowserData, marketMovers, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
 import { localeHref, resolveLocale, uiText } from "@/lib/i18n";
+import { marketHref } from "@/lib/market/navigation";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
-}
-
-function marketHref(params: { locale: ReturnType<typeof resolveLocale>; category?: string; q?: string; unit?: string; sort?: string }): string {
-  const search = new URLSearchParams();
-  if (params.locale === "zh-Hant") {
-    search.set("lang", "zh-Hant");
-  }
-  if (params.category) {
-    search.set("category", params.category);
-  }
-  if (params.q) {
-    search.set("q", params.q);
-  }
-  if (params.unit && params.unit !== "ex") {
-    search.set("unit", params.unit);
-  }
-  if (params.sort && params.sort !== "volume") {
-    search.set("sort", params.sort);
-  }
-  const query = search.toString();
-  return `/market${query ? `?${query}` : ""}`;
 }
 
 export default async function MarketPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -44,6 +24,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const movers = marketMovers(matchingAssets, 5);
   const filtered = sortMarketAssets(matchingAssets, sort, unit).slice(0, 160);
   const latest = assets.reduce((max, asset) => Math.max(max, Date.parse(asset.latestCapturedAt)), 0);
+  const navigation = { category, locale, q: query, sort, unit };
 
   return (
     <AppChrome locale={locale} active="market" league={state.league} updatedAt={latest ? new Date(latest).toISOString() : state.refreshedAt}>
@@ -82,7 +63,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
         </div>
       </section>
 
-      <MarketMoversPanel category={category} locale={locale} movers={movers} unit={unit} />
+      <MarketMoversPanel movers={movers} navigation={navigation} />
 
       <section className="panel">
         <div className="panelHeader marketFilters">
@@ -126,18 +107,18 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
           </form>
         </div>
         <div className="categoryStrip">
-          <Link className={!category ? "active" : ""} href={marketHref({ locale, q: query, unit, sort })}>All</Link>
+          <Link className={!category ? "active" : ""} href={marketHref({ ...navigation, category: undefined })}>All</Link>
           {categories.slice(0, 18).map((item) => (
             <Link
               className={category === item.category ? "active" : ""}
-              href={marketHref({ locale, category: item.category, q: query, unit, sort })}
+              href={marketHref({ ...navigation, category: item.category })}
               key={item.category}
             >
               {item.category}<small>{item.count}</small>
             </Link>
           ))}
         </div>
-        <MarketTable assets={filtered} locale={locale} unit={unit} />
+        <MarketTable assets={filtered} locale={locale} navigation={navigation} unit={unit} />
       </section>
     </AppChrome>
   );

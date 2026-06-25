@@ -31,6 +31,37 @@ describe("asset detail page", () => {
     expect(html).toContain("href=\"/market?category=runes&amp;unit=chaos\"");
   });
 
+  it("preserves market filters on asset links and detail navigation", async () => {
+    const marketElement = await MarketPage({
+      searchParams: Promise.resolve({
+        category: "runes",
+        q: "storm",
+        sort: "price",
+        unit: "div",
+      }),
+    });
+    const marketHtml = renderToStaticMarkup(marketElement);
+    const filteredAssetHref = "/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=div&amp;sort=price";
+
+    expect(marketHtml).toContain(filteredAssetHref);
+
+    const detailElement = await AssetDetailPage({
+      params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
+      searchParams: Promise.resolve({
+        category: "runes",
+        q: "storm",
+        sort: "price",
+        unit: "div",
+      }),
+    });
+    const detailHtml = renderToStaticMarkup(detailElement);
+
+    expect(detailHtml).toContain("href=\"/market?category=runes&amp;q=storm&amp;unit=div&amp;sort=price\"");
+    expect(detailHtml).toContain(filteredAssetHref);
+    expect(detailHtml).toContain("href=\"/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;sort=price\"");
+    expect(detailHtml).toContain("href=\"/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=chaos&amp;sort=price\"");
+  });
+
   it("renders asset detail history in the selected price unit", async () => {
     const element = await AssetDetailPage({
       params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
