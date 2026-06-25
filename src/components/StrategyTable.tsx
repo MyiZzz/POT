@@ -99,6 +99,15 @@ function scannerExportHref(
   return `/api/strategies?${search.toString()}`;
 }
 
+function strategyDetailHref(
+  strategyId: string,
+  locale: Locale,
+  filters: ScannerStrategyFilters,
+  graphCaps: ScannerStrategyGraphCaps,
+): string {
+  return `/strategies/${strategyId}?${scannerSearchParams(locale, filters, graphCaps).toString()}`;
+}
+
 function benchmarkBaselineLabel(baselines: Strategy["type"][], locale: Locale): string {
   return baselines.length
     ? baselines.map((type) => strategyTypeLabel(type, locale)).join(", ")
@@ -298,7 +307,7 @@ export function StrategyTable({
                     <div className="itemCell">
                       <StrategyGlyph type={strategy.type} />
                       <span>
-                        <Link href={localeHref(`/strategies/${strategy.id}`, locale)}>{asset}</Link>
+                        <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps)}>{asset}</Link>
                         {locale === "zh-Hant" && translated ? <small>{translated}</small> : null}
                       </span>
                     </div>
@@ -327,7 +336,7 @@ export function StrategyTable({
                     <Link href={scannerPreviewHref(strategy.id, locale, filters, initialGraphCaps)} title="Preview in scanner" aria-label="Preview in scanner">
                       <Eye aria-hidden size={16} />
                     </Link>
-                    <Link href={localeHref(`/strategies/${strategy.id}`, locale)} title={t.openDetail} aria-label={t.openDetail}>
+                    <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps)} title={t.openDetail} aria-label={t.openDetail}>
                       <ExternalLink aria-hidden size={16} />
                     </Link>
                   </td>

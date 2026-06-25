@@ -4,7 +4,15 @@ import { StrategyDetail } from "@/components/StrategyDetail";
 import { getDashboardData } from "@/lib/dashboard";
 import { assetNameLabel, localeHref, oppositeLocale, relativeTimeLabel, resolveLocale, strategyTitle, uiText } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
+import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
+import {
+  filterStrategiesForScanner,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
+} from "@/lib/strategies/strategyFilters";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 import type { MarketState, RecipeRule } from "@/lib/types";
 
@@ -40,10 +48,29 @@ export default async function StrategyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const locale = resolveLocale(await searchParams);
+  const queryParams = await searchParams;
+  const locale = resolveLocale(queryParams);
   const t = uiText[locale];
   const { state, strategies } = await getDashboardData();
-  const lookup = lookupStrategy(strategies, state, id);
+  let lookupStrategies = strategies;
+  let benchmarkStrategies = strategies;
+  if (Object.keys(queryParams).some((key) => key !== "lang")) {
+    const filters = scannerStrategyFiltersFromParams(queryParams);
+    const graphCaps = scannerStrategyGraphCapsFromParams(queryParams);
+    const top = scannerStrategyLimitFromParams(queryParams, 50);
+    const pool = Math.max(top, scannerStrategyPoolFromParams(queryParams, 250));
+    const result = runDryRun(state, {
+      top: pool,
+      minRoi: Math.min(0.03, filters.minRoiPct / 100),
+      minLiquidity: Math.min(10, filters.minLiquidityScore),
+      minSpreadPersistence: filters.minSpreadPersistencePct / 100,
+      maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+      ...graphCaps,
+    });
+    lookupStrategies = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+    benchmarkStrategies = result.strategies;
+  }
+  const lookup = lookupStrategy(lookupStrategies, state, id);
   if (!lookup.found) {
     const recipe = lookup.recipe;
     return (
@@ -85,7 +112,7 @@ export default async function StrategyPage({
     );
   }
   const { strategy } = lookup;
-  const strategyBenchmark = buildStrategyBenchmarkEvidenceFromStrategies(state, strategies);
+  const strategyBenchmark = buildStrategyBenchmarkEvidenceFromStrategies(state, benchmarkStrategies);
   return (
     <AppChrome
       locale={locale}

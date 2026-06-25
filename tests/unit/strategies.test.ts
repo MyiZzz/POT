@@ -125,6 +125,8 @@ describe("dry-run strategy scanner", () => {
     ]);
     expect(flip.sourceRefs.map((ref) => ref.category)).toEqual(["currency", "currency"]);
     expect(strategiesCsv([flip])).toContain("category=currency");
+    expect(strategiesMarkdown([flip])).toContain("| source | asset | category | icon | captured_at | field | price |");
+    expect(strategiesMarkdown([flip])).toContain("| poe-ninja | Perfect   Jeweller's Orb | currency |");
   });
 
   it("does not group cross-source spreads across different asset categories", () => {
@@ -446,7 +448,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown.toLowerCase()).toContain("expected net profit");
     expect(markdown.toLowerCase()).toContain("total gold cost");
     expect(markdown).toContain("| step | action | asset | asset_icon | output_asset | output_icon | input_qty | output_qty | dust_qty | dust_value | price | notes |");
-    expect(markdown).toContain("| source | asset | icon | captured_at | field | price |");
+    expect(markdown).toContain("| source | asset | category | icon | captured_at | field | price |");
     expect(markdown).toContain("https://web.poecdn.com/fixture/");
     expect(markdown).toContain("Manual boundary: these are dry-run suggestions only.");
   });
@@ -1098,6 +1100,35 @@ describe("dry-run strategy scanner", () => {
     expect(missingResponse.headers.get("content-disposition")).toContain("strategy-detail.csv");
     expect(missingCsv.split("\n")[0]).toContain("error");
     expect(missingCsv).toContain("strategy_not_found");
+  }, 15_000);
+
+  it("resolves scanner-exported strategy ids with matching detail scan params", async () => {
+    const scanParams = "top=80&family=all&minRoi=0.02&minLiquidityScore=10";
+    const listResponse = await strategiesApiGET(new Request(`https://pot.test/api/strategies?${scanParams}`));
+    const markdownResponse = await strategiesApiGET(new Request(`https://pot.test/api/strategies?format=markdown&${scanParams}`));
+    const csvResponse = await strategiesApiGET(new Request(`https://pot.test/api/strategies?format=csv&${scanParams}`));
+    const list = await listResponse.json();
+    const exportedStrategy = list.strategies[55];
+    const markdown = await markdownResponse.text();
+    const csv = await csvResponse.text();
+
+    expect(listResponse.status).toBe(200);
+    expect(markdownResponse.status).toBe(200);
+    expect(csvResponse.status).toBe(200);
+    expect(list.strategies.length).toBeGreaterThan(55);
+    expect(exportedStrategy.id).toBeTruthy();
+    expect(markdown).toContain(exportedStrategy.id);
+    expect(csv).toContain(exportedStrategy.id);
+
+    const detailResponse = await strategyDetailApiGET(
+      new Request(`https://pot.test/api/strategies/${encodeURIComponent(exportedStrategy.id)}?${scanParams}`),
+      { params: Promise.resolve({ id: exportedStrategy.id }) },
+    );
+    const detail = await detailResponse.json();
+
+    expect(detailResponse.status).toBe(200);
+    expect(detail.ok).toBe(true);
+    expect(detail.strategy.id).toBe(exportedStrategy.id);
   }, 15_000);
 
   it("looks up benchmark family evidence for strategy detail panels", () => {

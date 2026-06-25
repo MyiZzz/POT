@@ -76,9 +76,10 @@ function RouteAssetCell({ step, locale }: { step: Strategy["steps"][number]; loc
 
 function SourceRefItem({ sourceRef, locale }: { sourceRef: Strategy["sourceRefs"][number]; locale: Locale }) {
   const assetLabel = sourceRef.assetName ? assetNameLabel(sourceRef.assetName, locale) : sourceRef.assetId ?? "rule";
+  const categoryLabel = sourceRef.category ? ` [${sourceRef.category}]` : "";
   const detail = locale === "zh-Hant"
-    ? `${sourceRef.sourceId}: ${assetLabel}，時間 ${sourceRef.capturedAt}，欄位 ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`
-    : `${sourceRef.sourceId}: ${assetLabel} at ${sourceRef.capturedAt}, ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`;
+    ? `${sourceRef.sourceId}: ${assetLabel}${categoryLabel}，時間 ${sourceRef.capturedAt}，欄位 ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`
+    : `${sourceRef.sourceId}: ${assetLabel}${categoryLabel} at ${sourceRef.capturedAt}, ${sourceRef.priceField} ${sourceRef.priceEx ? ex(sourceRef.priceEx) : ""}`;
   return (
     <span className="sourceRefItem">
       <AssetIcon iconUrl={sourceRef.iconUrl} label={assetLabel} />

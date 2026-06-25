@@ -4,6 +4,13 @@ import { strategyDetailMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
+import {
+  filterStrategiesForScanner,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
+} from "@/lib/strategies/strategyFilters";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 
 function strategyDetailFormat(value: string | null): "json" | "markdown" | "csv" {
@@ -19,10 +26,23 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const format = strategyDetailFormat(new URL(request.url).searchParams.get("format"));
+  const searchParams = new URL(request.url).searchParams;
+  const format = strategyDetailFormat(searchParams.get("format"));
+  const filters = scannerStrategyFiltersFromParams(searchParams);
+  const graphCaps = scannerStrategyGraphCapsFromParams(searchParams);
+  const top = scannerStrategyLimitFromParams(searchParams, 50);
+  const pool = Math.max(top, scannerStrategyPoolFromParams(searchParams, 250));
   const state = await loadMarketState(true);
-  const result = runDryRun(state, { top: 50, minRoi: 0.03, minLiquidity: 10 });
-  const lookup = lookupStrategy(result.strategies, state, id);
+  const result = runDryRun(state, {
+    top: pool,
+    minRoi: Math.min(0.03, filters.minRoiPct / 100),
+    minLiquidity: Math.min(10, filters.minLiquidityScore),
+    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
+    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+    ...graphCaps,
+  });
+  const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+  const lookup = lookupStrategy(filtered, state, id);
 
   if (!lookup.found) {
     if (format === "markdown") {
