@@ -90,6 +90,7 @@ export const fixtureSnapshots: MarketSnapshot[] = [
   snapshot("poe2scout", "essence-of-haste", "Essence of Haste", "essences", 0.92, 780, [0.82, 0.85, 0.88, 0.9, 0.92]),
   snapshot("poe2scout", "greater-essence-of-haste", "Greater Essence of Haste", "essences", 2.72, 260, [2.51, 2.55, 2.61, 2.68, 2.72]),
   snapshot("poe2scout", "exalted", "Exalted Orb", "currency", 1, 250000, [1, 1, 1, 1, 1]),
+  snapshot("poe2scout", "divine", "Divine Orb Fixture", "currency", 0.86, 16, [0.86, 0.86, 0.86, 0.86, 0.86]),
   snapshot("poe2scout", "chaos", "Chaos Orb", "currency", 5.83, 45000, [5.7, 5.74, 5.79, 5.82, 5.83]),
   snapshot("poe2scout", "vaal", "Vaal Orb", "currency", 1.32, 12500, [1.24, 1.25, 1.28, 1.31, 1.32]),
   snapshot("poe2scout", "gcp", "Gemcutter's Prism", "currency", 3.95, 8600, [3.82, 3.85, 3.89, 3.92, 3.95]),
