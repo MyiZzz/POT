@@ -127,15 +127,20 @@ export function historyBackfillMaxHours(value: number | undefined): number {
   return Math.min(MAX_BACKFILL_HOURS, Math.max(1, Math.floor(parsed)));
 }
 
-export function buildHistoryBackfillFromState(
-  state: MarketState,
-  options: HistoryBackfillOptions,
-): HistoryBackfillBuildResult {
+export function parseHistoryBackfillWindow(options: Pick<HistoryBackfillOptions, "from" | "to">): { from: string; to: string } {
   const from = parseUtc(options.from, "--from");
   const to = parseUtc(options.to, "--to");
   if (compareIso(from, to) > 0) {
     throw new Error("--from must be before or equal to --to.");
   }
+  return { from, to };
+}
+
+export function buildHistoryBackfillFromState(
+  state: MarketState,
+  options: HistoryBackfillOptions,
+): HistoryBackfillBuildResult {
+  const { from, to } = parseHistoryBackfillWindow(options);
 
   const league = options.league ?? state.league;
   const realm = options.realm ?? state.realm;

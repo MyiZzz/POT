@@ -755,6 +755,21 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("rejects invalid data backfill windows through clean CLI output", () => {
+    const invalidFrom = runCli(["data", "backfill", "--from", "nope", "--to", "2026-06-14", "--format", "json"]);
+    const reversed = runCli(["data", "backfill", "--from", "2026-06-15", "--to", "2026-06-14", "--format", "json"]);
+
+    expect(invalidFrom.status).toBe(1);
+    expect(invalidFrom.stderr).toBe("");
+    expect(invalidFrom.stdout).toContain("Invalid --from: nope");
+    expect(invalidFrom.stdout).not.toContain("# Data Backfill");
+
+    expect(reversed.status).toBe(1);
+    expect(reversed.stderr).toBe("");
+    expect(reversed.stdout).toContain("--from must be before or equal to --to.");
+    expect(reversed.stdout).not.toContain("# Data Backfill");
+  }, 30_000);
+
   it("renders ingestion status as an ops-safe Markdown report", () => {
     const result = runCli(["ingestion", "status", "--format", "markdown"]);
 

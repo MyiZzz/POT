@@ -19,6 +19,7 @@ import {
   databaseTargetFrom,
   getDatabaseStatus,
   hasDatabaseUrl,
+  parseHistoryBackfillWindow,
   runSyncPull,
   persistBacktestToPostgres,
   persistQuantBacktestToPostgres,
@@ -3181,10 +3182,18 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    let backfillWindow: { from: string; to: string };
+    try {
+      backfillWindow = parseHistoryBackfillWindow({ from, to });
+    } catch (error) {
+      print(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const result = buildHistoryBackfillFromState(state, {
-      from,
-      to,
+      from: backfillWindow.from,
+      to: backfillWindow.to,
       league,
       realm,
       sourceId: argValue(args, "--source"),
