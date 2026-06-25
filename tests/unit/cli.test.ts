@@ -173,6 +173,19 @@ describe("CLI Phase 1 audit output", () => {
     expect(phaseVerify.stdout).not.toContain("# Phase 1 Verification");
   }, 30_000);
 
+  it("rejects unknown database targets through clean CLI output", () => {
+    const audit = runCli(["data", "audit", "--db-target", "bogus", "--format", "json"]);
+    const sync = runCli(["sync", "pull", "--from", "bogus", "--format", "json"]);
+
+    for (const result of [audit, sync]) {
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain('Unknown database target: bogus. Use "remote" or "local".');
+    }
+    expect(audit.stdout).not.toContain("# Data Audit");
+    expect(sync.stdout).not.toContain("# Sync Pull");
+  }, 30_000);
+
   it("parses deploy smoke refresh persistence before sending refresh credentials", () => {
     const result = runCli([
       "deploy",

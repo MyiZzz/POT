@@ -408,6 +408,31 @@ function invalidFormatArg(args: string[]): string | null {
   return isFormat(value) ? null : value ?? "(missing)";
 }
 
+function isDatabaseTarget(value: string | undefined): value is DatabaseTarget {
+  return value === "remote" || value === "local";
+}
+
+function unknownDatabaseTargetMessage(value: string): string {
+  return `Unknown database target: ${value}. Use "remote" or "local".`;
+}
+
+function invalidDatabaseTargetArg(args: string[]): string | null {
+  const targetIndex = args.indexOf("--db-target");
+  if (targetIndex !== -1) {
+    const value = args[targetIndex + 1];
+    if (!isDatabaseTarget(value)) {
+      return unknownDatabaseTargetMessage(value ?? "(missing)");
+    }
+  }
+  if (args[0] === "sync" && args[1] === "pull") {
+    const source = argValue(args, "--from");
+    if (source !== undefined && !isDatabaseTarget(source)) {
+      return unknownDatabaseTargetMessage(source);
+    }
+  }
+  return null;
+}
+
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
   const value = argValue(args, "--format", fallback);
   return isFormat(value) ? value : fallback;
@@ -3029,6 +3054,12 @@ async function run(): Promise<void> {
   const invalidFormat = invalidFormatArg(args);
   if (invalidFormat) {
     print(`Unknown format: ${invalidFormat}.\nSupported formats: markdown, json, csv.`);
+    process.exitCode = 1;
+    return;
+  }
+  const invalidDatabaseTarget = invalidDatabaseTargetArg(args);
+  if (invalidDatabaseTarget) {
+    print(invalidDatabaseTarget);
     process.exitCode = 1;
     return;
   }
