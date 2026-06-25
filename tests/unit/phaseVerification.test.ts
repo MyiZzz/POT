@@ -293,6 +293,46 @@ describe("Phase 1 verification report", () => {
     expect(check?.actionItems.join(" ")).toContain("source health rows");
   });
 
+  it("blocks source validation when primary source health is missing", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const stateWithoutPrimarySourceHealth = {
+      ...fixtureMarketState,
+      sourceHealth: fixtureMarketState.sourceHealth.filter((health) => health.sourceId !== "poe2scout"),
+    };
+    const local = auditLocalMarketState(stateWithoutPrimarySourceHealth);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: stateWithoutPrimarySourceHealth.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(stateWithoutPrimarySourceHealth),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+    const check = report.checks.find((item) => item.id === "source_validation");
+
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.summary).toContain("poe2scout");
+    expect(check?.evidence).toContain("poe_ninja: degraded");
+    expect(check?.actionItems.join(" ")).toContain("sources validate");
+    expect(check?.actionItems.join(" ")).toContain("poe2scout");
+  });
+
   it("includes dry-run notes when ingestion dry-run evidence is incomplete", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

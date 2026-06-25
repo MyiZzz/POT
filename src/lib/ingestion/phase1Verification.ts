@@ -378,6 +378,7 @@ export function buildPhase1ApiSurfaceEvidence(rootDir = process.cwd()): Phase1Ap
 }
 
 function sourceValidationCheck(sourceHealth: SourceHealth[]): Phase1VerificationCheck {
+  const primarySourceId = "poe2scout";
   const down = sourceHealth.filter((source) => source.status === "down");
   if (sourceHealth.length === 0) {
     return check("blocked", {
@@ -386,6 +387,15 @@ function sourceValidationCheck(sourceHealth: SourceHealth[]): Phase1Verification
       summary: "No source validation rows were returned.",
       evidence: [],
       actionItems: ["Run npm run cli -- sources validate and inspect adapter errors."],
+    });
+  }
+  if (!sourceHealth.some((source) => source.sourceId === primarySourceId)) {
+    return check("blocked", {
+      id: "source_validation",
+      label: "Source validation",
+      summary: `Primary source validation row for ${primarySourceId} is missing.`,
+      evidence: sourceHealth.map((source) => `${source.sourceId}: ${source.status}`),
+      actionItems: [`Run npm run cli -- sources validate and inspect ${primarySourceId} adapter errors.`],
     });
   }
   return check(down.length ? "warning" : "pass", {
