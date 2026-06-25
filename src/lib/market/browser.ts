@@ -392,8 +392,9 @@ export function findMarketAssetDetail(
     return null;
   }
   const normalized = normalizeName(asset.assetName);
-  const sourceComparisons = state.snapshots
-    .filter((snapshot) => normalizeName(snapshot.assetName) === normalized && snapshot.category === asset.category)
+  const sourceComparisons = latestSnapshotsBySource(
+    state.snapshots.filter((snapshot) => normalizeName(snapshot.assetName) === normalized && snapshot.category === asset.category),
+  )
     .map((snapshot) => ({
       sourceId: snapshot.sourceId,
       assetId: snapshot.assetId,

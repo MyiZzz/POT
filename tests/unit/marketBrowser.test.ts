@@ -75,6 +75,37 @@ describe("market browser", () => {
     expect(detail!.relatedStrategies.length).toBeGreaterThan(0);
   });
 
+  it("keeps asset source comparisons to the latest snapshot per source", () => {
+    const latestScoutSnapshot = fixtureMarketState.snapshots.find((snapshot) =>
+      snapshot.assetName === "Storm Rune" && snapshot.sourceId === "poe2scout"
+    );
+
+    expect(latestScoutSnapshot).toBeDefined();
+    const state = {
+      ...fixtureMarketState,
+      snapshots: [
+        ...fixtureMarketState.snapshots,
+        {
+          ...latestScoutSnapshot!,
+          capturedAt: "2026-06-07T09:00:00.000Z",
+          priceEx: latestScoutSnapshot!.priceEx + 100,
+        },
+      ],
+    };
+    const stormRune = summarizeMarketAssets(state).find((asset) => asset.assetName === "Storm Rune");
+
+    expect(stormRune).toBeDefined();
+    const detail = findMarketAssetDetail(state, stormRune!.assetKey);
+    const sourceIds = detail!.sourceComparisons.map((comparison) => comparison.sourceId);
+    const scoutComparison = detail!.sourceComparisons.find((comparison) => comparison.sourceId === "poe2scout");
+
+    expect(sourceIds).toEqual([...detail!.sourceIds].sort((a, b) => a.localeCompare(b)));
+    expect(scoutComparison).toMatchObject({
+      capturedAt: latestScoutSnapshot!.capturedAt,
+      priceEx: latestScoutSnapshot!.priceEx,
+    });
+  });
+
   it("builds asset research with quant signals, volume history, and raw source refs", () => {
     const assets = summarizeMarketAssets(fixtureMarketState);
     const stormRune = assets.find((asset) => asset.assetName === "Storm Rune");
