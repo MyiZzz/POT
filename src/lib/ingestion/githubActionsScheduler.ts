@@ -194,20 +194,24 @@ function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
 }
 
 export function diagnoseGithubActionsFailureLog(log: string): GithubActionsFailureDiagnosis {
-  const runtimeLog = runtimeLogLines(log).join("\n");
-  const missingSecretsMatch = /missing repository secret\(s\):\s*([A-Z0-9_,\s-]+)/i.exec(runtimeLog);
-  if (missingSecretsMatch && /[A-Z0-9_]+/.test(missingSecretsMatch[1])) {
+  const lines = runtimeLogLines(log);
+  const runtimeLog = lines.join("\n");
+  const missingSecretsLine = lines.find((line) => /missing repository secret\(s\):/i.test(line));
+  const missingSecretsMatch = missingSecretsLine ? /missing repository secret\(s\):\s*(.+)$/i.exec(missingSecretsLine) : null;
+  if (missingSecretsMatch) {
     const missingSecrets = missingSecretsMatch[1]
       .split(/[\s,]+/)
       .map((value) => value.trim())
-      .filter(Boolean);
-    const secretList = uniqueStrings(missingSecrets).join(", ");
-    return {
-      category: "missing_refresh_secrets",
-      summary: `The scheduler failed before calling production because required GitHub repository secrets are missing: ${secretList}.`,
-      evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i]),
-      actionItems: [`Set missing GitHub repository secret(s): ${secretList}.`],
-    };
+      .filter((value) => /^[A-Z0-9_]+$/.test(value));
+    if (missingSecrets.length > 0) {
+      const secretList = uniqueStrings(missingSecrets).join(", ");
+      return {
+        category: "missing_refresh_secrets",
+        summary: `The scheduler failed before calling production because required GitHub repository secrets are missing: ${secretList}.`,
+        evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i]),
+        actionItems: [`Set missing GitHub repository secret(s): ${secretList}.`],
+      };
+    }
   }
 
   if (/DEPLOYMENT_DISABLED/i.test(runtimeLog) || /HTTP\s*402/i.test(runtimeLog) || /Payment required/i.test(runtimeLog)) {

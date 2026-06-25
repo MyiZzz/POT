@@ -1838,17 +1838,27 @@ function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudi
   if (!schedulerAudit) {
     return [];
   }
-  const status: Phase1VerificationStatus = schedulerAudit.ok
+  const schedulerFresh = schedulerAudit.status === "fresh" &&
+    schedulerAudit.latestSuccessfulRun !== null &&
+    schedulerAudit.lastSuccessAgeMinutes !== null &&
+    schedulerAudit.lastSuccessAgeMinutes <= schedulerAudit.targetMaxAgeMinutes;
+  const status: Phase1VerificationStatus = schedulerFresh
     ? "pass"
-    : schedulerAudit.status === "missing"
+    : schedulerAudit.status === "missing" || !schedulerAudit.latestSuccessfulRun
       ? "blocked"
       : "warning";
+  const actionItems = schedulerFresh || schedulerAudit.actionItems.length
+    ? schedulerAudit.actionItems
+    : [
+        "Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.",
+        "Use gh run list -R owner/name --workflow refresh-market-cache.yml --limit 8 to inspect scheduler history.",
+      ];
 
   return [
     check(status, {
       id: "github_actions_scheduler",
       label: "GitHub Actions scheduler",
-      summary: schedulerAudit.ok
+      summary: schedulerFresh
         ? "GitHub Actions hourly refresh fallback has recent successful run evidence."
         : schedulerAudit.status === "missing"
           ? "GitHub Actions hourly refresh fallback has no successful run evidence."
@@ -1869,7 +1879,7 @@ function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudi
         ...(schedulerAudit.latestFailureDiagnosis?.evidence.map((item, index) => `latest failure evidence ${index + 1}: ${item}`) ?? []),
         schedulerAudit.errorMessage ? `error: ${schedulerAudit.errorMessage}` : null,
       ].filter((item): item is string => item !== null),
-      actionItems: schedulerAudit.actionItems,
+      actionItems,
     }),
   ];
 }

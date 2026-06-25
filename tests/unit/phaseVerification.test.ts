@@ -1108,6 +1108,122 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("workflow_dispatch");
   });
 
+  it("blocks GitHub Actions scheduler evidence without a successful run", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      schedulerAudit: buildGithubActionsSchedulerAudit({
+        generatedAt: "2026-06-12T13:12:00.000Z",
+        repo: "MyiZzz/POT",
+        workflow: "refresh-market-cache.yml",
+        targetMaxAgeMinutes: 60,
+        runs: [],
+      }),
+    });
+
+    const schedulerCheck = report.checks.find((check) => check.id === "github_actions_scheduler");
+
+    expect(schedulerCheck).toMatchObject({ status: "blocked" });
+    expect(schedulerCheck?.evidence).toContain("status: missing");
+    expect(schedulerCheck?.evidence).toContain("latest successful run id: none");
+    expect(schedulerCheck?.actionItems).toContain("Trigger the Refresh Market Cache GitHub Actions workflow_dispatch run.");
+  });
+
+  it("diagnoses missing scheduler secrets without swallowing following log lines", () => {
+    const diagnosis = diagnoseGithubActionsFailureLog([
+      "missing repository secret(s): CRON_SECRET, REFRESH_URL",
+      "Error: refresh failed before request",
+      "Cache refresh failed with HTTP 401",
+    ].join("\n"));
+
+    expect(diagnosis.category).toBe("missing_refresh_secrets");
+    expect(diagnosis.actionItems).toEqual([
+      "Set missing GitHub repository secret(s): CRON_SECRET, REFRESH_URL.",
+    ]);
+    expect(diagnosis.actionItems.join(" ")).not.toContain("Error");
+    expect(diagnosis.actionItems.join(" ")).not.toContain("HTTP");
+
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const schedulerAudit = buildGithubActionsSchedulerAudit({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      repo: "MyiZzz/POT",
+      workflow: "refresh-market-cache.yml",
+      targetMaxAgeMinutes: 60,
+      latestFailureDiagnosis: diagnosis,
+      runs: parseGithubActionsRuns([
+        {
+          databaseId: 27972513422,
+          status: "completed",
+          conclusion: "failure",
+          event: "schedule",
+          createdAt: "2026-06-12T13:00:00Z",
+          updatedAt: "2026-06-12T13:00:15Z",
+          url: "https://github.com/MyiZzz/POT/actions/runs/27972513422",
+          headBranch: "main",
+        },
+      ]),
+    });
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-12T13:12:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+      schedulerAudit,
+    });
+    const schedulerCheck = report.checks.find((check) => check.id === "github_actions_scheduler");
+    const markdown = phase1VerificationMarkdown(report);
+    const csv = phase1VerificationCsv(report);
+
+    expect(schedulerCheck).toMatchObject({ status: "blocked" });
+    expect(schedulerCheck?.evidence).toContain("latest failure category: missing_refresh_secrets");
+    expect(schedulerCheck?.actionItems).toContain("Set missing GitHub repository secret(s): CRON_SECRET, REFRESH_URL.");
+    expect(markdown).toContain("latest failure category: missing_refresh_secrets");
+    expect(markdown).toContain("Set missing GitHub repository secret(s): CRON_SECRET, REFRESH_URL.");
+    expect(csv).toContain("latest failure category: missing_refresh_secrets");
+    expect(csv).toContain("Set missing GitHub repository secret(s): CRON_SECRET, REFRESH_URL.");
+  });
+
   it("records GitHub Actions scheduler failed-log diagnosis evidence when provided", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
