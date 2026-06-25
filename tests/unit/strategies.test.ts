@@ -431,6 +431,35 @@ describe("dry-run strategy scanner", () => {
     )).toBe(true);
   });
 
+  it("prices graph route volatility from route asset history", () => {
+    const routeAssetIds = new Set(["exalted", "chaos", "vaal"]);
+    const withRouteHistory = (multipliers: number[]): MarketState => ({
+      ...fixtureMarketState,
+      snapshots: fixtureMarketState.snapshots.map((snapshot) => (
+        routeAssetIds.has(snapshot.assetId)
+          ? {
+              ...snapshot,
+              history: multipliers.map((multiplier, index) => ({
+                time: new Date(Date.parse(snapshot.capturedAt) - (multipliers.length - index) * 60 * 60 * 1000).toISOString(),
+                priceEx: snapshot.priceEx * multiplier,
+                quantity: snapshot.supply ?? 100,
+              })),
+            }
+          : snapshot
+      )),
+    });
+    const routeById = (state: MarketState, id: string) => runDryRun(state, { top: 50, minRoi: -1, minLiquidity: 10 }).strategies.find((strategy) => strategy.id === id);
+    const routeId = "triangular-chaos-vaal-exalted";
+    const smooth = routeById(withRouteHistory([1, 1.01, 1.02, 1.03, 1.04]), routeId);
+    const volatile = routeById(withRouteHistory([1, 1.1, 0.95, 1.12, 0.98]), routeId);
+
+    expect(smooth).toBeTruthy();
+    expect(volatile).toBeTruthy();
+    expect(volatile?.wear.volatilityWearEx).toBeGreaterThan(smooth?.wear.volatilityWearEx ?? 0);
+    expect(volatile?.expectedNetRoiNext1h).toBeLessThan(smooth?.expectedNetRoiNext1h ?? 0);
+    expect(volatile?.riskReasons.some((reason) => reason.includes("volatility"))).toBe(true);
+  });
+
   it("uses stock as the graph route capacity fallback when volume is unavailable", () => {
     expect(routeVolumeCap([
       exchangeEdge({ volumeEx: undefined, stock: 60 }),

@@ -1,5 +1,6 @@
 import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
+import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
 import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib/types";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
@@ -71,6 +72,16 @@ function routeSpreadPersistence(edges: ExchangeRateEdge[], sourceDisagreement: n
   return round(Math.max(0.2, Math.min(0.85, 0.26 + boundedConfidence * 0.32 + sourceQuality * 0.1 - legComplexityPenalty)));
 }
 
+function routeVolatility(state: MarketState, edges: ExchangeRateEdge[]): number {
+  const routeAssetIds = new Set(edges.flatMap((edge) => [edge.fromAssetId, edge.toAssetId]));
+  const routeAssetNames = new Set(edges.flatMap((edge) => [edge.fromAssetName.toLowerCase(), edge.toAssetName.toLowerCase()]));
+  const volatilities = state.snapshots
+    .filter((snapshot) => routeAssetIds.has(snapshot.assetId) || routeAssetNames.has(snapshot.assetName.toLowerCase()))
+    .map((snapshot) => computePriceFeatures(snapshot).volatility)
+    .filter((volatility) => Number.isFinite(volatility));
+  return volatilities.length ? Math.max(...volatilities) : 0.08;
+}
+
 type RouteSizeEvaluation = {
   candidateCapitalEx: number;
   execution: RouteExecutionPlan;
@@ -102,6 +113,7 @@ function evaluateRouteSize(
   freshness: number,
   liquidityScore: number,
   sourceDisagreement: number,
+  volatility: number,
 ): RouteSizeEvaluation | null {
   const execution = buildRouteExecutionPlan(edges, { capitalEx: candidateCapitalEx });
   if (!execution.feasible) {
@@ -119,7 +131,7 @@ function evaluateRouteSize(
     steps: edges.length + 1,
     freshnessMinutes: freshness,
     sourceDisagreement,
-    volatility: 0.08,
+    volatility,
     liquidityScore,
     riskMultiplier: 0.25,
   });
@@ -164,8 +176,9 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const freshness = routeFreshnessMinutes(state, enrichedEdges);
   const sourceDisagreement = routeSourceDisagreement(enrichedEdges);
   const spreadPersistence = routeSpreadPersistence(enrichedEdges, sourceDisagreement);
+  const volatility = routeVolatility(state, enrichedEdges);
   const sizeEvaluations = routeCandidateCapitalSizes(volumeCap)
-    .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore, sourceDisagreement))
+    .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore, sourceDisagreement, volatility))
     .filter((evaluation): evaluation is RouteSizeEvaluation => evaluation !== null);
   if (!sizeEvaluations.length) {
     return null;
@@ -198,7 +211,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
     sourceDisagreement,
     freshnessMinutes: freshness,
     momentum: 0.02,
-    volatility: 0.08,
+    volatility,
     spreadPersistence,
   });
   const roundingRiskReasons = execution.roundingLossEx > 0

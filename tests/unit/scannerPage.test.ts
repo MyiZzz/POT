@@ -51,7 +51,7 @@ describe("scanner page", () => {
     expect(html).toContain("#strategy-detail-panel");
     expect(html).toContain("FP proxy");
     expect(html).toContain("benchmark triangular");
-    expect(html).toContain("Experimental candidates need stronger fill");
+    expect(html).toContain("Experimental candidates clear scanner-quality thresholds");
     expect(html).toContain("Promotion gate audit");
     expect(html).toContain("median ROI gate");
     expect(html).toContain("false-positive proxy");
