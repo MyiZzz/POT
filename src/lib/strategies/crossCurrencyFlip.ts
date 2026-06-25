@@ -11,6 +11,7 @@ import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 type Estimate = {
   assetId: string;
   assetName: string;
+  category?: string;
   iconUrl?: string;
   sourceId: string;
   capturedAt: string;
@@ -21,8 +22,17 @@ type Estimate = {
   volumeEx?: number;
 };
 
+function setUniqueCategory(categories: Map<string, string | null>, key: string, category: string) {
+  const current = categories.get(key);
+  categories.set(key, current === undefined || current === category ? category : null);
+}
+
 function estimatesFromState(state: MarketState): Estimate[] {
+  const categoryByAsset = new Map<string, string>();
+  const categoryByName = new Map<string, string | null>();
   const iconByAsset = new Map(state.snapshots.flatMap((snapshot) => {
+    categoryByAsset.set(snapshot.assetId, snapshot.category);
+    setUniqueCategory(categoryByName, normalizeAssetName(snapshot.assetName), snapshot.category);
     if (!snapshot.iconUrl) {
       return [];
     }
@@ -34,6 +44,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
   const fromSnapshots: Estimate[] = state.snapshots.map((snapshot) => ({
     assetId: snapshot.assetId,
     assetName: snapshot.assetName,
+    category: snapshot.category,
     iconUrl: snapshot.iconUrl,
     sourceId: snapshot.sourceId,
     capturedAt: snapshot.capturedAt,
@@ -49,6 +60,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
       fromEdges.push({
         assetId: edge.fromAssetId,
         assetName: edge.fromAssetName,
+        category: edge.fromCategory ?? categoryByAsset.get(edge.fromAssetId) ?? categoryByName.get(normalizeAssetName(edge.fromAssetName)) ?? undefined,
         iconUrl: edge.fromIconUrl ?? iconByAsset.get(edge.fromAssetId) ?? iconByAsset.get(edge.fromAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
@@ -63,6 +75,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
       fromEdges.push({
         assetId: edge.toAssetId,
         assetName: edge.toAssetName,
+        category: edge.toCategory ?? categoryByAsset.get(edge.toAssetId) ?? categoryByName.get(normalizeAssetName(edge.toAssetName)) ?? undefined,
         iconUrl: edge.toIconUrl ?? iconByAsset.get(edge.toAssetId) ?? iconByAsset.get(edge.toAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
@@ -85,7 +98,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
   const strategies: Strategy[] = [];
 
   for (const estimate of estimates) {
-    const key = normalizeAssetName(estimate.assetName);
+    const key = `${normalizeAssetName(estimate.assetName)}:${estimate.category ?? "unknown"}`;
     byAsset.set(key, [...(byAsset.get(key) ?? []), estimate]);
   }
 
@@ -109,7 +122,11 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     const grossProfitEx = expectedSellValueEx - capitalRequiredEx;
     const liquidityScore = Math.min(buy.liquidityScore, sell.liquidityScore);
     const freshest = Math.max(freshnessMinutes({ ...state.snapshots[0], capturedAt: buy.capturedAt }, generatedAt), freshnessMinutes({ ...state.snapshots[0], capturedAt: sell.capturedAt }, generatedAt));
-    const baseSnapshot = state.snapshots.find((snapshot) => snapshot.assetId === buy.assetId || snapshot.assetName === buy.assetName);
+    const buyName = normalizeAssetName(buy.assetName);
+    const baseSnapshot = state.snapshots.find((snapshot) => (
+      snapshot.assetId === buy.assetId ||
+      (normalizeAssetName(snapshot.assetName) === buyName && snapshot.category === buy.category)
+    ));
     const features = baseSnapshot ? computePriceFeatures(baseSnapshot) : { momentum: 0, volatility: 0.12, ewma: buy.priceEx, spreadPersistence: 0.45 };
     const spreadPersistence = round(features.spreadPersistence);
     const wear = calculateWear({

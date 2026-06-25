@@ -121,6 +121,56 @@ describe("dry-run strategy scanner", () => {
     ]);
   });
 
+  it("does not group cross-source spreads across different asset categories", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      exchangeEdges: [],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      snapshots: [
+        {
+          sourceId: "poe2scout",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "poe2scout-storm-rune",
+          assetName: "Storm Rune",
+          category: "runes",
+          priceEx: 10,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 10 },
+          history: [{ time: capturedAt, priceEx: 10, quantity: 500 }],
+        },
+        {
+          sourceId: "poe-ninja",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "ninja-storm-rune-fragment",
+          assetName: "Storm   Rune",
+          category: "fragments",
+          priceEx: 24,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 24 },
+          history: [{ time: capturedAt, priceEx: 24, quantity: 500 }],
+        },
+      ],
+    };
+
+    const result = runDryRun(state, { top: 5, minRoi: 0.01, minLiquidity: 0 });
+
+    expect(result.strategies.some((strategy) => strategy.type === "cross_currency_flip")).toBe(false);
+  });
+
   it("keeps every strategy traceable and manual-only", () => {
     const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
 
