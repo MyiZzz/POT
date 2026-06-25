@@ -713,10 +713,12 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("total_wear_ex");
     expect(header).toContain("source_disagreement_wear_ex");
     expect(header).toContain("source_ids");
+    expect(header).toContain("source_refs");
     expect(header).toContain("risk_reasons");
     expect(header).toContain("abort_conditions");
     expect(header).toContain("family_label");
     expect(header).toContain("asset_icon_urls");
+    expect(csv).toContain("field=");
     expect(csv).toContain("https://web.poecdn.com/");
   }, 15_000);
 
@@ -762,12 +764,14 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("route_sizing_net_roi_min");
     expect(csvHeader).toContain("route_sizing_net_roi_max");
     expect(csvHeader).toContain("benchmark_baseline");
+    expect(csvHeader).toContain("source_refs");
     expect(csvHeader).toContain("benchmark_average_source_disagreement");
     expect(csvHeader).toContain("benchmark_average_spread_persistence");
     expect(csvHeader).toContain("promotion_gate_failures");
     expect(csvHeader).toContain("median_roi_gate");
     expect(csvHeader).toContain("false_positive_proxy");
     expect(csv).toContain(id);
+    expect(csv).toContain("field=");
     expect(csv).toContain("research-only; does not execute trades");
 
     const missingResponse = await strategyDetailApiGET(

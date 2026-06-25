@@ -68,6 +68,19 @@ function strategyIconUrls(strategy: Strategy): string[] {
   ].filter((url): url is string => Boolean(url)))].sort();
 }
 
+function strategySourceRefsCell(strategy: Strategy): string {
+  return listCell(strategy.sourceRefs.map((ref) => {
+    const asset = ref.assetId ?? ref.assetName ?? "";
+    return [
+      `source=${safeText(ref.sourceId)}`,
+      asset ? `asset=${safeText(asset)}` : "",
+      `captured=${safeText(ref.capturedAt)}`,
+      `field=${safeText(ref.priceField)}`,
+      ref.priceEx === undefined ? "" : `price_ex=${ref.priceEx}`,
+    ].filter(Boolean).join("|");
+  }));
+}
+
 type ManualArbitrageReportCsvRow = {
   rowType: string;
   section: string;
@@ -296,6 +309,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "risk_level",
     "freshness_minutes",
     "source_ids",
+    "source_refs",
     "risk_reasons",
     "abort_conditions",
     "family_label",
@@ -336,6 +350,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     strategy.riskLevel,
     strategy.freshnessMinutes,
     listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
+    strategySourceRefsCell(strategy),
     listCell(strategy.riskReasons),
     listCell(strategy.rejectConditions),
     strategy.familyLabel,
@@ -384,6 +399,7 @@ export function strategyDetailCsv(
     "prediction_score",
     "freshness_minutes",
     "source_ids",
+    "source_refs",
     "asset_icon_urls",
     "risk_reasons",
     "abort_conditions",
@@ -445,6 +461,7 @@ export function strategyDetailCsv(
     strategy.predictionScore,
     strategy.freshnessMinutes,
     listCell([...new Set(strategy.sourceRefs.map((ref) => ref.sourceId))].sort()),
+    strategySourceRefsCell(strategy),
     listCell(strategyIconUrls(strategy)),
     listCell(strategy.riskReasons),
     listCell(strategy.rejectConditions),
