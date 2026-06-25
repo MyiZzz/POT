@@ -1476,7 +1476,16 @@ function databasePreflightCsv(preflight: DatabasePreflight): string {
 
 function dataAuditMarkdown(result: DataAuditResult): string {
   const local = result.local;
-  const sourceLines = Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
+  const sourceLines = local.sourceHealthDetails.length
+    ? local.sourceHealthDetails.map((source) => {
+        const evidence = [
+          `samples: ${source.sampleItemCount}`,
+          source.endpoint ? `endpoint: ${source.endpoint}` : null,
+          source.errorMessage ? `error: ${source.errorMessage}` : null,
+        ].filter((item): item is string => item !== null);
+        return `- ${source.sourceId}: ${source.status}${evidence.length ? ` (${evidence.join("; ")})` : ""}`;
+      })
+    : Object.entries(local.sourceStatuses).map(([sourceId, status]) => `- ${sourceId}: ${status}`);
   const comparison = result.remoteComparison;
   const targetEntries = result.databaseTargets
     ? (["remote", "local"] as const)
@@ -1798,6 +1807,15 @@ function dataAuditCsv(report: DataAuditCliReport): string {
     name: sourceId,
     status,
   }));
+  const sourceDetailRows = local.sourceHealthDetails.map((source) => ({
+    rowType: "source_detail",
+    target: "local",
+    section: "source_health",
+    name: source.sourceId,
+    status: source.status,
+    value: source.sampleItemCount,
+    notes: [source.endpoint, source.errorMessage].filter((item): item is string => Boolean(item)),
+  }));
   const rawSampleRows = Object.entries(local.rawSampleSourceCounts).map(([sourceId, count]) => ({
     rowType: "raw_sample_source",
     target: "local",
@@ -1808,6 +1826,7 @@ function dataAuditCsv(report: DataAuditCliReport): string {
   const rows = [
     ...localMetricRows,
     ...sourceRows,
+    ...sourceDetailRows,
     ...rawSampleRows,
     ...dataAuditTargetCsvRows(report),
   ];

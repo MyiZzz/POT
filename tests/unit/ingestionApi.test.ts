@@ -47,6 +47,12 @@ function statusFixture(): IngestionStatus {
         snapshotHours: ["2026-06-11T15:00:00.000Z"],
         latestSnapshotHash: "hash",
         sourceStatuses: { poe2scout: "ok" },
+        sourceHealthDetails: [{
+          sourceId: "poe2scout",
+          status: "ok",
+          endpoint: "fixture:poe2scout",
+          sampleItemCount: 1,
+        }],
         rawSampleSourceCounts: { poe2scout: 1 },
       },
     },

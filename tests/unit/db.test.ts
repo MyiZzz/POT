@@ -866,6 +866,13 @@ describe("Postgres warehouse foundation", () => {
       poe2scout: 1,
     });
     expect(Object.keys(audit.sourceStatuses).length).toBe(fixtureMarketState.sourceHealth.length);
+    expect(audit.sourceHealthDetails).toContainEqual({
+      sourceId: "poe_ninja",
+      status: "degraded",
+      endpoint: "fixture:poe_ninja",
+      errorMessage: "Fixture mirrors current endpoint failures and keeps scanner non-blocking.",
+      sampleItemCount: 6,
+    });
     expect(audit.latestSnapshotHash).toMatch(/^[a-f0-9]{64}$/);
   });
 

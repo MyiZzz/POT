@@ -9,7 +9,7 @@ import {
   rawSampleRowsFromState,
 } from "@/lib/db/marketRows";
 import { latestSnapshotHashFromRows } from "@/lib/db/snapshotHash";
-import type { MarketState } from "@/lib/types";
+import type { MarketState, SourceHealth } from "@/lib/types";
 
 export type LocalMarketAudit = {
   refreshedAt: string;
@@ -25,6 +25,7 @@ export type LocalMarketAudit = {
   snapshotHours: string[];
   latestSnapshotHash: string | null;
   sourceStatuses: Record<string, string>;
+  sourceHealthDetails: Pick<SourceHealth, "sourceId" | "status" | "endpoint" | "errorMessage" | "sampleItemCount">[];
   rawSampleSourceCounts: Record<string, number>;
 };
 
@@ -100,6 +101,13 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
     snapshotHours,
     latestSnapshotHash: latestSnapshotHashFromRows(marketRows, exchangeRows, latestSnapshotHour),
     sourceStatuses: Object.fromEntries(state.sourceHealth.map((health) => [health.sourceId, health.status])),
+    sourceHealthDetails: state.sourceHealth.map((health) => ({
+      sourceId: health.sourceId,
+      status: health.status,
+      endpoint: health.endpoint,
+      errorMessage: health.errorMessage,
+      sampleItemCount: health.sampleItemCount,
+    })),
     rawSampleSourceCounts: Object.fromEntries(
       [...rawSampleRows.reduce((counts, sample) => {
         counts.set(sample.sourceId, (counts.get(sample.sourceId) ?? 0) + 1);

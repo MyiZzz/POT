@@ -34,6 +34,21 @@ function sampleIngestionStatus(): IngestionStatus {
           poe2scout: "degraded",
           poe_ninja: "ok",
         },
+        sourceHealthDetails: [
+          {
+            sourceId: "poe2scout",
+            status: "degraded",
+            endpoint: "fixture:poe2scout",
+            errorMessage: "fixture source degraded",
+            sampleItemCount: 28,
+          },
+          {
+            sourceId: "poe_ninja",
+            status: "ok",
+            endpoint: "fixture:poe_ninja",
+            sampleItemCount: 1,
+          },
+        ],
         rawSampleSourceCounts: {
           poe2scout: 28,
           poe_ninja: 1,

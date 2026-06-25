@@ -998,6 +998,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("# Data Audit");
+    expect(result.stdout).toContain("samples:");
+    expect(result.stdout).toContain("endpoint:");
     expect(result.stdout).toContain("## Cache / Remote Warehouse Comparison");
     expect(result.stdout).toContain("## Cache / Local Warehouse Comparison");
     expect(result.stdout).toContain("- market snapshot row delta: unavailable (unknown)");
@@ -1076,6 +1078,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout.split("\n")[0]).toContain("row_type,target,section,name,value,status,local_value,warehouse_value");
     expect(result.stdout).toContain("local_metric,local,cache,market_snapshots");
     expect(result.stdout).toContain("source_status,local,source_health");
+    expect(result.stdout).toContain("source_detail,local,source_health");
+    expect(result.stdout).toMatch(/source_detail,local,source_health,[^\n]*(https:\/\/|fixture:)/);
     expect(result.stdout).toContain("comparison,remote,warehouse,status");
     expect(result.stdout).toContain("database_status,local,database,configured,false,not_configured");
     expect(result.stdout).toContain("research-only; does not execute trades, clicks, orders, or game input");
