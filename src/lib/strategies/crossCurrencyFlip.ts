@@ -12,6 +12,7 @@ type Estimate = {
   assetId: string;
   assetName: string;
   category?: string;
+  categoryAmbiguous?: boolean;
   iconUrl?: string;
   sourceId: string;
   capturedAt: string;
@@ -25,6 +26,24 @@ type Estimate = {
 function setUniqueCategory(categories: Map<string, string | null>, key: string, category: string) {
   const current = categories.get(key);
   categories.set(key, current === undefined || current === category ? category : null);
+}
+
+function resolveCategory(
+  categoryByAsset: Map<string, string>,
+  categoryByName: Map<string, string | null>,
+  assetId: string,
+  assetName: string,
+  explicitCategory?: string,
+): { category?: string; categoryAmbiguous?: boolean } {
+  const category = explicitCategory ?? categoryByAsset.get(assetId);
+  if (category) {
+    return { category };
+  }
+  const nameCategory = categoryByName.get(normalizeAssetName(assetName));
+  return {
+    category: nameCategory ?? undefined,
+    categoryAmbiguous: nameCategory === null,
+  };
 }
 
 function estimatesFromState(state: MarketState): Estimate[] {
@@ -56,11 +75,13 @@ function estimatesFromState(state: MarketState): Estimate[] {
   }));
   const fromEdges: Estimate[] = [];
   for (const edge of state.exchangeEdges) {
+    const fromCategory = resolveCategory(categoryByAsset, categoryByName, edge.fromAssetId, edge.fromAssetName, edge.fromCategory);
+    const toCategory = resolveCategory(categoryByAsset, categoryByName, edge.toAssetId, edge.toAssetName, edge.toCategory);
     if (edge.fromPriceEx && edge.fromPriceEx > 0) {
       fromEdges.push({
         assetId: edge.fromAssetId,
         assetName: edge.fromAssetName,
-        category: edge.fromCategory ?? categoryByAsset.get(edge.fromAssetId) ?? categoryByName.get(normalizeAssetName(edge.fromAssetName)) ?? undefined,
+        ...fromCategory,
         iconUrl: edge.fromIconUrl ?? iconByAsset.get(edge.fromAssetId) ?? iconByAsset.get(edge.fromAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
@@ -75,7 +96,7 @@ function estimatesFromState(state: MarketState): Estimate[] {
       fromEdges.push({
         assetId: edge.toAssetId,
         assetName: edge.toAssetName,
-        category: edge.toCategory ?? categoryByAsset.get(edge.toAssetId) ?? categoryByName.get(normalizeAssetName(edge.toAssetName)) ?? undefined,
+        ...toCategory,
         iconUrl: edge.toIconUrl ?? iconByAsset.get(edge.toAssetId) ?? iconByAsset.get(edge.toAssetName.toLowerCase()),
         sourceId: edge.sourceId,
         capturedAt: edge.capturedAt,
@@ -98,6 +119,9 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
   const strategies: Strategy[] = [];
 
   for (const estimate of estimates) {
+    if (estimate.categoryAmbiguous) {
+      continue;
+    }
     const key = `${normalizeAssetName(estimate.assetName)}:${estimate.category ?? "unknown"}`;
     byAsset.set(key, [...(byAsset.get(key) ?? []), estimate]);
   }

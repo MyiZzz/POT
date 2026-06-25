@@ -171,6 +171,85 @@ describe("dry-run strategy scanner", () => {
     expect(result.strategies.some((strategy) => strategy.type === "cross_currency_flip")).toBe(false);
   });
 
+  it("does not group category-ambiguous edge prices into unknown cross-source spreads", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      exchangeEdges: [
+        {
+          sourceId: "poe2scout",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          fromAssetId: "edge-rune",
+          fromAssetName: "Storm Rune",
+          toAssetId: "exalted-orb",
+          toAssetName: "Exalted Orb",
+          rate: 1,
+          fromPriceEx: 10,
+          confidence: 0.95,
+          volumeEx: 5_000,
+        },
+        {
+          sourceId: "poe-ninja",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          fromAssetId: "edge-fragment",
+          fromAssetName: "Storm   Rune",
+          toAssetId: "exalted-orb",
+          toAssetName: "Exalted Orb",
+          rate: 1,
+          fromPriceEx: 24,
+          confidence: 0.95,
+          volumeEx: 5_000,
+        },
+      ],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      snapshots: [
+        {
+          sourceId: "poe2scout",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "snapshot-rune",
+          assetName: "Storm Rune",
+          category: "runes",
+          priceEx: 12,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 12 },
+          history: [{ time: capturedAt, priceEx: 12, quantity: 500 }],
+        },
+        {
+          sourceId: "poe-ninja",
+          league: fixtureMarketState.league,
+          realm: fixtureMarketState.realm,
+          capturedAt,
+          assetId: "snapshot-fragment",
+          assetName: "Storm   Rune",
+          category: "fragments",
+          priceEx: 12,
+          volume24h: 5_000,
+          supply: 1_000,
+          confidence: 0.95,
+          sourcePriceFields: { CurrentPrice: 12 },
+          history: [{ time: capturedAt, priceEx: 12, quantity: 500 }],
+        },
+      ],
+    };
+
+    const result = runDryRun(state, { top: 5, minRoi: 0.01, minLiquidity: 0 });
+
+    expect(result.strategies.some((strategy) => strategy.type === "cross_currency_flip")).toBe(false);
+  });
+
   it("keeps every strategy traceable and manual-only", () => {
     const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
 
