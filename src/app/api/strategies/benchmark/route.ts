@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { strategyApiFormat, unknownStrategyApiFormat } from "@/app/api/strategies/format";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
@@ -27,9 +27,9 @@ function boundedNumberParam(params: URLSearchParams, key: string, fallback: numb
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const requestedFormat = params.get("format");
-  const format = strategyApiFormat(requestedFormat);
+  const format = apiReportFormat(requestedFormat);
   if (!format) {
-    return unknownStrategyApiFormat(requestedFormat);
+    return unknownApiReportFormat(requestedFormat);
   }
   const state = await loadMarketState(true);
   const minRoi = boundedNumberParam(params, "minRoi", 0.02, 0, 5);

@@ -90,6 +90,19 @@ describe("fixture backtest", () => {
     expect(csv).toContain("trade");
   });
 
+  it("rejects unknown backtest API formats", async () => {
+    const response = await backtestApiGET(new Request("https://pot.test/api/backtest?format=yaml"));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_format",
+      format: "yaml",
+      supportedFormats: ["json", "markdown", "md", "csv"],
+    });
+  });
+
   it("passes bounded query parameters from the backtest API into the replay", async () => {
     const url =
       "https://pot.test/api/backtest?capitalEx=500&scanTop=20&minRoi=0.04&minLiquidity=20&maxTradesPerWindow=3&maxTradesPerType=1";

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
-export type StrategyApiFormat = "json" | "markdown" | "csv";
+export type ApiReportFormat = "json" | "markdown" | "csv";
 
-export function strategyApiFormat(value: string | null): StrategyApiFormat | null {
+export function apiReportFormat(value: string | null): ApiReportFormat | null {
   const normalized = value?.trim().toLowerCase();
   if (!normalized || normalized === "json") {
     return "json";
@@ -16,7 +16,7 @@ export function strategyApiFormat(value: string | null): StrategyApiFormat | nul
   return null;
 }
 
-export function unknownStrategyApiFormat(value: string | null): NextResponse {
+export function unknownApiReportFormat(value: string | null): NextResponse {
   return NextResponse.json({
     ok: false,
     error: "unknown_format",

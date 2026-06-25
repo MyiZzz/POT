@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { backtestReplayCsv } from "@/lib/reports/csv";
 import { backtestReplayMarkdown } from "@/lib/reports/markdown";
 import { runBacktest } from "@/lib/simulation/backtest";
@@ -22,14 +23,6 @@ const DEFAULT_PARAMETERS: BacktestParameters = {
   maxTradesPerWindow: 5,
   maxTradesPerType: 1,
 };
-
-function backtestFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
 
 function firstQueryValue(params: URLSearchParams, keys: string[]): string | null {
   for (const key of keys) {
@@ -113,9 +106,13 @@ function backtestParameters(params: URLSearchParams): BacktestParameters {
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  const requestedFormat = params.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const parameters = backtestParameters(params);
   const result = runBacktest(parameters);
-  const format = backtestFormat(params.get("format"));
 
   if (format === "markdown") {
     return new NextResponse(backtestReplayMarkdown(result, parameters), {

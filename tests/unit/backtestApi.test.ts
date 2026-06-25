@@ -88,6 +88,21 @@ describe("backtest history API route", () => {
     expect(body).not.toContain("password");
   });
 
+  it("rejects unknown persisted backtest history formats", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?format=yaml&limit=3"),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_format",
+      format: "yaml",
+      supportedFormats: ["json", "markdown", "md", "csv"],
+    });
+  });
+
   it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
     const response = await backtestHistoryApiGET(
       new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&family=trend-momentum&label=Watch&category=runes"),

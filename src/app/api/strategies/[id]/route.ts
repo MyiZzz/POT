@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { strategyApiFormat, unknownStrategyApiFormat } from "@/app/api/strategies/format";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategyDetailCsv, strategyDetailNotFoundCsv } from "@/lib/reports/csv";
 import { strategyDetailMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -21,9 +21,9 @@ export async function GET(
   const { id } = await params;
   const searchParams = new URL(request.url).searchParams;
   const requestedFormat = searchParams.get("format");
-  const format = strategyApiFormat(requestedFormat);
+  const format = apiReportFormat(requestedFormat);
   if (!format) {
-    return unknownStrategyApiFormat(requestedFormat);
+    return unknownApiReportFormat(requestedFormat);
   }
   const filters = scannerStrategyFiltersFromParams(searchParams);
   const graphCaps = scannerStrategyGraphCapsFromParams(searchParams);

@@ -1,16 +1,9 @@
 import { NextResponse } from "next/server";
+import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { backtestRunDetailCsv, backtestRunHistoryCsv } from "@/lib/reports/csv";
 import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
 import type { BacktestRunTypeFilter, DatabaseTarget } from "@/lib/db";
-
-function responseFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
 
 function boundedLimit(value: string | null): number {
   const parsed = Number(value);
@@ -49,7 +42,11 @@ function detailFilter(value: string | null): string | undefined {
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const target = databaseTarget(params.get("target") ?? params.get("dbTarget"));
-  const format = responseFormat(params.get("format"));
+  const requestedFormat = params.get("format");
+  const format = apiReportFormat(requestedFormat);
+  if (!format) {
+    return unknownApiReportFormat(requestedFormat);
+  }
   const runId = params.get("runId")?.trim() || undefined;
   const runType = runTypeFilter(params.get("runType") ?? params.get("type"));
   if (includeTrades(params.get("includeTrades")) || includeTrades(params.get("detail"))) {
