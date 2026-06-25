@@ -49,14 +49,12 @@ function pathLabel(strategy: Strategy, locale: Locale): string {
   return route.length > 44 ? `${route.slice(0, 44)}...` : route;
 }
 
-function scannerPreviewHref(
-  strategyId: string,
+function scannerSearchParams(
   locale: Locale,
   filters: ScannerStrategyFilters,
   graphCaps: ScannerStrategyGraphCaps,
-): string {
+): URLSearchParams {
   const search = new URLSearchParams({
-    detail: strategyId,
     minRoiPct: String(filters.minRoiPct),
     minLiquidityScore: String(filters.minLiquidityScore),
     minSpreadPersistencePct: String(filters.minSpreadPersistencePct),
@@ -76,7 +74,29 @@ function scannerPreviewHref(
   if (locale === "zh-Hant") {
     search.set("lang", "zh-Hant");
   }
+  return search;
+}
+
+function scannerPreviewHref(
+  strategyId: string,
+  locale: Locale,
+  filters: ScannerStrategyFilters,
+  graphCaps: ScannerStrategyGraphCaps,
+): string {
+  const search = new URLSearchParams({ detail: strategyId });
+  scannerSearchParams(locale, filters, graphCaps).forEach((value, key) => search.set(key, value));
   return `/scanner?${search.toString()}#strategy-detail-panel`;
+}
+
+function scannerExportHref(
+  format: "csv" | "markdown",
+  locale: Locale,
+  filters: ScannerStrategyFilters,
+  graphCaps: ScannerStrategyGraphCaps,
+): string {
+  const search = scannerSearchParams(locale, filters, graphCaps);
+  search.set("format", format);
+  return `/api/strategies?${search.toString()}`;
 }
 
 function benchmarkBaselineLabel(baselines: Strategy["type"][], locale: Locale): string {
@@ -232,6 +252,8 @@ export function StrategyTable({
             />
           </label>
           <button className="iconButton" type="submit"><SlidersHorizontal aria-hidden size={16} />{t.applyFilters}</button>
+          <Link className="textLink" href={scannerExportHref("csv", locale, filters, initialGraphCaps)}>Export CSV</Link>
+          <Link className="textLink" href={scannerExportHref("markdown", locale, filters, initialGraphCaps)}>Export Markdown</Link>
           <Link className="textLink" href={localeHref("/scanner", locale)}>{t.clearFilters}</Link>
         </form>
       </div>

@@ -819,6 +819,19 @@ describe("Postgres warehouse foundation", () => {
     const itemRows = itemHistoryRowsFromState(fixtureMarketState);
     const dailyRows = dailyMarketStatRowsFromState(fixtureMarketState);
     const stormRuneDaily = dailyRows.find((row) => row.assetId === "storm-rune");
+    const baseSnapshot = fixtureMarketState.snapshots.find((snapshot) => snapshot.history?.length);
+    const stringQuantityState = {
+      ...fixtureMarketState,
+      snapshots: [{
+        ...baseSnapshot!,
+        assetId: "string-quantity-fixture",
+        history: [
+          { time: "2026-06-09T00:10:00.000Z", priceEx: 1, quantity: "32" },
+          { time: "2026-06-09T01:10:00.000Z", priceEx: 2, quantity: "8" },
+        ],
+      }],
+    } as unknown as MarketState;
+    const stringQuantityDaily = dailyMarketStatRowsFromState(stringQuantityState)[0];
 
     expect(itemRows.length).toBeGreaterThan(fixtureMarketState.snapshots.length);
     expect(itemRows.every((row) => row.snapshotHour.endsWith(":00:00.000Z"))).toBe(true);
@@ -828,6 +841,7 @@ describe("Postgres warehouse foundation", () => {
     expect(stormRuneDaily!.highEx).toBeGreaterThanOrEqual(stormRuneDaily!.lowEx);
     expect(stormRuneDaily!.openEx).toBeGreaterThan(0);
     expect(stormRuneDaily!.closeEx).toBeGreaterThan(0);
+    expect(stringQuantityDaily.volume).toBe(40);
   });
 
   it("hashes raw samples by traceable source fields", () => {

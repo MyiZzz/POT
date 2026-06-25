@@ -58,10 +58,23 @@ describe("StrategyTable", () => {
     const html = renderToStaticMarkup(createElement(StrategyTable, {
       strategies: [makeStrategy()],
       locale: "en",
-      initialFilters: { ...defaultScannerStrategyFilters, family: "all", minRoiPct: 0 },
+      initialFilters: {
+        ...defaultScannerStrategyFilters,
+        family: "experimental",
+        minRoiPct: 3.5,
+        sourceId: "poe2scout",
+      },
+      initialGraphCaps: { graphMaxEdges: 30, graphMaxOutgoing: 3 },
     }));
 
     expect(html).toContain("Expected T+1h 7.0%");
     expect(html).toContain("Fill probability 80.0%");
+    expect(html).toContain("/api/strategies?minRoiPct=3.5");
+    expect(html).toContain("family=experimental");
+    expect(html).toContain("sourceId=poe2scout");
+    expect(html).toContain("graphMaxEdges=30");
+    expect(html).toContain("graphMaxOutgoing=3");
+    expect(html).toContain("format=csv");
+    expect(html).toContain("format=markdown");
   });
 });

@@ -660,6 +660,7 @@ describe("dry-run strategy scanner", () => {
     const allJson = await allResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
+    const firstPlaybookStep = json.strategies[0].manualExecution[0] as string;
 
     expect(jsonResponse.status).toBe(200);
     expect(json.graphAudit.maxEdges).toBe(30);
@@ -714,11 +715,13 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("source_disagreement_wear_ex");
     expect(header).toContain("source_ids");
     expect(header).toContain("source_refs");
+    expect(header).toContain("playbook_steps");
     expect(header).toContain("risk_reasons");
     expect(header).toContain("abort_conditions");
     expect(header).toContain("family_label");
     expect(header).toContain("asset_icon_urls");
     expect(csv).toContain("field=");
+    expect(csv).toContain(firstPlaybookStep);
     expect(csv).toContain("https://web.poecdn.com/");
   }, 15_000);
 
@@ -726,6 +729,7 @@ describe("dry-run strategy scanner", () => {
     const listResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=1"));
     const list = await listResponse.json();
     const id = list.strategies[0].id as string;
+    const playbookStep = list.strategies[0].manualExecution[0] as string;
     const response = await strategyDetailApiGET(
       new Request(`https://pot.test/api/strategies/${encodeURIComponent(id)}?format=markdown`),
       { params: Promise.resolve({ id }) },
@@ -765,6 +769,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("route_sizing_net_roi_max");
     expect(csvHeader).toContain("benchmark_baseline");
     expect(csvHeader).toContain("source_refs");
+    expect(csvHeader).toContain("playbook_steps");
     expect(csvHeader).toContain("benchmark_average_source_disagreement");
     expect(csvHeader).toContain("benchmark_average_spread_persistence");
     expect(csvHeader).toContain("promotion_gate_failures");
@@ -772,6 +777,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvHeader).toContain("false_positive_proxy");
     expect(csv).toContain(id);
     expect(csv).toContain("field=");
+    expect(csv).toContain(playbookStep);
     expect(csv).toContain("research-only; does not execute trades");
 
     const missingResponse = await strategyDetailApiGET(

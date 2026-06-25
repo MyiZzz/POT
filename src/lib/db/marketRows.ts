@@ -116,11 +116,12 @@ function pointTimeIso(value: string): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
-function pointNumber(value: number | null | undefined): number | null {
+function pointNumber(value: unknown): number | null {
   if (value === null || value === undefined) {
     return null;
   }
-  return Number.isFinite(value) ? value : null;
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function rawJsonFromSnapshot(snapshot: MarketSnapshot): Record<string, unknown> {
@@ -411,7 +412,7 @@ export function dailyMarketStatRowsFromState(state: MarketState): DailyMarketSta
     .map((group) => {
       const points = group.points.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
       const prices = points.map((point) => point.priceEx);
-      const volume = points.reduce((sum, point) => sum + (point.quantity ?? 0), 0);
+      const volume = points.reduce((sum, point) => sum + (pointNumber(point.quantity) ?? 0), 0);
       return {
         sourceId: group.snapshot.sourceId,
         league: group.snapshot.league,
