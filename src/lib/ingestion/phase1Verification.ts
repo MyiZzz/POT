@@ -1872,7 +1872,13 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
 
 function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudit): Phase1VerificationCheck[] {
   if (!schedulerAudit) {
-    return [];
+    return [check("blocked", {
+      id: "github_actions_scheduler",
+      label: "GitHub Actions scheduler",
+      summary: "Full Phase 1 verification is missing GitHub Actions scheduler evidence.",
+      evidence: ["scheduler evidence: missing"],
+      actionItems: ["Run phase verify with --include-scheduler before treating full Phase 1 as ready."],
+    })];
   }
   const schedulerFresh = schedulerAudit.status === "fresh" &&
     schedulerAudit.latestSuccessfulRun !== null &&

@@ -153,6 +153,13 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "deployment_evidence_required")?.actionItems).toContain(
       "Run phase verify with --production-url or POT_PRODUCTION_URL and --include-env before treating full Phase 1 as ready.",
     );
+    expect(report.checks.find((check) => check.id === "github_actions_scheduler")).toMatchObject({
+      status: "blocked",
+      evidence: ["scheduler evidence: missing"],
+    });
+    expect(report.checks.find((check) => check.id === "github_actions_scheduler")?.actionItems).toContain(
+      "Run phase verify with --include-scheduler before treating full Phase 1 as ready.",
+    );
     expect(report.checks.find((check) => check.id === "local_sync_audit")?.actionItems).toEqual(expect.arrayContaining([
       "Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.",
       "Run npm run db:local:config after Docker is available to validate docker-compose.local.yml.",
@@ -627,6 +634,7 @@ describe("Phase 1 verification report", () => {
     expect(checkIds).not.toContain("remote_migration_dry_run");
     expect(checkIds).not.toContain("cron_readiness");
     expect(checkIds).not.toContain("deployment_evidence_required");
+    expect(checkIds).not.toContain("github_actions_scheduler");
     expect(checkIds).not.toContain("production_deployment_smoke");
     expect(report.notes.join(" ")).toContain("scoped to local/cache and local warehouse checks");
     expect(markdown).toContain("- scope: local");
