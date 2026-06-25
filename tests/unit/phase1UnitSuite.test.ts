@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PHASE1_UNIT_COVERAGE_NOTES, PHASE1_UNIT_TEST_FILES } from "@/lib/ingestion/phase1UnitSuite";
 
@@ -29,6 +30,16 @@ describe("Phase 1 verifier unit suite", () => {
     );
   });
 
+  it("references existing unit test files", () => {
+    expect(PHASE1_UNIT_TEST_FILES.filter((file) => !existsSync(file))).toEqual([]);
+  });
+
+  it("keeps a handoff note for every listed unit test file", () => {
+    const notedFiles = new Set(PHASE1_UNIT_COVERAGE_NOTES.map((note) => note.split(" covers ", 1)[0]));
+
+    expect([...notedFiles].sort()).toEqual([...PHASE1_UNIT_TEST_FILES].sort());
+  });
+
   it("keeps cron refresh route evidence visible in the verifier handoff", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
       "tests/unit/refreshRoutes.test.ts covers cron refresh authorization, credential-safe failures, and persistence mode wiring.",
@@ -52,6 +63,7 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/ingestionStatus.test.ts covers ingestion status Markdown, CSV, and cache status reporting.",
       "tests/unit/sourceReports.test.ts covers source health Markdown action items and table escaping.",
       "tests/unit/ingestionStatusInputs.test.ts covers ingestion status input reuse and storage fallback behavior.",
+      "tests/unit/phaseVerification.test.ts covers Phase 1 verification gates, Markdown/CSV reports, and credential redaction.",
     ]));
   });
 

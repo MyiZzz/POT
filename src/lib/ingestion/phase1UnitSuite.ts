@@ -31,6 +31,7 @@ export const PHASE1_UNIT_COVERAGE_NOTES = [
   "tests/unit/marketApi.test.ts covers market asset, asset detail, and asset history API exports.",
   "tests/unit/backtestApi.test.ts covers persisted backtest API skipped-state and export formats.",
   "tests/unit/db.test.ts covers migration dry-runs, migration execution transactions, idempotent upserts, raw sample conflicts, and warehouse audits.",
+  "tests/unit/phaseVerification.test.ts covers Phase 1 verification gates, Markdown/CSV reports, and credential redaction.",
   "tests/unit/syncPull.test.ts covers sync pull comparison, merge preservation, write safety, forced replacement, and credential-safe errors.",
   "tests/unit/deploymentEnvAudit.test.ts covers deployment environment blocker classification and credential-safe evidence.",
   "tests/unit/productionUrl.test.ts covers production URL source priority across explicit URL, POT_PRODUCTION_URL, and REFRESH_URL.",
