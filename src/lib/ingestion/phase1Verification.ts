@@ -1300,7 +1300,8 @@ function sourceComparisonCoverageCheck(comparison?: Phase1SourceComparisonEviden
   const hasComparisonRows = comparison.secondarySnapshots > 0 &&
     comparison.overlappingAssets > 0 &&
     comparison.sourceComparisonGroups > 0;
-  const status: Phase1VerificationStatus = !primaryAvailable ? "blocked" : hasComparisonRows ? "pass" : "warning";
+  const secondaryHealthy = comparison.secondaryHealthStatus === "ok";
+  const status: Phase1VerificationStatus = !primaryAvailable ? "blocked" : hasComparisonRows && secondaryHealthy ? "pass" : "warning";
 
   return [
     check(status, {
