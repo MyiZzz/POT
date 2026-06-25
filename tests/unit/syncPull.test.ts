@@ -158,6 +158,37 @@ describe("sync pull audit comparison", () => {
       latestSnapshotHashMatches: false,
     });
   });
+
+  it("requires investigation when same-hour hashes differ even with row count changes", () => {
+    const localState = stateAt("2026-06-10T11:15:00.000Z");
+    const pulledState = {
+      ...stateAt("2026-06-10T11:15:00.000Z"),
+      rawSamples: [...localState.rawSamples, extraRawSample("2026-06-10T11:20:00.000Z")],
+    };
+    pulledState.snapshots[0] = {
+      ...pulledState.snapshots[0],
+      priceEx: pulledState.snapshots[0].priceEx + 1,
+    };
+
+    const comparison = compareSyncPullAudits(auditLocalMarketState(localState), auditLocalMarketState(pulledState));
+
+    expect(comparison).toMatchObject({
+      status: "snapshot_mismatch",
+      recommendedAction: "investigate",
+      recommendedWriteMode: null,
+      latestSnapshotHashMatches: false,
+      rowDeltas: {
+        rawSamples: 1,
+      },
+      rowDeltaDirections: {
+        rawSamples: "pulled_has_more",
+      },
+    });
+    expect(comparison.notes).toEqual(expect.arrayContaining([
+      "Pulled warehouse row counts differ from the local cache.",
+      "Latest snapshot hashes differ.",
+    ]));
+  });
 });
 
 describe("runSyncPull", () => {

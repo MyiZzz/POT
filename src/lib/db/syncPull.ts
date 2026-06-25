@@ -237,10 +237,10 @@ export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMark
       ? "pulled_ahead"
       : latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes < 0
         ? "local_ahead"
-        : hasRowDelta(rowDeltas)
-          ? "row_count_delta"
-          : latestSnapshotHashMatches === false
-            ? "snapshot_mismatch"
+        : latestSnapshotHashMatches === false
+          ? "snapshot_mismatch"
+          : hasRowDelta(rowDeltas)
+            ? "row_count_delta"
             : "in_sync";
   const recommendation = syncPullRecommendation(status);
 
