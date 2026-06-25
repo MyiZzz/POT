@@ -53,7 +53,7 @@ type ScoutCurrencyItem = {
   ItemMetadata?: ScoutItemMetadata;
   CurrentPrice?: number;
   CurrentQuantity?: unknown;
-  PriceLogs?: unknown[];
+  PriceLogs?: unknown;
 };
 
 type ScoutUniqueItem = {
@@ -68,7 +68,7 @@ type ScoutUniqueItem = {
   IsChanceable?: boolean | null;
   CurrentPrice?: number | null;
   CurrentQuantity?: unknown;
-  PriceLogs?: unknown[];
+  PriceLogs?: unknown;
 };
 
 type ScoutItemMetadata = {
@@ -387,18 +387,14 @@ function categoryApiIds(categories?: unknown): { ignored: number; duplicates: nu
   };
 }
 
-function normalizePriceHistory(logs?: unknown[]): { history?: PricePoint[]; skipped: number } {
-  if (!logs?.length) {
-    return { skipped: 0 };
+function normalizePriceHistory(logs?: unknown): { history?: PricePoint[]; skipped: number } {
+  const rows = expectedRecordArray<ScoutPriceLog>(logs);
+  if (!rows.items.length) {
+    return { skipped: rows.malformed ? 1 : rows.ignoredRows };
   }
   const history: PricePoint[] = [];
-  let skipped = 0;
-  for (const point of logs) {
-    if (!point || typeof point !== "object") {
-      skipped += 1;
-      continue;
-    }
-    const log = point as ScoutPriceLog;
+  let skipped = rows.ignoredRows + (rows.malformed ? 1 : 0);
+  for (const log of rows.items) {
     const time = cleanString(log.Time);
     const priceEx = Number(log.Price);
     if (!time || Number.isNaN(Date.parse(time)) || !Number.isFinite(priceEx) || priceEx <= 0) {

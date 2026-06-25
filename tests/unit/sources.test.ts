@@ -1403,10 +1403,7 @@ describe("source registry", () => {
               Type: "Claw",
               CurrentPrice: 18,
               CurrentQuantity: 3,
-              PriceLogs: [
-                { Time: "2026-06-09T00:00:00.000Z", Price: 18, Quantity: 3 },
-                { Time: "2026-06-09T01:00:00.000Z", Price: -1, Quantity: 3 },
-              ],
+              PriceLogs: { Time: "2026-06-09T00:00:00.000Z", Price: 18, Quantity: 3 },
             },
           ],
         });
@@ -1433,9 +1430,7 @@ describe("source registry", () => {
       { time: "2026-06-09T00:00:00.000Z", priceEx: 1.25, quantity: 32 },
       { time: "2026-06-09T01:00:00.000Z", priceEx: 1.5, quantity: undefined },
     ]);
-    expect(unique?.history).toEqual([
-      { time: "2026-06-09T00:00:00.000Z", priceEx: 18, quantity: 3 },
-    ]);
+    expect(unique?.history).toBeUndefined();
     expect(result.notes).toContain("POE2 Scout skipped 6 history points with missing times, invalid times, or non-positive prices.");
   });
 
