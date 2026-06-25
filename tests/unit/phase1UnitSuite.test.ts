@@ -6,6 +6,10 @@ describe("Phase 1 verifier unit suite", () => {
     expect(PHASE1_UNIT_TEST_FILES).toEqual(expect.arrayContaining([
       "tests/unit/db.test.ts",
       "tests/unit/refreshRoutes.test.ts",
+      "tests/unit/ingestionApi.test.ts",
+      "tests/unit/sourcesApi.test.ts",
+      "tests/unit/marketApi.test.ts",
+      "tests/unit/backtestApi.test.ts",
       "tests/unit/syncPull.test.ts",
       "tests/unit/deploymentEnvAudit.test.ts",
       "tests/unit/productionSmoke.test.ts",
@@ -27,6 +31,15 @@ describe("Phase 1 verifier unit suite", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
       "tests/unit/refreshRoutes.test.ts covers cron refresh authorization, credential-safe failures, and persistence mode wiring.",
     );
+  });
+
+  it("keeps API behavior evidence visible in the verifier handoff", () => {
+    expect(PHASE1_UNIT_COVERAGE_NOTES).toEqual(expect.arrayContaining([
+      "tests/unit/ingestionApi.test.ts covers ingestion status API JSON, Markdown, CSV, and source-health evidence.",
+      "tests/unit/sourcesApi.test.ts covers cached and live source health API exports.",
+      "tests/unit/marketApi.test.ts covers market asset, asset detail, and asset history API exports.",
+      "tests/unit/backtestApi.test.ts covers persisted backtest API skipped-state and export formats.",
+    ]));
   });
 
   it("keeps scanner filter evidence visible in the verifier handoff", () => {
