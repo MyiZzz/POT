@@ -10,6 +10,7 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/productionSmoke.test.ts",
       "tests/unit/githubActionsScheduler.test.ts",
       "tests/unit/ingestionStatus.test.ts",
+      "tests/unit/phase1UnitSuite.test.ts",
       "tests/unit/phaseVerification.test.ts",
       "tests/unit/strategyFilters.test.ts",
     ]));
@@ -24,6 +25,12 @@ describe("Phase 1 verifier unit suite", () => {
   it("keeps scanner filter evidence visible in the verifier handoff", () => {
     expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
       "tests/unit/strategyFilters.test.ts covers scanner query parsing, bounded filters, source facets, freshness windows, and combined scanner filters.",
+    );
+  });
+
+  it("keeps the suite self-check visible in the verifier handoff", () => {
+    expect(PHASE1_UNIT_COVERAGE_NOTES).toContain(
+      "tests/unit/phase1UnitSuite.test.ts covers the bounded Phase 1 unit file list and handoff coverage notes.",
     );
   });
 });
