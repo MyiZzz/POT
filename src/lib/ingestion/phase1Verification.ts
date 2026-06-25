@@ -1805,7 +1805,7 @@ function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport)
     ? "blocked"
     : productionSmoke.phase1Ready
       ? "pass"
-      : "warning";
+      : "blocked";
   const productionActionItems = productionSmoke.ingestion?.actionItems ?? [];
   const blockerActionItems = productionSmoke.phase1Blockers.map((blocker) => `Resolve production blocker: ${blocker}`);
   return [

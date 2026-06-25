@@ -874,7 +874,7 @@ describe("Phase 1 verification report", () => {
       expect(report.cron.protected).toBe(true);
       expect(report.cron.missingRequirements).toEqual(["DATABASE_URL"]);
       expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
-      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "warning" });
+      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "blocked" });
       expect(report.checks.find((check) => check.id === "production_deployment_smoke")?.actionItems).toEqual([
         "Set DATABASE_URL in the Vercel production environment.",
       ]);
@@ -1031,7 +1031,7 @@ describe("Phase 1 verification report", () => {
 
     const productionCheck = report.checks.find((check) => check.id === "production_deployment_smoke");
 
-    expect(productionCheck).toMatchObject({ status: "warning" });
+    expect(productionCheck).toMatchObject({ status: "blocked" });
     expect(productionCheck?.evidence).toContain("phase 1 blockers: production cache stale");
     expect(productionCheck?.actionItems).toEqual(expect.arrayContaining([
       "For production, trigger the Refresh Market Cache GitHub Actions workflow_dispatch or run npm run cli -- deploy smoke --refresh-cache with a configured refresh secret.",
