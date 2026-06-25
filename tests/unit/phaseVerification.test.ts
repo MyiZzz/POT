@@ -1840,6 +1840,54 @@ describe("Phase 1 verification report", () => {
     expect(phase1VerificationMarkdown(report)).toContain("## Asset metadata coverage");
   });
 
+  it("blocks asset metadata coverage when POE2Scout asset rows are missing", () => {
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
+      generatedAt: "2026-06-07T10:30:00.000Z",
+      sourceHealth: fixtureMarketState.sourceHealth,
+      ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
+      migrationDryRuns: {
+        remote: migrationDryRun("remote"),
+        local: migrationDryRun("local"),
+      },
+      assetCoverage: {
+        totalAssetRows: 10,
+        uniqueCanonicalAssetIds: 10,
+        sourceIds: ["poe_ninja"],
+        sourceAssetIdRows: 10,
+        displayNameRows: 10,
+        normalizedNameRows: 10,
+        categoryRows: 10,
+        subcategoryRows: 10,
+        iconUrlRows: 10,
+        metadataRows: 10,
+        firstSeenRows: 10,
+        lastSeenRows: 10,
+      },
+      audit: {
+        local,
+        databaseTargets: {
+          remote: {
+            database: remoteDatabase,
+            comparison: compareLocalToDatabase(local, remoteDatabase),
+          },
+          local: {
+            database: localDatabase,
+            comparison: compareLocalToDatabase(local, localDatabase),
+          },
+        },
+      },
+      cron: buildCronReadiness(remoteDatabase),
+    });
+
+    const check = report.checks.find((item) => item.id === "asset_metadata_coverage");
+    expect(check).toMatchObject({ status: "blocked" });
+    expect(check?.evidence).toContain("source ids: poe_ninja");
+    expect(check?.actionItems.join(" ")).toContain("Restore POE2Scout asset rows");
+  });
+
   it("records secondary source comparison evidence when poe.ninja overlaps the primary source", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");

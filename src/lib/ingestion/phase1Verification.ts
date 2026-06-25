@@ -1245,8 +1245,10 @@ function assetCoverageCheck(coverage?: Phase1AssetCoverageEvidence): Phase1Verif
     return [];
   }
   const total = coverage.totalAssetRows;
+  const hasPrimarySource = coverage.sourceIds.includes("poe2scout");
   const identityComplete =
     total > 0 &&
+    hasPrimarySource &&
     coverage.uniqueCanonicalAssetIds === total &&
     coverage.sourceAssetIdRows === total &&
     coverage.displayNameRows === total &&
@@ -1287,7 +1289,9 @@ function assetCoverageCheck(coverage?: Phase1AssetCoverageEvidence): Phase1Verif
         ? []
         : identityComplete
           ? ["Inspect source adapters that do not provide icon URLs or subcategories and decide whether fallback metadata is acceptable."]
-          : ["Fix asset row normalization so every persisted asset has canonical identity, source identity, category, metadata, and first/last seen timestamps."],
+          : hasPrimarySource
+            ? ["Fix asset row normalization so every persisted asset has canonical identity, source identity, category, metadata, and first/last seen timestamps."]
+            : ["Restore POE2Scout asset rows before treating asset metadata coverage as Phase 1 ready."],
     }),
   ];
 }
