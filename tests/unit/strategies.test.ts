@@ -273,6 +273,7 @@ describe("dry-run strategy scanner", () => {
     expect(markdown).toContain("# Family Comparison");
     expect(markdown).toContain("| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy |");
     expect(markdown).toContain("avg_source_disagreement");
+    expect(markdown).toContain("median_suggested_size");
     expect(markdown).toContain("# Research Benchmark Notes");
     expect(markdown).toContain("## experimental Research Notes");
     expect(markdown).toContain("- recommendation:");
@@ -523,6 +524,7 @@ describe("dry-run strategy scanner", () => {
     expect(experimental?.averageSourceDisagreement).toBeGreaterThan(0);
     expect(experimental?.averageSpreadPersistence).toBeGreaterThan(0);
     expect(experimental?.volumeMinMedianEx).toBeGreaterThan(0);
+    expect(experimental?.maxRecommendedSizeMedianEx).toBeGreaterThan(0);
     expect(experimental?.sourceDisagreementProfile).toContain("source disagreement");
     expect(experimental?.spreadPersistenceProfile).toContain("spread persistence");
     expect(experimental?.liquidityProfile).toContain("liquidity");
@@ -632,11 +634,15 @@ describe("dry-run strategy scanner", () => {
   }, 15_000);
 
   it("renders strategy benchmark API evidence as markdown and csv", async () => {
+    const jsonResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?top=1&backtest=false"));
     const markdownResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=markdown&top=50&minPersistenceWindows=1"));
     const csvResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=csv&top=50&minPersistenceWindows=1"));
+    const json = await jsonResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
 
+    expect(jsonResponse.status).toBe(200);
+    expect(json.report.totalCandidates).toBe(1);
     expect(markdownResponse.status).toBe(200);
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-benchmark.md");

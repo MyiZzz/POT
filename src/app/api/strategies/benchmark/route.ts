@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   const minRoi = boundedNumberParam(params, "minRoi", 0.02, 0, 5);
   const minLiquidity = boundedNumberParam(params, "minLiquidity", 10, 0, 100);
   const top = scannerStrategyLimitFromParams(params, 50);
-  const pool = scannerStrategyPoolFromParams(params, Math.max(top, 250));
+  const pool = params.has("pool") ? scannerStrategyPoolFromParams(params, Math.max(top, 250)) : top;
   const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const report = buildStrategyBenchmarkEvidence(state, {
     top: pool,

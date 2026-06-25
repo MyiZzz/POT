@@ -35,7 +35,7 @@ describe("scanner page", () => {
     expect(loadMarketStateMock).toHaveBeenCalledTimes(1);
     expect(loadLatestStrategiesMock).toHaveBeenCalledTimes(1);
     expect(html).toContain("Market Scanner");
-    expect(html).toContain("current candidates");
+    expect(html).toContain("<strong>1</strong><small>visible candidates</small>");
     expect(html).toContain("retained graph edges");
     expect(html).toContain("Manual playbook");
     expect(html).toContain("Top manual strategy candidates");

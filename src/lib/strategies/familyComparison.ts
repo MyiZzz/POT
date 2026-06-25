@@ -23,6 +23,7 @@ export type StrategyFamilyComparison = {
   averageLiquidityScore: number;
   averagePredictionScore: number;
   volumeMinMedianEx: number;
+  maxRecommendedSizeMedianEx: number;
   sourceDisagreementProfile: string;
   spreadPersistenceProfile: string;
   liquidityProfile: string;
@@ -148,6 +149,7 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
   const averageSpreadPersistence = average(familyStrategies.map((strategy) => strategy.spreadPersistence));
   const falsePositiveProxy = familyStrategies.length ? highRiskCount / familyStrategies.length : 0;
   const volumeMinMedianEx = median(familyStrategies.map((strategy) => strategy.volumeMinEx));
+  const maxRecommendedSizeMedianEx = median(familyStrategies.map((strategy) => strategy.maxRecommendedSizeEx));
   const recommendation = recommendationFor(
     label,
     familyStrategies,
@@ -177,6 +179,7 @@ function familyComparison(label: StrategyFamilyLabel, strategies: Strategy[]): S
     averageLiquidityScore: round(averageLiquidityScore),
     averagePredictionScore: round(average(familyStrategies.map((strategy) => strategy.predictionScore))),
     volumeMinMedianEx: round(volumeMinMedianEx),
+    maxRecommendedSizeMedianEx: round(maxRecommendedSizeMedianEx),
     sourceDisagreementProfile: sourceDisagreementProfileFor(familyStrategies, averageSourceDisagreement),
     spreadPersistenceProfile: spreadPersistenceProfileFor(familyStrategies, averageSpreadPersistence),
     liquidityProfile: liquidityProfileFor(familyStrategies, averageLiquidityScore, volumeMinMedianEx),

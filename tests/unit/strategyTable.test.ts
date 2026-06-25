@@ -69,6 +69,7 @@ describe("StrategyTable", () => {
 
     expect(html).toContain("Expected T+1h 7.0%");
     expect(html).toContain("Fill probability 80.0%");
+    expect(html).toContain("floor 20.000 Ex / size 5.000 Ex");
     expect(html).toContain("/api/strategies?minRoiPct=3.5");
     expect(html).toContain("family=experimental");
     expect(html).toContain("sourceId=poe2scout");

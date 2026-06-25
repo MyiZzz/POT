@@ -270,7 +270,7 @@ export function StrategyTable({
               <small>{t.fillProbability} {percent(family.averageFillProbability)} / {t.risk} {percent(family.highRiskShare)}</small>
               <small>Source {percent(family.averageSourceDisagreement)} / {t.spreadPersistence} {percent(family.averageSpreadPersistence)}</small>
               <small><b>{family.recommendation}</b> / benchmark {benchmarkBaselineLabel(family.benchmarkBaselines, locale)}</small>
-              <small>FP proxy {percent(family.falsePositiveProxy)} / cap {ex(family.volumeMinMedianEx)}</small>
+              <small>FP proxy {percent(family.falsePositiveProxy)} / floor {ex(family.volumeMinMedianEx)} / size {ex(family.maxRecommendedSizeMedianEx)}</small>
             </span>
           ))}
         </div>

@@ -71,7 +71,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
   const { state, strategies, dryRun } = await loadScannerPageData(graphCaps);
   const visibleStrategies = filterStrategiesForScanner(strategies, filters);
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
-  const familySummary = summarizeStrategyFamilies(strategies);
+  const familySummary = summarizeStrategyFamilies(visibleStrategies);
   const bestRoi = visibleStrategies[0]?.netRoi ?? 0;
   const selectedStrategy = strategies.find((strategy) => strategy.id === selectedStrategyId) ?? visibleStrategies[0] ?? strategies[0] ?? null;
   const benchmark = selectedStrategy ? buildStrategyBenchmarkEvidenceFromStrategies(state, strategies) : null;
@@ -96,7 +96,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
       <section className="statusStrip" aria-label="scanner status">
         <div className="metric">
           <ShieldCheck aria-hidden />
-          <span><strong>{strategies.length}</strong><small>current candidates</small></span>
+          <span><strong>{visibleStrategies.length}</strong><small>visible candidates</small></span>
         </div>
         <div className="metric">
           <BadgeDollarSign aria-hidden />

@@ -357,7 +357,7 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
   }
   const familySummary = summarizeStrategyFamilies(strategies);
   const familyRows = familySummary.families.map((family) =>
-    `| ${family.label} | ${family.strategyTypes.join(", ")} | ${family.candidateCount} | ${percent(family.netRoiMin)} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${percent(family.falsePositiveProxy)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageSourceDisagreement)} | ${percent(family.averageSpreadPersistence)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${family.recommendation} | ${family.benchmarkBaselines.join(", ") || "n/a"} | ${family.bestStrategyTitle ?? "n/a"} |`,
+    `| ${family.label} | ${family.strategyTypes.join(", ")} | ${family.candidateCount} | ${percent(family.netRoiMin)} | ${percent(family.medianNetRoi)} | ${percent(family.maxNetRoi)} | ${percent(family.falsePositiveProxy)} | ${ex(family.averageTotalWearEx)} | ${percent(family.averageSourceDisagreement)} | ${percent(family.averageSpreadPersistence)} | ${percent(family.averageFillProbability)} | ${score(family.averageLiquidityScore)} | ${score(family.averagePredictionScore)} | ${ex(family.volumeMinMedianEx)} | ${ex(family.maxRecommendedSizeMedianEx)} | ${family.recommendation} | ${family.benchmarkBaselines.join(", ") || "n/a"} | ${family.bestStrategyTitle ?? "n/a"} |`,
   );
   const familyResearchLines = familySummary.families.flatMap((family) => [
     `## ${family.label} Research Notes`,
@@ -444,8 +444,8 @@ export function strategiesMarkdown(strategies: Strategy[]): string {
     `- experimental candidates: ${familySummary.experimentalCandidateCount}`,
     `- experimental share: ${percent(familySummary.experimentalShare)}`,
     "",
-    "| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy | avg_wear | avg_source_disagreement | avg_spread_persistence | avg_fill | avg_liquidity | avg_prediction | recommendation | benchmark_baseline | best_candidate |",
-    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
+    "| family | strategy_types | candidates | min_net_roi | median_net_roi | max_net_roi | false_positive_proxy | avg_wear | avg_source_disagreement | avg_spread_persistence | avg_fill | avg_liquidity | avg_prediction | median_capacity_floor | median_suggested_size | recommendation | benchmark_baseline | best_candidate |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|",
     ...familyRows,
     "",
     "# Research Benchmark Notes",
