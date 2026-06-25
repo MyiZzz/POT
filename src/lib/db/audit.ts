@@ -363,6 +363,27 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     };
   }
 
+  const latestIngestionRun = overview.latestIngestionRun;
+  if (latestIngestionRun && latestIngestionRun.status !== "ok") {
+    return {
+      status: "unknown",
+      localLatestSnapshotHour,
+      remoteLatestSnapshotHour,
+      latestSnapshotDeltaMinutes,
+      localLatestSnapshotHash: local.latestSnapshotHash,
+      remoteLatestSnapshotHash: overview.latestSnapshotHash,
+      latestSnapshotHashMatches,
+      rowDeltas,
+      rowDeltaDirections: directions,
+      missingTables: [],
+      notes: [`${warehouse} latest ingestion run ${latestIngestionRun.runId} ended with status ${latestIngestionRun.status}.`],
+      actionItems: [
+        `Inspect latest ${warehouse} ingestion run ${latestIngestionRun.runId} before treating audit as in sync.`,
+        `Rerun npm run cli -- ingestion status --format markdown and npm run cli -- data audit --${database.target} --format markdown after the next successful ingestion.`,
+      ],
+    };
+  }
+
   if (hasNegativeDelta(rowDeltas)) {
     return {
       status: "behind_local",
@@ -411,27 +432,6 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
       missingTables: [],
       notes: [`${warehouse} row counts and latest snapshot hour match, but latest snapshot hash differs.`],
       actionItems: warehouseAuditActionItems("snapshot_mismatch", database),
-    };
-  }
-
-  const latestIngestionRun = overview.latestIngestionRun;
-  if (latestIngestionRun && latestIngestionRun.status !== "ok") {
-    return {
-      status: "unknown",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
-      notes: [`${warehouse} latest ingestion run ${latestIngestionRun.runId} ended with status ${latestIngestionRun.status}.`],
-      actionItems: [
-        `Inspect latest ${warehouse} ingestion run ${latestIngestionRun.runId} before treating audit as in sync.`,
-        `Rerun npm run cli -- ingestion status --format markdown and npm run cli -- data audit --${database.target} --format markdown after the next successful ingestion.`,
-      ],
     };
   }
 

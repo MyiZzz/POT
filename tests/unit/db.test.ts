@@ -1109,6 +1109,32 @@ describe("Postgres warehouse foundation", () => {
         latestIngestionRun: null,
       },
     }));
+    const failedRemoteAhead = compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples + 1,
+        sourceHealthRows: local.sourceHealth,
+        latestSnapshotHour: newerThanLocal,
+        latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: {
+          runId: "cron:poe2scout:2026-06-12T19:00:00.000Z",
+          mode: "cron",
+          sourceId: "poe2scout",
+          startedAt: "2026-06-12T19:00:00.000Z",
+          finishedAt: "2026-06-12T19:01:00.000Z",
+          status: "failed",
+          rowsInserted: 0,
+          rowsUpdated: 0,
+          errorMessages: ["network timeout"],
+          notes: null,
+        },
+      },
+    }));
     const unknown = compareLocalToDatabase(local, databaseStatus({
       overview: null,
     }));
@@ -1150,6 +1176,15 @@ describe("Postgres warehouse foundation", () => {
         sourceHealth: "matched",
       },
       actionItems: expect.arrayContaining([expect.stringContaining("sync pull --from remote --format markdown")]),
+    });
+    expect(failedRemoteAhead).toMatchObject({
+      status: "unknown",
+      latestSnapshotDeltaMinutes: 60,
+      rowDeltaDirections: {
+        rawSamples: "remote_has_more",
+      },
+      notes: [expect.stringContaining("ended with status failed")],
+      actionItems: expect.arrayContaining([expect.stringContaining("Inspect latest remote warehouse ingestion run")]),
     });
     expect(unknown).toMatchObject({
       status: "unknown",
