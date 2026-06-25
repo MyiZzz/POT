@@ -18,6 +18,7 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/ingestionStatus.test.ts",
       "tests/unit/sourceReports.test.ts",
       "tests/unit/ingestionStatusInputs.test.ts",
+      "tests/unit/fileStore.test.ts",
       "tests/unit/phase1UnitSuite.test.ts",
       "tests/unit/phaseVerification.test.ts",
       "tests/unit/strategyFilters.test.ts",
@@ -63,6 +64,7 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/ingestionStatus.test.ts covers ingestion status Markdown, CSV, and cache status reporting.",
       "tests/unit/sourceReports.test.ts covers source health Markdown action items and table escaping.",
       "tests/unit/ingestionStatusInputs.test.ts covers ingestion status input reuse and storage fallback behavior.",
+      "tests/unit/fileStore.test.ts covers blob read timeout bounds, atomic local cache writes, and stale cache temp-file auditing.",
       "tests/unit/phaseVerification.test.ts covers Phase 1 verification gates, Markdown/CSV reports, and credential redaction.",
     ]));
   });
