@@ -176,7 +176,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- sources validate [--format markdown|json|csv]",
   'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
   "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]",
-  "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
+  "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--raw-sample-limit 200] [--format markdown|json|csv]",
@@ -2284,12 +2284,12 @@ function ingestionDryRunMarkdown(result: IngestionDryRunCliReport): string {
 }
 
 function dataBackfillCommand(result: HistoryBackfillBuildResult): string {
-  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --format markdown`;
+  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --max-hours ${result.maxHours} --format markdown`;
 }
 
 function dataBackfillPersistCommand(result: HistoryBackfillBuildResult, target: DatabaseTarget): string {
   const localFlag = target === "local" ? " --local" : "";
-  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --persist-postgres${localFlag} --format markdown`;
+  return `npm run cli -- data backfill --from ${result.from} --to ${result.to} --max-hours ${result.maxHours} --persist-postgres${localFlag} --format markdown`;
 }
 
 function historyBackfillActionItems(
@@ -2348,6 +2348,7 @@ function historyBackfillSummary(
     league: result.league,
     realm: result.realm,
     sourceStateRefreshedAt: result.sourceStateRefreshedAt,
+    maxHours: result.maxHours,
     candidateHistoryPoints: result.candidateHistoryPoints,
     totalSnapshots: result.totalSnapshots,
     hours: result.hours,
@@ -2467,6 +2468,7 @@ function historyBackfillCsv(
     ["to", result.to],
     ["league", result.league],
     ["realm", result.realm],
+    ["max_hours", result.maxHours],
     ["candidate_history_points", result.candidateHistoryPoints],
     ["backfill_hours", result.hours.length],
     ["reconstructed_market_snapshots", result.totalSnapshots],
@@ -2567,6 +2569,7 @@ function historyBackfillMarkdown(
     `- window: ${result.from} -> ${result.to}`,
     `- league: ${result.league}`,
     `- realm: ${result.realm}`,
+    `- max hours: ${result.maxHours}`,
     `- history points considered: ${result.candidateHistoryPoints}`,
     `- backfill hours: ${result.hours.length}`,
     `- reconstructed market snapshots: ${result.totalSnapshots}`,

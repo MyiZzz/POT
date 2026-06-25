@@ -28,6 +28,7 @@ export type HistoryBackfillBuildResult = {
   league: string;
   realm: Realm;
   sourceStateRefreshedAt: string;
+  maxHours: number;
   candidateHistoryPoints: number;
   totalSnapshots: number;
   hours: HistoryBackfillHour[];
@@ -193,6 +194,7 @@ export function buildHistoryBackfillFromState(
     league,
     realm,
     sourceStateRefreshedAt: state.refreshedAt,
+    maxHours,
     candidateHistoryPoints,
     totalSnapshots,
     hours,

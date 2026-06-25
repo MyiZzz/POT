@@ -57,7 +57,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
     expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
-    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
+    expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-scheduler] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv");
@@ -122,6 +122,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("Usage:");
     expect(result.stdout).toContain("npm run cli -- ingestion status [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
+    expect(result.stdout).toContain("[--max-hours 744]");
     expect(result.stdout).toContain("npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--raw-sample-limit 200] [--format markdown|json|csv]");
     expect(result.stdout).toContain("All commands are analysis-only.");
     expect(result.stdout).toContain("Supported formats:");
@@ -137,6 +138,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- data refresh [--dry-run]");
     expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09");
+    expect(result.stdout).toContain("[--max-hours 744]");
     expect(result.stdout).toContain("[--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data audit [--remote] [--local]");
     expect(result.stdout).not.toContain("npm run cli -- deploy smoke");
@@ -558,6 +560,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("# Data Backfill");
+    expect(result.stdout).toContain("- max hours: 25");
     expect(result.stdout).toContain("- persist requested: no");
     expect(result.stdout).toContain("- Postgres written: no");
     expect(result.stdout).toContain("## Action Items");
@@ -585,6 +588,7 @@ describe("CLI Phase 1 audit output", () => {
       persistRequested: boolean;
       postgresWritten: boolean;
       persistResult: null;
+      maxHours: number;
       actionItems: string[];
       commands: string[];
     };
@@ -594,11 +598,15 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.persistRequested).toBe(false);
     expect(report.postgresWritten).toBe(false);
     expect(report.persistResult).toBeNull();
+    expect(report.maxHours).toBe(25);
     expect(report.actionItems.join(" ")).toContain("Review the reconstructed hours");
     expect(report.commands).toEqual(expect.arrayContaining([
       expect.stringContaining("npm run cli -- data backfill --from"),
       "npm run cli -- db migrate --dry-run",
     ]));
+    expect(report.commands
+      .filter((command) => command.includes("data backfill"))
+      .every((command) => command.includes("--max-hours 25"))).toBe(true);
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);
@@ -623,6 +631,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(rows[0]).toBe("row_type,section,name,value,snapshot_hour,snapshot_count,asset_count,sources,volume_proxy_ex,target,status,notes");
     expect(result.stdout).toContain("summary,window,from,2026-06-13");
     expect(result.stdout).toContain("summary,window,to,2026-06-14");
+    expect(result.stdout).toContain("summary,window,max_hours,25");
     expect(result.stdout).toContain("summary,persistence,persist_requested,no");
     expect(result.stdout).toContain("summary,persistence,postgres_written,no");
     expect(result.stdout).toContain("hour,backfill_hour,none,0,none,0,0,none,0.00");
