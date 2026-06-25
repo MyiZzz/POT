@@ -16,6 +16,8 @@ export const PHASE1_UNIT_TEST_FILES = [
   "tests/unit/productionSmoke.test.ts",
   "tests/unit/githubActionsScheduler.test.ts",
   "tests/unit/ingestionStatus.test.ts",
+  "tests/unit/sourceReports.test.ts",
+  "tests/unit/ingestionStatusInputs.test.ts",
   "tests/unit/phase1UnitSuite.test.ts",
   "tests/unit/cli.test.ts",
 ];
@@ -35,6 +37,8 @@ export const PHASE1_UNIT_COVERAGE_NOTES = [
   "tests/unit/productionSmoke.test.ts covers production smoke checks, refresh probes, retries, and safe failure summaries.",
   "tests/unit/githubActionsScheduler.test.ts covers hourly refresh scheduler evidence and deployment-disabled diagnosis.",
   "tests/unit/ingestionStatus.test.ts covers ingestion status Markdown, CSV, and cache status reporting.",
+  "tests/unit/sourceReports.test.ts covers source health Markdown action items and table escaping.",
+  "tests/unit/ingestionStatusInputs.test.ts covers ingestion status input reuse and storage fallback behavior.",
   "tests/unit/strategies.test.ts covers route math, fees, wear, liquidity filters, playbooks, benchmark evidence, and no-lookahead backtests.",
   "tests/unit/strategyFilters.test.ts covers scanner query parsing, bounded filters, source facets, freshness windows, and combined scanner filters.",
   "tests/unit/phase1UnitSuite.test.ts covers the bounded Phase 1 unit file list and handoff coverage notes.",

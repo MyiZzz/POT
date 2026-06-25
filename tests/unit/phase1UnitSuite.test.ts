@@ -15,6 +15,8 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/productionSmoke.test.ts",
       "tests/unit/githubActionsScheduler.test.ts",
       "tests/unit/ingestionStatus.test.ts",
+      "tests/unit/sourceReports.test.ts",
+      "tests/unit/ingestionStatusInputs.test.ts",
       "tests/unit/phase1UnitSuite.test.ts",
       "tests/unit/phaseVerification.test.ts",
       "tests/unit/strategyFilters.test.ts",
@@ -48,6 +50,8 @@ describe("Phase 1 verifier unit suite", () => {
       "tests/unit/productionSmoke.test.ts covers production smoke checks, refresh probes, retries, and safe failure summaries.",
       "tests/unit/githubActionsScheduler.test.ts covers hourly refresh scheduler evidence and deployment-disabled diagnosis.",
       "tests/unit/ingestionStatus.test.ts covers ingestion status Markdown, CSV, and cache status reporting.",
+      "tests/unit/sourceReports.test.ts covers source health Markdown action items and table escaping.",
+      "tests/unit/ingestionStatusInputs.test.ts covers ingestion status input reuse and storage fallback behavior.",
     ]));
   });
 
