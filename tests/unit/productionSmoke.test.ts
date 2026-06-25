@@ -53,7 +53,7 @@ function pageSmokeResponse(url: URL, method: string): Response | null {
     return htmlResponse("<html>Market browser tracked assets price unit</html>");
   }
   if (decodeURIComponent(url.pathname) === "/market/poe2scout:divine") {
-    return htmlResponse("<html>Hourly price Daily OHLC Source comparison Raw source refs</html>");
+    return htmlResponse("<html>Hourly price Daily OHLC Source comparison Quant signals Related strategies Raw source refs</html>");
   }
   if (url.pathname === "/quant") {
     return htmlResponse("<html>Quant signals Signal replay Explainable signals</html>");
@@ -130,6 +130,19 @@ function marketSmokeResponse(url: URL, method: string): Response | null {
       asset: {
         assetKey: "poe2scout:divine",
         assetName: "Divine Orb",
+        category: "currency",
+        iconUrl: null,
+        priceEx: 1,
+        priceDiv: 1,
+        priceChaos: 120,
+        volume24h: 100,
+        history: [],
+        sourceComparisons: [],
+        relatedStrategies: [],
+        rawSourceRefs: [],
+        dailyOhlcHistory: [],
+        volumeHistory: [],
+        quantSignals: [],
       },
     });
   }
