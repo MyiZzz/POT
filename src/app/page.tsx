@@ -351,7 +351,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               <tr><th>{t.item}</th><th>{t.type}</th><th>{t.profitLoss}</th><th>{t.net}</th><th>{t.suggestedSize}</th><th>{t.risk}</th></tr>
             </thead>
             <tbody>
-              {strategies.slice(0, 5).map((strategy) => (
+              {strategies.length ? strategies.slice(0, 5).map((strategy) => (
                 <tr key={strategy.id}>
                   <td>
                     <Link href={localeHref(`/strategies/${strategy.id}`, locale)}>{strategy.title}</Link>
@@ -363,7 +363,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   <td>{ex(strategy.maxRecommendedSizeEx)}</td>
                   <td>{strategy.riskLevel}</td>
                 </tr>
-              ))}
+              )) : (
+                <tr><td colSpan={6}>{t.noCandidates}</td></tr>
+              )}
             </tbody>
           </table>
         </div>
