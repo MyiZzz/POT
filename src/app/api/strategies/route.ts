@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { strategyApiFormat, unknownStrategyApiFormat } from "@/app/api/strategies/format";
 import { strategiesCsv } from "@/lib/reports/csv";
 import { strategiesMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -12,17 +13,13 @@ import {
   scannerStrategyPoolFromParams,
 } from "@/lib/strategies/strategyFilters";
 
-function strategyReportFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
-
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const format = strategyReportFormat(params.get("format"));
+  const requestedFormat = params.get("format");
+  const format = strategyApiFormat(requestedFormat);
+  if (!format) {
+    return unknownStrategyApiFormat(requestedFormat);
+  }
   const filters = scannerStrategyFiltersFromParams(params);
   const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const top = scannerStrategyLimitFromParams(params, 20);

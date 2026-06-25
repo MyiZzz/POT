@@ -958,6 +958,26 @@ describe("dry-run strategy scanner", () => {
     expect(csv).toContain("quadrilateral");
   }, 15_000);
 
+  it("rejects unknown strategy API formats", async () => {
+    const listResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=yaml&top=1"));
+    const benchmarkResponse = await strategyBenchmarkApiGET(new Request("https://pot.test/api/strategies/benchmark?format=yaml&top=1"));
+    const detailResponse = await strategyDetailApiGET(
+      new Request("https://pot.test/api/strategies/missing-strategy?format=yaml"),
+      { params: Promise.resolve({ id: "missing-strategy" }) },
+    );
+
+    for (const response of [listResponse, benchmarkResponse, detailResponse]) {
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body).toMatchObject({
+        ok: false,
+        error: "unknown_format",
+        format: "yaml",
+        supportedFormats: ["json", "markdown", "md", "csv"],
+      });
+    }
+  });
+
   it("exports scanner strategies from the API route as markdown and csv", async () => {
     const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&graphMaxEdges=30&graphMaxOutgoing=3"));
     const baselineResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&family=baseline"));

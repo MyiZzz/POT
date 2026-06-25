@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { strategyApiFormat, unknownStrategyApiFormat } from "@/app/api/strategies/format";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
@@ -23,18 +24,14 @@ function boundedNumberParam(params: URLSearchParams, key: string, fallback: numb
   return integer ? Math.round(bounded) : bounded;
 }
 
-function benchmarkFormat(value: string | null): "json" | "markdown" | "csv" {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === "markdown" || normalized === "md") {
-    return "markdown";
-  }
-  return normalized === "csv" ? "csv" : "json";
-}
-
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  const requestedFormat = params.get("format");
+  const format = strategyApiFormat(requestedFormat);
+  if (!format) {
+    return unknownStrategyApiFormat(requestedFormat);
+  }
   const state = await loadMarketState(true);
-  const format = benchmarkFormat(params.get("format"));
   const minRoi = boundedNumberParam(params, "minRoi", 0.02, 0, 5);
   const minLiquidity = boundedNumberParam(params, "minLiquidity", 10, 0, 100);
   const top = scannerStrategyLimitFromParams(params, 50);
