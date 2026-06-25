@@ -1805,6 +1805,25 @@ function yesNoUnknown(value: boolean | null | undefined): string {
   return value === null || value === undefined ? "unknown" : value ? "yes" : "no";
 }
 
+function deploymentEvidenceRequiredCheck(input: Phase1VerificationInput): Phase1VerificationCheck {
+  const missingEvidence = [
+    input.productionSmoke ? null : "production deployment smoke",
+    input.deploymentEnvAudit ? null : "deployment environment audit",
+  ].filter((item): item is string => item !== null);
+
+  return check(missingEvidence.length ? "blocked" : "pass", {
+    id: "deployment_evidence_required",
+    label: "Deployment evidence required",
+    summary: missingEvidence.length
+      ? "Full Phase 1 verification is missing required production deployment evidence."
+      : "Full Phase 1 verification includes production smoke and deployment environment evidence.",
+    evidence: [`missing evidence: ${missingEvidence.join(", ") || "none"}`],
+    actionItems: missingEvidence.length
+      ? ["Run phase verify with --production-url or POT_PRODUCTION_URL and --include-env before treating full Phase 1 as ready."]
+      : [],
+  });
+}
+
 function productionDeploymentSmokeCheck(productionSmoke?: ProductionSmokeReport): Phase1VerificationCheck[] {
   if (!productionSmoke) {
     return [];
@@ -2120,6 +2139,7 @@ export function buildPhase1VerificationReport(input: Phase1VerificationInput): P
     degradedSourceHandlingCheck(input.ingestionDryRun),
     webApiSurfaceContractCheck(apiSurface),
     refreshEndpointProtectionCheck(),
+    deploymentEvidenceRequiredCheck(input),
     ...productionDeploymentSmokeCheck(input.productionSmoke),
     ...githubActionsSchedulerCheck(input.schedulerAudit),
     ...deploymentEnvAuditCheck(input.deploymentEnvAudit),
