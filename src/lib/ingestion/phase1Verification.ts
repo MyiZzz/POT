@@ -2067,7 +2067,7 @@ function unitTestEvidenceCheck(scope: Phase1VerificationScope, evidence?: Phase1
   const summary = scope === "local"
     ? "This local report did not receive unit evidence; run local-only verification to execute the bounded unit suite automatically."
     : "This report did not execute the unit suite; run with --include-unit-tests to prove source, refresh, idempotent upsert, strategy, sync, and CLI coverage.";
-  return check("warning", {
+  return check(scope === "local" ? "warning" : "blocked", {
     id: "idempotent_upsert_test",
     label: "Bounded Phase 1 unit suite",
     summary,

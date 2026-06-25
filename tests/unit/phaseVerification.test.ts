@@ -137,7 +137,7 @@ describe("Phase 1 verification report", () => {
     expect(report.checks.find((check) => check.id === "ingestion_run_audit_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "source_observability_contract")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "web_api_surface_contract")).toMatchObject({ status: "pass" });
-    expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "warning" });
+    expect(report.checks.find((check) => check.id === "idempotent_upsert_test")).toMatchObject({ status: "blocked" });
     expect(report.checks.find((check) => check.id === "idempotent_upsert_test")?.actionItems).toContain(
       "Run npm run cli -- phase verify --refresh-cache --include-unit-tests --format markdown before checkpointing Phase 1 changes.",
     );
