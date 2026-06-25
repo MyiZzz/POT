@@ -128,5 +128,7 @@ describe("dashboard page", () => {
 
     expect(html).toContain("Top manual strategy candidates");
     expect(html).toContain("<td colSpan=\"6\">No candidate passes the selected filters.</td>");
+    expect(html).toContain("<td colSpan=\"6\">No quant replay category evidence available</td>");
+    expect(html).toContain("<td colSpan=\"5\">No quant signal alerts available</td>");
   });
 });

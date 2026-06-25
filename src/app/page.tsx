@@ -238,7 +238,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 <tr><th>Replay category</th><th>Signals</th><th>Win</th><th>Avg return</th><th>False+</th><th>Open</th></tr>
               </thead>
               <tbody>
-                {quantReplayCategories.map((row) => (
+                {quantReplayCategories.length ? quantReplayCategories.map((row) => (
                   <tr key={row.category}>
                     <td>{row.category}</td>
                     <td>{row.count}</td>
@@ -251,7 +251,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                       <Link href={localeHref(dashboardQuantCategoryHref("/backtest", row.category), locale)}>replay</Link>
                     </td>
                   </tr>
-                ))}
+                )) : (
+                  <tr><td colSpan={6}>No quant replay category evidence available</td></tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -316,7 +318,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 <tr><th>Family</th><th>Asset</th><th>Label</th><th>Score</th><th>Reason</th></tr>
               </thead>
               <tbody>
-                {signalAlerts.map((signal) => (
+                {signalAlerts.length ? signalAlerts.map((signal) => (
                   <tr key={signal.id}>
                     <td>{signal.family}</td>
                     <td>
@@ -329,7 +331,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     <td>{score(signal.score)}</td>
                     <td>{signal.reasons[0]}</td>
                   </tr>
-                ))}
+                )) : (
+                  <tr><td colSpan={5}>No quant signal alerts available</td></tr>
+                )}
               </tbody>
             </table>
           </div>
