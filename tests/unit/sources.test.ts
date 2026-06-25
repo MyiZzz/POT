@@ -175,6 +175,66 @@ describe("poe.ninja source adapter", () => {
     expect(result.notes.join(" ")).toContain("poe.ninja exchange overview is unavailable");
   });
 
+  it("normalizes poe.ninja string volumes and ignores malformed supply values", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      core: {
+        rates: {
+          exalted: "100",
+          chaos: "10",
+        },
+      },
+      items: [
+        {
+          id: "alch",
+          name: "Orb of Alchemy",
+          detailsId: "orb-of-alchemy",
+          category: "Currency",
+        },
+        {
+          id: "divine",
+          name: "Divine Orb",
+          detailsId: "divine-orb",
+          category: "Currency",
+        },
+      ],
+      lines: [
+        {
+          id: "alch",
+          primaryValue: "0.025",
+          count: "not-a-number",
+          volumePrimaryValue: "200",
+        },
+        {
+          id: "divine",
+          primaryValue: "1",
+          count: "bad",
+          volumePrimaryValue: "-1",
+        },
+      ],
+    })));
+
+    const result = await poeNinjaAdapter.refresh({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:15:00.000Z",
+    });
+
+    const alch = result.snapshots.find((snapshot) => snapshot.assetId === "orb-of-alchemy");
+    const divine = result.snapshots.find((snapshot) => snapshot.assetId === "divine-orb");
+    expect(result.snapshots).toHaveLength(2);
+    expect(alch).toMatchObject({
+      priceEx: 2.5,
+      priceChaos: 0.25,
+      priceDiv: 0.025,
+      supply: 200,
+      volume24h: 500,
+    });
+    expect(divine?.supply).toBeUndefined();
+    expect(divine?.volume24h).toBeUndefined();
+    expect(divine?.confidence).toBe(0.35);
+    expect(Number.isNaN(divine?.confidence)).toBe(false);
+  });
+
   it("keeps poe.ninja validation degraded when lines is not an array", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
       core: {

@@ -2,20 +2,22 @@ import type { SourceAdapter, SourceContext, SourceRefreshResult } from "@/lib/so
 import { fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
 import type { MarketSnapshot, SourceHealth } from "@/lib/types";
 
+type NinjaNumber = number | string | null;
+
 type NinjaLine = {
   id?: string;
   currencyTypeName?: string;
   name?: string;
   detailsId?: string;
-  chaosEquivalent?: number;
-  divineEquivalent?: number;
-  exaltedValue?: number;
-  count?: number;
-  receive?: { value?: number };
-  pay?: { value?: number };
-  primaryValue?: number;
-  volumePrimaryValue?: number;
-  maxVolumeRate?: number;
+  chaosEquivalent?: NinjaNumber;
+  divineEquivalent?: NinjaNumber;
+  exaltedValue?: NinjaNumber;
+  count?: NinjaNumber;
+  receive?: { value?: NinjaNumber };
+  pay?: { value?: NinjaNumber };
+  primaryValue?: NinjaNumber;
+  volumePrimaryValue?: NinjaNumber;
+  maxVolumeRate?: NinjaNumber;
 };
 
 type NinjaItem = {
@@ -32,7 +34,7 @@ type NinjaResponse = {
   core?: {
     primary?: string;
     secondary?: string;
-    rates?: Record<string, number>;
+    rates?: Record<string, NinjaNumber>;
   };
   currencyDetails?: unknown[];
 };
@@ -84,24 +86,42 @@ function expectedRecordArray<T extends object>(value: unknown): RecordArrayShape
   };
 }
 
-function normalizeNinjaLine(line: NinjaLine, context: SourceContext, itemsById: Map<string, NinjaItem>, rates: Record<string, number>): MarketSnapshot | null {
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === "string" && value.trim() === "") {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function firstNonNegativeNumber(...values: unknown[]): number | undefined {
+  for (const value of values) {
+    const parsed = finiteNumber(value);
+    if (parsed !== null && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+function normalizeNinjaLine(line: NinjaLine, context: SourceContext, itemsById: Map<string, NinjaItem>, rates: Record<string, NinjaNumber>): MarketSnapshot | null {
   const item = line.id ? itemsById.get(line.id) : undefined;
   const name = line.currencyTypeName || line.name || item?.name;
   const assetId = line.detailsId || item?.detailsId || line.id || name?.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const primaryValue = Number(line.primaryValue);
-  const exaltedRate = Number(rates.exalted);
-  const priceEx = Number(line.exaltedValue ?? line.receive?.value ?? line.pay?.value ?? (
-    Number.isFinite(primaryValue) && Number.isFinite(exaltedRate) ? primaryValue * exaltedRate : undefined
+  const primaryValue = finiteNumber(line.primaryValue);
+  const exaltedRate = finiteNumber(rates.exalted);
+  const priceEx = finiteNumber(line.exaltedValue ?? line.receive?.value ?? line.pay?.value ?? (
+    primaryValue !== null && exaltedRate !== null ? primaryValue * exaltedRate : undefined
   ));
-  if (!name || !assetId || !Number.isFinite(priceEx) || priceEx <= 0) {
+  if (!name || !assetId || priceEx === null || priceEx <= 0) {
     return null;
   }
-  const priceDiv = Number(line.divineEquivalent ?? (Number.isFinite(primaryValue) && primaryValue > 0 ? primaryValue : undefined));
-  const chaosRate = Number(rates.chaos);
-  const priceChaos = Number(line.chaosEquivalent ?? (
-    Number.isFinite(primaryValue) && primaryValue > 0 && Number.isFinite(chaosRate) ? primaryValue * chaosRate : undefined
+  const priceDiv = finiteNumber(line.divineEquivalent ?? (primaryValue !== null && primaryValue > 0 ? primaryValue : undefined));
+  const chaosRate = finiteNumber(rates.chaos);
+  const priceChaos = finiteNumber(line.chaosEquivalent ?? (
+    primaryValue !== null && primaryValue > 0 && chaosRate !== null ? primaryValue * chaosRate : undefined
   ));
-  const supply = line.count ?? line.volumePrimaryValue;
+  const supply = firstNonNegativeNumber(line.count, line.volumePrimaryValue);
   return {
     sourceId: "poe_ninja",
     league: context.league,
@@ -112,8 +132,8 @@ function normalizeNinjaLine(line: NinjaLine, context: SourceContext, itemsById: 
     category: item?.category?.toLowerCase() || "currency",
     iconUrl: item?.image ? `https://poe.ninja${item.image}` : undefined,
     priceEx,
-    priceChaos: Number.isFinite(priceChaos) && priceChaos > 0 ? priceChaos : undefined,
-    priceDiv: Number.isFinite(priceDiv) && priceDiv > 0 ? priceDiv : undefined,
+    priceChaos: priceChaos !== null && priceChaos > 0 ? priceChaos : undefined,
+    priceDiv: priceDiv !== null && priceDiv > 0 ? priceDiv : undefined,
     volume24h: supply ? supply * priceEx : undefined,
     supply,
     confidence: supply ? Math.min(0.85, 0.25 + Math.log10(supply + 1) / 4) : 0.35,
