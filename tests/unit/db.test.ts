@@ -1067,6 +1067,21 @@ describe("Postgres warehouse foundation", () => {
         latestIngestionRun: null,
       },
     }));
+    const inSyncWithHistoricalAuditRows = compareLocalToDatabase(local, databaseStatus({
+      overview: {
+        tableCount: REQUIRED_TABLES.length,
+        missingTables: [],
+        marketSnapshotRows: local.marketSnapshots,
+        exchangePairRows: local.exchangePairs,
+        itemHistoryRows: local.itemHistory,
+        dailyMarketStatRows: local.dailyMarketStats,
+        rawSampleRows: local.rawSamples + 29,
+        sourceHealthRows: local.sourceHealth + 3,
+        latestSnapshotHour: localLatest,
+        latestSnapshotHash: local.latestSnapshotHash,
+        latestIngestionRun: null,
+      },
+    }));
     const failedIngestion = compareLocalToDatabase(local, databaseStatus({
       overview: {
         tableCount: REQUIRED_TABLES.length,
@@ -1154,6 +1169,19 @@ describe("Postgres warehouse foundation", () => {
         dailyMarketStats: "matched",
         rawSamples: "matched",
         sourceHealth: "matched",
+      },
+      actionItems: ["No warehouse repair action is required for this target."],
+    });
+    expect(inSyncWithHistoricalAuditRows).toMatchObject({
+      status: "in_sync",
+      latestSnapshotHashMatches: true,
+      rowDeltaDirections: {
+        marketSnapshots: "matched",
+        exchangePairs: "matched",
+        itemHistory: "matched",
+        dailyMarketStats: "matched",
+        rawSamples: "remote_has_more",
+        sourceHealth: "remote_has_more",
       },
       actionItems: ["No warehouse repair action is required for this target."],
     });

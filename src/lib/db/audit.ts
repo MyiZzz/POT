@@ -161,8 +161,13 @@ function hasNegativeDelta(deltas: RemoteRowDeltas): boolean {
   return Object.values(deltas).some((delta) => typeof delta === "number" && delta < 0);
 }
 
-function hasPositiveDelta(deltas: RemoteRowDeltas): boolean {
-  return Object.values(deltas).some((delta) => typeof delta === "number" && delta > 0);
+function hasPositiveMarketDelta(deltas: RemoteRowDeltas): boolean {
+  return [
+    deltas.marketSnapshots,
+    deltas.exchangePairs,
+    deltas.itemHistory,
+    deltas.dailyMarketStats,
+  ].some((delta) => typeof delta === "number" && delta > 0);
 }
 
 function warehouseLabel(database: DatabaseStatus): string {
@@ -409,7 +414,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     };
   }
 
-  if ((latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0) || hasPositiveDelta(rowDeltas)) {
+  if ((latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0) || hasPositiveMarketDelta(rowDeltas)) {
     return {
       status: "remote_ahead",
       localLatestSnapshotHour,
