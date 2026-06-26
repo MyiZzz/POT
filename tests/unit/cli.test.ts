@@ -1677,6 +1677,18 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("rejects invalid persisted backtest run type filters", () => {
+    const result = runCli(["report", "backtests", "--run-type", "quantt", "--limit", "5", "--format", "json"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("Invalid --run-type/--type: quantt. Use backtest or quant-backtest.");
+    expect(result.stdout).not.toContain("runs");
+    expect(result.stdout).not.toContain("runType");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("reports skipped persisted backtest detail JSON when no database URL is configured", () => {
     const result = runCli([
       "report",

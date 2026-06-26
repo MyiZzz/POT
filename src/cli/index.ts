@@ -465,9 +465,15 @@ function formatArg(args: string[], fallback: Format = "markdown"): Format {
   return isFormat(value) ? value : fallback;
 }
 
-function backtestRunTypeArg(args: string[]): BacktestRunTypeFilter | undefined {
+function backtestRunTypeArg(args: string[]): { value?: BacktestRunTypeFilter; error?: string } {
   const value = argValue(args, "--run-type", argValue(args, "--type"))?.trim().toLowerCase();
-  return value === "backtest" || value === "quant-backtest" ? value : undefined;
+  if (!value) {
+    return {};
+  }
+  if (value !== "backtest" && value !== "quant-backtest") {
+    return { error: `Invalid --run-type/--type: ${value}. Use backtest or quant-backtest.` };
+  }
+  return { value };
 }
 
 function backtestDetailFiltersArg(args: string[]): BacktestRunDetailFilters {
@@ -3747,13 +3753,18 @@ async function run(): Promise<void> {
     const limit = boundedNumberArg(args, ["--limit", "--top"], 20, 1, 100, true);
     const runId = argValue(args, "--run-id", argValue(args, "--runId"));
     const runType = backtestRunTypeArg(args);
+    if (runType.error) {
+      print(runType.error);
+      process.exitCode = 1;
+      return;
+    }
     if (hasFlag(args, "--include-trades") || hasFlag(args, "--detail")) {
       const tradeLimit = boundedNumberArg(args, ["--trade-limit", "--max-trades"], 500, 1, 1000, true);
       const report = await buildBacktestRunDetailReport(databaseTarget, runId, tradeLimit, backtestDetailFiltersArg(args));
       print(format === "json" ? toJson(report) : format === "csv" ? backtestRunDetailCsv(report) : backtestRunDetailMarkdown(report));
       return;
     }
-    const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId, runType);
+    const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId, runType.value);
     print(format === "json" ? toJson(report) : format === "csv" ? backtestRunHistoryCsv(report) : backtestRunHistoryMarkdown(report));
     return;
   }
