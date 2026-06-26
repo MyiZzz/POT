@@ -5,7 +5,7 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary, MarketPriceUnit, MarketSortKey } from "@/lib/market/browser";
 import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
-import type { QuantSignalExportContext } from "@/lib/reports/quantCsv";
+import type { QuantBacktestExportContext, QuantSignalExportContext } from "@/lib/reports/quantCsv";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
@@ -1017,7 +1017,7 @@ export function quantSignalMarkdown(report: QuantSignalReport, context?: QuantSi
   ].join("\n");
 }
 
-export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string {
+export function quantBacktestMarkdown(report: QuantSignalBacktestReport, context?: QuantBacktestExportContext): string {
   const groupRow = ([group, stats]: [string, QuantSignalBacktestStats]) =>
     `| ${group} | ${stats.count} | ${percent(stats.winRate)} | ${percent(stats.averageReturn)} | ${percent(stats.medianReturn)} | ${percent(stats.falsePositiveRateProxy)} | ${percent(stats.liquidityImpactProxy)} |`;
   const familyRows = Object.entries(report.byFamily).map(([family, stats]) =>
@@ -1029,12 +1029,22 @@ export function quantBacktestMarkdown(report: QuantSignalBacktestReport): string
   const categoryRows = Object.entries(report.byCategory).map(([category, stats]) =>
     groupRow([category, stats]),
   );
+  const filterLines = context ? [
+    `- filter category: ${quantSignalFilterValue(context.category)}`,
+    `- filter family: ${quantSignalFilterValue(context.family)}`,
+    `- filter label: ${quantSignalFilterValue(context.label)}`,
+    `- filter preset: ${quantSignalFilterValue(context.preset)}`,
+    `- filter top: ${quantSignalFilterValue(context.top)}`,
+    `- filter horizon hours: ${quantSignalFilterValue(context.horizonHours)}`,
+    `- filter max windows: ${quantSignalFilterValue(context.maxWindows)}`,
+  ] : [];
   return [
     "# Quant Signal Backtest",
     "",
     `- generated at: ${report.generatedAt}`,
     `- window: ${report.from} -> ${report.to}`,
     `- horizon hours: ${report.horizonHours}`,
+    ...filterLines,
     `- signals evaluated: ${report.signalsEvaluated}`,
     `- win rate: ${percent(report.winRate)}`,
     `- average return: ${percent(report.averageReturn)}`,

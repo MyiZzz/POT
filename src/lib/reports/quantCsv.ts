@@ -8,6 +8,12 @@ export type QuantSignalExportContext = {
   top?: number | null;
 };
 
+export type QuantBacktestExportContext = QuantSignalExportContext & {
+  preset?: string | null;
+  horizonHours?: number | null;
+  maxWindows?: number | null;
+};
+
 function cell(value: unknown): string {
   const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value)
     ? `'${value}`
@@ -21,6 +27,18 @@ function quantSignalFilterCells(context: QuantSignalExportContext | undefined): 
     context.family ?? "",
     context.label ?? "",
     context.top ?? "",
+  ] : [];
+}
+
+function quantBacktestFilterCells(context: QuantBacktestExportContext | undefined): unknown[] {
+  return context ? [
+    context.category ?? "",
+    context.family ?? "",
+    context.label ?? "",
+    context.preset ?? "",
+    context.top ?? "",
+    context.horizonHours ?? "",
+    context.maxWindows ?? "",
   ] : [];
 }
 
@@ -70,8 +88,8 @@ export function quantSignalCsv(report: QuantSignalReport, context?: QuantSignalE
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 
-export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
-  const header = [
+export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: QuantBacktestExportContext): string {
+  const reportHeader = [
     "row_type",
     "section",
     "group",
@@ -102,6 +120,17 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
     "outcome",
     "reason",
   ];
+  const filterHeader = context ? [
+    "filter_category",
+    "filter_family",
+    "filter_label",
+    "filter_preset",
+    "filter_top",
+    "filter_horizon_hours",
+    "filter_max_windows",
+  ] : [];
+  const header = [...reportHeader, ...filterHeader];
+  const filterCells = quantBacktestFilterCells(context);
   const blankTradeColumns = Array.from({ length: 18 }, () => "");
   const groupRowsFor = (section: string, entries: [string, QuantSignalBacktestStats][]) =>
     entries.map(([group, stats]) => [
@@ -117,6 +146,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
       stats.liquidityImpactProxy,
       stats.falsePositiveRateProxy,
       ...blankTradeColumns,
+      ...filterCells,
     ]);
   const summaryRow = [
     "summary",
@@ -131,6 +161,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
     report.liquidityImpactProxy,
     report.falsePositiveRateProxy,
     ...blankTradeColumns,
+    ...filterCells,
   ];
   const groupRows = [
     ...groupRowsFor("by_family", Object.entries(report.byFamily)),
@@ -167,6 +198,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport): string {
     trade.confidence,
     trade.outcome,
     trade.reason,
+    ...filterCells,
   ]);
   return [header, summaryRow, ...groupRows, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }

@@ -202,6 +202,8 @@ const CLI_USAGE_FOOTER = [
   "Supported formats: Markdown and JSON for all major commands; CSV for source health, ingestion status, database status, database preflight, database migrations, data refreshes, data backfills, data audits, sync status, sync pulls, strategy scans, manual arbitrage reports, market asset reports, asset history reports, route graph audits, backtest replays, quant signals, quant backtests, persisted backtest reports, phase verification, deployment environment audits, GitHub Actions scheduler audits, and production smoke checks.",
 ];
 
+const MAX_SYNC_PULL_RAW_SAMPLE_LIMIT = 1_000;
+
 type BackfillPersistResult = PersistAttempt<{
   skipped: false;
   runs: number;
@@ -286,11 +288,6 @@ function cliUsage(group?: string): string {
 function numberArg(args: string[], name: string, fallback: number): number {
   const value = Number(argValue(args, name));
   return Number.isFinite(value) ? value : fallback;
-}
-
-function optionalPositiveIntegerArg(args: string[], name: string): number | undefined {
-  const value = Number(argValue(args, name));
-  return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
 }
 
 function positiveIntegerFlagArg(args: string[], name: string): { value?: number; error?: string } {
@@ -3331,8 +3328,19 @@ async function run(): Promise<void> {
     const write = hasFlag(args, "--write");
     const mergeWithLocal = hasFlag(args, "--merge");
     const forceWrite = hasFlag(args, "--force");
+    const rawSampleLimit = positiveIntegerFlagArg(args, "--raw-sample-limit");
     if (!source) {
       print("sync pull requires --from remote or --from local.");
+      process.exitCode = 1;
+      return;
+    }
+    if (rawSampleLimit.error) {
+      print(rawSampleLimit.error);
+      process.exitCode = 1;
+      return;
+    }
+    if (rawSampleLimit.value !== undefined && rawSampleLimit.value > MAX_SYNC_PULL_RAW_SAMPLE_LIMIT) {
+      print(`Invalid --raw-sample-limit: ${rawSampleLimit.value}. Use a positive integer up to ${MAX_SYNC_PULL_RAW_SAMPLE_LIMIT}.`);
       process.exitCode = 1;
       return;
     }
@@ -3343,7 +3351,7 @@ async function run(): Promise<void> {
       realm,
       since: argValue(args, "--since"),
       until: argValue(args, "--until"),
-      rawSampleLimit: optionalPositiveIntegerArg(args, "--raw-sample-limit"),
+      rawSampleLimit: rawSampleLimit.value,
       loadLocalMarketState: () => loadMarketState(false),
       mergeWithLocal,
       forceWrite,
@@ -3535,24 +3543,37 @@ async function run(): Promise<void> {
       return;
     }
     const state = await loadMarketState(true);
+    const top = topArg(args, 80);
+    const maxWindows = numberArg(args, "--max-windows", 12);
+    const category = argValue(args, "--category");
+    const family = parseQuantSignalFamily(argValue(args, "--family"));
+    const label = parseQuantSignalLabel(argValue(args, "--label"));
     const report = runQuantSignalBacktest({
       state,
-      top: topArg(args, 80),
+      top,
       horizonHours: horizonHours.value ?? 1,
-      maxWindows: numberArg(args, "--max-windows", 12),
-      category: argValue(args, "--category"),
-      family: parseQuantSignalFamily(argValue(args, "--family")),
-      label: parseQuantSignalLabel(argValue(args, "--label")),
+      maxWindows,
+      category,
+      family,
+      label,
     });
+    const exportContext = {
+      category: category ?? null,
+      family: family ?? null,
+      label: label ?? null,
+      top,
+      horizonHours: report.horizonHours,
+      maxWindows,
+    };
     const persistResult: PersistAttempt<PersistQuantBacktestResult> | null = shouldPersistPostgres(args)
       ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(toJson(persistResult ? { report, persistResult } : report));
     } else if (format === "csv") {
-      print(quantBacktestCsv(report));
+      print(quantBacktestCsv(report, exportContext));
     } else {
-      print(quantBacktestMarkdown(report));
+      print(quantBacktestMarkdown(report, exportContext));
       if (persistResult) {
         print("");
         print(persistAttemptMarkdown("Quant Backtest", persistResult));

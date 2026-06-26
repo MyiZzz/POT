@@ -46,9 +46,18 @@ export async function GET(request: NextRequest) {
     family: filters.family,
     label: filters.label,
   });
+  const exportContext = {
+    category: filters.category ?? null,
+    family: filters.family ?? null,
+    label: filters.label ?? null,
+    ...(filters.preset ? { preset: filters.preset } : {}),
+    top,
+    horizonHours: report.horizonHours,
+    maxWindows,
+  };
 
   if (format === "csv") {
-    return new NextResponse(quantBacktestCsv(report), {
+    return new NextResponse(quantBacktestCsv(report, exportContext), {
       headers: {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": "attachment; filename=\"quant-backtest.csv\"",
@@ -57,7 +66,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (format === "markdown") {
-    return new NextResponse(quantBacktestMarkdown(report), {
+    return new NextResponse(quantBacktestMarkdown(report, exportContext), {
       headers: {
         "content-type": "text/markdown; charset=utf-8",
         "content-disposition": "attachment; filename=\"quant-backtest.md\"",
@@ -68,15 +77,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     ...report,
-    filters: {
-      category: filters.category ?? null,
-      family: filters.family ?? null,
-      label: filters.label ?? null,
-      ...(filters.preset ? { preset: filters.preset } : {}),
-      top,
-      horizonHours: report.horizonHours,
-      maxWindows,
-    },
+    filters: exportContext,
     counts: {
       trades: report.trades.length,
       windows: report.windowCount,

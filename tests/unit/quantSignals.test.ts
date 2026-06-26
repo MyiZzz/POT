@@ -1233,7 +1233,7 @@ describe("quant signal report", () => {
   });
 
   it("exports filtered quant backtests from the API route as csv and markdown", async () => {
-    const csvResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?family=trend_momentum&top=8&maxWindows=6&format=csv"));
+    const csvResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?category=runes&family=trend_momentum&label=watch&top=8&horizonHours=2&maxWindows=6&format=csv"));
     const csv = await csvResponse.text();
 
     expect(csvResponse.headers.get("content-type")).toContain("text/csv");
@@ -1241,15 +1241,25 @@ describe("quant signal report", () => {
     expect(csv.split("\n")[0]).toContain("row_type");
     expect(csv.split("\n")[0]).toContain("median_return");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv.split("\n")[0]).toContain("filter_category");
+    expect(csv.split("\n")[0]).toContain("filter_horizon_hours");
+    expect(csv.split("\n")[0]).toContain("filter_max_windows");
     expect(csv).toContain("summary,overall,all");
     expect(csv).toContain("group,by_family,trend_momentum");
+    expect(csv).toContain(",runes,trend_momentum,Watch,,8,2,6");
     expect(csv).toContain("trend_momentum");
 
-    const markdownResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?label=watch&maxWindows=3&format=md"));
+    const markdownResponse = await quantBacktestApiGET(new NextRequest("https://pot.test/api/quant/backtest?category=runes&family=trend_momentum&label=watch&top=8&horizonHours=2&maxWindows=3&format=md"));
     const markdown = await markdownResponse.text();
 
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdown).toContain("# Quant Signal Backtest");
+    expect(markdown).toContain("- filter category: runes");
+    expect(markdown).toContain("- filter family: trend_momentum");
+    expect(markdown).toContain("- filter label: Watch");
+    expect(markdown).toContain("- filter top: 8");
+    expect(markdown).toContain("- filter horizon hours: 2");
+    expect(markdown).toContain("- filter max windows: 3");
     expect(markdown).toContain("## By Label");
   });
 

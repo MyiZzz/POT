@@ -197,6 +197,25 @@ describe("CLI Phase 1 audit output", () => {
     expect(sync.stdout).not.toContain("# Sync Pull");
   }, 30_000);
 
+  it("rejects invalid sync pull raw sample limits before database access", () => {
+    const invalid = runCli(["sync", "pull", "--from", "remote", "--raw-sample-limit", "nope", "--format", "json"]);
+    const huge = runCli(["sync", "pull", "--from", "remote", "--raw-sample-limit", "999999999", "--format", "json"]);
+
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toBe("");
+    expect(invalid.stdout).toContain("Invalid --raw-sample-limit: nope. Use a positive integer.");
+    expect(invalid.stdout).not.toContain("DATABASE_URL");
+    expect(invalid.stdout).not.toContain("connect");
+    expect(invalid.stdout).not.toContain("# Sync Pull");
+
+    expect(huge.status).toBe(1);
+    expect(huge.stderr).toBe("");
+    expect(huge.stdout).toContain("Invalid --raw-sample-limit: 999999999. Use a positive integer up to 1000.");
+    expect(huge.stdout).not.toContain("DATABASE_URL");
+    expect(huge.stdout).not.toContain("connect");
+    expect(huge.stdout).not.toContain("# Sync Pull");
+  }, 30_000);
+
   it("rejects conflicting database target flags through clean CLI output", () => {
     const remoteLocal = runCli(["db", "status", "--local", "--db-target", "remote", "--format", "json"]);
     const localRemote = runCli(["db", "status", "--remote", "--db-target", "local", "--format", "json"]);
