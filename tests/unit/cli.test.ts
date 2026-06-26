@@ -1494,6 +1494,27 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.byLabel.Watch.count).toBe(report.trades.length);
   }, 30_000);
 
+  it("rejects invalid quant backtest horizon hours before persistence", () => {
+    const result = runCli([
+      "quant",
+      "backtest",
+      "--horizon-hours",
+      "nope",
+      "--persist-postgres",
+      "--format",
+      "json",
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("Invalid --horizon-hours: nope. Use a positive integer.");
+    expect(result.stdout).not.toContain("horizonHours");
+    expect(result.stdout).not.toContain("trades");
+    expect(result.stdout).not.toContain("persistResult");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("passes bounded replay controls into backtest JSON output", () => {
     const result = runCli([
       "backtest",

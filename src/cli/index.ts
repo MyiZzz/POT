@@ -3479,11 +3479,17 @@ async function run(): Promise<void> {
   }
 
   if (group === "quant" && action === "backtest") {
+    const horizonHours = positiveIntegerArg(args, "--horizon-hours");
+    if (horizonHours.error) {
+      print(horizonHours.error);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const report = runQuantSignalBacktest({
       state,
       top: topArg(args, 80),
-      horizonHours: numberArg(args, "--horizon-hours", 1),
+      horizonHours: horizonHours.value ?? 1,
       maxWindows: numberArg(args, "--max-windows", 12),
       category: argValue(args, "--category"),
       family: parseQuantSignalFamily(argValue(args, "--family")),
