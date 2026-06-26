@@ -91,7 +91,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--risk low|medium|high] [--type triangular] [--family baseline|experimental|all] [--source poe2scout] [--freshness 60m]");
     expect(result.stdout).toContain("npm run cli -- benchmark strategies --top 250 [--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
-    expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch]");
+    expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report graph-audit [--refresh] [--graph-max-edges 180] [--graph-max-outgoing 8]");
@@ -1642,6 +1642,29 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
     expect(report.byFamily.trend_momentum.count).toBe(report.trades.length);
     expect(report.byLabel.Watch.count).toBe(report.trades.length);
+  }, 30_000);
+
+  it("applies quant backtest preset filters in CLI exports", () => {
+    const result = runCli([
+      "quant",
+      "backtest",
+      "--preset",
+      "season-demand",
+      "--top",
+      "8",
+      "--max-windows",
+      "6",
+      "--format",
+      "markdown",
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Quant Signal Backtest");
+    expect(result.stdout).toContain("- filter family: season_phase");
+    expect(result.stdout).toContain("- filter label: Accumulate Candidate");
+    expect(result.stdout).toContain("- filter preset: season-demand");
+    expect(result.stdout).toContain("- filter top: 8");
   }, 30_000);
 
   it("rejects invalid quant backtest horizon hours before persistence", () => {
