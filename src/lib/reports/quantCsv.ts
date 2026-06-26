@@ -1,13 +1,29 @@
 import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
 
+export type QuantSignalExportContext = {
+  category?: string | null;
+  family?: string | null;
+  label?: string | null;
+  top?: number | null;
+};
+
 function cell(value: unknown): string {
   const text = String(value ?? "");
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function quantSignalCsv(report: QuantSignalReport): string {
-  const header = [
+function quantSignalFilterCells(context: QuantSignalExportContext | undefined): unknown[] {
+  return context ? [
+    context.category ?? "",
+    context.family ?? "",
+    context.label ?? "",
+    context.top ?? "",
+  ] : [];
+}
+
+export function quantSignalCsv(report: QuantSignalReport, context?: QuantSignalExportContext): string {
+  const signalHeader = [
     "id",
     "asset_key",
     "asset_name",
@@ -21,6 +37,13 @@ export function quantSignalCsv(report: QuantSignalReport): string {
     "metrics",
     "reasons",
   ];
+  const filterHeader = context ? [
+    "filter_category",
+    "filter_family",
+    "filter_label",
+    "filter_top",
+  ] : [];
+  const header = [...signalHeader, ...filterHeader];
   const rows = report.signals.map((signal) => [
     signal.id,
     signal.assetKey,
@@ -34,7 +57,14 @@ export function quantSignalCsv(report: QuantSignalReport): string {
     signal.generatedAt,
     JSON.stringify(signal.metrics),
     signal.reasons.join(" | "),
+    ...quantSignalFilterCells(context),
   ]);
+  if (context && rows.length === 0) {
+    rows.push([
+      ...Array.from({ length: signalHeader.length }, () => ""),
+      ...quantSignalFilterCells(context),
+    ]);
+  }
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 

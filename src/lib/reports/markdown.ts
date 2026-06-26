@@ -5,6 +5,7 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import type { MarketAssetSummary, MarketPriceUnit, MarketSortKey } from "@/lib/market/browser";
 import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
+import type { QuantSignalExportContext } from "@/lib/reports/quantCsv";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
@@ -986,16 +987,27 @@ export function strategyBenchmarkMarkdown(report: StrategyBenchmarkReport): stri
   ].join("\n");
 }
 
-export function quantSignalMarkdown(report: QuantSignalReport): string {
+function quantSignalFilterValue(value: string | number | null | undefined): string {
+  return value === null || value === undefined || value === "" ? "all" : String(value);
+}
+
+export function quantSignalMarkdown(report: QuantSignalReport, context?: QuantSignalExportContext): string {
   const rows = report.signals.map((signal, index) =>
     `| ${index + 1} | ${signal.assetName} | ${signal.family} | ${signal.label} | ${score(signal.score)} | ${percent(signal.confidence)} | ${signal.reasons[0] ?? ""} |`,
   );
+  const filterLines = context ? [
+    `- filter category: ${quantSignalFilterValue(context.category)}`,
+    `- filter family: ${quantSignalFilterValue(context.family)}`,
+    `- filter label: ${quantSignalFilterValue(context.label)}`,
+    `- filter top: ${quantSignalFilterValue(context.top)}`,
+  ] : [];
   return [
     "# Quant Signals",
     "",
     `- generated at: ${report.generatedAt}`,
     `- league: ${report.league}`,
     `- signals: ${report.signals.length}`,
+    ...filterLines,
     "",
     "| rank | asset | family | label | score | confidence | primary reason |",
     "|---:|---|---|---|---:|---:|---|",

@@ -1058,20 +1058,28 @@ describe("quant signal report", () => {
   });
 
   it("exports filtered quant signals from the API route as csv and markdown", async () => {
-    const csvResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?family=trend_momentum&top=5&format=csv"));
+    const csvResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?family=trend_momentum&label=watch&top=5&format=csv"));
     const csv = await csvResponse.text();
     const rows = csv.split("\n");
+    const csvHeader = rows[0].split(",");
+    const csvDataRows = rows.slice(1).filter(Boolean);
 
     expect(csvResponse.headers.get("content-type")).toContain("text/csv");
     expect(csvResponse.headers.get("content-disposition")).toContain("quant-signals.csv");
-    expect(rows[0]).toContain("asset_key");
-    expect(rows.slice(1).filter(Boolean).every((row) => row.includes("trend_momentum"))).toBe(true);
+    expect(csvHeader).toContain("asset_key");
+    expect(csvHeader.slice(-4)).toEqual(["filter_category", "filter_family", "filter_label", "filter_top"]);
+    expect(csvDataRows.every((row) => row.includes("trend_momentum"))).toBe(true);
+    expect(csvDataRows.every((row) => row.split(",").slice(-4).join(",") === ",trend_momentum,Watch,5")).toBe(true);
 
-    const markdownResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?label=watch&format=markdown"));
+    const markdownResponse = await quantApiGET(new NextRequest("https://pot.test/api/quant?label=watch&top=5&format=markdown"));
     const markdown = await markdownResponse.text();
 
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdown).toContain("# Quant Signals");
+    expect(markdown).toContain("- filter category: all");
+    expect(markdown).toContain("- filter family: all");
+    expect(markdown).toContain("- filter label: Watch");
+    expect(markdown).toContain("- filter top: 5");
     expect(markdown).toContain("| rank | asset | family | label |");
   });
 
