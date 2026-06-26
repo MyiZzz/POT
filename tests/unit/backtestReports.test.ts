@@ -94,6 +94,7 @@ describe("persisted backtest reports", () => {
           category: "runes",
           family: "trend_momentum",
           label: "Watch",
+          preset: "season-demand",
           top: 12,
           horizonHours: 1,
           maxWindows: 5,
@@ -107,6 +108,7 @@ describe("persisted backtest reports", () => {
       expect(output).toContain("category=runes");
       expect(output).toContain("family=trend_momentum");
       expect(output).toContain("label=Watch");
+      expect(output).toContain("preset=season-demand");
       expect(output).toContain("top=12");
       expect(output).toContain("horizonHours=1");
       expect(output).toContain("maxWindows=5");
@@ -198,6 +200,7 @@ describe("persisted backtest reports", () => {
       filters: {
         family: "trend_momentum",
         label: "watch",
+        preset: "season-demand",
       },
       summary: quantSummary,
       trades: quantTrades,
@@ -208,6 +211,7 @@ describe("persisted backtest reports", () => {
     expect(markdown).toContain("- trades analyzed: 3");
     expect(markdown).toContain("- family filter: trend_momentum");
     expect(markdown).toContain("- label filter: watch");
+    expect(markdown).toContain("- preset filter: season-demand");
     expect(markdown).toContain("### By Family");
     expect(markdown).toContain("| trend_momentum | 2 | 50.0% | 2.5% | 2.5% | 50.0% | 25.0% |");
     expect(markdown).toContain("### By Category");
@@ -228,6 +232,7 @@ describe("persisted backtest reports", () => {
       filters: {
         family: "trend_momentum",
         label: "watch",
+        preset: "season-demand",
         category: "runes",
       },
       summary: quantSummary,
@@ -237,9 +242,10 @@ describe("persisted backtest reports", () => {
     const rows = csv.split("\n");
 
     expect(rows[0]).toContain("generated_at,target,configured,skipped,found,reason,run_id");
+    expect(rows[0]).toContain("filter_family,filter_label,filter_preset,filter_category");
     expect(rows[0]).toContain("family,label,category,outcome,direction_adjusted_return,liquidity_impact_proxy");
     expect(rows).toHaveLength(4);
-    expect(rows[1]).toContain("trend_momentum,watch,runes");
+    expect(rows[1]).toContain("trend_momentum,watch,season-demand,runes");
     expect(rows[1]).toContain("signal-a,2026-06-01T00:00:00.000Z,2026-06-01T01:00:00.000Z,0.1");
     expect(rows[1]).toContain("trend_momentum,Watch,runes,win,0.1,0.2");
   });

@@ -193,7 +193,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv",
   "npm run cli -- report asset-research <assetKey> [--asset poe2scout:divine] --format markdown|json|csv",
   "npm run cli -- report asset-history <assetKey> [--asset poe2scout:divine] --format markdown|json|csv",
-  "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
+  "npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--preset season-demand] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv",
   "npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv",
 ];
 
@@ -516,6 +516,7 @@ function backtestDetailFiltersArg(args: string[]): BacktestRunDetailFilters {
   return {
     family: argValue(args, "--family")?.trim() || undefined,
     label: argValue(args, "--label")?.trim() || undefined,
+    preset: argValue(args, "--preset")?.trim() || undefined,
     category: argValue(args, "--category")?.trim() || undefined,
   };
 }

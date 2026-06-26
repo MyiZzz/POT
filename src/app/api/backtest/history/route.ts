@@ -72,6 +72,7 @@ export async function GET(request: Request) {
       {
         family: detailFilter(params.get("family")),
         label: detailFilter(params.get("label")),
+        preset: detailFilter(params.get("preset")),
         category: detailFilter(params.get("category")),
       },
     );

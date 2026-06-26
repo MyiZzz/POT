@@ -139,7 +139,7 @@ describe("backtest history API route", () => {
 
   it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
     const response = await backtestHistoryApiGET(
-      new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&family=trend-momentum&label=Watch&category=runes"),
+      new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&preset=season-demand&category=runes"),
     );
     const body = await response.json() as {
       configured: boolean;
@@ -151,6 +151,7 @@ describe("backtest history API route", () => {
       filters: {
         family: string;
         label: string;
+        preset: string;
         category: string;
       };
       trades: unknown[];
@@ -165,8 +166,9 @@ describe("backtest history API route", () => {
       runId: "backtest:abc123",
       tradeLimit: 12,
       filters: {
-        family: "trend_momentum",
-        label: "watch",
+        family: "season_phase",
+        label: "accumulate_candidate",
+        preset: "season-demand",
         category: "runes",
       },
       trades: [],
@@ -203,9 +205,9 @@ describe("backtest history API route", () => {
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toBe("attachment; filename=\"backtest-run-detail.csv\"");
     expect(body.split("\n")[0]).toContain("generated_at,target,configured,skipped,found,reason,run_id");
-    expect(body.split("\n")[0]).toContain("filter_family,filter_label,filter_category");
+    expect(body.split("\n")[0]).toContain("filter_family,filter_label,filter_preset,filter_category");
     expect(body).toContain("local,false,true,false,POT_LOCAL_DATABASE_URL is not configured.,quant-backtest:xyz789,4");
-    expect(body).toContain("relative_strength,,currency");
+    expect(body).toContain("relative_strength,,,currency");
     expect(body).not.toContain("postgres://");
     expect(body).not.toContain("password");
   });

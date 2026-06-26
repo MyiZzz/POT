@@ -98,7 +98,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- report market [--category runes] [--q divine] [--top 50] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report asset-research <assetKey> [--asset poe2scout:divine] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report asset-history <assetKey> [--asset poe2scout:divine] --format markdown|json|csv");
-    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
+    expect(result.stdout).toContain("npm run cli -- report backtests [--limit 20] [--run-type backtest|quant-backtest] [--run-id id] [--include-trades --trade-limit 500] [--family trend_momentum] [--label Watch] [--preset season-demand] [--category runes] [--local|--db-target remote|local] --format markdown|json|csv");
     expect(result.stdout).toContain("npm run cli -- report --refresh --top 20 [--graph-max-edges 180] [--graph-max-outgoing 8] --format markdown|json|csv");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--concurrency 2]");
     expect(result.stdout).toContain("[--retry-count 2] [--retry-delay-ms 750] [--strict]");
@@ -1951,6 +1951,8 @@ describe("CLI Phase 1 audit output", () => {
       "trend-momentum",
       "--label",
       "Watch",
+      "--preset",
+      "season-demand",
       "--category",
       "runes",
       "--format",
@@ -1966,6 +1968,7 @@ describe("CLI Phase 1 audit output", () => {
       filters: {
         family: string;
         label: string;
+        preset: string;
         category: string;
       };
       trades: unknown[];
@@ -1983,9 +1986,43 @@ describe("CLI Phase 1 audit output", () => {
       filters: {
         family: "trend_momentum",
         label: "watch",
+        preset: "season-demand",
         category: "runes",
       },
       trades: [],
+    });
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("applies persisted quant backtest detail preset filters in CLI reports", () => {
+    const result = runCli([
+      "report",
+      "backtests",
+      "--run-id",
+      "quant-backtest:xyz789",
+      "--include-trades",
+      "--preset",
+      "season-demand",
+      "--trade-limit",
+      "4",
+      "--format",
+      "json",
+    ]);
+    const report = JSON.parse(result.stdout) as {
+      filters: {
+        family: string;
+        label: string;
+        preset: string;
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(report.filters).toMatchObject({
+      family: "season_phase",
+      label: "accumulate_candidate",
+      preset: "season-demand",
     });
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
@@ -2017,6 +2054,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- run id: quant-backtest:xyz789");
     expect(result.stdout).toContain("- trade limit: 3");
     expect(result.stdout).toContain("- family filter: relative_strength");
+    expect(result.stdout).not.toContain("- preset filter:");
     expect(result.stdout).toContain("- category filter: currency");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
@@ -2043,8 +2081,9 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdout.split("\n")[0]).toContain("generated_at,target,configured,skipped,found,reason,run_id");
+    expect(result.stdout.split("\n")[0]).toContain("filter_family,filter_label,filter_preset,filter_category");
     expect(result.stdout).toContain("local,false,true,false,POT_LOCAL_DATABASE_URL is not configured.,quant-backtest:xyz789,3");
-    expect(result.stdout).toContain("relative_strength,,currency");
+    expect(result.stdout).toContain("relative_strength,,,currency");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
   }, 30_000);

@@ -4,13 +4,16 @@ import {
   readBacktestRunDetailFromPostgres,
   readBacktestRunSummariesFromPostgres,
   type BacktestRunDetail,
-  type BacktestRunDetailFilters,
+  type BacktestRunDetailFilters as BacktestRunDetailQueryFilters,
   type BacktestRunSummary,
   type BacktestRunTypeFilter,
   type DatabaseTarget,
 } from "@/lib/db";
+import { parseQuantSignalFilters } from "@/lib/quant/view";
 
-export type { BacktestRunDetailFilters } from "@/lib/db";
+export type BacktestRunDetailFilters = BacktestRunDetailQueryFilters & {
+  preset?: string;
+};
 
 export type BacktestRunHistoryReport = {
   generatedAt: string;
@@ -99,14 +102,29 @@ function normalizedFilterValue(value: string | null | undefined): string | undef
 }
 
 function detailFilters(filters?: BacktestRunDetailFilters): BacktestRunDetailFilters | undefined {
-  const family = normalizedFilterValue(filters?.family);
-  const label = normalizedFilterValue(filters?.label);
-  const category = normalizedFilterValue(filters?.category);
-  return family || label || category ? { family, label, category } : undefined;
+  const parsed = parseQuantSignalFilters({
+    family: filters?.family,
+    label: filters?.label,
+    preset: filters?.preset,
+    category: filters?.category,
+  });
+  const family = normalizedFilterValue(parsed.family);
+  const label = normalizedFilterValue(parsed.label);
+  const preset = parsed.preset;
+  const category = normalizedFilterValue(parsed.category);
+  return family || label || preset || category ? { family, label, preset, category } : undefined;
 }
 
 function payloadMatchesFilter(payload: Record<string, unknown> | null, key: keyof BacktestRunDetailFilters, value: string | undefined): boolean {
   return !value || normalizedFilterValue(payloadString(payload, key)) === value;
+}
+
+function queryDetailFilters(filters?: BacktestRunDetailFilters): BacktestRunDetailQueryFilters | undefined {
+  return filters ? {
+    family: filters.family,
+    label: filters.label,
+    category: filters.category,
+  } : undefined;
 }
 
 export function filterBacktestRunDetailTrades(
@@ -271,7 +289,7 @@ export async function buildBacktestRunDetailReport(
     databaseTarget: target,
     runId: selectedRunId,
     tradeLimit,
-    filters: selectedFilters,
+    filters: queryDetailFilters(selectedFilters),
   });
   const trades = filterBacktestRunDetailTrades(detail.trades, selectedFilters);
   return {
