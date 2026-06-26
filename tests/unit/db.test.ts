@@ -489,6 +489,42 @@ class StatefulQuantSignalClient implements Queryable {
   }
 }
 
+class StatefulQuantBacktestClient implements Queryable {
+  queries: string[] = [];
+  trades = new Set<string>();
+  tradeRunIds = new Map<string, string>();
+  tradeIndexes = new Map<string, number>();
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: MIGRATIONS.map((migration) => ({ id: migration.id })) as T[], rowCount: MIGRATIONS.length };
+    }
+    if (sql.includes("DELETE FROM backtest_trades")) {
+      const runId = String(params[0]);
+      const minTradeIndex = Number(params[1]);
+      let deleted = 0;
+      for (const tradeKey of [...this.trades]) {
+        if (this.tradeRunIds.get(tradeKey) === runId && (this.tradeIndexes.get(tradeKey) ?? -1) >= minTradeIndex) {
+          this.trades.delete(tradeKey);
+          this.tradeRunIds.delete(tradeKey);
+          this.tradeIndexes.delete(tradeKey);
+          deleted += 1;
+        }
+      }
+      return { rows: [], rowCount: deleted };
+    }
+    if (sql.includes("INSERT INTO backtest_trades")) {
+      const tradeKey = `${String(params[0])}:${String(params[1])}`;
+      this.trades.add(tradeKey);
+      this.tradeRunIds.set(tradeKey, String(params[0]));
+      this.tradeIndexes.set(tradeKey, Number(params[1]));
+      return { rows: [], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  }
+}
+
 function databaseStatus(
   overrides: Partial<Omit<DatabaseStatus, "overview">> & {
     overview?: Partial<NonNullable<DatabaseStatus["overview"]>> | null;
@@ -1908,6 +1944,27 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO backtest_trades");
     expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
     expect(payload.parameters).toEqual(parameters);
+  });
+
+  it("prunes stale quant backtest trades when a run is rewritten with fewer trades", async () => {
+    const client = new StatefulQuantBacktestClient();
+    const fullReport = runQuantSignalBacktest({ state: fixtureMarketState, top: 12, maxWindows: 5 });
+    const reducedReport = {
+      ...fullReport,
+      trades: fullReport.trades.slice(0, Math.max(0, fullReport.trades.length - 1)),
+    };
+
+    expect(fullReport.trades.length).toBeGreaterThan(reducedReport.trades.length);
+
+    const first = await persistQuantBacktestWithClient(client, fullReport);
+    const second = await persistQuantBacktestWithClient(client, reducedReport);
+    const third = await persistQuantBacktestWithClient(client, reducedReport);
+
+    expect(first.prunedTrades).toBe(0);
+    expect(second.prunedTrades).toBe(fullReport.trades.length - reducedReport.trades.length);
+    expect(third.prunedTrades).toBe(0);
+    expect(client.trades.size).toBe(reducedReport.trades.length);
+    expect(client.queries.join("\n")).toContain("DELETE FROM backtest_trades");
   });
 
   it("persists fixture backtest runs and trades with replay parameters", async () => {
