@@ -3616,9 +3616,15 @@ async function run(): Promise<void> {
 
   if (group === "phase" && action === "verify") {
     const localOnly = hasFlag(args, "--local-only");
-    const unitTestEvidence = localOnly || hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const productionUrl = localOnly ? undefined : productionUrlFromSources(argValue(args, "--production-url"));
     const refreshCache = hasFlag(args, "--refresh-cache");
+    const requiredCache = refreshCache ? undefined : await loadLocalMarketStateForAudit();
+    if (requiredCache && !requiredCache.state) {
+      print(requiredCache.error ?? "No market state exists. Run data refresh first.");
+      process.exitCode = 1;
+      return;
+    }
+    const unitTestEvidence = localOnly || hasFlag(args, "--include-unit-tests") ? runPhase1UnitTests() : undefined;
     const schedulerAudit = !localOnly && hasFlag(args, "--include-scheduler") ? runGithubActionsSchedulerAudit(args) : undefined;
     const includeEnvAudit = !localOnly && hasFlag(args, "--include-env");
     const repo = argValue(args, "--repo", inferGithubRepository() ?? undefined) ?? null;
@@ -3688,7 +3694,10 @@ async function run(): Promise<void> {
       if (refreshCache) {
         await saveMarketState(dryRunState);
       }
-      const cachedState = refreshCache ? dryRunState : await loadMarketState(true);
+      const cachedState = refreshCache ? dryRunState : requiredCache?.state;
+      if (!cachedState) {
+        throw new Error("Missing required market cache after phase verify preflight.");
+      }
       const fileCacheTempFiles = await listFileCacheTempFiles();
       const ingestionDryRun = buildIngestionDryRunSummary(dryRunState);
       const audit = await auditMarketStateTargets(cachedState, localOnly ? ["local"] : ["remote", "local"]);

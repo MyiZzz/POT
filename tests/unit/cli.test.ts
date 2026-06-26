@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -43,11 +44,12 @@ function runCli(args: string[], timeout = 30_000): { status: number | null; stdo
 
 function runCliInEmptyWorkspace(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
   const root = process.cwd();
-  const cwd = mkdtempSync(join(root, ".tmp-cli-empty-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pot-cli-empty-"));
   const cliPath = join(root, "src", "cli", "index.ts");
+  const tsconfigPath = join(root, "tsconfig.json");
   const tsxRunner = join(root, "node_modules", "tsx", "dist", "cli.mjs");
   try {
-    const result = spawnSync(process.execPath, [tsxRunner, cliPath, ...args], {
+    const result = spawnSync(process.execPath, [tsxRunner, "--tsconfig", tsconfigPath, cliPath, ...args], {
       cwd,
       encoding: "utf8",
       env: cliEnv(),
@@ -60,7 +62,7 @@ function runCliInEmptyWorkspace(args: string[], timeout = 30_000): { status: num
       stderr: result.stderr ?? "",
     };
   } finally {
-    rmSync(cwd, { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
@@ -220,14 +222,16 @@ describe("CLI Phase 1 audit output", () => {
   it("does not audit fixture data when local cache is missing", () => {
     const audit = runCliInEmptyWorkspace(["data", "audit", "--format", "json"]);
     const sync = runCliInEmptyWorkspace(["sync", "status", "--format", "json"]);
+    const phaseVerify = runCliInEmptyWorkspace(["phase", "verify", "--local-only", "--format", "json"]);
 
-    for (const result of [audit, sync]) {
+    for (const result of [audit, sync, phaseVerify]) {
       expect(result.status).toBe(1);
       expect(result.stderr).toBe("");
       expect(result.stdout.trim()).toBe("No market state exists. Run data refresh first.");
       expect(result.stdout).not.toContain("fixture:");
       expect(result.stdout).not.toContain("latestSnapshotHash");
       expect(result.stdout).not.toContain("marketSnapshots");
+      expect(result.stdout).not.toContain("# Phase 1 Verification");
     }
   }, 30_000);
 
