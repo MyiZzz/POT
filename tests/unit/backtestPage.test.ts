@@ -297,6 +297,32 @@ describe("backtest page", () => {
     expect(html).toMatch(new RegExp("/api/quant/backtest\\?preset=[a-z-]+&amp;category=[^\"]+&amp;top=20&amp;horizonHours=1&amp;maxWindows=4&amp;format=markdown"));
   }, 30_000);
 
+  it("normalizes quant replay max windows before rendering export links", async () => {
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: false,
+      skipped: true,
+      reason: "DATABASE_URL is not configured.",
+      limit: 8,
+      runs: [],
+    });
+
+    const element = await BacktestPage({
+      searchParams: Promise.resolve({
+        preset: "season-demand",
+        top: "20",
+        horizonHours: "1",
+        maxWindows: "1",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=2&amp;format=csv");
+    expect(html).toContain("/api/quant/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=2&amp;format=markdown");
+    expect(html).not.toContain("maxWindows=1");
+  }, 30_000);
+
   it("keeps replay controls when clearing label and category filters", async () => {
     buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
       generatedAt: "2026-06-13T00:00:00.000Z",

@@ -327,7 +327,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const { category, family, label } = filters;
   const horizonHours = boundedNumberParam(params.horizonHours, 1, 1, 24, true);
   const quantTop = boundedNumberParam(params.top, 8, 1, 80, true);
-  const maxWindows = boundedNumberParam(params.maxWindows, 2, 1, 12, true);
+  const maxWindows = boundedNumberParam(params.maxWindows, 2, 2, 12, true);
   const persistedRunType = backtestRunTypeParam(params.runType ?? params.type);
   const persistedTarget = backtestTargetParam(params.target ?? params.dbTarget);
   const marketState = await loadMarketState(true);
