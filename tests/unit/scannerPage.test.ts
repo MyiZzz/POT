@@ -1,25 +1,34 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { loadLatestStrategiesMock, loadMarketStateMock } = vi.hoisted(() => ({
-  loadLatestStrategiesMock: vi.fn(),
+const { loadMarketStateMock } = vi.hoisted(() => ({
   loadMarketStateMock: vi.fn(),
 }));
 
 vi.mock("@/lib/storage", () => ({
-  loadLatestStrategies: loadLatestStrategiesMock,
   loadMarketState: loadMarketStateMock,
 }));
 
+vi.mock("@/lib/simulation/dryRun", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/simulation/dryRun")>();
+
+  return {
+    ...actual,
+    runDryRun: vi.fn(actual.runDryRun),
+  };
+});
+
 import ScannerPage from "@/app/scanner/page";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { runDryRun } from "@/lib/simulation/dryRun";
+
+const runDryRunMock = vi.mocked(runDryRun);
 
 describe("scanner page", () => {
   beforeEach(() => {
-    loadLatestStrategiesMock.mockReset();
     loadMarketStateMock.mockReset();
+    runDryRunMock.mockClear();
     loadMarketStateMock.mockResolvedValue(fixtureMarketState);
-    loadLatestStrategiesMock.mockResolvedValue(null);
   });
 
   it("renders scanner strategy detail and filters without the dashboard data loader", async () => {
@@ -33,7 +42,6 @@ describe("scanner page", () => {
     const html = renderToStaticMarkup(element);
 
     expect(loadMarketStateMock).toHaveBeenCalledTimes(1);
-    expect(loadLatestStrategiesMock).toHaveBeenCalledTimes(1);
     expect(html).toContain("Market Scanner");
     expect(html).toContain("<strong>1</strong><small>visible candidates</small>");
     expect(html).toContain("retained graph edges");
@@ -55,5 +63,27 @@ describe("scanner page", () => {
     expect(html).toContain("Promotion gate audit");
     expect(html).toContain("median ROI gate");
     expect(html).toContain("false-positive proxy");
+  }, 30_000);
+
+  it("uses scanner filters to generate the dry-run candidate pool", async () => {
+    await ScannerPage({
+      searchParams: Promise.resolve({
+        family: "all",
+        minRoiPct: "1",
+        minLiquidityScore: "4",
+        minSpreadPersistencePct: "25",
+        maxSourceDisagreementPct: "40",
+        top: "30",
+        pool: "80",
+      }),
+    });
+
+    expect(runDryRunMock).toHaveBeenCalledWith(fixtureMarketState, {
+      top: 80,
+      minRoi: 0.01,
+      minLiquidity: 4,
+      minSpreadPersistence: 0.25,
+      maxSourceDisagreement: 0.4,
+    });
   }, 30_000);
 });

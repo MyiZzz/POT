@@ -65,6 +65,8 @@ describe("StrategyTable", () => {
         sourceId: "poe2scout",
       },
       initialGraphCaps: { graphMaxEdges: 30, graphMaxOutgoing: 3 },
+      initialTop: 40,
+      initialPool: 120,
     }));
 
     expect(html).toContain("Expected T+1h 7.0%");
@@ -75,6 +77,10 @@ describe("StrategyTable", () => {
     expect(html).toContain("sourceId=poe2scout");
     expect(html).toContain("graphMaxEdges=30");
     expect(html).toContain("graphMaxOutgoing=3");
+    expect(html).toContain("name=\"top\" value=\"40\"");
+    expect(html).toContain("name=\"pool\" value=\"120\"");
+    expect(html).toContain("top=40");
+    expect(html).toContain("pool=120");
     expect(html).toContain("format=csv");
     expect(html).toContain("format=markdown");
   });

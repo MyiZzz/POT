@@ -9,42 +9,46 @@ import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n
 import { percent } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
 import { runDryRun } from "@/lib/simulation/dryRun";
-import { loadLatestStrategies, loadMarketState } from "@/lib/storage";
+import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import {
   filterStrategiesForScanner,
   scannerStrategyFiltersFromParams,
   scannerStrategyGraphCapsFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
+  type ScannerStrategyFilters,
   type ScannerStrategyGraphCaps,
 } from "@/lib/strategies/strategyFilters";
-import type { Strategy } from "@/lib/types";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function scannerStrategyHasExecutionEconomics(strategy: Strategy): boolean {
-  return Number.isFinite(strategy.volumeMinEx) && Number.isFinite(strategy.roundingLossEx);
-}
-
-function hasCustomGraphCaps(graphCaps: ScannerStrategyGraphCaps): boolean {
-  return graphCaps.graphMaxEdges !== undefined || graphCaps.graphMaxOutgoing !== undefined;
-}
-
-async function loadScannerPageData(graphCaps: ScannerStrategyGraphCaps) {
-  const latestStrategiesPromise = loadLatestStrategies();
+async function loadScannerPageData(
+  params: Record<string, string | string[] | undefined>,
+  filters: ScannerStrategyFilters,
+  graphCaps: ScannerStrategyGraphCaps,
+) {
+  const top = scannerStrategyLimitFromParams(params, 20);
+  const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
   const state = await loadMarketState(true);
-  const dryRun = runDryRun(state, { top: 20, minRoi: 0.03, minLiquidity: 10, ...graphCaps });
-  const latestStrategies = await latestStrategiesPromise;
-  const strategies = !hasCustomGraphCaps(graphCaps) && latestStrategies?.every(scannerStrategyHasExecutionEconomics)
-    ? latestStrategies
-    : dryRun.strategies;
+  const dryRun = runDryRun(state, {
+    top: pool,
+    minRoi: Math.min(0.03, filters.minRoiPct / 100),
+    minLiquidity: Math.min(10, filters.minLiquidityScore),
+    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
+    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+    ...graphCaps,
+  });
 
   return {
     state,
     dryRun,
-    strategies: strategies.length ? strategies : dryRun.strategies,
+    top,
+    pool,
+    strategies: filterStrategiesForScanner(dryRun.strategies, filters).slice(0, top),
   };
 }
 
@@ -68,8 +72,8 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
     graphCaps.graphMaxOutgoing ?? "",
   ].join("|");
   const t = uiText[locale];
-  const { state, strategies, dryRun } = await loadScannerPageData(graphCaps);
-  const visibleStrategies = filterStrategiesForScanner(strategies, filters);
+  const { state, strategies, dryRun, top, pool } = await loadScannerPageData(params, filters, graphCaps);
+  const visibleStrategies = strategies;
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(visibleStrategies);
   const bestRoi = visibleStrategies[0]?.netRoi ?? 0;
@@ -122,7 +126,7 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
           <StrategyDetail strategy={selectedStrategy} locale={locale} benchmarkFamily={selectedBenchmarkFamily} />
         </div>
       ) : null}
-      <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} initialGraphCaps={graphCaps} graphAudit={dryRun.graphAudit} />
+      <StrategyTable key={filterKey} strategies={strategies} locale={locale} initialFilters={filters} initialGraphCaps={graphCaps} initialTop={top} initialPool={pool} graphAudit={dryRun.graphAudit} />
     </AppChrome>
   );
 }

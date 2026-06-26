@@ -53,6 +53,8 @@ function scannerSearchParams(
   locale: Locale,
   filters: ScannerStrategyFilters,
   graphCaps: ScannerStrategyGraphCaps,
+  top?: number,
+  pool?: number,
 ): URLSearchParams {
   const search = new URLSearchParams({
     minRoiPct: String(filters.minRoiPct),
@@ -71,6 +73,12 @@ function scannerSearchParams(
   if (graphCaps.graphMaxOutgoing !== undefined) {
     search.set("graphMaxOutgoing", String(graphCaps.graphMaxOutgoing));
   }
+  if (top !== undefined) {
+    search.set("top", String(top));
+  }
+  if (pool !== undefined) {
+    search.set("pool", String(pool));
+  }
   if (locale === "zh-Hant") {
     search.set("lang", "zh-Hant");
   }
@@ -82,9 +90,11 @@ function scannerPreviewHref(
   locale: Locale,
   filters: ScannerStrategyFilters,
   graphCaps: ScannerStrategyGraphCaps,
+  top?: number,
+  pool?: number,
 ): string {
   const search = new URLSearchParams({ detail: strategyId });
-  scannerSearchParams(locale, filters, graphCaps).forEach((value, key) => search.set(key, value));
+  scannerSearchParams(locale, filters, graphCaps, top, pool).forEach((value, key) => search.set(key, value));
   return `/scanner?${search.toString()}#strategy-detail-panel`;
 }
 
@@ -93,8 +103,10 @@ function scannerExportHref(
   locale: Locale,
   filters: ScannerStrategyFilters,
   graphCaps: ScannerStrategyGraphCaps,
+  top?: number,
+  pool?: number,
 ): string {
-  const search = scannerSearchParams(locale, filters, graphCaps);
+  const search = scannerSearchParams(locale, filters, graphCaps, top, pool);
   search.set("format", format);
   return `/api/strategies?${search.toString()}`;
 }
@@ -104,8 +116,10 @@ function strategyDetailHref(
   locale: Locale,
   filters: ScannerStrategyFilters,
   graphCaps: ScannerStrategyGraphCaps,
+  top?: number,
+  pool?: number,
 ): string {
-  return `/strategies/${strategyId}?${scannerSearchParams(locale, filters, graphCaps).toString()}`;
+  return `/strategies/${strategyId}?${scannerSearchParams(locale, filters, graphCaps, top, pool).toString()}`;
 }
 
 function benchmarkBaselineLabel(baselines: Strategy["type"][], locale: Locale): string {
@@ -119,12 +133,16 @@ export function StrategyTable({
   locale,
   initialFilters = defaultScannerStrategyFilters,
   initialGraphCaps = {},
+  initialTop,
+  initialPool,
   graphAudit,
 }: {
   strategies: Strategy[];
   locale: Locale;
   initialFilters?: ScannerStrategyFilters;
   initialGraphCaps?: ScannerStrategyGraphCaps;
+  initialTop?: number;
+  initialPool?: number;
   graphAudit?: ExchangeGraphAudit;
 }) {
   const [filters, setFilters] = useState<ScannerStrategyFilters>(initialFilters);
@@ -148,6 +166,8 @@ export function StrategyTable({
         </div>
         <form action="/scanner" className="filterBar" method="get">
           {locale === "zh-Hant" ? <input type="hidden" name="lang" value="zh-Hant" /> : null}
+          {initialTop !== undefined ? <input type="hidden" name="top" value={initialTop} /> : null}
+          {initialPool !== undefined ? <input type="hidden" name="pool" value={initialPool} /> : null}
           <label>
             {t.minProfitLoss}
             <input
@@ -261,8 +281,8 @@ export function StrategyTable({
             />
           </label>
           <button className="iconButton" type="submit"><SlidersHorizontal aria-hidden size={16} />{t.applyFilters}</button>
-          <Link className="textLink" href={scannerExportHref("csv", locale, filters, initialGraphCaps)}>Export CSV</Link>
-          <Link className="textLink" href={scannerExportHref("markdown", locale, filters, initialGraphCaps)}>Export Markdown</Link>
+          <Link className="textLink" href={scannerExportHref("csv", locale, filters, initialGraphCaps, initialTop, initialPool)}>Export CSV</Link>
+          <Link className="textLink" href={scannerExportHref("markdown", locale, filters, initialGraphCaps, initialTop, initialPool)}>Export Markdown</Link>
           <Link className="textLink" href={localeHref("/scanner", locale)}>{t.clearFilters}</Link>
         </form>
       </div>
@@ -307,7 +327,7 @@ export function StrategyTable({
                     <div className="itemCell">
                       <StrategyGlyph type={strategy.type} />
                       <span>
-                        <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps)}>{asset}</Link>
+                        <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps, initialTop, initialPool)}>{asset}</Link>
                         {locale === "zh-Hant" && translated ? <small>{translated}</small> : null}
                       </span>
                     </div>
@@ -333,10 +353,10 @@ export function StrategyTable({
                     <small>{ex(strategy.wear.totalWearEx)}</small>
                   </td>
                   <td className="iconActions">
-                    <Link href={scannerPreviewHref(strategy.id, locale, filters, initialGraphCaps)} title="Preview in scanner" aria-label="Preview in scanner">
+                    <Link href={scannerPreviewHref(strategy.id, locale, filters, initialGraphCaps, initialTop, initialPool)} title="Preview in scanner" aria-label="Preview in scanner">
                       <Eye aria-hidden size={16} />
                     </Link>
-                    <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps)} title={t.openDetail} aria-label={t.openDetail}>
+                    <Link href={strategyDetailHref(strategy.id, locale, filters, initialGraphCaps, initialTop, initialPool)} title={t.openDetail} aria-label={t.openDetail}>
                       <ExternalLink aria-hidden size={16} />
                     </Link>
                   </td>
