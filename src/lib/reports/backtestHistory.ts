@@ -4,10 +4,13 @@ import {
   readBacktestRunDetailFromPostgres,
   readBacktestRunSummariesFromPostgres,
   type BacktestRunDetail,
+  type BacktestRunDetailFilters,
   type BacktestRunSummary,
   type BacktestRunTypeFilter,
   type DatabaseTarget,
 } from "@/lib/db";
+
+export type { BacktestRunDetailFilters } from "@/lib/db";
 
 export type BacktestRunHistoryReport = {
   generatedAt: string;
@@ -35,12 +38,6 @@ export type BacktestRunDetailReport = {
   summary: BacktestRunSummary | null;
   trades: BacktestRunDetail["trades"];
   quantSummary?: BacktestRunQuantDetailSummary;
-};
-
-export type BacktestRunDetailFilters = {
-  family?: string;
-  label?: string;
-  category?: string;
 };
 
 export type BacktestRunQuantDetailGroup = {
@@ -274,6 +271,7 @@ export async function buildBacktestRunDetailReport(
     databaseTarget: target,
     runId: selectedRunId,
     tradeLimit,
+    filters: selectedFilters,
   });
   const trades = filterBacktestRunDetailTrades(detail.trades, selectedFilters);
   return {

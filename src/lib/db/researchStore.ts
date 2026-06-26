@@ -85,6 +85,7 @@ export type ReadBacktestRunDetailOptions = {
   databaseTarget?: DatabaseTarget;
   runId: string;
   tradeLimit?: number;
+  filters?: BacktestRunDetailFilters;
 };
 
 export type BacktestRunDetail = {
@@ -92,6 +93,12 @@ export type BacktestRunDetail = {
   trades: BacktestTradeDetail[];
   tradeLimit: number;
   truncated: boolean;
+};
+
+export type BacktestRunDetailFilters = {
+  family?: string;
+  label?: string;
+  category?: string;
 };
 
 export type PersistStrategyScanOptions = {
@@ -179,6 +186,11 @@ function boundedHistoryLimit(limit: number | undefined): number {
 function boundedTradeDetailLimit(limit: number | undefined): number {
   const value = Number.isFinite(limit) ? Math.trunc(limit ?? 500) : 500;
   return Math.min(1000, Math.max(1, value));
+}
+
+function normalizedBacktestDetailFilter(value: string | null | undefined): string | null {
+  const normalized = value?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return normalized || null;
 }
 
 function payloadRecord(value: unknown): Record<string, unknown> | null {
@@ -709,6 +721,9 @@ export async function readBacktestRunDetailWithClient(
 ): Promise<BacktestRunDetail> {
   const runId = options.runId.trim();
   const tradeLimit = boundedTradeDetailLimit(options.tradeLimit);
+  const family = normalizedBacktestDetailFilter(options.filters?.family);
+  const label = normalizedBacktestDetailFilter(options.filters?.label);
+  const category = normalizedBacktestDetailFilter(options.filters?.category);
   if (!runId) {
     return { summary: null, trades: [], tradeLimit, truncated: false };
   }
@@ -728,9 +743,12 @@ SELECT
   payload
 FROM backtest_trades
 WHERE run_id = $1
+  AND ($3::text IS NULL OR btrim(regexp_replace(lower(coalesce(payload->>'family', '')), '[^a-z0-9]+', '_', 'g'), '_') = $3)
+  AND ($4::text IS NULL OR btrim(regexp_replace(lower(coalesce(payload->>'label', '')), '[^a-z0-9]+', '_', 'g'), '_') = $4)
+  AND ($5::text IS NULL OR btrim(regexp_replace(lower(coalesce(payload->>'category', '')), '[^a-z0-9]+', '_', 'g'), '_') = $5)
 ORDER BY trade_index ASC
 LIMIT $2
-`, [runId, tradeLimit + 1]);
+`, [runId, tradeLimit + 1, family, label, category]);
   const rows = result.rows.slice(0, tradeLimit);
   return {
     summary,

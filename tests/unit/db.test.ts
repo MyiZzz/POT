@@ -788,8 +788,11 @@ describe("Postgres warehouse foundation", () => {
     const sql = client.queries.join("\n");
 
     expect(client.params[0]).toEqual([1, runId, null]);
-    expect(client.params[1]).toEqual([runId, 2]);
+    expect(client.params[1]).toEqual([runId, 2, null, null, null]);
     expect(sql).toContain("FROM backtest_trades");
+    expect(sql).toContain("payload->>'family'");
+    expect(sql).toContain("payload->>'label'");
+    expect(sql).toContain("payload->>'category'");
     expect(sql).toContain("ORDER BY trade_index ASC");
     expect(detail.summary).toMatchObject({ runId, runType: "backtest", tradeCount: 6 });
     expect(detail.trades).toHaveLength(1);
@@ -803,6 +806,27 @@ describe("Postgres warehouse foundation", () => {
     });
     expect(detail.tradeLimit).toBe(1);
     expect(detail.truncated).toBe(true);
+  });
+
+  it("pushes persisted quant backtest detail filters into the warehouse query before limiting trades", async () => {
+    const client = new BacktestRunHistoryClient();
+    const runId = "quant-backtest:Runes of Aldur:poe2:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:1:2026-06-07T01:00:00.000Z";
+    await readBacktestRunDetailWithClient(client, {
+      runId,
+      tradeLimit: 2,
+      filters: {
+        family: "trend-momentum",
+        label: "Watch",
+        category: "Currency",
+      },
+    });
+    const sql = client.queries.join("\n");
+
+    expect(client.params[1]).toEqual([runId, 3, "trend_momentum", "watch", "currency"]);
+    expect(sql).toContain("AND ($3::text IS NULL OR");
+    expect(sql).toContain("AND ($4::text IS NULL OR");
+    expect(sql).toContain("AND ($5::text IS NULL OR");
+    expect(sql.indexOf("payload->>'family'")).toBeLessThan(sql.indexOf("LIMIT $2"));
   });
 
   it("marks unapplied and applied migrations deterministically", () => {
