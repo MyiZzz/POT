@@ -413,6 +413,7 @@ describe("CLI Phase 1 audit output", () => {
 
   it("rejects invalid standalone route graph caps before report generation", () => {
     const result = runCli(["report", "graph-audit", "--graph-max-edges", "nope", "--graph-max-outgoing", "2", "--format", "json"], 60_000);
+    const huge = runCli(["report", "graph-audit", "--graph-max-edges", "501", "--graph-max-outgoing", "2", "--format", "json"], 60_000);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
@@ -420,6 +421,12 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("graphAudit");
     expect(result.stdout).not.toContain("strategies");
     expect(result.stdout).not.toContain("persistResult");
+    expect(huge.status).toBe(1);
+    expect(huge.stderr).toBe("");
+    expect(huge.stdout.trim()).toBe("Invalid --graph-max-edges: 501. Use a positive integer up to 500.");
+    expect(huge.stdout).not.toContain("graphAudit");
+    expect(huge.stdout).not.toContain("strategies");
+    expect(huge.stdout).not.toContain("persistResult");
   }, 60_000);
 
   it("applies route graph caps to manual arbitrage reports", () => {
@@ -1457,6 +1464,7 @@ describe("CLI Phase 1 audit output", () => {
 
   it("rejects invalid strategy scan graph caps before persistence", () => {
     const result = runCli(["scan", "--graph-max-outgoing", "nope", "--persist-postgres", "--format", "json"]);
+    const huge = runCli(["scan", "--graph-max-outgoing", "51", "--persist-postgres", "--format", "json"]);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
@@ -1466,6 +1474,14 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("persistResult");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+    expect(huge.status).toBe(1);
+    expect(huge.stderr).toBe("");
+    expect(huge.stdout.trim()).toBe("Invalid --graph-max-outgoing: 51. Use a positive integer up to 50.");
+    expect(huge.stdout).not.toContain("graphAudit");
+    expect(huge.stdout).not.toContain("strategies");
+    expect(huge.stdout).not.toContain("persistResult");
+    expect(huge.stdout).not.toContain("postgres://");
+    expect(huge.stdout).not.toContain("password");
   }, 30_000);
 
   it("reports skipped strategy scan Postgres persistence with recovery guidance", () => {

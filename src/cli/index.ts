@@ -202,6 +202,8 @@ const CLI_USAGE_FOOTER = [
 ];
 
 const MAX_SYNC_PULL_RAW_SAMPLE_LIMIT = 1_000;
+const MAX_GRAPH_EDGES = 500;
+const MAX_GRAPH_OUTGOING = 50;
 
 type BackfillPersistResult = PersistAttempt<{
   skipped: false;
@@ -310,9 +312,15 @@ function graphCapArgs(args: string[]): { graphMaxEdges?: number; graphMaxOutgoin
   if (graphMaxEdges.error) {
     return { error: graphMaxEdges.error };
   }
+  if (graphMaxEdges.value !== undefined && graphMaxEdges.value > MAX_GRAPH_EDGES) {
+    return { error: `Invalid --graph-max-edges: ${graphMaxEdges.value}. Use a positive integer up to ${MAX_GRAPH_EDGES}.` };
+  }
   const graphMaxOutgoing = positiveIntegerFlagArg(args, "--graph-max-outgoing");
   if (graphMaxOutgoing.error) {
     return { error: graphMaxOutgoing.error };
+  }
+  if (graphMaxOutgoing.value !== undefined && graphMaxOutgoing.value > MAX_GRAPH_OUTGOING) {
+    return { error: `Invalid --graph-max-outgoing: ${graphMaxOutgoing.value}. Use a positive integer up to ${MAX_GRAPH_OUTGOING}.` };
   }
   return {
     graphMaxEdges: graphMaxEdges.value,
