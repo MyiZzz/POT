@@ -1053,6 +1053,7 @@ export function quantBacktestMarkdown(report: QuantSignalBacktestReport, context
     `- generated at: ${report.generatedAt}`,
     `- window: ${report.from} -> ${report.to}`,
     `- horizon hours: ${report.horizonHours}`,
+    `- observed horizon hours: min ${report.observedHorizonHours.min}, median ${report.observedHorizonHours.median}, max ${report.observedHorizonHours.max}`,
     ...filterLines,
     `- signals evaluated: ${report.signalsEvaluated}`,
     `- win rate: ${percent(report.winRate)}`,

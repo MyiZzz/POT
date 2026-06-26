@@ -1715,7 +1715,9 @@ describe("CLI Phase 1 audit output", () => {
       "json",
     ]);
     const report = JSON.parse(result.stdout) as {
-      trades: { family: string; label: string }[];
+      horizonHours: number;
+      observedHorizonHours: { min: number; median: number; max: number };
+      trades: { family: string; label: string; horizonHours: number; observedHorizonHours: number }[];
       byFamily: Record<string, { count: number }>;
       byLabel: Record<string, { count: number }>;
     };
@@ -1725,6 +1727,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.trades.length).toBeGreaterThan(0);
     expect(report.trades.every((trade) => trade.family === "trend_momentum")).toBe(true);
     expect(report.trades.every((trade) => trade.label === "Watch")).toBe(true);
+    expect(report.observedHorizonHours.min).toBeGreaterThanOrEqual(report.horizonHours);
+    expect(report.trades.every((trade) => trade.observedHorizonHours >= trade.horizonHours)).toBe(true);
     expect(report.byFamily.trend_momentum.count).toBe(report.trades.length);
     expect(report.byLabel.Watch.count).toBe(report.trades.length);
   }, 30_000);
@@ -1750,6 +1754,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- filter label: Accumulate Candidate");
     expect(result.stdout).toContain("- filter preset: season-demand");
     expect(result.stdout).toContain("- filter top: 8");
+    expect(result.stdout).toContain("- observed horizon hours:");
   }, 30_000);
 
   it("rejects invalid quant backtest horizon hours before persistence", () => {

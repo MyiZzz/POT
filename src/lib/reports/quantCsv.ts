@@ -121,6 +121,10 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
     "confidence",
     "outcome",
     "reason",
+    "observed_horizon_min_hours",
+    "observed_horizon_median_hours",
+    "observed_horizon_max_hours",
+    "observed_horizon_hours",
   ];
   const filterHeader = context ? [
     "filter_category",
@@ -134,6 +138,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
   const header = [...reportHeader, ...filterHeader];
   const filterCells = quantBacktestFilterCells(context);
   const blankTradeColumns = Array.from({ length: 18 }, () => "");
+  const blankObservedHorizonColumns = Array.from({ length: 4 }, () => "");
   const groupRowsFor = (section: string, entries: [string, QuantSignalBacktestStats][]) =>
     entries.map(([group, stats]) => [
       "group",
@@ -148,6 +153,7 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
       stats.liquidityImpactProxy,
       stats.falsePositiveRateProxy,
       ...blankTradeColumns,
+      ...blankObservedHorizonColumns,
       ...filterCells,
     ]);
   const summaryRow = [
@@ -163,6 +169,10 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
     report.liquidityImpactProxy,
     report.falsePositiveRateProxy,
     ...blankTradeColumns,
+    report.observedHorizonHours.min,
+    report.observedHorizonHours.median,
+    report.observedHorizonHours.max,
+    "",
     ...filterCells,
   ];
   const groupRows = [
@@ -200,6 +210,10 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
     trade.confidence,
     trade.outcome,
     trade.reason,
+    "",
+    "",
+    "",
+    trade.observedHorizonHours,
     ...filterCells,
   ]);
   return [header, summaryRow, ...groupRows, ...rows].map((row) => row.map(cell).join(",")).join("\n");

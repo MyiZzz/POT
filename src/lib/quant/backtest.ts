@@ -24,6 +24,7 @@ export type QuantSignalBacktestTrade = {
   openedAt: string;
   closedAt: string;
   horizonHours: number;
+  observedHorizonHours: number;
   openPriceEx: number;
   closePriceEx: number;
   realizedReturn: number;
@@ -44,6 +45,12 @@ export type QuantSignalBacktestStats = {
   liquidityImpactProxy: number;
 };
 
+export type QuantSignalBacktestObservedHorizon = {
+  min: number;
+  median: number;
+  max: number;
+};
+
 export type QuantSignalBacktestReport = {
   generatedAt: string;
   from: string;
@@ -51,6 +58,7 @@ export type QuantSignalBacktestReport = {
   league: string;
   realm: string;
   horizonHours: number;
+  observedHorizonHours: QuantSignalBacktestObservedHorizon;
   windowCount: number;
   signalsEvaluated: number;
   winRate: number;
@@ -238,6 +246,22 @@ function statsFor(trades: QuantSignalBacktestTrade[]): QuantSignalBacktestStats 
   };
 }
 
+function elapsedHours(from: string, to: string): number {
+  return round((Date.parse(to) - Date.parse(from)) / (60 * 60 * 1000));
+}
+
+function observedHorizonStats(trades: QuantSignalBacktestTrade[]): QuantSignalBacktestObservedHorizon {
+  const values = trades.map((trade) => trade.observedHorizonHours);
+  if (values.length === 0) {
+    return { min: 0, median: 0, max: 0 };
+  }
+  return {
+    min: round(Math.min(...values)),
+    median: round(median(values)),
+    max: round(Math.max(...values)),
+  };
+}
+
 function groupedStats<T extends string>(
   trades: QuantSignalBacktestTrade[],
   keys: readonly T[],
@@ -321,6 +345,7 @@ export function runQuantSignalBacktest(options: {
       const outcome = direction === "exploratory"
         ? adjustedReturn > 0.01 ? "win" : "loss"
         : adjustedReturn > 0 ? "win" : "loss";
+      const observedHorizonHours = elapsedHours(openState.refreshedAt, closeState.refreshedAt);
       const trade: QuantSignalBacktestTrade = {
         signalId: signal.id,
         assetKey: signal.assetKey,
@@ -332,6 +357,7 @@ export function runQuantSignalBacktest(options: {
         openedAt: openState.refreshedAt,
         closedAt: closeState.refreshedAt,
         horizonHours,
+        observedHorizonHours,
         openPriceEx: round(openAsset.priceEx),
         closePriceEx: round(closeAsset.priceEx),
         realizedReturn: round(realizedReturn),
@@ -354,6 +380,15 @@ export function runQuantSignalBacktest(options: {
   }
 
   const baseStats = statsFor(trades);
+  const observedHorizonHours = observedHorizonStats(trades);
+  const notes = [
+    "Signals are generated from history available at T and evaluated against later prices.",
+    "Average return is direction-adjusted: Avoid labels win when the asset falls.",
+    "Backtest uses cache-derived history until Postgres quant_signal_runs are available.",
+  ];
+  if (observedHorizonHours.max > horizonHours) {
+    notes.push(`Observed close horizons ranged from ${observedHorizonHours.min}h to ${observedHorizonHours.max}h because cache windows are sparse.`);
+  }
 
   return {
     generatedAt: new Date().toISOString(),
@@ -362,6 +397,7 @@ export function runQuantSignalBacktest(options: {
     league: states[0]?.league ?? fixtureMarketState.league,
     realm: states[0]?.realm ?? fixtureMarketState.realm,
     horizonHours,
+    observedHorizonHours,
     windowCount: evaluatedWindows,
     signalsEvaluated: trades.length,
     winRate: baseStats.winRate,
@@ -376,10 +412,6 @@ export function runQuantSignalBacktest(options: {
     byCategory: categoryStats(trades),
     equityCurve,
     trades,
-    notes: [
-      "Signals are generated from history available at T and evaluated against later prices.",
-      "Average return is direction-adjusted: Avoid labels win when the asset falls.",
-      "Backtest uses cache-derived history until Postgres quant_signal_runs are available.",
-    ],
+    notes,
   };
 }

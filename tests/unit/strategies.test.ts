@@ -1020,7 +1020,6 @@ describe("dry-run strategy scanner", () => {
     const allJson = await allResponse.json();
     const markdown = await markdownResponse.text();
     const csv = await csvResponse.text();
-    const firstPlaybookStep = json.strategies[0].manualExecution[0] as string;
 
     expect(jsonResponse.status).toBe(200);
     expect(json.graphAudit.maxEdges).toBe(30);
@@ -1109,7 +1108,7 @@ describe("dry-run strategy scanner", () => {
     expect(csvValue(csvHeader, firstCsvRow, "graph_max_edges")).toBe("30");
     expect(csvValue(csvHeader, firstCsvRow, "graph_max_outgoing")).toBe("3");
     expect(csv).toContain("field=");
-    expect(csv).toContain(firstPlaybookStep);
+    expect(csvValue(csvHeader, firstCsvRow, "playbook_steps")).toContain("Step 1:");
     expect(csv).toContain("https://web.poecdn.com/");
   }, 15_000);
 

@@ -945,6 +945,9 @@ describe("quant signal report", () => {
     expect(Object.keys(report.byCategory).length).toBeGreaterThan(0);
     expect(report.byFamily.trend_momentum.count).toBeGreaterThan(0);
     expect(report.trades.every((trade) => Date.parse(trade.openedAt) < Date.parse(trade.closedAt))).toBe(true);
+    expect(report.observedHorizonHours.min).toBeGreaterThanOrEqual(report.horizonHours);
+    expect(report.observedHorizonHours.max).toBeGreaterThanOrEqual(report.observedHorizonHours.median);
+    expect(report.trades.every((trade) => trade.observedHorizonHours >= trade.horizonHours)).toBe(true);
   });
 
   it("does not mutate caller-provided backtest state order", () => {
@@ -1007,7 +1010,22 @@ describe("quant signal report", () => {
     for (const trade of report.trades) {
       const elapsedHours = (Date.parse(trade.closedAt) - Date.parse(trade.openedAt)) / (60 * 60 * 1000);
       expect(elapsedHours).toBeGreaterThanOrEqual(2);
+      expect(trade.observedHorizonHours).toBeCloseTo(elapsedHours, 4);
     }
+  });
+
+  it("separates requested and observed horizon hours for sparse cache windows", () => {
+    const states = buildQuantBacktestStatesFromMarketState(fixtureMarketState, { maxWindows: 2 }).map((state, index) => ({
+      ...state,
+      refreshedAt: index === 0 ? "2026-01-01T00:00:00.000Z" : "2026-01-01T03:00:00.000Z",
+    }));
+    const report = runQuantSignalBacktest({ states, top: 5, horizonHours: 2 });
+
+    expect(report.horizonHours).toBe(2);
+    expect(report.observedHorizonHours).toEqual({ min: 3, median: 3, max: 3 });
+    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades.every((trade) => trade.horizonHours === 2)).toBe(true);
+    expect(report.trades.every((trade) => trade.observedHorizonHours === 3)).toBe(true);
   });
 
   it("filters quant backtests by category for research drilldowns", () => {
@@ -1249,6 +1267,7 @@ describe("quant signal report", () => {
     expect(csv.split("\n")[0]).toContain("row_type");
     expect(csv.split("\n")[0]).toContain("median_return");
     expect(csv.split("\n")[0]).toContain("direction_adjusted_return");
+    expect(csv.split("\n")[0]).toContain("observed_horizon_hours");
     expect(csv.split("\n")[0]).toContain("filter_category");
     expect(csv.split("\n")[0]).toContain("filter_horizon_hours");
     expect(csv.split("\n")[0]).toContain("filter_max_windows");
@@ -1267,6 +1286,7 @@ describe("quant signal report", () => {
     expect(markdown).toContain("- filter label: Watch");
     expect(markdown).toContain("- filter top: 8");
     expect(markdown).toContain("- filter horizon hours: 2");
+    expect(markdown).toContain("- observed horizon hours:");
     expect(markdown).toContain("- filter max windows: 3");
     expect(markdown).toContain("## By Label");
   });
@@ -1292,8 +1312,11 @@ describe("quant signal report", () => {
     expect(csv.split("\n")[0]).toContain("asset_key");
     expect(csv.split("\n")[0]).toContain("direction");
     expect(csv.split("\n")[0]).toContain("horizon_hours");
+    expect(csv.split("\n")[0]).toContain("observed_horizon_min_hours");
+    expect(csv.split("\n")[0]).toContain("observed_horizon_hours");
     expect(csv.split("\n")[0]).toContain("open_price_ex");
     expect(csv.split("\n")[0]).toContain("score");
+    expect(markdown).toContain("- observed horizon hours:");
     expect(csv).toContain("summary,overall,all");
     expect(csv).toContain("group,by_category");
     expect(csv).toContain("trend_momentum");
