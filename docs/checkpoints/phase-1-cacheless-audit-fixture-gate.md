@@ -55,7 +55,7 @@ git diff -- src/cli/index.ts tests/unit/cli.test.ts | Select-String -Pattern "SE
 
 ## Known Risks
 
-- `phase verify` can still load fixture data on the no-refresh path; that path has broader report semantics and should be handled in a separate focused checkpoint.
+- The related `phase verify` no-refresh fixture fallback was handled later by `phase-1-phase-verify-cacheless-fixture-gate`.
 - Local warehouse verification remains blocked until Docker/Compose and `POT_LOCAL_DATABASE_URL` are configured.
 - Vercel deployment configuration remains intentionally deferred until local goal work is complete.
 
