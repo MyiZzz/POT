@@ -4,7 +4,7 @@ import { AppChrome } from "@/components/AppChrome";
 import { MarketMoversPanel } from "@/components/MarketMoversPanel";
 import { MarketTable } from "@/components/MarketTable";
 import { filterMarketAssets, getMarketBrowserData, marketMovers, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
-import { localeHref, resolveLocale, uiText } from "@/lib/i18n";
+import { localeHref, oppositeLocale, resolveLocale, uiText } from "@/lib/i18n";
 import { marketApiHref, marketHref } from "@/lib/market/navigation";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
@@ -25,9 +25,10 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const filtered = sortMarketAssets(matchingAssets, sort, unit).slice(0, 160);
   const latest = assets.reduce((max, asset) => Math.max(max, Date.parse(asset.latestCapturedAt)), 0);
   const navigation = { category, locale, q: query, sort, unit };
+  const languageHref = marketHref({ ...navigation, locale: oppositeLocale(locale) });
 
   return (
-    <AppChrome locale={locale} active="market" league={state.league} updatedAt={latest ? new Date(latest).toISOString() : state.refreshedAt}>
+    <AppChrome locale={locale} active="market" league={state.league} updatedAt={latest ? new Date(latest).toISOString() : state.refreshedAt} languageHref={languageHref}>
       <header className="workspaceHeader">
         <div>
           <p className="eyebrow">Market browser</p>
