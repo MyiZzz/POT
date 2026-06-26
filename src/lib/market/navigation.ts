@@ -34,6 +34,12 @@ export function marketHref(context: MarketNavigationContext): string {
   return `/market${query ? `?${query}` : ""}`;
 }
 
+export function marketApiHref(context: MarketNavigationContext, format: "csv" | "markdown"): string {
+  const query = marketSearchParams(context);
+  query.set("format", format);
+  return `/api/market?${query.toString()}`;
+}
+
 export function marketAssetHref(assetKey: string, context: MarketNavigationContext): string {
   const query = marketSearchParams(context).toString();
   return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;

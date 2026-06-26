@@ -5,7 +5,7 @@ import { MarketMoversPanel } from "@/components/MarketMoversPanel";
 import { MarketTable } from "@/components/MarketTable";
 import { filterMarketAssets, getMarketBrowserData, marketMovers, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
 import { localeHref, resolveLocale, uiText } from "@/lib/i18n";
-import { marketHref } from "@/lib/market/navigation";
+import { marketApiHref, marketHref } from "@/lib/market/navigation";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -105,6 +105,10 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
             </label>
             <button className="iconButton" type="submit"><Search aria-hidden size={16} />Apply</button>
           </form>
+          <div className="panelActions">
+            <Link className="textLink" href={marketApiHref(navigation, "csv")}>Export CSV</Link>
+            <Link className="textLink" href={marketApiHref(navigation, "markdown")}>Export Markdown</Link>
+          </div>
         </div>
         <div className="categoryStrip">
           <Link className={!category ? "active" : ""} href={marketHref({ ...navigation, category: undefined })}>All</Link>

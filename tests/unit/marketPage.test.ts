@@ -44,6 +44,8 @@ describe("asset detail page", () => {
     const filteredAssetHref = "/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=div&amp;sort=price";
 
     expect(marketHtml).toContain(filteredAssetHref);
+    expect(marketHtml).toContain("href=\"/api/market?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=csv\"");
+    expect(marketHtml).toContain("href=\"/api/market?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=markdown\"");
 
     const detailElement = await AssetDetailPage({
       params: Promise.resolve({ assetId: "poe2scout:storm-rune" }),
