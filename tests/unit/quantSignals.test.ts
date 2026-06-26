@@ -897,6 +897,26 @@ describe("quant signal report", () => {
     expect(csv).toContain("relative_strength");
   });
 
+  it("neutralizes spreadsheet formulas in quant signal csv text cells", () => {
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 1 });
+    const signal = {
+      ...report.signals[0],
+      assetName: "=2+3",
+      category: "+currency",
+      score: -1,
+      reasons: ["=reason"],
+    };
+    const csv = quantSignalCsv({ ...report, signals: [signal] });
+    const row = csv.split("\n")[1];
+
+    expect(row).toContain(",'=2+3,'+currency,");
+    expect(row).toContain(`,${signal.label},-1,`);
+    expect(row).toContain(",'=reason");
+    expect(row).not.toContain(",=2+3,");
+    expect(row).not.toContain(",+currency,");
+    expect(row).not.toContain("'-1");
+  });
+
   it("derives backtest states without future history leakage", () => {
     const states = buildQuantBacktestStatesFromMarketState(fixtureMarketState);
 
