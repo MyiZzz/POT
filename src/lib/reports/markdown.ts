@@ -1005,6 +1005,7 @@ export function quantSignalMarkdown(report: QuantSignalReport, context?: QuantSi
     `- filter category: ${quantSignalFilterValue(context.category)}`,
     `- filter family: ${quantSignalFilterValue(context.family)}`,
     `- filter label: ${quantSignalFilterValue(context.label)}`,
+    `- filter preset: ${quantSignalFilterValue(context.preset)}`,
     `- filter top: ${quantSignalFilterValue(context.top)}`,
   ] : [];
   return [

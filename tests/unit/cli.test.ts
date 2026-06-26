@@ -1578,10 +1578,11 @@ describe("CLI Phase 1 audit output", () => {
     expect(rows[0]).toContain("family,label");
     expect(rows[0]).toContain("filter_family");
     expect(rows[0]).toContain("filter_label");
+    expect(rows[0]).toContain("filter_preset");
     expect(rows[0]).toContain("filter_top");
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.slice(1).every((row) => row.includes(",trend_momentum,"))).toBe(true);
-    expect(rows.slice(1).every((row) => row.endsWith(",trend_momentum,Watch,5"))).toBe(true);
+    expect(rows.slice(1).every((row) => row.endsWith(",trend_momentum,Watch,,5"))).toBe(true);
   }, 30_000);
 
   it("renders quant scan Markdown with filter provenance", () => {

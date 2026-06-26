@@ -5,11 +5,11 @@ export type QuantSignalExportContext = {
   category?: string | null;
   family?: string | null;
   label?: string | null;
+  preset?: string | null;
   top?: number | null;
 };
 
 export type QuantBacktestExportContext = QuantSignalExportContext & {
-  preset?: string | null;
   horizonHours?: number | null;
   maxWindows?: number | null;
 };
@@ -26,6 +26,7 @@ function quantSignalFilterCells(context: QuantSignalExportContext | undefined): 
     context.category ?? "",
     context.family ?? "",
     context.label ?? "",
+    context.preset ?? "",
     context.top ?? "",
   ] : [];
 }
@@ -61,6 +62,7 @@ export function quantSignalCsv(report: QuantSignalReport, context?: QuantSignalE
     "filter_category",
     "filter_family",
     "filter_label",
+    "filter_preset",
     "filter_top",
   ] : [];
   const header = [...signalHeader, ...filterHeader];

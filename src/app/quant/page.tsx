@@ -88,6 +88,9 @@ function quantStateHref(
   if (current.category) {
     params.set("category", current.category);
   }
+  if (current.preset) {
+    params.set("preset", current.preset);
+  }
   if (current.family) {
     params.set("family", current.family);
   }
@@ -184,6 +187,7 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
           </div>
           <div className="panelActions">
             <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant", { format: "csv" })}>Signals CSV</Link>
+            <Link className="textLink" href={quantStateHref(locale, filters, "/api/quant", { format: "markdown" })}>Signals Markdown</Link>
             <Link
               className="textLink"
               href={quantStateHref(locale, filters, "/api/quant/backtest", {
@@ -194,6 +198,17 @@ export default async function QuantPage({ searchParams }: { searchParams: Promis
               })}
             >
               Backtest CSV
+            </Link>
+            <Link
+              className="textLink"
+              href={quantStateHref(locale, filters, "/api/quant/backtest", {
+                format: "markdown",
+                top: String(DEFAULT_QUANT_PAGE_BACKTEST_TOP),
+                horizonHours: String(DEFAULT_QUANT_PAGE_BACKTEST_HORIZON_HOURS),
+                maxWindows: String(DEFAULT_QUANT_PAGE_BACKTEST_MAX_WINDOWS),
+              })}
+            >
+              Backtest Markdown
             </Link>
             <Link
               className="textLink"

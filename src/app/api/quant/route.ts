@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
     category: filters.category ?? null,
     family: filters.family ?? null,
     label: filters.label ?? null,
+    ...(filters.preset ? { preset: filters.preset } : {}),
     top: filters.top,
   };
 
