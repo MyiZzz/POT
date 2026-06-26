@@ -346,7 +346,11 @@ describe("backtest page", () => {
     const html = renderToStaticMarkup(element);
 
     expect(html).toContain("/backtest?family=season_phase&amp;category=currency&amp;top=20&amp;horizonHours=1&amp;maxWindows=4");
+    expect(html).toContain("/backtest?label=accumulate_candidate&amp;category=currency&amp;top=20&amp;horizonHours=1&amp;maxWindows=4");
     expect(html).toContain("/backtest?preset=season-demand&amp;top=20&amp;horizonHours=1&amp;maxWindows=4");
+    expect(html).not.toContain("href=\"/backtest?family=season_phase\">filter</a>");
+    expect(html).not.toContain("href=\"/backtest?label=accumulate_candidate\">filter</a>");
+    expect(html).not.toContain("href=\"/backtest?category=currency\">filter</a>");
     expect(html).not.toContain("href=\"/backtest\">Clear</a>");
   }, 30_000);
 });

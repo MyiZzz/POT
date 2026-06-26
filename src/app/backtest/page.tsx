@@ -36,39 +36,8 @@ function boundedNumberParam(value: string | string[] | undefined, fallback: numb
   return integer ? Math.trunc(bounded) : bounded;
 }
 
-function withBacktestParam(path: string, locale: "en" | "zh-Hant", key: string, value: string): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (value) {
-    params.set(key, value);
-  }
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
-}
-
 function labelParam(label: QuantSignalLabel): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-}
-
-function withBacktestFilters(
-  path: string,
-  locale: "en" | "zh-Hant",
-  filters: Pick<QuantSignalFilterState, "family" | "label">,
-): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (filters.family) {
-    params.set("family", filters.family);
-  }
-  if (filters.label) {
-    params.set("label", labelParam(filters.label));
-  }
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
 }
 
 function withBacktestPreset(
@@ -116,6 +85,34 @@ function backtestReplayHref(
   }
   if (omit !== "category" && current.category) {
     params.set("category", current.category);
+  }
+  params.set("top", String(current.top));
+  params.set("horizonHours", String(current.horizonHours));
+  params.set("maxWindows", String(current.maxWindows));
+  return `/backtest?${params.toString()}`;
+}
+
+function backtestReplayFilterHref(
+  locale: "en" | "zh-Hant",
+  current: { top: number; horizonHours: number; maxWindows: number },
+  filters: { category?: string; family?: string; label?: string; preset?: QuantSignalFilterPresetId },
+): string {
+  const params = new URLSearchParams();
+  if (locale === "zh-Hant") {
+    params.set("lang", locale);
+  }
+  if (filters.preset && !filters.family && !filters.label) {
+    params.set("preset", filters.preset);
+  } else {
+    if (filters.family) {
+      params.set("family", filters.family);
+    }
+    if (filters.label) {
+      params.set("label", labelParam(filters.label as QuantSignalLabel));
+    }
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
   }
   params.set("top", String(current.top));
   params.set("horizonHours", String(current.horizonHours));
@@ -577,7 +574,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{percent(row.medianReturn)}</td>
                   <td>{percent(row.falsePositiveRateProxy)}</td>
                   <td>{percent(row.liquidityImpactProxy)}</td>
-                  <td><Link href={withBacktestFilters("/backtest", locale, { family: row.family, label: row.label })}>filter</Link></td>
+                  <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { family: row.family, label: row.label, category })}>filter</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -606,7 +603,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
                     <td>{percent(stats.falsePositiveRateProxy)}</td>
-                    <td><Link href={withBacktestParam("/backtest", locale, "family", family)}>filter</Link></td>
+                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { family, category })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -635,7 +632,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.medianReturn)}</td>
                     <td>{percent(stats.liquidityImpactProxy)}</td>
-                    <td><Link href={withBacktestParam("/backtest", locale, "label", labelParam(label as QuantSignalLabel))}>filter</Link></td>
+                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { label, category })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -667,7 +664,12 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{stats.count}</td>
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
-                    <td><Link href={withBacktestParam("/backtest", locale, "category", rowCategory)}>filter</Link></td>
+                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, {
+                      preset: replayLinkState.preset,
+                      family: replayLinkState.preset ? undefined : family,
+                      label: replayLinkState.preset ? undefined : label,
+                      category: rowCategory,
+                    })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
