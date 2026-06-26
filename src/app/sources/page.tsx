@@ -46,7 +46,13 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           <p className="eyebrow">Sources and ingestion</p>
           <h1>Sources</h1>
         </div>
-        <Link className="textLink" href={localeHref("/", locale)}>Dashboard</Link>
+        <div className="panelActions">
+          <Link className="textLink" href={localeHref("/api/sources?format=csv", locale)}>Source CSV</Link>
+          <Link className="textLink" href={localeHref("/api/sources?format=markdown", locale)}>Source Markdown</Link>
+          <Link className="textLink" href={localeHref("/api/ingestion?format=csv", locale)}>Ingestion CSV</Link>
+          <Link className="textLink" href={localeHref("/api/ingestion?format=markdown", locale)}>Ingestion Markdown</Link>
+          <Link className="textLink" href={localeHref("/", locale)}>Dashboard</Link>
+        </div>
       </header>
 
       <section className="statusStrip">
