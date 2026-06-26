@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AppChrome } from "@/components/AppChrome";
 import { StrategyDetail } from "@/components/StrategyDetail";
 import { getDashboardData } from "@/lib/dashboard";
-import { assetNameLabel, localeHref, oppositeLocale, relativeTimeLabel, resolveLocale, strategyTitle, uiText } from "@/lib/i18n";
+import { assetNameLabel, oppositeLocale, relativeTimeLabel, resolveLocale, strategyTitle, uiText } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
@@ -40,6 +40,56 @@ function missingReason(state: MarketState, recipe: RecipeRule | undefined, local
     : "The recipe still exists, but it is not in the current candidate list. Net ROI, liquidity, risk, or top-list cutoff may have filtered it out.";
 }
 
+function strategyDetailSearchParams(
+  queryParams: Record<string, string | string[] | undefined>,
+  locale: Locale,
+): URLSearchParams {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(queryParams)) {
+    if (key === "format" || key === "detail" || key === "lang" || value === undefined) {
+      continue;
+    }
+    const values = Array.isArray(value) ? value : [value];
+    for (const item of values) {
+      search.append(key, item);
+    }
+  }
+  if (locale === "zh-Hant") {
+    search.set("lang", locale);
+  }
+  return search;
+}
+
+function strategyDetailPageHref(
+  strategyId: string,
+  queryParams: Record<string, string | string[] | undefined>,
+  locale: Locale,
+): string {
+  const query = strategyDetailSearchParams(queryParams, locale).toString();
+  return `/strategies/${encodeURIComponent(strategyId)}${query ? `?${query}` : ""}`;
+}
+
+function strategyDetailReportHref(
+  strategyId: string,
+  queryParams: Record<string, string | string[] | undefined>,
+  locale: Locale,
+  format: "csv" | "markdown",
+): string {
+  const search = strategyDetailSearchParams(queryParams, locale);
+  search.set("format", format);
+  return `/api/strategies/${encodeURIComponent(strategyId)}?${search.toString()}`;
+}
+
+function scannerDetailHref(
+  strategyId: string,
+  queryParams: Record<string, string | string[] | undefined>,
+  locale: Locale,
+): string {
+  const search = strategyDetailSearchParams(queryParams, locale);
+  search.set("detail", strategyId);
+  return `/scanner?${search.toString()}#strategy-detail-panel`;
+}
+
 export default async function StrategyPage({
   params,
   searchParams,
@@ -52,6 +102,10 @@ export default async function StrategyPage({
   const locale = resolveLocale(queryParams);
   const t = uiText[locale];
   const { state, strategies } = await getDashboardData();
+  const csvHref = strategyDetailReportHref(id, queryParams, locale, "csv");
+  const markdownHref = strategyDetailReportHref(id, queryParams, locale, "markdown");
+  const scannerHref = scannerDetailHref(id, queryParams, locale);
+  const languageHref = strategyDetailPageHref(id, queryParams, oppositeLocale(locale));
   let lookupStrategies = strategies;
   let benchmarkStrategies = strategies;
   if (Object.keys(queryParams).some((key) => key !== "lang")) {
@@ -79,14 +133,18 @@ export default async function StrategyPage({
         active="detail"
         league={state.league}
         updatedAt={relativeTimeLabel(state.refreshedAt, locale)}
-        languageHref={localeHref(`/strategies/${id}`, oppositeLocale(locale))}
+        languageHref={languageHref}
       >
         <header className="workspaceHeader">
           <div>
             <p className="eyebrow">{t.strategyUnavailable}</p>
             <h1>{t.strategyUnavailableTitle}</h1>
           </div>
-          <Link className="textLink" href={localeHref("/", locale)}>{t.backToScanner}</Link>
+          <div className="panelActions">
+            <Link className="textLink" href={csvHref}>Export CSV</Link>
+            <Link className="textLink" href={markdownHref}>Export Markdown</Link>
+            <Link className="textLink" href={scannerHref}>{t.backToScanner}</Link>
+          </div>
         </header>
         <section className="panel noticePanel">
           <div className="panelHeader">
@@ -119,14 +177,18 @@ export default async function StrategyPage({
       active="detail"
       league={strategy.league}
       updatedAt={relativeTimeLabel(strategy.generatedAt, locale)}
-      languageHref={localeHref(`/strategies/${strategy.id}`, oppositeLocale(locale))}
+      languageHref={languageHref}
     >
       <header className="workspaceHeader">
         <div>
           <p className="eyebrow">{t.strategyDetail}</p>
           <h1>{strategyTitle(strategy.title, locale)}</h1>
         </div>
-        <Link className="textLink" href={localeHref("/", locale)}>{t.backToDashboard}</Link>
+        <div className="panelActions">
+          <Link className="textLink" href={csvHref}>Export CSV</Link>
+          <Link className="textLink" href={markdownHref}>Export Markdown</Link>
+          <Link className="textLink" href={scannerHref}>{t.backToScanner}</Link>
+        </div>
       </header>
       <StrategyDetail
         strategy={strategy}
