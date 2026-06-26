@@ -103,6 +103,24 @@ describe("fixture backtest", () => {
     });
   });
 
+  it("rejects invalid or reversed backtest API windows", async () => {
+    const invalid = await backtestApiGET(new Request("https://pot.test/api/backtest?from=not-a-date&to=also-bad"));
+    const invalidBody = await invalid.json();
+    const reversed = await backtestApiGET(new Request("https://pot.test/api/backtest?from=2026-06-30&to=2026-06-01"));
+    const reversedBody = await reversed.json();
+
+    expect(invalid.status).toBe(400);
+    expect(invalidBody).toMatchObject({
+      ok: false,
+      error: "Invalid from: not-a-date. Use an ISO date or timestamp.",
+    });
+    expect(reversed.status).toBe(400);
+    expect(reversedBody).toMatchObject({
+      ok: false,
+      error: "Invalid backtest window: from must be before or equal to to.",
+    });
+  });
+
   it("passes bounded query parameters from the backtest API into the replay", async () => {
     const url =
       "https://pot.test/api/backtest?capitalEx=500&scanTop=20&minRoi=0.04&minLiquidity=20&maxTradesPerWindow=3&maxTradesPerType=1";

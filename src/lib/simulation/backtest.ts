@@ -154,3 +154,25 @@ export function runBacktest(options?: {
     trades,
   };
 }
+
+export function backtestWindowError(
+  options: { from?: string; to?: string },
+  labels: { from: string; to: string } = { from: "from", to: "to" },
+): string | null {
+  const from = options.from?.trim();
+  const to = options.to?.trim();
+  const fromTime = from ? Date.parse(from) : undefined;
+  const toTime = to ? Date.parse(to) : undefined;
+
+  if (from && !Number.isFinite(fromTime)) {
+    return `Invalid ${labels.from}: ${from}. Use an ISO date or timestamp.`;
+  }
+  if (to && !Number.isFinite(toTime)) {
+    return `Invalid ${labels.to}: ${to}. Use an ISO date or timestamp.`;
+  }
+  if (fromTime !== undefined && toTime !== undefined && fromTime > toTime) {
+    return `Invalid backtest window: ${labels.from} must be before or equal to ${labels.to}.`;
+  }
+
+  return null;
+}

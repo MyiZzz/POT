@@ -84,7 +84,7 @@ import {
   runProductionSmoke,
 } from "@/lib/ingestion/productionSmoke";
 import { buildCronReadiness, GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH, INGESTION_CACHE_TARGET_MAX_AGE_MINUTES, getIngestionStatus } from "@/lib/ingestion/status";
-import { runBacktest } from "@/lib/simulation/backtest";
+import { backtestWindowError, runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
 import { refreshMarketData, validateSources } from "@/lib/sources";
 import { FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES, FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES } from "@/lib/sources/poe2scout";
@@ -3447,6 +3447,12 @@ async function run(): Promise<void> {
       return;
     }
     const parameters = backtestParametersFromArgs(args, league);
+    const windowError = backtestWindowError(parameters, { from: "--from", to: "--to" });
+    if (windowError) {
+      print(windowError);
+      process.exitCode = 1;
+      return;
+    }
     const result = runBacktest(parameters);
     await saveLatestBacktest(result);
     const persistResult: PersistAttempt<PersistBacktestResult> | null = shouldPersistPostgres(args)
@@ -3524,9 +3530,9 @@ async function run(): Promise<void> {
     if (format === "json") {
       print(toJson(persistResult ? { report, persistResult } : report));
     } else if (format === "csv") {
-      print(quantSignalCsv(report));
+      print(quantSignalCsv(report, filters));
     } else {
-      print(quantSignalMarkdown(report));
+      print(quantSignalMarkdown(report, filters));
       if (persistResult) {
         print("");
         print(persistAttemptMarkdown("Quant Signal", persistResult));
@@ -3542,9 +3548,15 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    const maxWindowsArg = positiveIntegerArg(args, "--max-windows");
+    if (maxWindowsArg.error) {
+      print(maxWindowsArg.error);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const top = topArg(args, 80);
-    const maxWindows = numberArg(args, "--max-windows", 12);
+    const maxWindows = Math.min(120, Math.max(2, maxWindowsArg.value ?? 12));
     const category = argValue(args, "--category");
     const family = parseQuantSignalFamily(argValue(args, "--family"));
     const label = parseQuantSignalLabel(argValue(args, "--label"));

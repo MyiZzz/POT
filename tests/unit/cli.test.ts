@@ -1478,14 +1478,29 @@ describe("CLI Phase 1 audit output", () => {
   }, 30_000);
 
   it("filters quant scan CSV output by signal family", () => {
-    const result = runCli(["quant", "scan", "--family", "trend_momentum", "--top", "5", "--format", "csv"]);
+    const result = runCli(["quant", "scan", "--family", "trend_momentum", "--label", "watch", "--top", "5", "--format", "csv"]);
     const rows = result.stdout.trim().split("\n");
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(rows[0]).toContain("family,label");
+    expect(rows[0]).toContain("filter_family");
+    expect(rows[0]).toContain("filter_label");
+    expect(rows[0]).toContain("filter_top");
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.slice(1).every((row) => row.includes(",trend_momentum,"))).toBe(true);
+    expect(rows.slice(1).every((row) => row.endsWith(",trend_momentum,Watch,5"))).toBe(true);
+  }, 30_000);
+
+  it("renders quant scan Markdown with filter provenance", () => {
+    const result = runCli(["quant", "scan", "--family", "trend_momentum", "--label", "watch", "--top", "5", "--format", "markdown"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("# Quant Signals");
+    expect(result.stdout).toContain("- filter family: trend_momentum");
+    expect(result.stdout).toContain("- filter label: Watch");
+    expect(result.stdout).toContain("- filter top: 5");
   }, 30_000);
 
   it("renders skipped quant scan Postgres persistence guidance in Markdown", () => {
@@ -1558,6 +1573,27 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 30_000);
 
+  it("rejects invalid quant backtest max windows before persistence", () => {
+    const result = runCli([
+      "quant",
+      "backtest",
+      "--max-windows",
+      "nope",
+      "--persist-postgres",
+      "--format",
+      "json",
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("Invalid --max-windows: nope. Use a positive integer.");
+    expect(result.stdout).not.toContain("windowCount");
+    expect(result.stdout).not.toContain("trades");
+    expect(result.stdout).not.toContain("persistResult");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
   it("passes bounded replay controls into backtest JSON output", () => {
     const result = runCli([
       "backtest",
@@ -1601,6 +1637,25 @@ describe("CLI Phase 1 audit output", () => {
     });
     expect(report.capitalEx).toBe(500);
     expect(report.trades.length).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("rejects invalid backtest windows before saving or persistence", () => {
+    const invalid = runCli(["backtest", "--from", "not-a-date", "--to", "2026-06-07", "--persist-postgres", "--format", "json"]);
+    const reversed = runCli(["backtest", "--from", "2026-06-30", "--to", "2026-06-01", "--persist-postgres", "--format", "json"]);
+
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toBe("");
+    expect(invalid.stdout.trim()).toBe("Invalid --from: not-a-date. Use an ISO date or timestamp.");
+    expect(invalid.stdout).not.toContain("trades");
+    expect(invalid.stdout).not.toContain("persistResult");
+    expect(invalid.stdout).not.toContain("postgres://");
+
+    expect(reversed.status).toBe(1);
+    expect(reversed.stderr).toBe("");
+    expect(reversed.stdout.trim()).toBe("Invalid backtest window: --from must be before or equal to --to.");
+    expect(reversed.stdout).not.toContain("trades");
+    expect(reversed.stdout).not.toContain("persistResult");
+    expect(reversed.stdout).not.toContain("postgres://");
   }, 30_000);
 
   it("clamps out-of-range backtest CLI replay controls", () => {

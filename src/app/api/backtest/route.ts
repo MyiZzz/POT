@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { backtestReplayCsv } from "@/lib/reports/csv";
 import { backtestReplayMarkdown } from "@/lib/reports/markdown";
-import { runBacktest } from "@/lib/simulation/backtest";
+import { backtestWindowError, runBacktest } from "@/lib/simulation/backtest";
 
 type BacktestOptions = NonNullable<Parameters<typeof runBacktest>[0]>;
 type BacktestQueryOptions = Omit<BacktestOptions, "states">;
@@ -112,6 +112,10 @@ export async function GET(request: Request) {
     return unknownApiReportFormat(requestedFormat);
   }
   const parameters = backtestParameters(params);
+  const windowError = backtestWindowError(parameters);
+  if (windowError) {
+    return NextResponse.json({ ok: false, error: windowError }, { status: 400 });
+  }
   const result = runBacktest(parameters);
 
   if (format === "markdown") {
