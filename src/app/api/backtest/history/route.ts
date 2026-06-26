@@ -21,8 +21,12 @@ function boundedTradeLimit(value: string | null): number {
   return Math.min(1000, Math.max(1, Math.trunc(parsed)));
 }
 
-function databaseTarget(value: string | null): DatabaseTarget {
-  return value === "local" ? "local" : "remote";
+function databaseTarget(value: string | null): DatabaseTarget | null {
+  const normalized = value?.trim().toLowerCase();
+  if (!normalized || normalized === "remote") {
+    return "remote";
+  }
+  return normalized === "local" ? "local" : null;
 }
 
 function includeTrades(value: string | null): boolean {
@@ -30,9 +34,12 @@ function includeTrades(value: string | null): boolean {
   return normalized === "1" || normalized === "true" || normalized === "yes";
 }
 
-function runTypeFilter(value: string | null): BacktestRunTypeFilter | undefined {
+function runTypeFilter(value: string | null): BacktestRunTypeFilter | undefined | null {
   const normalized = value?.trim().toLowerCase();
-  return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
+  if (!normalized) {
+    return undefined;
+  }
+  return normalized === "backtest" || normalized === "quant-backtest" ? normalized : null;
 }
 
 function detailFilter(value: string | null): string | undefined {
@@ -41,14 +48,22 @@ function detailFilter(value: string | null): string | undefined {
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const target = databaseTarget(params.get("target") ?? params.get("dbTarget"));
   const requestedFormat = params.get("format");
   const format = apiReportFormat(requestedFormat);
   if (!format) {
     return unknownApiReportFormat(requestedFormat);
   }
+  const requestedTarget = params.get("target") ?? params.get("dbTarget");
+  const target = databaseTarget(requestedTarget);
+  if (!target) {
+    return NextResponse.json({
+      ok: false,
+      error: "unknown_database_target",
+      target: requestedTarget,
+      supportedTargets: ["remote", "local"],
+    }, { status: 400 });
+  }
   const runId = params.get("runId")?.trim() || undefined;
-  const runType = runTypeFilter(params.get("runType") ?? params.get("type"));
   if (includeTrades(params.get("includeTrades")) || includeTrades(params.get("detail"))) {
     const report = await buildBacktestRunDetailReport(
       target,
@@ -77,6 +92,17 @@ export async function GET(request: Request) {
       });
     }
     return NextResponse.json(report);
+  }
+
+  const requestedRunType = params.get("runType") ?? params.get("type");
+  const runType = runTypeFilter(requestedRunType);
+  if (runType === null) {
+    return NextResponse.json({
+      ok: false,
+      error: "unknown_backtest_run_type",
+      runType: requestedRunType,
+      supportedRunTypes: ["backtest", "quant-backtest"],
+    }, { status: 400 });
   }
 
   const report = await buildBacktestRunHistoryReport(

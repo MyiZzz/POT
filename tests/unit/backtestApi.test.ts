@@ -103,6 +103,40 @@ describe("backtest history API route", () => {
     });
   });
 
+  it("rejects unknown persisted backtest database targets", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?target=locla&limit=3"),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_database_target",
+      target: "locla",
+      supportedTargets: ["remote", "local"],
+    });
+    expect(JSON.stringify(body)).not.toContain("postgres://");
+    expect(JSON.stringify(body)).not.toContain("password");
+  });
+
+  it("rejects unknown persisted backtest run types", async () => {
+    const response = await backtestHistoryApiGET(
+      new NextRequest("https://pot.test/api/backtest/history?runType=quantt&limit=3"),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      ok: false,
+      error: "unknown_backtest_run_type",
+      runType: "quantt",
+      supportedRunTypes: ["backtest", "quant-backtest"],
+    });
+    expect(JSON.stringify(body)).not.toContain("postgres://");
+    expect(JSON.stringify(body)).not.toContain("password");
+  });
+
   it("returns skipped persisted backtest run detail JSON when the warehouse is not configured", async () => {
     const response = await backtestHistoryApiGET(
       new NextRequest("https://pot.test/api/backtest/history?includeTrades=true&tradeLimit=12&runId=backtest%3Aabc123&family=trend-momentum&label=Watch&category=runes"),
