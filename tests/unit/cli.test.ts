@@ -1,5 +1,20 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+
+function cliEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    DATABASE_URL: "",
+    POT_LOCAL_DATABASE_URL: "",
+    POT_PRODUCTION_URL: "",
+    REFRESH_URL: "",
+    BLOB_READ_WRITE_TOKEN: "",
+    BLOB_STORE_ID: "",
+    POE2ARB_STORAGE: "file",
+  };
+}
 
 function runCli(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
   const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -8,40 +23,45 @@ function runCli(args: string[], timeout = 30_000): { status: number | null; stdo
     ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `${npmRunner} ${commandArgs.join(" ")}`], {
         cwd: process.cwd(),
         encoding: "utf8",
-        env: {
-          ...process.env,
-          DATABASE_URL: "",
-          POT_LOCAL_DATABASE_URL: "",
-          POT_PRODUCTION_URL: "",
-          REFRESH_URL: "",
-          BLOB_READ_WRITE_TOKEN: "",
-          BLOB_STORE_ID: "",
-          POE2ARB_STORAGE: "file",
-        },
+        env: cliEnv(),
         timeout,
         windowsHide: true,
       })
     : spawnSync(npmRunner, commandArgs, {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      DATABASE_URL: "",
-      POT_LOCAL_DATABASE_URL: "",
-      POT_PRODUCTION_URL: "",
-      REFRESH_URL: "",
-      BLOB_READ_WRITE_TOKEN: "",
-      BLOB_STORE_ID: "",
-      POE2ARB_STORAGE: "file",
-    },
-    timeout,
-    windowsHide: true,
-  });
+        cwd: process.cwd(),
+        encoding: "utf8",
+        env: cliEnv(),
+        timeout,
+        windowsHide: true,
+      });
   return {
     status: result.status,
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? "",
   };
+}
+
+function runCliInEmptyWorkspace(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
+  const root = process.cwd();
+  const cwd = mkdtempSync(join(root, ".tmp-cli-empty-"));
+  const cliPath = join(root, "src", "cli", "index.ts");
+  const tsxRunner = join(root, "node_modules", "tsx", "dist", "cli.mjs");
+  try {
+    const result = spawnSync(process.execPath, [tsxRunner, cliPath, ...args], {
+      cwd,
+      encoding: "utf8",
+      env: cliEnv(),
+      timeout,
+      windowsHide: true,
+    });
+    return {
+      status: result.status,
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+    };
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 describe("CLI Phase 1 audit output", () => {
@@ -195,6 +215,20 @@ describe("CLI Phase 1 audit output", () => {
     }
     expect(audit.stdout).not.toContain("# Data Audit");
     expect(sync.stdout).not.toContain("# Sync Pull");
+  }, 30_000);
+
+  it("does not audit fixture data when local cache is missing", () => {
+    const audit = runCliInEmptyWorkspace(["data", "audit", "--format", "json"]);
+    const sync = runCliInEmptyWorkspace(["sync", "status", "--format", "json"]);
+
+    for (const result of [audit, sync]) {
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trim()).toBe("No market state exists. Run data refresh first.");
+      expect(result.stdout).not.toContain("fixture:");
+      expect(result.stdout).not.toContain("latestSnapshotHash");
+      expect(result.stdout).not.toContain("marketSnapshots");
+    }
   }, 30_000);
 
   it("rejects invalid sync pull raw sample limits before database access", () => {

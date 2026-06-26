@@ -578,6 +578,14 @@ function positiveIntegerArg(args: string[], name: string): { value?: number; err
   return { value };
 }
 
+async function loadLocalMarketStateForAudit(): Promise<{ state?: Awaited<ReturnType<typeof loadMarketState>>; error?: string }> {
+  try {
+    return { state: await loadMarketState(false) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 function print(value: string): void {
   process.stdout.write(`${value}\n`);
 }
@@ -3240,7 +3248,13 @@ async function run(): Promise<void> {
   }
 
   if (group === "data" && action === "audit") {
-    const state = await loadMarketState(true);
+    const cache = await loadLocalMarketStateForAudit();
+    if (!cache.state) {
+      print(cache.error ?? "No market state exists. Run data refresh first.");
+      process.exitCode = 1;
+      return;
+    }
+    const state = cache.state;
     const comparisonTargets = databaseTargetsArg(args);
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
@@ -3311,7 +3325,13 @@ async function run(): Promise<void> {
   }
 
   if (group === "sync" && action === "status") {
-    const state = await loadMarketState(true);
+    const cache = await loadLocalMarketStateForAudit();
+    if (!cache.state) {
+      print(cache.error ?? "No market state exists. Run data refresh first.");
+      process.exitCode = 1;
+      return;
+    }
+    const state = cache.state;
     const comparisonTargets = databaseTargetsArg(args);
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
