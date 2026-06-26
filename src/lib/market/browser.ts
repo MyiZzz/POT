@@ -230,7 +230,18 @@ export function sortMarketAssets(assets: MarketAssetSummary[], sort: MarketSortK
       return a.assetName.localeCompare(b.assetName);
     }
     if (sort === "price") {
-      return b.priceEx - a.priceEx || a.assetName.localeCompare(b.assetName);
+      const aPrice = priceInUnit(a, unit);
+      const bPrice = priceInUnit(b, unit);
+      if (aPrice === null && bPrice === null) {
+        return a.assetName.localeCompare(b.assetName);
+      }
+      if (aPrice === null) {
+        return 1;
+      }
+      if (bPrice === null) {
+        return -1;
+      }
+      return bPrice - aPrice || a.assetName.localeCompare(b.assetName);
     }
     if (sort === "updated") {
       return Date.parse(b.latestCapturedAt) - Date.parse(a.latestCapturedAt) || a.assetName.localeCompare(b.assetName);

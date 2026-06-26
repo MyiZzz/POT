@@ -22,7 +22,12 @@ import {
   type MarketAssetSummary,
 } from "@/lib/market/browser";
 
-function testAsset(name: string, prices: number[], quantities: number[]): MarketAssetSummary {
+function testAsset(
+  name: string,
+  prices: number[],
+  quantities: number[],
+  overrides: Partial<Pick<MarketAssetSummary, "priceDiv" | "priceChaos">> = {},
+): MarketAssetSummary {
   const history = prices.map((priceEx, index) => ({
     time: `2026-06-01T0${index}:00:00Z`,
     priceEx,
@@ -37,8 +42,8 @@ function testAsset(name: string, prices: number[], quantities: number[]): Market
     iconUrl: null,
     latestCapturedAt: history[history.length - 1].time,
     priceEx: prices[prices.length - 1],
-    priceDiv: null,
-    priceChaos: null,
+    priceDiv: overrides.priceDiv ?? null,
+    priceChaos: overrides.priceChaos ?? null,
     volume24h: quantities[quantities.length - 1],
     supply: quantities[quantities.length - 1],
     demand: null,
@@ -348,6 +353,11 @@ describe("market browser", () => {
   it("sorts market assets by URL-selectable research dimensions", () => {
     const assets = summarizeMarketAssets(fixtureMarketState);
     const byPrice = sortMarketAssets(assets, "price");
+    const byChaosPrice = sortMarketAssets([
+      testAsset("High Ex No Chaos", [100], [10], { priceChaos: null }),
+      testAsset("Low Ex High Chaos", [1], [10], { priceChaos: 300 }),
+      testAsset("Mid Ex Low Chaos", [50], [10], { priceChaos: 20 }),
+    ], "price", "chaos");
     const byName = sortMarketAssets(assets, "name");
     const byConfidence = sortMarketAssets(assets, "confidence");
     const bySpread = sortMarketAssets(assets, "spread", "ex");
@@ -356,6 +366,7 @@ describe("market browser", () => {
     expect(parseMarketSortKey("spread")).toBe("spread");
     expect(parseMarketSortKey("unknown")).toBe("volume");
     expect(byPrice[0].priceEx).toBeGreaterThanOrEqual(byPrice[1].priceEx);
+    expect(byChaosPrice.map((asset) => asset.assetName)).toEqual(["Low Ex High Chaos", "Mid Ex Low Chaos", "High Ex No Chaos"]);
     expect(byName[0].assetName.localeCompare(byName[1].assetName)).toBeLessThanOrEqual(0);
     expect(byConfidence[0].confidence).toBeGreaterThanOrEqual(byConfidence[1].confidence);
     expect(sourceSpreadInUnit(bySpread[0], "ex")?.percent ?? -1).toBeGreaterThanOrEqual(sourceSpreadInUnit(bySpread[1], "ex")?.percent ?? -1);
