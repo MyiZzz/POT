@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { assetHistoryMarkdown, assetHistoryNotFoundMarkdown, backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, marketAssetsMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
-import { toJson } from "@/lib/reports/json";
 import { assetHistoryCsv, assetHistoryNotFoundCsv, backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
@@ -882,7 +881,7 @@ function githubNameList(repo: string | null, kind: "secret" | "variable"): { nam
 
 function printStrategies(format: Format, strategies: Strategy[]): void {
   if (format === "json") {
-    print(toJson(strategies));
+    print(JSON.stringify(strategies, null, 2));
   } else if (format === "csv") {
     print(strategiesCsv(strategies));
   } else {
@@ -3167,7 +3166,7 @@ async function run(): Promise<void> {
   if (group === "ingestion" && action === "status") {
     const status = await getIngestionStatus();
     if (format === "json") {
-      print(toJson(status));
+      print(JSON.stringify(status, null, 2));
     } else if (format === "csv") {
       print(ingestionStatusCsv(status));
     } else {
@@ -3179,18 +3178,18 @@ async function run(): Promise<void> {
   if (group === "db" && action === "status") {
     const status = await getDatabaseStatus(databaseTarget);
     const report = databaseStatusReport(status);
-    print(format === "json" ? toJson(report) : format === "csv" ? dbStatusCsv(report) : dbStatusMarkdown(report));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dbStatusCsv(report) : dbStatusMarkdown(report));
     return;
   }
 
   if (group === "db" && action === "migrate") {
     if (hasFlag(args, "--dry-run")) {
       const result = buildMigrationDryRun(databaseTarget);
-      print(format === "json" ? toJson(result) : format === "csv" ? migrationDryRunCsv(result) : migrationDryRunMarkdown(result));
+      print(format === "json" ? JSON.stringify(result, null, 2) : format === "csv" ? migrationDryRunCsv(result) : migrationDryRunMarkdown(result));
       return;
     }
     const result = await applyMigrations(databaseTarget);
-    print(format === "json" ? toJson(result) : format === "csv" ? migrationResultCsv(result, databaseTarget) : migrationResultMarkdown(result));
+    print(format === "json" ? JSON.stringify(result, null, 2) : format === "csv" ? migrationResultCsv(result, databaseTarget) : migrationResultMarkdown(result));
     return;
   }
 
@@ -3199,14 +3198,14 @@ async function run(): Promise<void> {
     const dryRun = buildMigrationDryRun(databaseTarget);
     const localRuntime = databaseTarget === "local" ? detectLocalRuntimePreflight() : undefined;
     const preflight = buildDatabasePreflight(status, dryRun, localRuntime);
-    print(format === "json" ? toJson(preflight) : format === "csv" ? databasePreflightCsv(preflight) : databasePreflightMarkdown(preflight));
+    print(format === "json" ? JSON.stringify(preflight, null, 2) : format === "csv" ? databasePreflightCsv(preflight) : databasePreflightMarkdown(preflight));
     return;
   }
 
   if (group === "sources" && action === "validate") {
     const health = await validateSources(league, realm);
     if (format === "json") {
-      print(toJson(sourceValidationCliReport(health)));
+      print(JSON.stringify(sourceValidationCliReport(health), null, 2));
     } else if (format === "csv") {
       print(sourceHealthCsv(health));
     } else {
@@ -3219,7 +3218,7 @@ async function run(): Promise<void> {
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     if (hasFlag(args, "--dry-run")) {
       const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), shouldPersistPostgres(args), databaseTarget);
-      print(format === "json" ? toJson(dryRun) : format === "csv" ? ingestionRefreshCsv(dryRun) : ingestionDryRunMarkdown(dryRun));
+      print(format === "json" ? JSON.stringify(dryRun, null, 2) : format === "csv" ? ingestionRefreshCsv(dryRun) : ingestionDryRunMarkdown(dryRun));
       return;
     }
     await saveMarketState(state);
@@ -3233,7 +3232,7 @@ async function run(): Promise<void> {
     }
     const refreshReport = ingestionRefreshCliReport(refreshSummary, persistRequested, databaseTarget, persistResult);
     if (format === "json") {
-      print(toJson(refreshReport));
+      print(JSON.stringify(refreshReport, null, 2));
     } else if (format === "csv") {
       print(ingestionRefreshCsv(refreshReport));
     } else {
@@ -3261,7 +3260,7 @@ async function run(): Promise<void> {
       : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
     const report = dataAuditCliReport(result, reportTarget);
-    print(format === "json" ? toJson(report) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
     return;
   }
 
@@ -3315,7 +3314,7 @@ async function run(): Promise<void> {
     });
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
     if (format === "json") {
-      print(toJson(historyBackfillSummary(result, persistResult, databaseTarget)));
+      print(JSON.stringify(historyBackfillSummary(result, persistResult, databaseTarget), null, 2));
     } else if (format === "csv") {
       print(historyBackfillCsv(result, persistResult, databaseTarget));
     } else {
@@ -3338,7 +3337,7 @@ async function run(): Promise<void> {
       : await auditMarketState(state, true, databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
     const report = dataAuditCliReport(result, reportTarget);
-    print(format === "json" ? toJson(report) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
     return;
   }
 
@@ -3377,7 +3376,7 @@ async function run(): Promise<void> {
       forceWrite,
       saveMarketState,
     });
-    print(format === "json" ? toJson(result) : format === "csv" ? syncPullCsv(result) : syncPullMarkdown(result));
+    print(format === "json" ? JSON.stringify(result, null, 2) : format === "csv" ? syncPullCsv(result) : syncPullMarkdown(result));
     if (!result.ok) {
       process.exitCode = 1;
     }
@@ -3433,7 +3432,7 @@ async function run(): Promise<void> {
       ? hasDatabaseUrl(databaseTarget) ? await persistStrategyScanToPostgres(result, { league, realm, databaseTarget }) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
-      print(toJson(persistResult ? { ...result, ...strategyScanMetadata, persistResult } : { ...result, ...strategyScanMetadata }));
+      print(JSON.stringify(persistResult ? { ...result, ...strategyScanMetadata, persistResult } : { ...result, ...strategyScanMetadata }, null, 2));
     } else if (format === "csv") {
       printStrategies(format, result.strategies);
     } else {
@@ -3486,7 +3485,7 @@ async function run(): Promise<void> {
       ...(persistResult ? { persistResult } : {}),
     };
     if (format === "json") {
-      print(toJson(output));
+      print(JSON.stringify(output, null, 2));
     } else if (format === "csv") {
       print(backtestReplayCsv(result, parameters));
     } else {
@@ -3521,7 +3520,7 @@ async function run(): Promise<void> {
       graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
     if (format === "json") {
-      print(toJson(report));
+      print(JSON.stringify(report, null, 2));
     } else if (format === "csv") {
       print(strategyBenchmarkCsv(report));
     } else {
@@ -3548,7 +3547,7 @@ async function run(): Promise<void> {
       ? hasDatabaseUrl(databaseTarget) ? await persistQuantSignalReportToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
-      print(toJson(persistResult ? { report, persistResult } : report));
+      print(JSON.stringify(persistResult ? { report, persistResult } : report, null, 2));
     } else if (format === "csv") {
       print(quantSignalCsv(report, filters));
     } else {
@@ -3601,7 +3600,7 @@ async function run(): Promise<void> {
       ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
-      print(toJson(persistResult ? { report, persistResult } : report));
+      print(JSON.stringify(persistResult ? { report, persistResult } : report, null, 2));
     } else if (format === "csv") {
       print(quantBacktestCsv(report, exportContext));
     } else {
@@ -3743,7 +3742,7 @@ async function run(): Promise<void> {
           : undefined,
       });
     });
-    print(format === "json" ? toJson(report) : format === "csv" ? phase1VerificationCsv(report) : phase1VerificationMarkdown(report));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? phase1VerificationCsv(report) : phase1VerificationMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
     }
@@ -3752,7 +3751,7 @@ async function run(): Promise<void> {
 
   if (group === "deploy" && action === "scheduler") {
     const report = runGithubActionsSchedulerAudit(args);
-    print(format === "json" ? toJson(report) : format === "csv" ? githubActionsSchedulerCsv(report) : githubActionsSchedulerMarkdown(report));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? githubActionsSchedulerCsv(report) : githubActionsSchedulerMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
     }
@@ -3797,7 +3796,7 @@ async function run(): Promise<void> {
         productionErrorMessage: "Production URL is not configured; runtime /api/ingestion was not fetched.",
         ...sharedAuditInput,
       });
-    print(format === "json" ? toJson(report) : format === "csv" ? deploymentEnvAuditCsv(report) : deploymentEnvAuditMarkdown(report));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? deploymentEnvAuditCsv(report) : deploymentEnvAuditMarkdown(report));
     if (hasFlag(args, "--strict") && !report.ok) {
       process.exitCode = 1;
     }
@@ -3821,7 +3820,7 @@ async function run(): Promise<void> {
       })
       : null;
     if (cacheRefresh && !cacheRefresh.ok) {
-      print(format === "json" ? toJson({ cacheRefresh }) : format === "csv" ? productionCacheRefreshCsv(cacheRefresh) : productionCacheRefreshMarkdown(cacheRefresh));
+      print(format === "json" ? JSON.stringify({ cacheRefresh }, null, 2) : format === "csv" ? productionCacheRefreshCsv(cacheRefresh) : productionCacheRefreshMarkdown(cacheRefresh));
       process.exitCode = 1;
       return;
     }
@@ -3834,7 +3833,7 @@ async function run(): Promise<void> {
       concurrency: smokeConcurrencyArg(args),
     });
     print(format === "json"
-      ? toJson(cacheRefresh ? { cacheRefresh, smoke: report } : report)
+      ? JSON.stringify(cacheRefresh ? { cacheRefresh, smoke: report } : report, null, 2)
       : format === "csv"
         ? [
           cacheRefresh ? productionCacheRefreshCsv(cacheRefresh) : null,
@@ -3866,11 +3865,11 @@ async function run(): Promise<void> {
     if (hasFlag(args, "--include-trades") || hasFlag(args, "--detail")) {
       const tradeLimit = boundedNumberArg(args, ["--trade-limit", "--max-trades"], 500, 1, 1000, true);
       const report = await buildBacktestRunDetailReport(databaseTarget, runId, tradeLimit, backtestDetailFiltersArg(args));
-      print(format === "json" ? toJson(report) : format === "csv" ? backtestRunDetailCsv(report) : backtestRunDetailMarkdown(report));
+      print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? backtestRunDetailCsv(report) : backtestRunDetailMarkdown(report));
       return;
     }
     const report = await buildBacktestRunHistoryReport(databaseTarget, limit, runId, runType.value);
-    print(format === "json" ? toJson(report) : format === "csv" ? backtestRunHistoryCsv(report) : backtestRunHistoryMarkdown(report));
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? backtestRunHistoryCsv(report) : backtestRunHistoryMarkdown(report));
     return;
   }
 
@@ -3901,7 +3900,7 @@ async function run(): Promise<void> {
       assets: returnedAssets,
     };
     print(format === "json"
-      ? toJson(report)
+      ? JSON.stringify(report, null, 2)
       : format === "csv"
         ? marketAssetsCsv(returnedAssets)
         : marketAssetsMarkdown({
@@ -3927,7 +3926,7 @@ async function run(): Promise<void> {
     const asset = buildAssetResearch(state, assetKey);
     if (!asset) {
       print(format === "json"
-        ? toJson({ ok: false, error: "Asset not found.", assetKey })
+        ? JSON.stringify({ ok: false, error: "Asset not found.", assetKey }, null, 2)
         : format === "csv"
           ? assetHistoryNotFoundCsv(assetKey)
           : assetHistoryNotFoundMarkdown(assetKey));
@@ -3935,7 +3934,7 @@ async function run(): Promise<void> {
       return;
     }
     print(format === "json"
-      ? toJson({
+      ? JSON.stringify({
         ok: true,
         asset: {
           assetKey: asset.assetKey,
@@ -3946,7 +3945,7 @@ async function run(): Promise<void> {
         hourly: asset.history,
         dailyOhlc: asset.dailyOhlcHistory,
         volume: asset.volumeHistory,
-      })
+      }, null, 2)
       : format === "csv"
         ? assetHistoryCsv(asset)
         : assetHistoryMarkdown(asset));
@@ -3980,7 +3979,7 @@ async function run(): Promise<void> {
       notes: dryRun.notes,
     };
     if (format === "json") {
-      print(toJson(report));
+      print(JSON.stringify(report, null, 2));
     } else if (format === "csv") {
       print(routeGraphAuditCsv(dryRun.graphAudit, dryRun.graphAuditGuide));
     } else {
@@ -4019,7 +4018,7 @@ async function run(): Promise<void> {
     await saveLatestStrategies(dryRun.strategies);
     const latestBacktest = (await loadLatestBacktest()) ?? runBacktest({ league, capitalEx: numberArg(args, "--capital-ex", 1000) });
     if (format === "json") {
-      print(toJson({ sourceHealth: state.sourceHealth, dryRun, strategies: dryRun.strategies, backtest: latestBacktest }));
+      print(JSON.stringify({ sourceHealth: state.sourceHealth, dryRun, strategies: dryRun.strategies, backtest: latestBacktest }, null, 2));
     } else if (format === "csv") {
       print(manualArbitrageReportCsv({
         generatedAt: dryRun.generatedAt,
