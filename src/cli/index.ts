@@ -293,6 +293,37 @@ function optionalPositiveIntegerArg(args: string[], name: string): number | unde
   return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
 }
 
+function positiveIntegerFlagArg(args: string[], name: string): { value?: number; error?: string } {
+  const index = args.indexOf(name);
+  if (index === -1) {
+    return {};
+  }
+  const raw = args[index + 1];
+  if (raw === undefined || raw.startsWith("--")) {
+    return { error: `Invalid ${name}: missing value. Use a positive integer.` };
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    return { error: `Invalid ${name}: ${raw}. Use a positive integer.` };
+  }
+  return { value };
+}
+
+function graphCapArgs(args: string[]): { graphMaxEdges?: number; graphMaxOutgoing?: number; error?: string } {
+  const graphMaxEdges = positiveIntegerFlagArg(args, "--graph-max-edges");
+  if (graphMaxEdges.error) {
+    return { error: graphMaxEdges.error };
+  }
+  const graphMaxOutgoing = positiveIntegerFlagArg(args, "--graph-max-outgoing");
+  if (graphMaxOutgoing.error) {
+    return { error: graphMaxOutgoing.error };
+  }
+  return {
+    graphMaxEdges: graphMaxEdges.value,
+    graphMaxOutgoing: graphMaxOutgoing.value,
+  };
+}
+
 function firstArgValue(args: string[], names: string[]): string | undefined {
   for (const name of names) {
     const value = argValue(args, name);
@@ -3332,6 +3363,12 @@ async function run(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    const graphCaps = graphCapArgs(args);
+    if (graphCaps.error) {
+      print(graphCaps.error);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const scannerParams = scannerFilterParamsFromArgs(args);
     const filters = scannerStrategyFiltersFromParams(scannerParams, {
@@ -3351,8 +3388,8 @@ async function run(): Promise<void> {
       minLiquidity: filters.minLiquidityScore,
       minSpreadPersistence: filters.minSpreadPersistencePct / 100,
       maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
-      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
-      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
+      graphMaxEdges: graphCaps.graphMaxEdges,
+      graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
     const filteredStrategies = filterStrategiesForScanner(sourceResult.strategies, filters).slice(0, top);
     const result = { ...sourceResult, strategies: filteredStrategies };
@@ -3429,6 +3466,12 @@ async function run(): Promise<void> {
   }
 
   if (group === "benchmark" && action === "strategies") {
+    const graphCaps = graphCapArgs(args);
+    if (graphCaps.error) {
+      print(graphCaps.error);
+      process.exitCode = 1;
+      return;
+    }
     const state = await loadMarketState(true);
     const report = buildStrategyBenchmarkEvidence(state, {
       top: numberArg(args, "--top", 250),
@@ -3440,8 +3483,8 @@ async function run(): Promise<void> {
       backtestMaxTradesPerWindow: numberArg(args, "--backtest-max-trades", 5),
       backtestMaxTradesPerType: numberArg(args, "--backtest-max-per-type", 1),
       minimumPersistenceWindows: numberArg(args, "--min-persistence-windows", 2),
-      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
-      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
+      graphMaxEdges: graphCaps.graphMaxEdges,
+      graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
     if (format === "json") {
       print(toJson(report));
@@ -3849,6 +3892,12 @@ async function run(): Promise<void> {
   }
 
   if (group === "report" && action === "graph-audit") {
+    const graphCaps = graphCapArgs(args);
+    if (graphCaps.error) {
+      print(graphCaps.error);
+      process.exitCode = 1;
+      return;
+    }
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
       state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
@@ -3857,8 +3906,8 @@ async function run(): Promise<void> {
     const dryRun = runDryRun(state, {
       league,
       realm,
-      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
-      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
+      graphMaxEdges: graphCaps.graphMaxEdges,
+      graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
     const report = {
       generatedAt: dryRun.generatedAt,
@@ -3886,6 +3935,12 @@ async function run(): Promise<void> {
   }
 
   if (group === "report") {
+    const graphCaps = graphCapArgs(args);
+    if (graphCaps.error) {
+      print(graphCaps.error);
+      process.exitCode = 1;
+      return;
+    }
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
       state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
@@ -3896,8 +3951,8 @@ async function run(): Promise<void> {
       realm,
       top: numberArg(args, "--top", 20),
       minRoi: numberArg(args, "--min-roi", 0.05),
-      graphMaxEdges: optionalPositiveIntegerArg(args, "--graph-max-edges"),
-      graphMaxOutgoing: optionalPositiveIntegerArg(args, "--graph-max-outgoing"),
+      graphMaxEdges: graphCaps.graphMaxEdges,
+      graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
     await saveLatestStrategies(dryRun.strategies);
     const latestBacktest = (await loadLatestBacktest()) ?? runBacktest({ league, capitalEx: numberArg(args, "--capital-ex", 1000) });

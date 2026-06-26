@@ -354,6 +354,17 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.graphAudit.retainedEdges).toBeLessThanOrEqual(25);
   }, 60_000);
 
+  it("rejects invalid standalone route graph caps before report generation", () => {
+    const result = runCli(["report", "graph-audit", "--graph-max-edges", "nope", "--graph-max-outgoing", "2", "--format", "json"], 60_000);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("Invalid --graph-max-edges: nope. Use a positive integer.");
+    expect(result.stdout).not.toContain("graphAudit");
+    expect(result.stdout).not.toContain("strategies");
+    expect(result.stdout).not.toContain("persistResult");
+  }, 60_000);
+
   it("applies route graph caps to manual arbitrage reports", () => {
     const result = runCli(["report", "--graph-max-edges", "30", "--graph-max-outgoing", "3", "--format", "json"], 60_000);
     const report = JSON.parse(result.stdout) as {
@@ -1385,6 +1396,19 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.strategies.every((strategy) => strategy.type === "cross_currency_flip")).toBe(true);
     expect(report.strategies.every((strategy) => strategy.familyLabel === "baseline")).toBe(true);
     expect(report.strategies.every((strategy) => strategy.sourceRefs.some((ref) => ref.sourceId === "poe2scout"))).toBe(true);
+  }, 30_000);
+
+  it("rejects invalid strategy scan graph caps before persistence", () => {
+    const result = runCli(["scan", "--graph-max-outgoing", "nope", "--persist-postgres", "--format", "json"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trim()).toBe("Invalid --graph-max-outgoing: nope. Use a positive integer.");
+    expect(result.stdout).not.toContain("graphAudit");
+    expect(result.stdout).not.toContain("strategies");
+    expect(result.stdout).not.toContain("persistResult");
+    expect(result.stdout).not.toContain("postgres://");
+    expect(result.stdout).not.toContain("password");
   }, 30_000);
 
   it("reports skipped strategy scan Postgres persistence with recovery guidance", () => {
