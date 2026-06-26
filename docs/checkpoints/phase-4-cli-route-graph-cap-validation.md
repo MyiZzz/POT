@@ -57,4 +57,4 @@ git diff -- src/cli/index.ts tests/unit/cli.test.ts | Select-String -Pattern 'po
 
 ## Next Checkpoint
 
-- Continue local-first hardening; the next known candidate is preserving replay controls in `/backtest` drilldown links.
+- Continue local-first hardening; run a fresh read-only scan before choosing the next small fix.
