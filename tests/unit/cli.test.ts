@@ -77,8 +77,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]");
-    expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
-    expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]");
+    expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
+    expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--mode manual|cron] [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv");
@@ -205,6 +205,25 @@ describe("CLI Phase 1 audit output", () => {
     }
     expect(audit.stdout).not.toContain("# Data Audit");
     expect(phaseVerify.stdout).not.toContain("# Phase 1 Verification");
+  }, 30_000);
+
+  it("rejects invalid data refresh modes before running expensive jobs", () => {
+    const invalidMode = runCli(["data", "refresh", "--mode", "backfill", "--format", "json"]);
+    const missingMode = runCli(["data", "refresh", "--mode", "--format", "json"]);
+    const conflictingMode = runCli(["data", "refresh", "--mode", "manual", "--cron", "--format", "json"]);
+
+    for (const result of [invalidMode, missingMode]) {
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain("Invalid data refresh --mode:");
+      expect(result.stdout).toContain("Use manual or cron.");
+      expect(result.stdout).not.toContain("# Ingestion Dry Run");
+      expect(result.stdout).not.toContain("marketSnapshots");
+    }
+    expect(conflictingMode.status).toBe(1);
+    expect(conflictingMode.stderr).toBe("");
+    expect(conflictingMode.stdout).toContain("Conflicting data refresh mode flags:");
+    expect(conflictingMode.stdout).not.toContain("marketSnapshots");
   }, 30_000);
 
   it("rejects unknown database targets through clean CLI output", () => {
@@ -487,11 +506,12 @@ describe("CLI Phase 1 audit output", () => {
   }, 60_000);
 
   it("reports data refresh dry-run Postgres intent in JSON without writing", () => {
-    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--format", "json"], 60_000);
+    const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--mode", "manual", "--format", "json"], 60_000);
     const report = JSON.parse(result.stdout) as {
       dryRun: boolean;
       localCacheWritten: boolean;
       postgresWritten: boolean;
+      persistMode: string;
       persistRequested: boolean;
       persistTarget: string;
       persistResult: {
@@ -510,6 +530,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.dryRun).toBe(true);
     expect(report.localCacheWritten).toBe(false);
     expect(report.postgresWritten).toBe(false);
+    expect(report.persistMode).toBe("manual");
     expect(report.persistRequested).toBe(true);
     expect(report.persistTarget).toBe("remote");
     expect(report.persistResult).toMatchObject({
@@ -529,6 +550,27 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("password");
   }, 60_000);
 
+  it("reports data refresh cron mode from explicit mode and the legacy flag", () => {
+    const explicitMode = runCli(["data", "refresh", "--dry-run", "--mode", "cron", "--format", "json"], 60_000);
+    const legacyFlag = runCli(["data", "refresh", "--dry-run", "--cron", "--format", "json"], 60_000);
+
+    for (const result of [explicitMode, legacyFlag]) {
+      const report = JSON.parse(result.stdout) as {
+        dryRun: boolean;
+        persistMode: string;
+        persistRequested: boolean;
+        postgresWritten: boolean;
+      };
+
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(report.dryRun).toBe(true);
+      expect(report.persistMode).toBe("cron");
+      expect(report.persistRequested).toBe(false);
+      expect(report.postgresWritten).toBe(false);
+    }
+  }, 120_000);
+
   it("renders data refresh dry-run local Postgres guidance in Markdown", () => {
     const result = runCli(["data", "refresh", "--dry-run", "--persist-postgres", "--local", "--format", "markdown"], 60_000);
 
@@ -538,6 +580,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- dry run: yes");
     expect(result.stdout).toContain("- local cache written: no");
     expect(result.stdout).toContain("- Postgres written: no");
+    expect(result.stdout).toContain("- persist mode: manual");
     expect(result.stdout).toContain("- persist requested: yes");
     expect(result.stdout).toContain("- persist target: local");
     expect(result.stdout).toContain("## Action Items");
@@ -607,6 +650,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("summary,ingestion,dry_run,yes,local,dry_run");
     expect(result.stdout).toContain("summary,ingestion,local_cache_written,no,local,dry_run");
     expect(result.stdout).toContain("summary,ingestion,postgres_written,no,local,dry_run");
+    expect(result.stdout).toContain("summary,ingestion,persist_mode,manual,local,dry_run");
     expect(result.stdout).toContain("summary,ingestion,persist_requested,yes,local,dry_run");
     expect(result.stdout).toContain("source_status,sources,poe2scout,,local");
     expect(result.stdout).toContain("action_item,action_items,item_1,Set POT_LOCAL_DATABASE_URL in .env.local for the local research warehouse.,local,required");
@@ -629,6 +673,8 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("- skipped: yes");
     expect(result.stdout).toContain("- target: remote");
     expect(result.stdout).toContain("- reason: DATABASE_URL is not configured.");
+    expect(result.stdout).toContain("# Data Refresh");
+    expect(result.stdout).toContain("- persist mode: manual");
     expect(result.stdout).toContain("## Action Items");
     expect(result.stdout).toContain("- Set DATABASE_URL before rerunning with --persist-postgres.");
     expect(result.stdout).toContain("## Next Commands");
@@ -650,6 +696,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("summary,ingestion,dry_run,no,remote,refreshed");
     expect(result.stdout).toContain("summary,ingestion,local_cache_written,yes,remote,refreshed");
     expect(result.stdout).toContain("summary,ingestion,postgres_written,no,remote,refreshed");
+    expect(result.stdout).toContain("summary,ingestion,persist_mode,manual,remote,refreshed");
     expect(result.stdout).toContain("summary,ingestion,persist_requested,yes,remote,refreshed");
     expect(result.stdout).toContain("action_item,action_items,item_1,Set DATABASE_URL before rerunning with --persist-postgres.,remote,required");
     expect(result.stdout).toContain("command,next_commands,command_1,npm run cli -- db preflight,remote,required");
@@ -662,11 +709,12 @@ describe("CLI Phase 1 audit output", () => {
   }, 60_000);
 
   it("reports data refresh JSON as a compact audit summary", () => {
-    const result = runCli(["data", "refresh", "--persist-postgres", "--format", "json"], 60_000);
+    const result = runCli(["data", "refresh", "--mode", "cron", "--persist-postgres", "--format", "json"], 60_000);
     const report = JSON.parse(result.stdout) as {
       dryRun: boolean;
       localCacheWritten: boolean;
       postgresWritten: boolean;
+      persistMode: string;
       persistRequested: boolean;
       persistTarget: string;
       persistResult: {
@@ -690,6 +738,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.dryRun).toBe(false);
     expect(report.localCacheWritten).toBe(true);
     expect(report.postgresWritten).toBe(false);
+    expect(report.persistMode).toBe("cron");
     expect(report.persistRequested).toBe(true);
     expect(report.persistTarget).toBe("remote");
     expect(report.persistResult).toMatchObject({

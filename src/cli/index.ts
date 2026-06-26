@@ -36,6 +36,7 @@ import {
   type PersistQuantBacktestResult,
   type PersistQuantSignalReportResult,
   type PersistStrategyScanResult,
+  type PersistMode,
   type BacktestRunTypeFilter,
 } from "@/lib/db";
 import { buildIngestionDryRunSummary, type IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
@@ -136,6 +137,7 @@ type SkippedPersistAttempt = {
 type PersistAttempt<T> = T | SkippedPersistAttempt;
 
 type IngestionDryRunCliReport = IngestionDryRunSummary & {
+  persistMode: DataRefreshPersistMode;
   persistRequested: boolean;
   persistTarget: DatabaseTarget;
   persistResult: SkippedPersistAttempt | null;
@@ -149,6 +151,8 @@ type IngestionRefreshCliReport = Omit<IngestionDryRunCliReport, "dryRun" | "loca
   postgresWritten: boolean;
   persistResult: PersistAttempt<PersistMarketStateResult> | null;
 };
+
+type DataRefreshPersistMode = Extract<PersistMode, "manual" | "cron">;
 
 type SourceValidationCliReport = {
   generatedAt: string;
@@ -174,8 +178,8 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
-  'npm run cli -- data refresh [--dry-run] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
-  "npm run cli -- data refresh --persist-postgres [--local|--db-target remote|local] [--format markdown|json|csv]",
+  'npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
+  "npm run cli -- data refresh --persist-postgres [--mode manual|cron] [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sync status [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
@@ -494,6 +498,33 @@ function invalidDatabaseTargetArg(args: string[]): string | null {
     }
   }
   return null;
+}
+
+function isDataRefreshPersistMode(value: string | undefined): value is DataRefreshPersistMode {
+  return value === "manual" || value === "cron";
+}
+
+function dataRefreshPersistModeArg(args: string[]): { value: DataRefreshPersistMode; error?: string } {
+  const modeIndex = args.indexOf("--mode");
+  const explicitMode = modeIndex === -1 ? undefined : args[modeIndex + 1];
+  const cronFlag = hasFlag(args, "--cron");
+  if (modeIndex !== -1 && (explicitMode === undefined || explicitMode.startsWith("--"))) {
+    return { value: "manual", error: `Invalid data refresh --mode: ${explicitMode ?? "(missing)"}. Use manual or cron.` };
+  }
+  if (explicitMode !== undefined && !isDataRefreshPersistMode(explicitMode)) {
+    return { value: "manual", error: `Invalid data refresh --mode: ${explicitMode}. Use manual or cron.` };
+  }
+  if (explicitMode && cronFlag && explicitMode !== "cron") {
+    return { value: explicitMode, error: "Conflicting data refresh mode flags: --mode manual cannot be combined with --cron. Choose one mode." };
+  }
+  return { value: explicitMode ?? (cronFlag ? "cron" : "manual") };
+}
+
+function invalidDataRefreshModeArg(args: string[]): string | null {
+  if (args[0] !== "data" || args[1] !== "refresh") {
+    return null;
+  }
+  return dataRefreshPersistModeArg(args).error ?? null;
 }
 
 function formatArg(args: string[], fallback: Format = "markdown"): Format {
@@ -2123,12 +2154,14 @@ function ingestionDryRunCommands(target: DatabaseTarget, persistResult: SkippedP
 
 function ingestionDryRunCliReport(
   result: IngestionDryRunSummary,
+  mode: DataRefreshPersistMode,
   persistRequested: boolean,
   target: DatabaseTarget,
 ): IngestionDryRunCliReport {
   const persistResult = ingestionDryRunPersistResult(persistRequested, target);
   return {
     ...result,
+    persistMode: mode,
     persistRequested,
     persistTarget: target,
     persistResult,
@@ -2182,6 +2215,7 @@ function ingestionRefreshCommands(
 
 function ingestionRefreshCliReport(
   result: IngestionDryRunSummary,
+  mode: DataRefreshPersistMode,
   persistRequested: boolean,
   target: DatabaseTarget,
   persistResult: PersistAttempt<PersistMarketStateResult> | null,
@@ -2192,6 +2226,7 @@ function ingestionRefreshCliReport(
     dryRun: false,
     localCacheWritten: true,
     postgresWritten,
+    persistMode: mode,
     persistRequested,
     persistTarget: target,
     persistResult,
@@ -2294,6 +2329,7 @@ function ingestionRefreshCsv(result: IngestionRefreshCsvReport): string {
     ["dry_run", result.dryRun ? "yes" : "no"],
     ["local_cache_written", result.localCacheWritten ? "yes" : "no"],
     ["postgres_written", result.postgresWritten ? "yes" : "no"],
+    ["persist_mode", result.persistMode],
     ["persist_requested", result.persistRequested ? "yes" : "no"],
     ["persist_target", result.persistTarget],
     ["refreshed_at", result.refreshedAt],
@@ -2388,6 +2424,7 @@ function ingestionDryRunMarkdown(result: IngestionDryRunCliReport): string {
     `- dry run: ${result.dryRun ? "yes" : "no"}`,
     `- local cache written: ${result.localCacheWritten ? "yes" : "no"}`,
     `- Postgres written: ${result.postgresWritten ? "yes" : "no"}`,
+    `- persist mode: ${result.persistMode}`,
     `- persist requested: ${result.persistRequested ? "yes" : "no"}`,
     `- persist target: ${result.persistTarget}`,
     `- refreshed at: ${result.refreshedAt}`,
@@ -3166,6 +3203,12 @@ async function run(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  const invalidDataRefreshMode = invalidDataRefreshModeArg(args);
+  if (invalidDataRefreshMode) {
+    print(invalidDataRefreshMode);
+    process.exitCode = 1;
+    return;
+  }
   const group = args[0];
   const action = args[1];
   const league = argValue(args, "--league", DEFAULT_LEAGUE) ?? DEFAULT_LEAGUE;
@@ -3225,9 +3268,10 @@ async function run(): Promise<void> {
   }
 
   if (group === "data" && action === "refresh") {
+    const persistMode = dataRefreshPersistModeArg(args).value;
     const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
     if (hasFlag(args, "--dry-run")) {
-      const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), shouldPersistPostgres(args), databaseTarget);
+      const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), persistMode, shouldPersistPostgres(args), databaseTarget);
       print(format === "json" ? JSON.stringify(dryRun, null, 2) : format === "csv" ? ingestionRefreshCsv(dryRun) : ingestionDryRunMarkdown(dryRun));
       return;
     }
@@ -3237,10 +3281,10 @@ async function run(): Promise<void> {
     const persistRequested = shouldPersistPostgres(args);
     if (persistRequested) {
       persistResult = hasDatabaseUrl(databaseTarget)
-        ? await persistMarketStateToPostgres(state, hasFlag(args, "--cron") ? "cron" : "manual", databaseTarget)
+        ? await persistMarketStateToPostgres(state, persistMode, databaseTarget)
         : skippedDataRefreshPersist(databaseTarget);
     }
-    const refreshReport = ingestionRefreshCliReport(refreshSummary, persistRequested, databaseTarget, persistResult);
+    const refreshReport = ingestionRefreshCliReport(refreshSummary, persistMode, persistRequested, databaseTarget, persistResult);
     if (format === "json") {
       print(JSON.stringify(refreshReport, null, 2));
     } else if (format === "csv") {
@@ -3250,6 +3294,7 @@ async function run(): Promise<void> {
         print(persistResultMarkdown(persistResult));
         print("");
       }
+      print(["# Data Refresh", "", `- persist mode: ${persistMode}`, ""].join("\n"));
       print(sourceHealthMarkdown(state.sourceHealth));
       print(`\nSaved ${state.snapshots.length} market snapshots, ${state.exchangeEdges.length} exchange edges, and ${state.rawSamples.length} raw samples.`);
     }
