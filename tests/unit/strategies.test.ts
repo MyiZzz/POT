@@ -979,11 +979,12 @@ describe("dry-run strategy scanner", () => {
   });
 
   it("exports scanner strategies from the API route as markdown and csv", async () => {
-    const jsonResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&graphMaxEdges=30&graphMaxOutgoing=3"));
+    const scanUrl = "https://pot.test/api/strategies?top=5&family=baseline&minRoiPct=10&minLiquidityScore=10&graphMaxEdges=30&graphMaxOutgoing=3";
+    const jsonResponse = await strategiesApiGET(new Request(scanUrl));
     const baselineResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=5&family=baseline"));
     const allResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?top=50&family=all&minRoi=0.02&minLiquidityScore=10"));
-    const markdownResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=markdown&top=5"));
-    const csvResponse = await strategiesApiGET(new Request("https://pot.test/api/strategies?format=csv&top=5"));
+    const markdownResponse = await strategiesApiGET(new Request(`${scanUrl}&format=markdown`));
+    const csvResponse = await strategiesApiGET(new Request(`${scanUrl}&format=csv`));
     const json = await jsonResponse.json();
     const baselineJson = await baselineResponse.json();
     const allJson = await allResponse.json();
@@ -994,7 +995,13 @@ describe("dry-run strategy scanner", () => {
     expect(jsonResponse.status).toBe(200);
     expect(json.graphAudit.maxEdges).toBe(30);
     expect(json.graphAudit.maxOutgoing).toBe(3);
+    expect(json.graphCaps.graphMaxEdges).toBe(30);
+    expect(json.graphCaps.graphMaxOutgoing).toBe(3);
+    expect(json.top).toBe(5);
+    expect(json.pool).toBe(250);
     expect(json.filters.family).toBe("baseline");
+    expect(json.filters.minRoiPct).toBe(10);
+    expect(json.filters.minLiquidityScore).toBe(10);
     expect(json.strategies[0].familyLabel).toBe(strategyFamilyLabel(json.strategies[0].type));
     expect(json.strategies.every((strategy: { familyLabel: string }) => strategy.familyLabel === "baseline")).toBe(true);
     expect(json.filteredFamilySummary.totalCandidates).toBe(json.strategies.length);
@@ -1019,6 +1026,11 @@ describe("dry-run strategy scanner", () => {
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
     expect(markdownResponse.headers.get("content-disposition")).toContain("strategy-scan.md");
     expect(markdown).toContain("# Strategy Scan");
+    expect(markdown).toContain("- filter family: baseline");
+    expect(markdown).toContain("- filter min ROI pct: 10");
+    expect(markdown).toContain("- filter min liquidity score: 10");
+    expect(markdown).toContain("- graph max edges: 30");
+    expect(markdown).toContain("- graph max outgoing: 3");
     expect(markdown).toContain("# Family Comparison");
     expect(markdown).toContain("- baseline filtered:");
     expect(markdown).toContain("- experimental filtered:");
@@ -1049,6 +1061,14 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("abort_conditions");
     expect(header).toContain("family_label");
     expect(header).toContain("asset_icon_urls");
+    expect(header).toContain("filter_family");
+    expect(header).toContain("filter_min_roi_pct");
+    expect(header).toContain("filter_min_liquidity_score");
+    expect(header).toContain("candidate_count");
+    expect(header).toContain("filtered_count");
+    expect(header).toContain("graph_max_edges");
+    expect(header).toContain("graph_max_outgoing");
+    expect(csv.split("\n")[1]).toContain(",5,250,10,10,0,100,all,all,baseline,all,all,30,3");
     expect(csv).toContain("field=");
     expect(csv).toContain(firstPlaybookStep);
     expect(csv).toContain("https://web.poecdn.com/");

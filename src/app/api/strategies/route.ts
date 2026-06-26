@@ -38,6 +38,17 @@ export async function GET(request: Request) {
   const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
   const candidateFamilySummary = summarizeStrategyFamilies(result.strategies);
   const filteredFamilySummary = summarizeStrategyFamilies(filtered);
+  const exportContext = {
+    generatedAt: result.generatedAt,
+    candidateCount: result.strategies.length,
+    filteredCount: filtered.length,
+    candidateFamilySummary,
+    filteredFamilySummary,
+    top,
+    pool,
+    filters,
+    graphCaps,
+  };
 
   if (format === "markdown") {
     return new NextResponse([
@@ -49,6 +60,18 @@ export async function GET(request: Request) {
       `- baseline filtered: ${filteredFamilySummary.baselineCandidateCount}`,
       `- experimental filtered: ${filteredFamilySummary.experimentalCandidateCount}`,
       `- top: ${top}`,
+      `- pool: ${pool}`,
+      `- filter min ROI pct: ${filters.minRoiPct}`,
+      `- filter min liquidity score: ${filters.minLiquidityScore}`,
+      `- filter min spread persistence pct: ${filters.minSpreadPersistencePct}`,
+      `- filter max source disagreement pct: ${filters.maxSourceDisagreementPct}`,
+      `- filter risk: ${filters.risk}`,
+      `- filter type: ${filters.type}`,
+      `- filter family: ${filters.family}`,
+      `- filter source: ${filters.sourceId}`,
+      `- filter freshness: ${filters.freshness}`,
+      `- graph max edges: ${graphCaps.graphMaxEdges ?? "default"}`,
+      `- graph max outgoing: ${graphCaps.graphMaxOutgoing ?? "default"}`,
       "",
       strategiesMarkdown(filtered),
     ].join("\n"), {
@@ -60,7 +83,7 @@ export async function GET(request: Request) {
   }
 
   if (format === "csv") {
-    return new NextResponse(strategiesCsv(filtered), {
+    return new NextResponse(strategiesCsv(filtered, exportContext), {
       headers: {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": "attachment; filename=\"strategy-scan.csv\"",
@@ -72,6 +95,9 @@ export async function GET(request: Request) {
     ...result,
     strategies: filtered,
     filters,
+    graphCaps,
+    top,
+    pool,
     candidateCount: result.strategies.length,
     filteredCount: filtered.length,
     candidateFamilySummary,

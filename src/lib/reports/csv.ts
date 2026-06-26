@@ -5,7 +5,9 @@ import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/re
 import type { BacktestReplayParameters } from "@/lib/reports/markdown";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
+import type { StrategyFamilyComparisonSummary } from "@/lib/strategies/familyComparison";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
+import type { ScannerStrategyFilters, ScannerStrategyGraphCaps } from "@/lib/strategies/strategyFilters";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 function cell(value: unknown): string {
@@ -276,7 +278,69 @@ export function manualArbitrageReportCsv(report: {
   return [header, ...rows.map(manualArbitrageReportRow)].map((row) => row.map(cell).join(",")).join("\n");
 }
 
-export function strategiesCsv(strategies: Strategy[]): string {
+export type StrategyScanCsvContext = {
+  generatedAt: string;
+  candidateCount: number;
+  filteredCount: number;
+  candidateFamilySummary: StrategyFamilyComparisonSummary;
+  filteredFamilySummary: StrategyFamilyComparisonSummary;
+  top: number;
+  pool: number;
+  filters: ScannerStrategyFilters;
+  graphCaps: ScannerStrategyGraphCaps;
+};
+
+function strategyScanContextHeader(context?: StrategyScanCsvContext): string[] {
+  return context ? [
+    "scan_generated_at",
+    "candidate_count",
+    "filtered_count",
+    "candidate_baseline_count",
+    "candidate_experimental_count",
+    "filtered_baseline_count",
+    "filtered_experimental_count",
+    "filter_top",
+    "filter_pool",
+    "filter_min_roi_pct",
+    "filter_min_liquidity_score",
+    "filter_min_spread_persistence_pct",
+    "filter_max_source_disagreement_pct",
+    "filter_risk",
+    "filter_type",
+    "filter_family",
+    "filter_source_id",
+    "filter_freshness",
+    "graph_max_edges",
+    "graph_max_outgoing",
+  ] : [];
+}
+
+function strategyScanContextRow(context?: StrategyScanCsvContext): unknown[] {
+  return context ? [
+    context.generatedAt,
+    context.candidateCount,
+    context.filteredCount,
+    context.candidateFamilySummary.baselineCandidateCount,
+    context.candidateFamilySummary.experimentalCandidateCount,
+    context.filteredFamilySummary.baselineCandidateCount,
+    context.filteredFamilySummary.experimentalCandidateCount,
+    context.top,
+    context.pool,
+    context.filters.minRoiPct,
+    context.filters.minLiquidityScore,
+    context.filters.minSpreadPersistencePct,
+    context.filters.maxSourceDisagreementPct,
+    context.filters.risk,
+    context.filters.type,
+    context.filters.family,
+    context.filters.sourceId,
+    context.filters.freshness,
+    context.graphCaps.graphMaxEdges ?? "",
+    context.graphCaps.graphMaxOutgoing ?? "",
+  ] : [];
+}
+
+export function strategiesCsv(strategies: Strategy[], context?: StrategyScanCsvContext): string {
   const header = [
     "id",
     "type",
@@ -318,6 +382,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     "abort_conditions",
     "family_label",
     "asset_icon_urls",
+    ...strategyScanContextHeader(context),
   ];
   const rows = strategies.map((strategy) => [
     strategy.id,
@@ -360,6 +425,7 @@ export function strategiesCsv(strategies: Strategy[]): string {
     listCell(strategy.rejectConditions),
     strategy.familyLabel,
     listCell(strategyIconUrls(strategy)),
+    ...strategyScanContextRow(context),
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
