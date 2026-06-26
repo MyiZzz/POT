@@ -9,8 +9,10 @@ import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategi
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
 
 function cell(value: unknown): string {
-  const text = String(value ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value)
+    ? `'${value}`
+    : String(value ?? "");
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function listCell(values: string[]): string {

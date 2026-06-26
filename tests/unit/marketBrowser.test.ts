@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildAssetResearch, dailyOhlcFromHistory } from "@/lib/market/assetResearch";
 import { quantSignalDrilldownGroups } from "@/lib/quant/view";
-import { assetResearchCsv } from "@/lib/reports/csv";
+import { assetResearchCsv, marketAssetsCsv } from "@/lib/reports/csv";
 import { assetResearchMarkdown } from "@/lib/reports/markdown";
 import {
   filterMarketAssets,
@@ -60,6 +60,27 @@ describe("market browser", () => {
     expect(categories.some((category) => category.category === "currency")).toBe(true);
     expect(currency.length).toBeGreaterThan(0);
     expect(currency.every((asset) => asset.category === "currency")).toBe(true);
+  });
+
+  it("neutralizes spreadsheet formulas in market csv text cells", () => {
+    const asset: MarketAssetSummary = {
+      ...testAsset("Formula Asset", [-1], [1]),
+      assetKey: "fixture:=2+3",
+      sourceId: "fixture",
+      assetId: "=2+3",
+      assetName: "=2+3",
+      category: "+currency",
+      confidence: 1,
+      sourceIds: ["fixture"],
+    };
+    const csv = marketAssetsCsv([asset], { sort: "volume", unit: "ex" });
+    const row = csv.split("\n")[1];
+
+    expect(row).toContain(",'=2+3,'=2+3,'+currency,-1");
+    expect(row).toContain(",ex,-1");
+    expect(row).not.toContain(",=2+3,");
+    expect(row).not.toContain(",+currency,");
+    expect(row).not.toContain("'-1");
   });
 
   it("returns asset details with source comparisons and related strategies", () => {
