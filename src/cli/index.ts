@@ -3551,15 +3551,21 @@ async function run(): Promise<void> {
       label: filters.label,
     });
     const report = filterQuantSignalReport(sourceReport, filters);
+    const exportContext = {
+      category: filters.category ?? null,
+      family: filters.family ?? null,
+      label: filters.label ?? null,
+      top: filters.top,
+    };
     const persistResult: PersistAttempt<PersistQuantSignalReportResult> | null = shouldPersistPostgres(args)
-      ? hasDatabaseUrl(databaseTarget) ? await persistQuantSignalReportToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
+      ? hasDatabaseUrl(databaseTarget) ? await persistQuantSignalReportToPostgres(report, { databaseTarget, filters: exportContext }) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(JSON.stringify(persistResult ? { report, persistResult } : report, null, 2));
     } else if (format === "csv") {
-      print(quantSignalCsv(report, filters));
+      print(quantSignalCsv(report, exportContext));
     } else {
-      print(quantSignalMarkdown(report, filters));
+      print(quantSignalMarkdown(report, exportContext));
       if (persistResult) {
         print("");
         print(persistAttemptMarkdown("Quant Signal", persistResult));
@@ -3605,7 +3611,7 @@ async function run(): Promise<void> {
       maxWindows,
     };
     const persistResult: PersistAttempt<PersistQuantBacktestResult> | null = shouldPersistPostgres(args)
-      ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, databaseTarget) : skippedPersist(databaseTarget)
+      ? hasDatabaseUrl(databaseTarget) ? await persistQuantBacktestToPostgres(report, { databaseTarget, parameters: exportContext }) : skippedPersist(databaseTarget)
       : null;
     if (format === "json") {
       print(JSON.stringify(persistResult ? { report, persistResult } : report, null, 2));

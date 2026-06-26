@@ -19,6 +19,11 @@ export type PersistQuantSignalReportResult = {
   signals: number;
 };
 
+export type PersistQuantSignalReportOptions = {
+  databaseTarget?: DatabaseTarget;
+  filters?: unknown;
+};
+
 export type PersistBacktestOptions = {
   databaseTarget?: DatabaseTarget;
   parameters?: unknown;
@@ -32,6 +37,11 @@ export type PersistBacktestResult = {
 export type PersistQuantBacktestResult = {
   runId: string;
   trades: number;
+};
+
+export type PersistQuantBacktestOptions = {
+  databaseTarget?: DatabaseTarget;
+  parameters?: unknown;
 };
 
 export type BacktestRunSummary = {
@@ -109,6 +119,14 @@ function stableHash(value: unknown): string {
 
 function backtestPayload(result: BacktestResult, options: PersistBacktestOptions = {}): unknown {
   return options.parameters === undefined ? result : { ...result, parameters: options.parameters };
+}
+
+function quantSignalPayload(report: QuantSignalReport, options: PersistQuantSignalReportOptions = {}): unknown {
+  return options.filters === undefined ? report : { ...report, filters: options.filters };
+}
+
+function quantBacktestPayload(report: QuantSignalBacktestReport, options: PersistQuantBacktestOptions = {}): unknown {
+  return options.parameters === undefined ? report : { ...report, parameters: options.parameters };
 }
 
 function backtestRunId(result: BacktestResult, options: PersistBacktestOptions = {}): string {
@@ -344,8 +362,10 @@ ON CONFLICT (source_id, source_asset_id) DO UPDATE SET
 export async function persistQuantSignalReportWithClient(
   client: Queryable,
   report: QuantSignalReport,
+  options: PersistQuantSignalReportOptions = {},
 ): Promise<PersistQuantSignalReportResult> {
   const runId = quantSignalRunId(report);
+  const payload = quantSignalPayload(report, options);
   await applyMigrationsWithClient(client);
   await client.query("BEGIN");
   try {
@@ -357,7 +377,7 @@ ON CONFLICT (run_id) DO UPDATE SET
   generated_at = EXCLUDED.generated_at,
   payload = EXCLUDED.payload
 `,
-      [runId, report.generatedAt, report.league, report.realm, JSON.stringify(report)],
+      [runId, report.generatedAt, report.league, report.realm, JSON.stringify(payload)],
     );
 
     for (const signal of report.signals) {
@@ -539,9 +559,13 @@ export async function persistStrategyScanToPostgres(
 
 export async function persistQuantSignalReportToPostgres(
   report: QuantSignalReport,
-  target: DatabaseTarget = "remote",
+  targetOrOptions: DatabaseTarget | PersistQuantSignalReportOptions = "remote",
 ): Promise<PersistQuantSignalReportResult> {
-  return withPgClient((client) => persistQuantSignalReportWithClient(client, report), target);
+  const options = typeof targetOrOptions === "string" ? { databaseTarget: targetOrOptions } : targetOrOptions;
+  return withPgClient(
+    (client) => persistQuantSignalReportWithClient(client, report, options),
+    options.databaseTarget ?? "remote",
+  );
 }
 
 export async function persistBacktestWithClient(
@@ -708,8 +732,10 @@ export async function readBacktestRunDetailFromPostgres(
 export async function persistQuantBacktestWithClient(
   client: Queryable,
   report: QuantSignalBacktestReport,
+  options: PersistQuantBacktestOptions = {},
 ): Promise<PersistQuantBacktestResult> {
   const runId = quantBacktestRunId(report);
+  const payload = quantBacktestPayload(report, options);
   await applyMigrationsWithClient(client);
   await client.query("BEGIN");
   try {
@@ -721,7 +747,7 @@ ON CONFLICT (run_id) DO UPDATE SET
   generated_at = EXCLUDED.generated_at,
   payload = EXCLUDED.payload
 `,
-      [runId, report.generatedAt, report.league, report.realm, timestampOrNull(report.from), timestampOrNull(report.to), JSON.stringify(report)],
+      [runId, report.generatedAt, report.league, report.realm, timestampOrNull(report.from), timestampOrNull(report.to), JSON.stringify(payload)],
     );
 
     for (const [index, trade] of report.trades.entries()) {
@@ -759,7 +785,11 @@ ON CONFLICT (run_id, trade_index) DO UPDATE SET
 
 export async function persistQuantBacktestToPostgres(
   report: QuantSignalBacktestReport,
-  target: DatabaseTarget = "remote",
+  targetOrOptions: DatabaseTarget | PersistQuantBacktestOptions = "remote",
 ): Promise<PersistQuantBacktestResult> {
-  return withPgClient((client) => persistQuantBacktestWithClient(client, report), target);
+  const options = typeof targetOrOptions === "string" ? { databaseTarget: targetOrOptions } : targetOrOptions;
+  return withPgClient(
+    (client) => persistQuantBacktestWithClient(client, report, options),
+    options.databaseTarget ?? "remote",
+  );
 }

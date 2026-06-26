@@ -1774,8 +1774,16 @@ describe("Postgres warehouse foundation", () => {
   it("persists quant signal runs into research warehouse tables", async () => {
     const client = new RecordingClient();
     const report = buildQuantSignalReport(fixtureMarketState, { top: 12 });
-    const result = await persistQuantSignalReportWithClient(client, report);
+    const filters = {
+      category: "currency",
+      family: "trend_momentum",
+      label: "Watch",
+      top: 12,
+    };
+    const result = await persistQuantSignalReportWithClient(client, report, { filters });
     const sql = client.queries.join("\n");
+    const runInsertIndex = client.queries.findIndex((query) => query.includes("INSERT INTO quant_signal_runs"));
+    const payload = JSON.parse(String(client.params[runInsertIndex][4])) as { filters: typeof filters };
 
     expect(result.signals).toBe(report.signals.length);
     expect(result.runId).toContain("quant:");
@@ -1783,6 +1791,7 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO quant_signals");
     expect(sql).toContain("INSERT INTO assets");
     expect(sql).toContain("ON CONFLICT (signal_id) DO UPDATE");
+    expect(payload.filters).toEqual(filters);
   });
 
   it("persists strategy scans into research warehouse tables", async () => {
@@ -1828,8 +1837,18 @@ describe("Postgres warehouse foundation", () => {
   it("persists quant backtest runs and trades into research warehouse tables", async () => {
     const client = new RecordingClient();
     const report = runQuantSignalBacktest({ state: fixtureMarketState, top: 12, maxWindows: 5 });
-    const result = await persistQuantBacktestWithClient(client, report);
+    const parameters = {
+      category: "currency",
+      family: "trend_momentum",
+      label: "Watch",
+      top: 12,
+      horizonHours: report.horizonHours,
+      maxWindows: 5,
+    };
+    const result = await persistQuantBacktestWithClient(client, report, { parameters });
     const sql = client.queries.join("\n");
+    const runInsertIndex = client.queries.findIndex((query) => query.includes("INSERT INTO backtest_runs"));
+    const payload = JSON.parse(String(client.params[runInsertIndex][6])) as { parameters: typeof parameters };
 
     expect(report.trades.length).toBeGreaterThan(0);
     expect(result.trades).toBe(report.trades.length);
@@ -1837,6 +1856,7 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO backtest_runs");
     expect(sql).toContain("INSERT INTO backtest_trades");
     expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
+    expect(payload.parameters).toEqual(parameters);
   });
 
   it("persists fixture backtest runs and trades with replay parameters", async () => {
