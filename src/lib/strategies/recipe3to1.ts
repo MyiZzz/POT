@@ -3,7 +3,7 @@ import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
 import { assetKey, findBestSnapshotByName, freshnessMinutes, groupSnapshotsByName, sourceDisagreement } from "@/lib/market/snapshots";
-import { liquidityScoreForPair } from "@/lib/market/liquidity";
+import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
@@ -27,7 +27,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
     if (recipe.confidence < 0.8 && grossRoi > 2) {
       continue;
     }
-    const liquidityScore = liquidityScoreForPair(input, output);
+    const liquidityScore = Math.min(liquidityScoreForSnapshot(input), liquidityScoreForSnapshot(output));
     const disagreement = Math.max(
       sourceDisagreement(groups.get(assetKey(input.assetName)) ?? [input]),
       sourceDisagreement(groups.get(assetKey(output.assetName)) ?? [output]),

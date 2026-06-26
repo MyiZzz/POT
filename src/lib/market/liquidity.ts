@@ -8,7 +8,3 @@ export function liquidityScoreForSnapshot(snapshot: MarketSnapshot): number {
   const volumeScore = clamp(Math.log10(volume + 1) / 5, 0, 1);
   return Math.round((supplyScore * 0.45 + volumeScore * 0.35 + snapshot.confidence * 0.2) * 100);
 }
-
-export function liquidityScoreForPair(a: MarketSnapshot, b: MarketSnapshot): number {
-  return Math.min(liquidityScoreForSnapshot(a), liquidityScoreForSnapshot(b));
-}

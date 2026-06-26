@@ -93,7 +93,3 @@ export const sourceRegistry: SourceRegistryEntry[] = [
     notes: "Requires service:cxapi confidential client and provides hourly historical digests. Disabled without credentials.",
   },
 ];
-
-export function getSourceEntry(id: string): SourceRegistryEntry | undefined {
-  return sourceRegistry.find((source) => source.id === id);
-}
