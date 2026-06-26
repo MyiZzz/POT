@@ -17,6 +17,7 @@ import {
 export type PersistQuantSignalReportResult = {
   runId: string;
   signals: number;
+  prunedSignals: number;
 };
 
 export type PersistQuantSignalReportOptions = {
@@ -366,6 +367,7 @@ export async function persistQuantSignalReportWithClient(
 ): Promise<PersistQuantSignalReportResult> {
   const runId = quantSignalRunId(report);
   const payload = quantSignalPayload(report, options);
+  const persistedSignalIds = report.signals.map((signal) => `${runId}:${signal.id}`);
   await applyMigrationsWithClient(client);
   await client.query("BEGIN");
   try {
@@ -379,6 +381,16 @@ ON CONFLICT (run_id) DO UPDATE SET
 `,
       [runId, report.generatedAt, report.league, report.realm, JSON.stringify(payload)],
     );
+
+    const pruneResult = await client.query(
+      `
+DELETE FROM quant_signals
+WHERE run_id = $1
+  AND signal_id <> ALL($2::text[])
+`,
+      [runId, persistedSignalIds],
+    );
+    const prunedSignals = pruneResult.rowCount ?? 0;
 
     for (const signal of report.signals) {
       const canonicalId = await upsertSignalAsset(client, signal);
@@ -409,7 +421,7 @@ ON CONFLICT (signal_id) DO UPDATE SET
     }
 
     await client.query("COMMIT");
-    return { runId, signals: report.signals.length };
+    return { runId, signals: report.signals.length, prunedSignals };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

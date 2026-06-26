@@ -457,6 +457,38 @@ class StatefulStrategyScanClient implements Queryable {
   }
 }
 
+class StatefulQuantSignalClient implements Queryable {
+  queries: string[] = [];
+  signals = new Set<string>();
+  signalRunIds = new Map<string, string>();
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
+    this.queries.push(sql);
+    if (sql.includes("SELECT id FROM pot_schema_migrations")) {
+      return { rows: MIGRATIONS.map((migration) => ({ id: migration.id })) as T[], rowCount: MIGRATIONS.length };
+    }
+    if (sql.includes("DELETE FROM quant_signals")) {
+      const runId = String(params[0]);
+      const keep = new Set((params[1] as string[] | undefined) ?? []);
+      let deleted = 0;
+      for (const signalId of [...this.signals]) {
+        if (this.signalRunIds.get(signalId) === runId && !keep.has(signalId)) {
+          this.signals.delete(signalId);
+          this.signalRunIds.delete(signalId);
+          deleted += 1;
+        }
+      }
+      return { rows: [], rowCount: deleted };
+    }
+    if (sql.includes("INSERT INTO quant_signals")) {
+      this.signals.add(String(params[0]));
+      this.signalRunIds.set(String(params[0]), String(params[1]));
+      return { rows: [], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 1 };
+  }
+}
+
 function databaseStatus(
   overrides: Partial<Omit<DatabaseStatus, "overview">> & {
     overview?: Partial<NonNullable<DatabaseStatus["overview"]>> | null;
@@ -1792,6 +1824,25 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO assets");
     expect(sql).toContain("ON CONFLICT (signal_id) DO UPDATE");
     expect(payload.filters).toEqual(filters);
+  });
+
+  it("prunes stale quant signal rows when a run is rewritten with fewer signals", async () => {
+    const client = new StatefulQuantSignalClient();
+    const fullReport = buildQuantSignalReport(fixtureMarketState, { top: 12 });
+    const reducedReport = {
+      ...fullReport,
+      signals: fullReport.signals.slice(0, 3),
+    };
+
+    const first = await persistQuantSignalReportWithClient(client, fullReport);
+    const second = await persistQuantSignalReportWithClient(client, reducedReport);
+    const third = await persistQuantSignalReportWithClient(client, reducedReport);
+
+    expect(first.prunedSignals).toBe(0);
+    expect(second.prunedSignals).toBe(fullReport.signals.length - reducedReport.signals.length);
+    expect(third.prunedSignals).toBe(0);
+    expect(client.signals.size).toBe(reducedReport.signals.length);
+    expect(client.queries.join("\n")).toContain("DELETE FROM quant_signals");
   });
 
   it("persists strategy scans into research warehouse tables", async () => {
