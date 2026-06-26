@@ -123,7 +123,7 @@ function backtestReplayFilterHref(
 function backtestHistoryHref(
   runId: string,
   target: DatabaseTarget,
-  filters: Pick<QuantSignalFilterState, "family" | "label" | "category">,
+  filters: Pick<QuantSignalFilterState, "family" | "label" | "preset" | "category">,
   format?: "markdown" | "csv",
 ): string {
   const params = new URLSearchParams();
@@ -138,6 +138,9 @@ function backtestHistoryHref(
   }
   if (filters.label) {
     params.set("label", filters.label);
+  }
+  if (filters.preset) {
+    params.set("preset", filters.preset);
   }
   if (filters.category) {
     params.set("category", filters.category);
@@ -453,7 +456,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
               {backtestHistory.runs.length === 0 ? (
                 <tr><td colSpan={9}>No persisted warehouse backtest runs available.</td></tr>
               ) : backtestHistory.runs.map((run) => {
-                const artifactFilters = run.runType === "quant-backtest" ? { family, label, category } : {};
+                const artifactFilters = run.runType === "quant-backtest" ? { family, label, preset: filters.preset, category } : {};
                 return (
                   <tr key={run.runId}>
                     <td title={run.runId}>{shortRunId(run.runId)}</td>

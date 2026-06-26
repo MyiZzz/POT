@@ -243,6 +243,80 @@ describe("backtest page", () => {
     expect(html).toContain(csvHref.replaceAll("&", "&amp;"));
   }, 30_000);
 
+  it("preserves active presets on persisted quant run artifact links", async () => {
+    const runId = "quant-backtest:Runes of Aldur:poe2:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:1:2026-06-07T01:00:00.000Z";
+    buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "local",
+      configured: true,
+      skipped: false,
+      limit: 8,
+      runType: "quant-backtest",
+      runs: [{
+        runId,
+        runType: "quant-backtest",
+        generatedAt: "2026-06-07T01:00:00.000Z",
+        league: "Runes of Aldur",
+        realm: "poe2",
+        from: "2026-06-01T00:00:00.000Z",
+        to: "2026-06-07T00:00:00.000Z",
+        capitalEx: null,
+        totalNetRoi: null,
+        winRate: 0.6,
+        maxDrawdown: 0.05,
+        tradeCount: 4,
+        parameters: null,
+      }],
+    });
+
+    const element = await BacktestPage({
+      searchParams: Promise.resolve({
+        target: "local",
+        runType: "quant-backtest",
+        preset: "season-demand",
+        category: "runes",
+      }),
+    });
+    const html = renderToStaticMarkup(element);
+    const jsonHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "season_phase",
+      label: "Accumulate Candidate",
+      preset: "season-demand",
+      category: "runes",
+    }).toString()}`;
+    const markdownHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "season_phase",
+      label: "Accumulate Candidate",
+      preset: "season-demand",
+      category: "runes",
+      format: "markdown",
+    }).toString()}`;
+    const csvHref = `/api/backtest/history?${new URLSearchParams({
+      runId,
+      includeTrades: "true",
+      tradeLimit: "500",
+      target: "local",
+      family: "season_phase",
+      label: "Accumulate Candidate",
+      preset: "season-demand",
+      category: "runes",
+      format: "csv",
+    }).toString()}`;
+
+    expect(buildBacktestRunHistoryReportMock).toHaveBeenCalledWith("local", 8, undefined, "quant-backtest");
+    expect(html).toContain(jsonHref.replaceAll("&", "&amp;"));
+    expect(html).toContain(markdownHref.replaceAll("&", "&amp;"));
+    expect(html).toContain(csvHref.replaceAll("&", "&amp;"));
+  }, 30_000);
+
   it("renders the warehouse unavailable state without database credentials", async () => {
     buildBacktestRunHistoryReportMock.mockResolvedValueOnce({
       generatedAt: "2026-06-13T00:00:00.000Z",
