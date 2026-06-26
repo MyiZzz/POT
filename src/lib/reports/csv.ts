@@ -2,7 +2,7 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import { priceInUnit, sourceSpreadInUnit, type MarketAssetSummary, type MarketPriceUnit, type MarketSortKey } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
-import type { BacktestReplayParameters } from "@/lib/reports/markdown";
+import { backtestRunParameterSummary, type BacktestReplayParameters } from "@/lib/reports/markdown";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { StrategyFamilyComparisonSummary } from "@/lib/strategies/familyComparison";
@@ -749,6 +749,7 @@ export function backtestRunHistoryCsv(report: BacktestRunHistoryReport): string 
     "total_net_roi",
     "win_rate",
     "max_drawdown",
+    "parameters",
   ];
   const reportColumns = [
     report.generatedAt,
@@ -774,7 +775,8 @@ export function backtestRunHistoryCsv(report: BacktestRunHistoryReport): string 
     run.totalNetRoi ?? "",
     run.winRate ?? "",
     run.maxDrawdown ?? "",
-  ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", ""]];
+    backtestRunParameterSummary(run.parameters),
+  ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", "", "n/a"]];
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 

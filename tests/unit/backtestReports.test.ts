@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { BacktestRunDetailReport } from "@/lib/reports/backtestHistory";
+import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { filterBacktestRunDetailTrades, summarizePersistedQuantBacktestDetail } from "@/lib/reports/backtestHistory";
 import { backtestRunDetailCsv, backtestRunHistoryCsv } from "@/lib/reports/csv";
-import { backtestRunDetailMarkdown } from "@/lib/reports/markdown";
+import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
 
 const quantSummary: NonNullable<BacktestRunDetailReport["summary"]> = {
   runId: "quant-backtest:Runes of Aldur:poe2:2026-06-01T00:00:00.000Z:2026-06-07T00:00:00.000Z:1:2026-06-07T01:00:00.000Z",
@@ -69,6 +69,51 @@ const quantTrades: BacktestRunDetailReport["trades"] = [
 ];
 
 describe("persisted backtest reports", () => {
+  it("includes quant replay parameters in persisted backtest history Markdown and CSV", () => {
+    const report: BacktestRunHistoryReport = {
+      generatedAt: "2026-06-13T00:00:00.000Z",
+      target: "remote",
+      configured: true,
+      skipped: false,
+      limit: 8,
+      runType: "quant-backtest",
+      runs: [{
+        runId: quantSummary.runId,
+        runType: "quant-backtest",
+        generatedAt: quantSummary.generatedAt,
+        league: quantSummary.league,
+        realm: quantSummary.realm,
+        from: quantSummary.from,
+        to: quantSummary.to,
+        capitalEx: null,
+        totalNetRoi: null,
+        winRate: 0.67,
+        maxDrawdown: 0.04,
+        tradeCount: 3,
+        parameters: {
+          category: "runes",
+          family: "trend_momentum",
+          label: "Watch",
+          top: 12,
+          horizonHours: 1,
+          maxWindows: 5,
+        },
+      }],
+    };
+    const markdown = backtestRunHistoryMarkdown(report);
+    const csv = backtestRunHistoryCsv(report);
+
+    for (const output of [markdown, csv]) {
+      expect(output).toContain("category=runes");
+      expect(output).toContain("family=trend_momentum");
+      expect(output).toContain("label=Watch");
+      expect(output).toContain("top=12");
+      expect(output).toContain("horizonHours=1");
+      expect(output).toContain("maxWindows=5");
+    }
+    expect(csv.split("\n")[0]).toContain("parameters");
+  });
+
   it("summarizes persisted quant backtest detail trades by family, label, and category", () => {
     const summary = summarizePersistedQuantBacktestDetail(quantSummary, quantTrades);
 

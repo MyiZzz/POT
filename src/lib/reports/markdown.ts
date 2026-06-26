@@ -794,7 +794,7 @@ export function backtestReplayMarkdown(result: BacktestResult, parameters: Backt
   ].join("\n");
 }
 
-function parameterSummary(parameters: Record<string, unknown> | null): string {
+export function backtestRunParameterSummary(parameters: Record<string, unknown> | null): string {
   if (!parameters) {
     return "n/a";
   }
@@ -805,6 +805,12 @@ function parameterSummary(parameters: Record<string, unknown> | null): string {
     ["minLiquidity", parameters.minLiquidity],
     ["maxTrades", parameters.maxTradesPerWindow],
     ["maxPerType", parameters.maxTradesPerType],
+    ["category", parameters.category],
+    ["family", parameters.family],
+    ["label", parameters.label],
+    ["top", parameters.top],
+    ["horizonHours", parameters.horizonHours],
+    ["maxWindows", parameters.maxWindows],
   ].filter(([, value]) => value !== undefined && value !== null);
   return entries.length ? entries.map(([key, value]) => `${key}=${value}`).join(", ") : "n/a";
 }
@@ -836,7 +842,7 @@ export function backtestRunHistoryMarkdown(report: BacktestRunHistoryReport): st
       run.totalNetRoi === null ? "n/a" : percent(run.totalNetRoi),
       run.winRate === null ? "n/a" : percent(run.winRate),
       run.maxDrawdown === null ? "n/a" : percent(run.maxDrawdown),
-      markdownCell(parameterSummary(run.parameters)),
+      markdownCell(backtestRunParameterSummary(run.parameters)),
     ].join(" | "),
   );
   return [
