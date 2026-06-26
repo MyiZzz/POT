@@ -292,6 +292,7 @@ export type StrategyScanCsvContext = {
 
 function strategyScanContextHeader(context?: StrategyScanCsvContext): string[] {
   return context ? [
+    "scan_row_type",
     "scan_generated_at",
     "candidate_count",
     "filtered_count",
@@ -315,8 +316,9 @@ function strategyScanContextHeader(context?: StrategyScanCsvContext): string[] {
   ] : [];
 }
 
-function strategyScanContextRow(context?: StrategyScanCsvContext): unknown[] {
+function strategyScanContextRow(context?: StrategyScanCsvContext, rowType = "strategy"): unknown[] {
   return context ? [
+    rowType,
     context.generatedAt,
     context.candidateCount,
     context.filteredCount,
@@ -341,7 +343,7 @@ function strategyScanContextRow(context?: StrategyScanCsvContext): unknown[] {
 }
 
 export function strategiesCsv(strategies: Strategy[], context?: StrategyScanCsvContext): string {
-  const header = [
+  const strategyHeader = [
     "id",
     "type",
     "title",
@@ -382,7 +384,11 @@ export function strategiesCsv(strategies: Strategy[], context?: StrategyScanCsvC
     "abort_conditions",
     "family_label",
     "asset_icon_urls",
-    ...strategyScanContextHeader(context),
+  ];
+  const contextHeader = strategyScanContextHeader(context);
+  const header = [
+    ...strategyHeader,
+    ...contextHeader,
   ];
   const rows = strategies.map((strategy) => [
     strategy.id,
@@ -427,6 +433,12 @@ export function strategiesCsv(strategies: Strategy[], context?: StrategyScanCsvC
     listCell(strategyIconUrls(strategy)),
     ...strategyScanContextRow(context),
   ]);
+  if (rows.length === 0 && context) {
+    rows.push([
+      ...Array.from({ length: strategyHeader.length }, () => ""),
+      ...strategyScanContextRow(context, "scan_context"),
+    ]);
+  }
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
 }
 

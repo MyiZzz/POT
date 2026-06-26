@@ -47,6 +47,36 @@ function exchangeEdge(overrides: Partial<ExchangeRateEdge> = {}): ExchangeRateEd
   };
 }
 
+function csvRow(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quoted && char === "\"" && line[index + 1] === "\"") {
+      current += "\"";
+      index += 1;
+    } else if (char === "\"") {
+      quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      cells.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  return cells;
+}
+
+function csvValue(header: string[], row: string[], field: string): string {
+  const index = header.indexOf(field);
+  if (index === -1) {
+    throw new Error(`Missing CSV field: ${field}`);
+  }
+  return row[index];
+}
+
 describe("dry-run strategy scanner", () => {
   it("generates recipe, cross-source, triangular, and quadrilateral opportunities from fixture data", () => {
     const result = runDryRun(fixtureMarketState, { top: 20, minRoi: 0.03, minLiquidity: 10 });
@@ -1068,10 +1098,39 @@ describe("dry-run strategy scanner", () => {
     expect(header).toContain("filtered_count");
     expect(header).toContain("graph_max_edges");
     expect(header).toContain("graph_max_outgoing");
-    expect(csv.split("\n")[1]).toContain(",5,250,10,10,0,100,all,all,baseline,all,all,30,3");
+    const csvHeader = csvRow(csv.split("\n")[0]);
+    const firstCsvRow = csvRow(csv.split("\n")[1]);
+    expect(csvValue(csvHeader, firstCsvRow, "scan_row_type")).toBe("strategy");
+    expect(csvValue(csvHeader, firstCsvRow, "filter_top")).toBe("5");
+    expect(csvValue(csvHeader, firstCsvRow, "filter_pool")).toBe("250");
+    expect(csvValue(csvHeader, firstCsvRow, "filter_min_roi_pct")).toBe("10");
+    expect(csvValue(csvHeader, firstCsvRow, "filter_min_liquidity_score")).toBe("10");
+    expect(csvValue(csvHeader, firstCsvRow, "filter_family")).toBe("baseline");
+    expect(csvValue(csvHeader, firstCsvRow, "graph_max_edges")).toBe("30");
+    expect(csvValue(csvHeader, firstCsvRow, "graph_max_outgoing")).toBe("3");
     expect(csv).toContain("field=");
     expect(csv).toContain(firstPlaybookStep);
     expect(csv).toContain("https://web.poecdn.com/");
+  }, 15_000);
+
+  it("keeps scanner CSV provenance when filters return no strategies", async () => {
+    const response = await strategiesApiGET(new Request(
+      "https://pot.test/api/strategies?format=csv&top=5&family=experimental&minRoiPct=10&minLiquidityScore=10&graphMaxEdges=30&graphMaxOutgoing=3",
+    ));
+    const csv = await response.text();
+    const lines = csv.trim().split("\n");
+    const header = csvRow(lines[0]);
+    const contextRow = csvRow(lines[1]);
+
+    expect(response.status).toBe(200);
+    expect(lines).toHaveLength(2);
+    expect(csvValue(header, contextRow, "scan_row_type")).toBe("scan_context");
+    expect(csvValue(header, contextRow, "filtered_count")).toBe("0");
+    expect(csvValue(header, contextRow, "filter_family")).toBe("experimental");
+    expect(csvValue(header, contextRow, "filter_min_roi_pct")).toBe("10");
+    expect(csvValue(header, contextRow, "filter_min_liquidity_score")).toBe("10");
+    expect(csvValue(header, contextRow, "graph_max_edges")).toBe("30");
+    expect(csvValue(header, contextRow, "graph_max_outgoing")).toBe("3");
   }, 15_000);
 
   it("exports strategy detail from the API route as markdown and csv", async () => {
