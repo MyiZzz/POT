@@ -29,6 +29,7 @@ describe("asset detail page", () => {
     expect(loadMarketStateMock).toHaveBeenCalledWith(true);
     expect(html).toContain("Storm Rune");
     expect(html).toContain("href=\"/market?category=runes&amp;unit=chaos\"");
+    expect(html).toContain("href=\"/market/poe2scout%3Astorm-rune?lang=zh-Hant&amp;category=runes&amp;unit=chaos\"");
   });
 
   it("preserves market filters on asset links and detail navigation", async () => {
@@ -59,6 +60,11 @@ describe("asset detail page", () => {
     const detailHtml = renderToStaticMarkup(detailElement);
 
     expect(detailHtml).toContain("href=\"/market?category=runes&amp;q=storm&amp;unit=div&amp;sort=price\"");
+    expect(detailHtml).toContain("href=\"/api/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=csv\"");
+    expect(detailHtml).toContain("href=\"/api/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=markdown\"");
+    expect(detailHtml).toContain("href=\"/api/market/poe2scout%3Astorm-rune/history?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=csv\"");
+    expect(detailHtml).toContain("href=\"/api/market/poe2scout%3Astorm-rune/history?category=runes&amp;q=storm&amp;unit=div&amp;sort=price&amp;format=markdown\"");
+    expect(detailHtml).toContain("href=\"/market/poe2scout%3Astorm-rune?lang=zh-Hant&amp;category=runes&amp;q=storm&amp;unit=div&amp;sort=price\"");
     expect(detailHtml).toContain(filteredAssetHref);
     expect(detailHtml).toContain("href=\"/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;sort=price\"");
     expect(detailHtml).toContain("href=\"/market/poe2scout%3Astorm-rune?category=runes&amp;q=storm&amp;unit=chaos&amp;sort=price\"");

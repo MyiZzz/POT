@@ -40,6 +40,18 @@ export function marketApiHref(context: MarketNavigationContext, format: "csv" | 
   return `/api/market?${query.toString()}`;
 }
 
+export function marketAssetApiHref(assetKey: string, context: MarketNavigationContext, format: "csv" | "markdown"): string {
+  const query = marketSearchParams(context);
+  query.set("format", format);
+  return `/api/market/${encodeURIComponent(assetKey)}?${query.toString()}`;
+}
+
+export function marketAssetHistoryApiHref(assetKey: string, context: MarketNavigationContext, format: "csv" | "markdown"): string {
+  const query = marketSearchParams(context);
+  query.set("format", format);
+  return `/api/market/${encodeURIComponent(assetKey)}/history?${query.toString()}`;
+}
+
 export function marketAssetHref(assetKey: string, context: MarketNavigationContext): string {
   const query = marketSearchParams(context).toString();
   return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;

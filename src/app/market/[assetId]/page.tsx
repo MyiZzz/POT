@@ -19,8 +19,8 @@ import {
   sourcePriceSpread,
   type MarketPriceUnit,
 } from "@/lib/market/browser";
-import { marketAssetHref, marketHref } from "@/lib/market/navigation";
-import { assetNameLabel, localeHref, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
+import { marketAssetApiHref, marketAssetHistoryApiHref, marketAssetHref, marketHref } from "@/lib/market/navigation";
+import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(4);
@@ -82,9 +82,14 @@ export default async function AssetDetailPage({
     sort: parseMarketSortKey(search.sort),
     unit,
   };
+  const csvHref = marketAssetApiHref(detail.assetKey, navigation, "csv");
+  const markdownHref = marketAssetApiHref(detail.assetKey, navigation, "markdown");
+  const historyCsvHref = marketAssetHistoryApiHref(detail.assetKey, navigation, "csv");
+  const historyMarkdownHref = marketAssetHistoryApiHref(detail.assetKey, navigation, "markdown");
+  const languageHref = marketAssetHref(detail.assetKey, { ...navigation, locale: oppositeLocale(locale) });
 
   return (
-    <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt}>
+    <AppChrome locale={locale} active="market" league={state.league} updatedAt={detail.latestCapturedAt} languageHref={languageHref}>
       <header className="workspaceHeader">
         <div className="assetHeaderTitle">
           <span
@@ -97,7 +102,13 @@ export default async function AssetDetailPage({
             <h1>{assetNameLabel(detail.assetName, locale)}</h1>
           </div>
         </div>
-        <Link className="textLink" href={marketHref(navigation)}>Market</Link>
+        <div className="panelActions">
+          <Link className="textLink" href={csvHref}>Research CSV</Link>
+          <Link className="textLink" href={markdownHref}>Research Markdown</Link>
+          <Link className="textLink" href={historyCsvHref}>History CSV</Link>
+          <Link className="textLink" href={historyMarkdownHref}>History Markdown</Link>
+          <Link className="textLink" href={marketHref(navigation)}>Market</Link>
+        </div>
       </header>
 
       <nav className="categoryStrip assetUnitStrip" aria-label="Price unit">
