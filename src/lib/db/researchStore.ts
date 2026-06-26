@@ -33,6 +33,7 @@ export type PersistBacktestOptions = {
 export type PersistBacktestResult = {
   runId: string;
   trades: number;
+  prunedTrades: number;
 };
 
 export type PersistQuantBacktestResult = {
@@ -612,6 +613,12 @@ ON CONFLICT (run_id) DO UPDATE SET
       ],
     );
 
+    const pruneResult = await client.query(
+      "DELETE FROM backtest_trades WHERE run_id = $1 AND trade_index >= $2",
+      [runId, result.trades.length],
+    );
+    const prunedTrades = pruneResult.rowCount ?? 0;
+
     for (const [index, trade] of result.trades.entries()) {
       await client.query(
         `
@@ -638,7 +645,7 @@ ON CONFLICT (run_id, trade_index) DO UPDATE SET
     }
 
     await client.query("COMMIT");
-    return { runId, trades: result.trades.length };
+    return { runId, trades: result.trades.length, prunedTrades };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

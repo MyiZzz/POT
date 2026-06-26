@@ -489,11 +489,18 @@ class StatefulQuantSignalClient implements Queryable {
   }
 }
 
-class StatefulQuantBacktestClient implements Queryable {
+class StatefulBacktestTradeClient implements Queryable {
   queries: string[] = [];
   trades = new Set<string>();
   tradeRunIds = new Map<string, string>();
   tradeIndexes = new Map<string, number>();
+
+  addTrade(runId: string, tradeIndex: number): void {
+    const tradeKey = `${runId}:${tradeIndex}`;
+    this.trades.add(tradeKey);
+    this.tradeRunIds.set(tradeKey, runId);
+    this.tradeIndexes.set(tradeKey, tradeIndex);
+  }
 
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
     this.queries.push(sql);
@@ -515,10 +522,7 @@ class StatefulQuantBacktestClient implements Queryable {
       return { rows: [], rowCount: deleted };
     }
     if (sql.includes("INSERT INTO backtest_trades")) {
-      const tradeKey = `${String(params[0])}:${String(params[1])}`;
-      this.trades.add(tradeKey);
-      this.tradeRunIds.set(tradeKey, String(params[0]));
-      this.tradeIndexes.set(tradeKey, Number(params[1]));
+      this.addTrade(String(params[0]), Number(params[1]));
       return { rows: [], rowCount: 1 };
     }
     return { rows: [], rowCount: 1 };
@@ -1947,7 +1951,7 @@ describe("Postgres warehouse foundation", () => {
   });
 
   it("prunes stale quant backtest trades when a run is rewritten with fewer trades", async () => {
-    const client = new StatefulQuantBacktestClient();
+    const client = new StatefulBacktestTradeClient();
     const fullReport = runQuantSignalBacktest({ state: fixtureMarketState, top: 12, maxWindows: 5 });
     const reducedReport = {
       ...fullReport,
@@ -1990,6 +1994,29 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO backtest_trades");
     expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
     expect(payload.parameters).toMatchObject(parameters);
+  });
+
+  it("prunes stale fixture backtest trade details for the same run id", async () => {
+    const client = new StatefulBacktestTradeClient();
+    const parameters = {
+      capitalEx: 500,
+      scanTop: 20,
+      minRoi: 0.04,
+      minLiquidity: 20,
+      maxTradesPerWindow: 3,
+      maxTradesPerType: 1,
+    };
+    const report = runBacktest(parameters);
+
+    const first = await persistBacktestWithClient(client, report, { parameters });
+    client.addTrade(first.runId, report.trades.length + 2);
+    const second = await persistBacktestWithClient(client, report, { parameters });
+
+    expect(first.prunedTrades).toBe(0);
+    expect(second.runId).toBe(first.runId);
+    expect(second.prunedTrades).toBe(1);
+    expect(client.trades.size).toBe(report.trades.length);
+    expect(client.queries.join("\n")).toContain("DELETE FROM backtest_trades");
   });
 
   it("redacts database details from public ingestion status", () => {
