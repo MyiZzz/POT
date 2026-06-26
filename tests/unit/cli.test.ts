@@ -90,7 +90,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("[--graph-max-edges 180] [--graph-max-outgoing 8]");
     expect(result.stdout).toContain("[--risk low|medium|high] [--type triangular] [--family baseline|experimental|all] [--source poe2scout] [--freshness 60m]");
     expect(result.stdout).toContain("npm run cli -- benchmark strategies --top 250 [--graph-max-edges 180] [--graph-max-outgoing 8]");
-    expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch]");
+    expect(result.stdout).toContain("npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence]");
     expect(result.stdout).toContain("npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence]");
     expect(result.stdout).toContain("npm run cli -- backtest --from 2026-06-01 --to 2026-06-07 --capital-ex 1000 [--scan-top 50]");
     expect(result.stdout).toContain("[--max-trades-per-type 1] [--persist-postgres] --format markdown|json|csv");
@@ -1593,7 +1593,42 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("# Quant Signals");
     expect(result.stdout).toContain("- filter family: trend_momentum");
     expect(result.stdout).toContain("- filter label: Watch");
+    expect(result.stdout).toContain("- filter preset: all");
     expect(result.stdout).toContain("- filter top: 5");
+  }, 30_000);
+
+  it("applies quant scan preset filters in CLI exports", () => {
+    const presetResult = runCli(["quant", "scan", "--preset", "season-demand", "--top", "5", "--format", "markdown"]);
+
+    expect(presetResult.status).toBe(0);
+    expect(presetResult.stderr).toBe("");
+    expect(presetResult.stdout).toContain("# Quant Signals");
+    expect(presetResult.stdout).toContain("- filter family: season_phase");
+    expect(presetResult.stdout).toContain("- filter label: Accumulate Candidate");
+    expect(presetResult.stdout).toContain("- filter preset: season-demand");
+    expect(presetResult.stdout).toContain("- filter top: 5");
+
+    const overrideResult = runCli([
+      "quant",
+      "scan",
+      "--preset",
+      "cross-source-persistence",
+      "--family",
+      "season-phase",
+      "--label",
+      "accumulate",
+      "--top",
+      "5",
+      "--format",
+      "markdown",
+    ]);
+
+    expect(overrideResult.status).toBe(0);
+    expect(overrideResult.stderr).toBe("");
+    expect(overrideResult.stdout).toContain("- filter family: season_phase");
+    expect(overrideResult.stdout).toContain("- filter label: Accumulate Candidate");
+    expect(overrideResult.stdout).toContain("- filter preset: cross-source-persistence");
+    expect(overrideResult.stdout).toContain("- filter top: 5");
   }, 30_000);
 
   it("renders skipped quant scan Postgres persistence guidance in Markdown", () => {

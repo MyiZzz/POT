@@ -98,8 +98,8 @@ import {
   scannerStrategyPoolFromParams,
 } from "@/lib/strategies/strategyFilters";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
-import { buildQuantSignalReport, parseQuantSignalLabel } from "@/lib/quant/signals";
-import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFamily, parseQuantSignalFilters } from "@/lib/quant/view";
+import { buildQuantSignalReport } from "@/lib/quant/signals";
+import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFilters } from "@/lib/quant/view";
 import {
   loadLatestBacktest,
   loadMarketState,
@@ -182,7 +182,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- sync pull --from remote|local [--write] [--merge|--force] [--since ISO] [--until ISO] [--raw-sample-limit 200] [--format markdown|json|csv]",
   "npm run cli -- scan --dry-run --top 20 [--pool 250] [--min-roi 0.05] [--min-liquidity 15] [--min-spread-persistence 0.5] [--max-source-disagreement 0.2] [--graph-max-edges 180] [--graph-max-outgoing 8] [--risk low|medium|high] [--type triangular] [--family baseline|experimental|all] [--source poe2scout] [--freshness 60m] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- benchmark strategies --top 250 [--graph-max-edges 180] [--graph-max-outgoing 8] [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
-  "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-scheduler] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
@@ -3540,11 +3540,16 @@ async function run(): Promise<void> {
 
   if (group === "quant" && action === "scan") {
     const state = await loadMarketState(true);
+    const top = topArg(args, 120);
     const filters = {
-      top: topArg(args, 120),
-      category: argValue(args, "--category"),
-      family: parseQuantSignalFamily(argValue(args, "--family")),
-      label: parseQuantSignalLabel(argValue(args, "--label")),
+      ...parseQuantSignalFilters({
+        category: argValue(args, "--category"),
+        family: argValue(args, "--family"),
+        label: argValue(args, "--label"),
+        preset: argValue(args, "--preset"),
+        top: String(top),
+      }),
+      top,
     };
     const sourceReport = buildQuantSignalReport(state, {
       top: MAX_QUANT_VIEW_SOURCE_SIGNALS,
@@ -3556,6 +3561,7 @@ async function run(): Promise<void> {
       category: filters.category ?? null,
       family: filters.family ?? null,
       label: filters.label ?? null,
+      ...(filters.preset ? { preset: filters.preset } : {}),
       top: filters.top,
     };
     const persistResult: PersistAttempt<PersistQuantSignalReportResult> | null = shouldPersistPostgres(args)
