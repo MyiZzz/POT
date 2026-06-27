@@ -701,7 +701,7 @@ function normalizedRetryDelayMs(value: number | undefined): number {
   return Math.min(MAX_RETRY_DELAY_MS, Math.max(0, Math.floor(value)));
 }
 
-function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown" | "market_asset_csv", path: string): InternalEndpoint {
+function missingEndpoint(id: ProductionSmokeEndpoint["id"], path: string, errorMessage: string): InternalEndpoint {
   return {
     id,
     method: "GET",
@@ -710,52 +710,7 @@ function missingMarketAssetEndpoint(id: "market_asset" | "market_asset_markdown"
     status: null,
     ok: false,
     durationMs: 0,
-    errorMessage: "No assetKey was available in /api/market response.",
-  };
-}
-
-function missingMarketAssetPageEndpoint(path: string): InternalEndpoint {
-  return {
-    id: "market_asset_page",
-    method: "GET",
-    path,
-    expectedStatus: 200,
-    status: null,
-    ok: false,
-    durationMs: 0,
-    errorMessage: "No assetKey was available in /api/market response.",
-  };
-}
-
-function missingMarketAssetHistoryEndpoint(
-  id: "market_asset_history" | "market_asset_history_markdown" | "market_asset_history_csv",
-  path: string,
-): InternalEndpoint {
-  return {
-    id,
-    method: "GET",
-    path,
-    expectedStatus: 200,
-    status: null,
-    ok: false,
-    durationMs: 0,
-    errorMessage: "No assetKey was available in /api/market response.",
-  };
-}
-
-function missingStrategyEndpoint(
-  id: "strategy_detail" | "strategy_detail_markdown" | "strategy_detail_csv",
-  path: string,
-): InternalEndpoint {
-  return {
-    id,
-    method: "GET",
-    path,
-    expectedStatus: 200,
-    status: null,
-    ok: false,
-    durationMs: 0,
-    errorMessage: "No strategy id was available in /api/strategies response.",
+    errorMessage,
   };
 }
 
@@ -770,14 +725,15 @@ async function probeMarketAssetEndpoints(
 ): Promise<InternalEndpoint[]> {
   const assetKey = marketEndpoint?.body ? firstMarketAssetKey(parseJson(marketEndpoint.body)) : null;
   if (!assetKey) {
+    const errorMessage = "No assetKey was available in /api/market response.";
     return [
-      missingMarketAssetPageEndpoint("/market/{assetKey}"),
-      missingMarketAssetEndpoint("market_asset", "/api/market/{assetKey}"),
-      missingMarketAssetEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown"),
-      missingMarketAssetEndpoint("market_asset_csv", "/api/market/{assetKey}?format=csv"),
-      missingMarketAssetHistoryEndpoint("market_asset_history", "/api/market/{assetKey}/history"),
-      missingMarketAssetHistoryEndpoint("market_asset_history_markdown", "/api/market/{assetKey}/history?format=markdown"),
-      missingMarketAssetHistoryEndpoint("market_asset_history_csv", "/api/market/{assetKey}/history?format=csv"),
+      missingEndpoint("market_asset_page", "/market/{assetKey}", errorMessage),
+      missingEndpoint("market_asset", "/api/market/{assetKey}", errorMessage),
+      missingEndpoint("market_asset_markdown", "/api/market/{assetKey}?format=markdown", errorMessage),
+      missingEndpoint("market_asset_csv", "/api/market/{assetKey}?format=csv", errorMessage),
+      missingEndpoint("market_asset_history", "/api/market/{assetKey}/history", errorMessage),
+      missingEndpoint("market_asset_history_markdown", "/api/market/{assetKey}/history?format=markdown", errorMessage),
+      missingEndpoint("market_asset_history_csv", "/api/market/{assetKey}/history?format=csv", errorMessage),
     ];
   }
 
@@ -881,10 +837,11 @@ async function probeStrategyDetailEndpoints(
 ): Promise<InternalEndpoint[]> {
   const strategyId = strategiesEndpoint?.body ? firstStrategyId(parseJson(strategiesEndpoint.body)) : null;
   if (!strategyId) {
+    const errorMessage = "No strategy id was available in /api/strategies response.";
     return [
-      missingStrategyEndpoint("strategy_detail", "/api/strategies/{id}"),
-      missingStrategyEndpoint("strategy_detail_markdown", "/api/strategies/{id}?format=markdown"),
-      missingStrategyEndpoint("strategy_detail_csv", "/api/strategies/{id}?format=csv"),
+      missingEndpoint("strategy_detail", "/api/strategies/{id}", errorMessage),
+      missingEndpoint("strategy_detail_markdown", "/api/strategies/{id}?format=markdown", errorMessage),
+      missingEndpoint("strategy_detail_csv", "/api/strategies/{id}?format=csv", errorMessage),
     ];
   }
 
