@@ -8,6 +8,11 @@ import {
   CRON_REFRESH_TARGET_SCHEDULE,
 } from "@/lib/ingestion/status";
 import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
+import {
+  redactedCsvCell as auditCsvCell,
+  redactedCsvList as auditCsvList,
+  redactedCsvText as auditCsvText,
+} from "@/lib/reports/redactedCsv";
 
 export type DeploymentEnvProviderStatus = {
   configured: boolean | null;
@@ -891,21 +896,6 @@ export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {
 }
 
 const DEPLOYMENT_ENV_AUDIT_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
-
-function auditCsvText(value: unknown): string {
-  const text = String(value ?? "");
-  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
-  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
-}
-
-function auditCsvCell(value: unknown): string {
-  const text = auditCsvText(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function auditCsvList(values: string[]): string {
-  return values.map(auditCsvText).join("; ");
-}
 
 function deploymentEnvAuditCsvRow(row: {
   rowType: string;

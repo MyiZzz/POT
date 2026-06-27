@@ -1,3 +1,5 @@
+import { redactedCsvCell, redactedCsvList, redactedCsvText, type RedactedCsvOptions } from "@/lib/reports/redactedCsv";
+
 export type GithubActionsRun = {
   databaseId: number | null;
   status: string;
@@ -59,6 +61,7 @@ type SchedulerCsvRow = {
 };
 
 const SCHEDULER_MANUAL_BOUNDARY = "read-only scheduler audit; does not trigger refresh, deployment, or game actions";
+const SCHEDULER_CSV_REDACTION: RedactedCsvOptions = { databaseUrls: false };
 
 type RawRun = Record<string, unknown>;
 
@@ -142,20 +145,6 @@ function runLabel(run: GithubActionsRun | null): string {
   return `${id} ${run.status}/${run.conclusion ?? "none"} ${run.event} ${completedAt(run)}`;
 }
 
-function safeCsvText(value: unknown): string {
-  const text = String(value ?? "");
-  return text.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
-}
-
-function csvCell(value: unknown): string {
-  const text = safeCsvText(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function csvList(values: string[]): string {
-  return values.map(safeCsvText).join("; ");
-}
-
 function uniqueStrings(values: string[]): string[] {
   return Array.from(new Set(values));
 }
@@ -170,12 +159,12 @@ function runtimeLogLines(log: string): string[] {
 function logEvidenceLines(log: string, patterns: RegExp[]): string[] {
   return uniqueStrings(runtimeLogLines(log)
     .filter((line) => patterns.some((pattern) => pattern.test(line)))
-    .map(safeCsvText))
+    .map((line) => redactedCsvText(line, SCHEDULER_CSV_REDACTION)))
     .slice(0, 6);
 }
 
 function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
-  const notes = Array.isArray(row.notes) ? csvList(row.notes) : row.notes ?? "";
+  const notes = Array.isArray(row.notes) ? redactedCsvList(row.notes, SCHEDULER_CSV_REDACTION) : row.notes ?? "";
   return [
     row.rowType,
     row.section,
@@ -187,7 +176,7 @@ function schedulerCsvRow(row: SchedulerCsvRow): unknown[] {
     row.event ?? "",
     row.branch ?? "",
     row.url ?? "",
-    csvList(row.actionItems ?? []),
+    redactedCsvList(row.actionItems ?? [], SCHEDULER_CSV_REDACTION),
     SCHEDULER_MANUAL_BOUNDARY,
     notes,
   ];
@@ -524,5 +513,7 @@ export function githubActionsSchedulerCsv(report: GithubActionsSchedulerAudit): 
     "manual_boundary",
     "notes",
   ];
-  return [header, ...rows.map(schedulerCsvRow)].map((row) => row.map(csvCell).join(",")).join("\n");
+  return [header, ...rows.map(schedulerCsvRow)]
+    .map((row) => row.map((value) => redactedCsvCell(value, SCHEDULER_CSV_REDACTION)).join(","))
+    .join("\n");
 }

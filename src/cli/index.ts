@@ -7,6 +7,10 @@ import { assetHistoryCsv, assetHistoryNotFoundCsv, assetResearchCsv, assetResear
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
+  redactedCsvCell as csvCell,
+  redactedCsvList as csvList,
+} from "@/lib/reports/redactedCsv";
+import {
   applyMigrations,
   assetRowsFromMarketState,
   auditMarketState,
@@ -1699,21 +1703,6 @@ type DataAuditCsvRow = {
 };
 
 const DATA_AUDIT_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
-
-function safeCsvText(value: unknown): string {
-  const text = String(value ?? "");
-  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
-  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
-}
-
-function csvCell(value: unknown): string {
-  const text = safeCsvText(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function csvList(values: string[]): string {
-  return values.map(safeCsvText).join("; ");
-}
 
 function operationCsv(rows: DataAuditCsvRow[]): string {
   const header = [

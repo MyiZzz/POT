@@ -3,6 +3,7 @@ import {
   vercelDeploymentBlockerActionItem,
   vercelDeploymentBlockerFromText,
 } from "@/lib/ingestion/deploymentHttpStatus";
+import { redactedCsvCell, redactedCsvList, type RedactedCsvOptions } from "@/lib/reports/redactedCsv";
 
 export type ProductionSmokeEndpoint = {
   id:
@@ -181,6 +182,10 @@ const MAX_CONCURRENCY = 8;
 const BODY_PREVIEW_LIMIT = 180;
 type CacheRefreshPath = `/api/cron/refresh?force=1&persist=${CacheRefreshPersistMode}`;
 const PRODUCTION_SMOKE_MANUAL_BOUNDARY = "deployment smoke evidence only; does not deploy, trade, click, order, or send game input";
+const SMOKE_CSV_REDACTION: RedactedCsvOptions = {
+  bearerTokens: true,
+  wideSecretAssignments: true,
+};
 
 function cacheRefreshPath(persist: CacheRefreshPersistMode = "disabled"): CacheRefreshPath {
   return `/api/cron/refresh?force=1&persist=${persist}`;
@@ -1160,22 +1165,6 @@ function yesNo(value: boolean | null): string {
   return value === null ? "unknown" : value ? "yes" : "no";
 }
 
-function smokeCsvText(value: unknown): string {
-  const text = String(value ?? "");
-  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
-  const withoutBearer = withoutUrls.replace(/Bearer\s+[^\s;,]+/gi, "Bearer [redacted]");
-  return withoutBearer.replace(/((?:authorization|password|credential|secret|token)[\w-]*\s*[=:]\s*)[^\s;,]+/gi, "$1[redacted]");
-}
-
-function smokeCsvCell(value: unknown): string {
-  const text = smokeCsvText(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function smokeCsvList(values: string[]): string {
-  return values.map(smokeCsvText).join("; ");
-}
-
 function smokeCsvRow(row: ProductionSmokeCsvRow): unknown[] {
   return [
     row.rowType,
@@ -1189,8 +1178,8 @@ function smokeCsvRow(row: ProductionSmokeCsvRow): unknown[] {
     row.actualStatus ?? "",
     row.contentType ?? "",
     row.durationMs ?? "",
-    smokeCsvList(row.actionItems ?? []),
-    smokeCsvList(row.notes ?? []),
+    redactedCsvList(row.actionItems ?? [], SMOKE_CSV_REDACTION),
+    redactedCsvList(row.notes ?? [], SMOKE_CSV_REDACTION),
     row.error ?? "",
     row.bodyPreview ?? "",
     PRODUCTION_SMOKE_MANUAL_BOUNDARY,
@@ -1219,7 +1208,7 @@ function smokeCsvRows(rows: ProductionSmokeCsvRow[], includeHeader: boolean): st
   const csvRows = rows.map(smokeCsvRow);
   return [includeHeader ? header : null, ...csvRows]
     .filter((row): row is unknown[] => row !== null)
-    .map((row) => row.map(smokeCsvCell).join(","))
+    .map((row) => row.map((value) => redactedCsvCell(value, SMOKE_CSV_REDACTION)).join(","))
     .join("\n");
 }
 

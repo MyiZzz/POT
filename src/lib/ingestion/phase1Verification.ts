@@ -10,6 +10,10 @@ import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
 import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
+import {
+  redactedCsvCell as phase1VerificationCsvCell,
+  redactedCsvList as phase1VerificationCsvList,
+} from "@/lib/reports/redactedCsv";
 import type { SourceHealth } from "@/lib/types";
 
 export type Phase1VerificationStatus = "pass" | "warning" | "blocked";
@@ -343,6 +347,10 @@ function detectedRouteMethods(source: string | null): Phase1ApiRouteMethod[] {
   return API_ROUTE_METHODS.filter((method) => source.includes(`export async function ${method}`));
 }
 
+function detectsApiReportFormat(source: string, format: "markdown" | "csv"): boolean {
+  return source.includes(`format === "${format}"`) && source.includes("apiReportResponse(");
+}
+
 function detectedRouteFormats(source: string | null): Phase1ApiRouteFormat[] {
   if (!source) {
     return [];
@@ -352,9 +360,9 @@ function detectedRouteFormats(source: string | null): Phase1ApiRouteFormat[] {
       return source.includes("NextResponse.json");
     }
     if (format === "markdown") {
-      return source.includes("text/markdown");
+      return source.includes("text/markdown") || detectsApiReportFormat(source, "markdown");
     }
-    return source.includes("text/csv");
+    return source.includes("text/csv") || detectsApiReportFormat(source, "csv");
   });
 }
 
@@ -2265,21 +2273,6 @@ export function phase1VerificationMarkdown(report: Phase1VerificationReport): st
 }
 
 const PHASE1_VERIFICATION_MANUAL_BOUNDARY = "research-only; does not execute trades, clicks, orders, or game input";
-
-function phase1VerificationCsvText(value: unknown): string {
-  const text = String(value ?? "");
-  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
-  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
-}
-
-function phase1VerificationCsvCell(value: unknown): string {
-  const text = phase1VerificationCsvText(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function phase1VerificationCsvList(values: string[]): string {
-  return values.map(phase1VerificationCsvText).join("; ");
-}
 
 export function phase1VerificationCsv(report: Phase1VerificationReport): string {
   const header = [
