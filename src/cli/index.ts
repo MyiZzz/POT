@@ -595,10 +595,6 @@ function databaseTargetsArg(args: string[]): DatabaseTarget[] {
   return [...new Set(targets)];
 }
 
-function databaseComparisonRequested(args: string[]): boolean {
-  return databaseTargetsArg(args).length > 0;
-}
-
 function availableSourceIds(state: { sourceHealth: { sourceId: string }[]; snapshots: { sourceId: string }[] }): string[] {
   return [...new Set([
     ...state.sourceHealth.map((source) => source.sourceId),
@@ -3312,7 +3308,7 @@ async function run(): Promise<void> {
     const comparisonTargets = databaseTargetsArg(args);
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
-      : await auditMarketState(state, databaseComparisonRequested(args), databaseTarget);
+      : await auditMarketState(state, comparisonTargets.length > 0, databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
     const report = dataAuditCliReport(result, reportTarget);
     print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
