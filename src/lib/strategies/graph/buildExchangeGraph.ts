@@ -87,7 +87,8 @@ export function buildExchangeGraph(
   for (const edge of edges) {
     const existing = adjacency.get(edge.fromAssetId) ?? [];
     if (existing.length < maxOutgoing) {
-      adjacency.set(edge.fromAssetId, [...existing, edge]);
+      existing.push(edge);
+      adjacency.set(edge.fromAssetId, existing);
     } else {
       maxOutgoingDropped += 1;
       if (maxOutgoingDroppedSamples < MAX_DROPPED_EDGE_SAMPLES_PER_REASON) {
