@@ -4,6 +4,10 @@ import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/stat
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { csvCell } from "@/lib/reports/csvCell";
 import { backtestRunParameterSummary, type BacktestReplayParameters } from "@/lib/reports/markdown";
+import {
+  redactedCsvList as safeListCell,
+  redactedCsvText as safeText,
+} from "@/lib/reports/redactedCsv";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import type { StrategyFamilyComparisonSummary } from "@/lib/strategies/familyComparison";
@@ -23,18 +27,8 @@ function nullableBoolCell(value: boolean | null | undefined): string {
   return value === null || value === undefined ? "unknown" : boolCell(value);
 }
 
-function safeText(value: string | null | undefined): string {
-  const text = value ?? "";
-  const withoutUrls = text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database url]");
-  return withoutUrls.replace(/((?:password|credential|secret|token)[\w-]*=)[^\s;,]+/gi, "$1[redacted]");
-}
-
 function safeCell(value: unknown): string {
   return csvCell(safeText(value === null || value === undefined ? "" : String(value)));
-}
-
-function safeListCell(values: string[]): string {
-  return listCell(values.map(safeText));
 }
 
 function payloadText(payload: Record<string, unknown> | null, key: string): string {
