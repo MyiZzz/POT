@@ -1,4 +1,4 @@
-import { round } from "@/lib/market/currencyUnits";
+import { clamp, round } from "@/lib/market/currencyUnits";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
 import type { MarketState } from "@/lib/types";
 
@@ -120,10 +120,6 @@ export function parseQuantSignalLabel(value: string | null | undefined): QuantSi
     return exact;
   }
   return QUANT_SIGNAL_LABEL_ALIASES[normalized.toLowerCase()];
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 function average(values: number[]): number {
