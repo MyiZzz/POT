@@ -284,14 +284,6 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
   };
 }
 
-function latestStrategyCount(strategies: Strategy[] | null): number {
-  return strategies?.length ?? 0;
-}
-
-function backtestTradeCount(backtest: BacktestResult | null): number {
-  return backtest?.trades.length ?? 0;
-}
-
 function databaseTargetFlag(target: DatabaseStatus["target"]): string {
   return target === "local" ? " --local" : "";
 }
@@ -370,11 +362,11 @@ export async function getIngestionStatus(input: IngestionStatusInput = {}): Prom
       audit: cacheAudit,
     },
     strategies: {
-      latestCount: latestStrategyCount(strategies),
+      latestCount: strategies?.length ?? 0,
     },
     backtest: {
       available: backtest !== null,
-      tradeCount: backtestTradeCount(backtest),
+      tradeCount: backtest?.trades.length ?? 0,
     },
     database: toPublicDatabaseStatus(remoteDatabase),
     databaseTargets: {
