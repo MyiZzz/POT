@@ -3,6 +3,15 @@ import { buildCacheFreshness, buildDeploymentStatus, type IngestionStatus } from
 import { ingestionStatusCsv } from "@/lib/reports/csv";
 import { ingestionStatusMarkdown } from "@/lib/reports/markdown";
 
+const unknownRowDeltaDirections: NonNullable<IngestionStatus["sync"]>["rowDeltaDirections"] = {
+  marketSnapshots: "unknown",
+  exchangePairs: "unknown",
+  itemHistory: "unknown",
+  dailyMarketStats: "unknown",
+  rawSamples: "unknown",
+  sourceHealth: "unknown",
+};
+
 function sampleIngestionStatus(): IngestionStatus {
   return {
     ok: true,
@@ -131,6 +140,7 @@ function sampleIngestionStatus(): IngestionStatus {
         rawSamples: null,
         sourceHealth: null,
       },
+      rowDeltaDirections: unknownRowDeltaDirections,
       missingTables: [],
       notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
       actionItems: [
@@ -155,6 +165,7 @@ function sampleIngestionStatus(): IngestionStatus {
           rawSamples: null,
           sourceHealth: null,
         },
+        rowDeltaDirections: unknownRowDeltaDirections,
         missingTables: [],
         notes: ["DATABASE_URL is not configured, so remote warehouse audit cannot run."],
         actionItems: [
@@ -178,6 +189,7 @@ function sampleIngestionStatus(): IngestionStatus {
           rawSamples: null,
           sourceHealth: null,
         },
+        rowDeltaDirections: unknownRowDeltaDirections,
         missingTables: [],
         notes: ["POT_LOCAL_DATABASE_URL is not configured, so local warehouse audit cannot run."],
         actionItems: [

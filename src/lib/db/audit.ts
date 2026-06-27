@@ -75,7 +75,7 @@ export type RemoteDataComparison = {
   remoteLatestSnapshotHash: string | null;
   latestSnapshotHashMatches: boolean | null;
   rowDeltas: RemoteRowDeltas;
-  rowDeltaDirections?: RemoteRowDeltaDirections;
+  rowDeltaDirections: RemoteRowDeltaDirections;
   missingTables: string[];
   notes: string[];
   actionItems: string[];

@@ -1760,7 +1760,7 @@ function dataAuditComparisonCsvRows(
   if (!comparison) {
     return [];
   }
-  const directions = comparison.rowDeltaDirections as Record<string, string> | undefined;
+  const directions = comparison.rowDeltaDirections;
   return [
     {
       rowType: "comparison",
@@ -1797,7 +1797,7 @@ function dataAuditComparisonCsvRows(
       section: "warehouse",
       name,
       value: value ?? "",
-      direction: directions?.[name] ?? "",
+      direction: directions[name as keyof typeof directions],
     })),
     ...comparison.missingTables.map((table) => ({
       rowType: "missing_table",

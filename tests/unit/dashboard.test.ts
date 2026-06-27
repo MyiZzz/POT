@@ -37,6 +37,15 @@ import { runDryRun } from "@/lib/simulation/dryRun";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import type { Strategy } from "@/lib/types";
 
+const unknownRowDeltaDirections: NonNullable<IngestionStatus["sync"]>["rowDeltaDirections"] = {
+  marketSnapshots: "unknown",
+  exchangePairs: "unknown",
+  itemHistory: "unknown",
+  dailyMarketStats: "unknown",
+  rawSamples: "unknown",
+  sourceHealth: "unknown",
+};
+
 function ingestionStatusSlice(value: {
   configured: boolean;
   syncStatus?: NonNullable<IngestionStatus["sync"]>["status"];
@@ -93,6 +102,7 @@ function ingestionStatusSlice(value: {
             rawSamples: null,
             sourceHealth: null,
           },
+          rowDeltaDirections: unknownRowDeltaDirections,
           missingTables: [],
           notes: [],
           actionItems: [],
