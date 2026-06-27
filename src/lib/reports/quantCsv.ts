@@ -1,5 +1,6 @@
 import type { QuantSignalBacktestReport, QuantSignalBacktestStats } from "@/lib/quant/backtest";
 import type { QuantSignalReport } from "@/lib/quant/signals";
+import { csvCell } from "@/lib/reports/csvCell";
 
 export type QuantSignalExportContext = {
   category?: string | null;
@@ -13,13 +14,6 @@ export type QuantBacktestExportContext = QuantSignalExportContext & {
   horizonHours?: number | null;
   maxWindows?: number | null;
 };
-
-function cell(value: unknown): string {
-  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value)
-    ? `'${value}`
-    : String(value ?? "");
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 function quantSignalFilterCells(context: QuantSignalExportContext | undefined): unknown[] {
   return context ? [
@@ -87,7 +81,7 @@ export function quantSignalCsv(report: QuantSignalReport, context?: QuantSignalE
       ...quantSignalFilterCells(context),
     ]);
   }
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: QuantBacktestExportContext): string {
@@ -216,5 +210,5 @@ export function quantBacktestCsv(report: QuantSignalBacktestReport, context?: Qu
     trade.observedHorizonHours,
     ...filterCells,
   ]);
-  return [header, summaryRow, ...groupRows, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, summaryRow, ...groupRows, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }

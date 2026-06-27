@@ -2,6 +2,7 @@ import type { AssetResearch } from "@/lib/market/assetResearch";
 import { priceInUnit, sourceSpreadInUnit, type MarketAssetSummary, type MarketPriceUnit, type MarketSortKey } from "@/lib/market/browser";
 import type { IngestionStatus, PublicDatabaseStatus } from "@/lib/ingestion/status";
 import type { BacktestRunDetailReport, BacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
+import { csvCell } from "@/lib/reports/csvCell";
 import { backtestRunParameterSummary, type BacktestReplayParameters } from "@/lib/reports/markdown";
 import type { SyncPullResult } from "@/lib/db/syncPull";
 import type { StrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
@@ -9,13 +10,6 @@ import type { StrategyFamilyComparisonSummary } from "@/lib/strategies/familyCom
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import type { ScannerStrategyFilters, ScannerStrategyGraphCaps } from "@/lib/strategies/strategyFilters";
 import type { BacktestResult, SourceHealth, Strategy } from "@/lib/types";
-
-function cell(value: unknown): string {
-  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value)
-    ? `'${value}`
-    : String(value ?? "");
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 function listCell(values: string[]): string {
   return values.join("; ");
@@ -36,7 +30,7 @@ function safeText(value: string | null | undefined): string {
 }
 
 function safeCell(value: unknown): string {
-  return cell(safeText(value === null || value === undefined ? "" : String(value)));
+  return csvCell(safeText(value === null || value === undefined ? "" : String(value)));
 }
 
 function safeListCell(values: string[]): string {
@@ -275,7 +269,7 @@ export function manualArbitrageReportCsv(report: {
     })),
   ];
 
-  return [header, ...rows.map(manualArbitrageReportRow)].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows.map(manualArbitrageReportRow)].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export type StrategyScanCsvContext = {
@@ -439,7 +433,7 @@ export function strategiesCsv(strategies: Strategy[], context?: StrategyScanCsvC
       ...strategyScanContextRow(context, "scan_context"),
     ]);
   }
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function strategyDetailCsv(
@@ -578,7 +572,7 @@ export function strategyDetailCsv(
     gate ? (gate.highRiskPass ? "pass" : "fail") : "",
     "research-only; does not execute trades, clicks, orders, or game input",
   ];
-  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+  return [header, row].map((csvRow) => csvRow.map(csvCell).join(",")).join("\n");
 }
 
 export function strategyDetailNotFoundCsv(id: string, recipe: { inputAssetName: string; outputAssetName: string } | undefined): string {
@@ -590,7 +584,7 @@ export function strategyDetailNotFoundCsv(id: string, recipe: { inputAssetName: 
     recipe ? `${recipe.inputAssetName} -> ${recipe.outputAssetName}` : "",
     "The strategy id is not present in the current scan.",
   ];
-  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+  return [header, row].map((csvRow) => csvRow.map(csvCell).join(",")).join("\n");
 }
 
 export function backtestReplayCsv(result: BacktestResult, parameters: BacktestReplayParameters): string {
@@ -704,7 +698,7 @@ export function backtestReplayCsv(result: BacktestResult, parameters: BacktestRe
       manualBoundary,
     ]),
   ];
-  return [header, ...rows].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((csvRow) => csvRow.map(csvCell).join(",")).join("\n");
 }
 
 export function sourceHealthCsv(health: SourceHealth[]): string {
@@ -724,7 +718,7 @@ export function sourceHealthCsv(health: SourceHealth[]): string {
     item.sampleItemCount,
     item.errorMessage ?? "",
   ]);
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function backtestRunHistoryCsv(report: BacktestRunHistoryReport): string {
@@ -777,7 +771,7 @@ export function backtestRunHistoryCsv(report: BacktestRunHistoryReport): string 
     run.maxDrawdown ?? "",
     backtestRunParameterSummary(run.parameters),
   ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", "", "n/a"]];
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function backtestRunDetailCsv(report: BacktestRunDetailReport): string {
@@ -859,7 +853,7 @@ export function backtestRunDetailCsv(report: BacktestRunDetailReport): string {
     payloadNumber(trade.payload, "directionAdjustedReturn"),
     payloadNumber(trade.payload, "liquidityImpactProxy"),
   ]) : [[...reportColumns, "", "", "", "", "", "", "", "", "", "", "", ""]];
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function ingestionStatusCsv(status: IngestionStatus): string {
@@ -976,7 +970,7 @@ export function ingestionStatusCsv(status: IngestionStatus): string {
     safeListCell([...new Set(actionItems)]),
     safeListCell(status.commands),
   ];
-  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+  return [header, row].map((csvRow) => csvRow.map(csvCell).join(",")).join("\n");
 }
 
 export function marketAssetsCsv(assets: MarketAssetSummary[], options: { unit?: MarketPriceUnit; sort?: MarketSortKey } = {}): string {
@@ -1025,7 +1019,7 @@ export function marketAssetsCsv(assets: MarketAssetSummary[], options: { unit?: 
       spread?.high.sourceId ?? "",
     ];
   });
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function assetHistoryCsv(asset: AssetResearch): string {
@@ -1089,7 +1083,7 @@ export function assetHistoryCsv(asset: AssetResearch): string {
     "",
     point.volume,
   ]);
-  return [header, ...hourlyRows, ...dailyRows, ...volumeRows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...hourlyRows, ...dailyRows, ...volumeRows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function assetResearchCsv(asset: AssetResearch): string {
@@ -1319,7 +1313,7 @@ export function assetResearchCsv(asset: AssetResearch): string {
       manualBoundary,
     ]),
   ];
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 function assetNotFoundCsv(id: string): string {
@@ -1330,7 +1324,7 @@ function assetNotFoundCsv(id: string): string {
     safeText(id),
     "The asset id is not present in the current market browser state.",
   ];
-  return [header, row].map((csvRow) => csvRow.map(cell).join(",")).join("\n");
+  return [header, row].map((csvRow) => csvRow.map(csvCell).join(",")).join("\n");
 }
 
 export function assetResearchNotFoundCsv(id: string): string {
@@ -1679,5 +1673,5 @@ export function routeGraphAuditCsv(audit: ExchangeGraphAudit, guide: ExchangeGra
     edge.capacity,
     edge.confidence,
   ]);
-  return [header, ...counterRows, ...guideRows, ...droppedRows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...counterRows, ...guideRows, ...droppedRows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
