@@ -215,10 +215,6 @@ function expectedRecordArray<T extends object>(value: unknown): RecordArrayShape
   };
 }
 
-function normalizedNonNegativeNumber(value: unknown): { skipped: number; value?: number } {
-  return cleanOptionalNumber(value);
-}
-
 function requiredPositiveNumber(value: unknown): { skipped: number; value?: number } {
   if (value === undefined || value === null) {
     return { skipped: 1 };
@@ -241,11 +237,11 @@ function normalizedPairRates(pair: ScoutSnapshotPair): ScoutPairRates {
 }
 
 function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: number; stock?: number; volume?: number } {
-  const pairVolume = normalizedNonNegativeNumber(pair.Volume);
-  const oneVolume = normalizedNonNegativeNumber(pair.CurrencyOneData?.VolumeTraded);
-  const twoVolume = normalizedNonNegativeNumber(pair.CurrencyTwoData?.VolumeTraded);
-  const oneStock = normalizedNonNegativeNumber(pair.CurrencyOneData?.HighestStock);
-  const twoStock = normalizedNonNegativeNumber(pair.CurrencyTwoData?.HighestStock);
+  const pairVolume = cleanOptionalNumber(pair.Volume);
+  const oneVolume = cleanOptionalNumber(pair.CurrencyOneData?.VolumeTraded);
+  const twoVolume = cleanOptionalNumber(pair.CurrencyTwoData?.VolumeTraded);
+  const oneStock = cleanOptionalNumber(pair.CurrencyOneData?.HighestStock);
+  const twoStock = cleanOptionalNumber(pair.CurrencyTwoData?.HighestStock);
   const sideVolumeValues = [oneVolume.value, twoVolume.value].filter((volume): volume is number => volume !== undefined);
   const stockValues = [oneStock.value, twoStock.value].filter((stock): stock is number => stock !== undefined);
   return {
@@ -435,7 +431,7 @@ function toSnapshot(
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
-  const quantity = normalizedNonNegativeNumber(item.CurrentQuantity);
+  const quantity = cleanOptionalNumber(item.CurrentQuantity);
   const currentQuantity = quantity.value ?? 0;
   const metadata = normalizeItemMetadata(item, "currency");
   const history = normalizePriceHistory(item.PriceLogs);
@@ -493,7 +489,7 @@ function toUniqueSnapshot(
   if (!Number.isFinite(priceEx) || priceEx <= 0) {
     return null;
   }
-  const quantity = normalizedNonNegativeNumber(item.CurrentQuantity);
+  const quantity = cleanOptionalNumber(item.CurrentQuantity);
   const currentQuantity = quantity.value ?? 0;
   const metadata = normalizeItemMetadata(item, "unique");
   const history = normalizePriceHistory(item.PriceLogs);
