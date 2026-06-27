@@ -7,11 +7,13 @@ import { ex, percent } from "@/lib/market/currencyUnits";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import type { QuantSignalLabel } from "@/lib/quant/signals";
 import {
+  firstSearchParam,
   parseQuantSignalFilters,
   QUANT_SIGNAL_FILTER_PRESETS,
   quantBacktestFamilyLabelDrilldowns,
   quantBacktestPresetCategoryDrilldowns,
   quantSignalFilterSummary,
+  quantSignalLabelParam,
   type QuantBacktestPresetCategoryDrilldown,
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
@@ -21,12 +23,8 @@ import { buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { loadLatestBacktest, loadMarketState } from "@/lib/storage";
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 function numberParam(value: string | string[] | undefined, fallback: number): number {
-  const parsed = Number(firstParam(value) ?? fallback);
+  const parsed = Number(firstSearchParam(value) ?? fallback);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
@@ -34,10 +32,6 @@ function boundedNumberParam(value: string | string[] | undefined, fallback: numb
   const parsed = numberParam(value, fallback);
   const bounded = Math.min(max, Math.max(min, parsed));
   return integer ? Math.trunc(bounded) : bounded;
-}
-
-function labelParam(label: QuantSignalLabel): string {
-  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
 function withBacktestPreset(
@@ -80,7 +74,7 @@ function backtestReplayHref(
       params.set("family", current.family);
     }
     if (omit !== "label" && current.label) {
-      params.set("label", labelParam(current.label));
+      params.set("label", quantSignalLabelParam(current.label));
     }
   }
   if (omit !== "category" && current.category) {
@@ -108,7 +102,7 @@ function backtestReplayFilterHref(
       params.set("family", filters.family);
     }
     if (filters.label) {
-      params.set("label", labelParam(filters.label as QuantSignalLabel));
+      params.set("label", quantSignalLabelParam(filters.label as QuantSignalLabel));
     }
   }
   if (filters.category) {
@@ -152,12 +146,12 @@ function backtestHistoryHref(
 }
 
 function backtestRunTypeParam(value: string | string[] | undefined): BacktestRunTypeFilter | undefined {
-  const normalized = firstParam(value)?.trim().toLowerCase();
+  const normalized = firstSearchParam(value)?.trim().toLowerCase();
   return normalized === "backtest" || normalized === "quant-backtest" ? normalized : undefined;
 }
 
 function backtestTargetParam(value: string | string[] | undefined): DatabaseTarget {
-  return firstParam(value)?.trim().toLowerCase() === "local" ? "local" : "remote";
+  return firstSearchParam(value)?.trim().toLowerCase() === "local" ? "local" : "remote";
 }
 
 function backtestWarehouseHref(
@@ -204,7 +198,7 @@ function quantSignalHref(locale: "en" | "zh-Hant", filters: QuantSignalFilterSta
       params.set("family", filters.family);
     }
     if (filters.label) {
-      params.set("label", labelParam(filters.label));
+      params.set("label", quantSignalLabelParam(filters.label));
     }
   }
   if (filters.category) {
@@ -231,7 +225,7 @@ function quantBacktestExportHref(
       params.set("family", filters.family);
     }
     if (filters.label) {
-      params.set("label", labelParam(filters.label));
+      params.set("label", quantSignalLabelParam(filters.label));
     }
   }
   if (filters.category) {
