@@ -5,6 +5,7 @@ import { scorePrediction } from "@/lib/prediction/score";
 import { assetKey, findBestSnapshotByName, freshnessMinutes, groupSnapshotsByName, sourceDisagreement } from "@/lib/market/snapshots";
 import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
+import { recipeStrategyId } from "@/lib/strategies/strategyLookup";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): Strategy[] {
@@ -71,7 +72,7 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
       : [];
 
     strategies.push({
-      id: `recipe-${recipe.inputAssetName}-${recipe.outputAssetName}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      id: recipeStrategyId(recipe),
       type: "recipe_3_to_1",
       familyLabel: strategyFamilyLabel("recipe_3_to_1"),
       title: `${recipe.inputAssetName} x3 -> ${recipe.outputAssetName}`,
