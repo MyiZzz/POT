@@ -22,7 +22,7 @@ Slim and harden existing POT code without adding product features, strategy fami
 - Reused `recipeStrategyId` for generated recipe strategy ids.
 - Deleted a Poe2Scout number-normalization alias.
 - Deleted the empty Next config.
-- Kept existing `goal.md` and untracked `agents.md` user-owned setup changes out of refactor commits.
+- Committed the final `goal.md` and `agents.md` refactor working rules after explicit user approval.
 
 ## Commits
 
@@ -56,6 +56,8 @@ Slim and harden existing POT code without adding product features, strategy fami
 - `tests/unit/dashboard.test.ts`
 - `tests/unit/ingestionStatus.test.ts`
 - `next.config.ts` deleted
+- `goal.md`
+- `agents.md`
 
 ## Baseline
 
@@ -128,6 +130,11 @@ The single warning was the existing local sync drift: the live/dry-run cache was
 - No strategy math changed.
 - No backtest semantics changed.
 - No new routes, commands, pages, strategy families, data sources, dependencies, migrations, Vercel work, cloud Postgres setup, or public hourly ingestion were added.
+
+## Setup Docs
+
+- `goal.md` now records the complete Medium Ponytail Refactor objective, slice plan, verification requirements, and done criteria.
+- `agents.md` now records the local agent rules for this refactor scope, including OrbStack Postgres, CodeGraph-first exploration, TDD/characterization expectations, and checkpoint/push rules.
 
 ## Follow-Up Candidates
 
