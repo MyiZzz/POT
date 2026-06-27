@@ -34,68 +34,30 @@ function boundedNumberParam(value: string | string[] | undefined, fallback: numb
   return integer ? Math.trunc(bounded) : bounded;
 }
 
-function withBacktestPreset(
+type QuantReplayHrefFilters = {
+  category?: string;
+  family?: string;
+  label?: string;
+  preset?: QuantSignalFilterPresetId;
+};
+
+type QuantReplayHrefOptions = {
+  current?: { top: number; horizonHours: number; maxWindows: number };
+  format?: "csv" | "markdown";
+  preferPreset?: boolean;
+};
+
+function quantReplayHref(
   path: string,
   locale: "en" | "zh-Hant",
-  current: Pick<QuantSignalFilterState, "category"> & { top: number; horizonHours: number; maxWindows: number },
-  preset: QuantSignalFilterPresetId,
+  filters: QuantReplayHrefFilters,
+  options: QuantReplayHrefOptions = {},
 ): string {
   const params = new URLSearchParams();
   if (locale === "zh-Hant") {
     params.set("lang", locale);
   }
-  params.set("preset", preset);
-  if (current.category) {
-    params.set("category", current.category);
-  }
-  params.set("top", String(current.top));
-  params.set("horizonHours", String(current.horizonHours));
-  params.set("maxWindows", String(current.maxWindows));
-  return `${path}?${params.toString()}`;
-}
-
-function backtestReplayHref(
-  locale: "en" | "zh-Hant",
-  current: Pick<QuantSignalFilterState, "category" | "family" | "label" | "preset"> & {
-    top: number;
-    horizonHours: number;
-    maxWindows: number;
-  },
-  omit?: "category" | "family" | "label",
-): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (current.preset && omit !== "family" && omit !== "label") {
-    params.set("preset", current.preset);
-  } else {
-    if (omit !== "family" && current.family) {
-      params.set("family", current.family);
-    }
-    if (omit !== "label" && current.label) {
-      params.set("label", quantSignalLabelParam(current.label));
-    }
-  }
-  if (omit !== "category" && current.category) {
-    params.set("category", current.category);
-  }
-  params.set("top", String(current.top));
-  params.set("horizonHours", String(current.horizonHours));
-  params.set("maxWindows", String(current.maxWindows));
-  return `/backtest?${params.toString()}`;
-}
-
-function backtestReplayFilterHref(
-  locale: "en" | "zh-Hant",
-  current: { top: number; horizonHours: number; maxWindows: number },
-  filters: { category?: string; family?: string; label?: string; preset?: QuantSignalFilterPresetId },
-): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (filters.preset && !filters.family && !filters.label) {
+  if (filters.preset && (options.preferPreset || (!filters.family && !filters.label))) {
     params.set("preset", filters.preset);
   } else {
     if (filters.family) {
@@ -108,10 +70,16 @@ function backtestReplayFilterHref(
   if (filters.category) {
     params.set("category", filters.category);
   }
-  params.set("top", String(current.top));
-  params.set("horizonHours", String(current.horizonHours));
-  params.set("maxWindows", String(current.maxWindows));
-  return `/backtest?${params.toString()}`;
+  if (options.current) {
+    params.set("top", String(options.current.top));
+    params.set("horizonHours", String(options.current.horizonHours));
+    params.set("maxWindows", String(options.current.maxWindows));
+  }
+  if (options.format) {
+    params.set("format", options.format);
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 function backtestHistoryHref(
@@ -184,58 +152,6 @@ function backtestHistoryExportHref(target: DatabaseTarget, runType: BacktestRunT
     params.set("runType", runType);
   }
   return `/api/backtest/history?${params.toString()}`;
-}
-
-function quantSignalHref(locale: "en" | "zh-Hant", filters: QuantSignalFilterState): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (filters.preset) {
-    params.set("preset", filters.preset);
-  } else {
-    if (filters.family) {
-      params.set("family", filters.family);
-    }
-    if (filters.label) {
-      params.set("label", quantSignalLabelParam(filters.label));
-    }
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  const query = params.toString();
-  return query ? `/quant?${query}` : "/quant";
-}
-
-function quantBacktestExportHref(
-  locale: "en" | "zh-Hant",
-  filters: QuantSignalFilterState,
-  current: { top: number; horizonHours: number; maxWindows: number },
-  format: "csv" | "markdown",
-): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (filters.preset) {
-    params.set("preset", filters.preset);
-  } else {
-    if (filters.family) {
-      params.set("family", filters.family);
-    }
-    if (filters.label) {
-      params.set("label", quantSignalLabelParam(filters.label));
-    }
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  params.set("top", String(current.top));
-  params.set("horizonHours", String(current.horizonHours));
-  params.set("maxWindows", String(current.maxWindows));
-  params.set("format", format);
-  return `/api/quant/backtest?${params.toString()}`;
 }
 
 function presetCategoryFilters(row: QuantBacktestPresetCategoryDrilldown, top: number): QuantSignalFilterState {
@@ -366,8 +282,6 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
   const activePresetId = QUANT_SIGNAL_FILTER_PRESETS.find((preset) => (
     filters.family === preset.family && filters.label === preset.label
   ))?.id;
-  const replayPresetState = { category, top: quantTop, horizonHours, maxWindows };
-  const replayLinkState = { ...filters, top: quantTop, horizonHours, maxWindows };
   const replayExportState = { top: quantTop, horizonHours, maxWindows };
   const persistedRunSummaries = persistedRunTypeSummaries(backtestHistory.runs);
 
@@ -500,9 +414,9 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{percent(row.medianReturn)}</td>
                   <td>{percent(row.falsePositiveRateProxy)}</td>
                   <td>{percent(row.liquidityImpactProxy)}</td>
-                  <td><Link href={withBacktestPreset("/backtest", locale, { ...replayPresetState, category: row.category }, row.preset.id)}>filter</Link></td>
-                  <td><Link href={quantBacktestExportHref(locale, presetCategoryFilters(row, quantTop), replayExportState, "csv")}>csv</Link></td>
-                  <td><Link href={quantBacktestExportHref(locale, presetCategoryFilters(row, quantTop), replayExportState, "markdown")}>md</Link></td>
+                  <td><Link href={quantReplayHref("/backtest", locale, { preset: row.preset.id, category: row.category }, { current: replayExportState })}>filter</Link></td>
+                  <td><Link href={quantReplayHref("/api/quant/backtest", locale, presetCategoryFilters(row, quantTop), { current: replayExportState, format: "csv", preferPreset: true })}>csv</Link></td>
+                  <td><Link href={quantReplayHref("/api/quant/backtest", locale, presetCategoryFilters(row, quantTop), { current: replayExportState, format: "markdown", preferPreset: true })}>md</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -518,16 +432,16 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
             <p className="panelSubtle">T+{quantBacktest.horizonHours}h, {quantBacktest.windowCount} windows, {quantBacktest.signalsEvaluated} evaluated signals{quantReplayContext(filters)}</p>
           </div>
           <div className="panelActions">
-            <Link className="textLink" href={quantSignalHref(locale, filters)}>Quant signals</Link>
-            <Link className="textLink" href={quantBacktestExportHref(locale, filters, replayExportState, "csv")}>Replay CSV</Link>
-            <Link className="textLink" href={quantBacktestExportHref(locale, filters, replayExportState, "markdown")}>Replay MD</Link>
+            <Link className="textLink" href={quantReplayHref("/quant", locale, filters, { preferPreset: true })}>Quant signals</Link>
+            <Link className="textLink" href={quantReplayHref("/api/quant/backtest", locale, filters, { current: replayExportState, format: "csv", preferPreset: true })}>Replay CSV</Link>
+            <Link className="textLink" href={quantReplayHref("/api/quant/backtest", locale, filters, { current: replayExportState, format: "markdown", preferPreset: true })}>Replay MD</Link>
           </div>
         </div>
         <div className="categoryStrip quantFilterStrip">
           {presetRows.map((row) => (
             <Link
               className={activePresetId === row.preset.id ? "active" : undefined}
-              href={withBacktestPreset("/backtest", locale, replayPresetState, row.preset.id)}
+              href={quantReplayHref("/backtest", locale, { preset: row.preset.id, category }, { current: replayExportState })}
               key={row.preset.id}
               title={row.preset.description}
             >
@@ -571,7 +485,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                   <td>{percent(row.medianReturn)}</td>
                   <td>{percent(row.falsePositiveRateProxy)}</td>
                   <td>{percent(row.liquidityImpactProxy)}</td>
-                  <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { family: row.family, label: row.label, category })}>filter</Link></td>
+                  <td><Link href={quantReplayHref("/backtest", locale, { family: row.family, label: row.label, category }, { current: replayExportState })}>filter</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -600,7 +514,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
                     <td>{percent(stats.falsePositiveRateProxy)}</td>
-                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { family, category })}>filter</Link></td>
+                    <td><Link href={quantReplayHref("/backtest", locale, { family, category }, { current: replayExportState })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -614,7 +528,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
               <p className="eyebrow">Research labels</p>
               <h2>{label ?? "Bucket performance"}</h2>
             </div>
-            {label ? <Link className="textLink" href={backtestReplayHref(locale, replayLinkState, "label")}>Clear</Link> : null}
+            {label ? <Link className="textLink" href={quantReplayHref("/backtest", locale, { family, category }, { current: replayExportState })}>Clear</Link> : null}
           </div>
           <div className="tableWrap compactTable">
             <table>
@@ -629,7 +543,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.medianReturn)}</td>
                     <td>{percent(stats.liquidityImpactProxy)}</td>
-                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, { label, category })}>filter</Link></td>
+                    <td><Link href={quantReplayHref("/backtest", locale, { label, category }, { current: replayExportState })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -645,7 +559,7 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
               <p className="eyebrow">Category filter</p>
               <h2>By-category replay</h2>
             </div>
-            {category ? <Link className="textLink" href={backtestReplayHref(locale, replayLinkState, "category")}>Clear</Link> : null}
+            {category ? <Link className="textLink" href={quantReplayHref("/backtest", locale, filters.preset ? { preset: filters.preset } : { family, label }, { current: replayExportState })}>Clear</Link> : null}
           </div>
           <div className="tableWrap compactTable">
             <table>
@@ -661,12 +575,12 @@ export default async function BacktestPage({ searchParams }: { searchParams: Pro
                     <td>{stats.count}</td>
                     <td>{percent(stats.winRate)}</td>
                     <td>{percent(stats.averageReturn)}</td>
-                    <td><Link href={backtestReplayFilterHref(locale, replayLinkState, {
-                      preset: replayLinkState.preset,
-                      family: replayLinkState.preset ? undefined : family,
-                      label: replayLinkState.preset ? undefined : label,
+                    <td><Link href={quantReplayHref("/backtest", locale, {
+                      preset: filters.preset,
+                      family: filters.preset ? undefined : family,
+                      label: filters.preset ? undefined : label,
                       category: rowCategory,
-                    })}>filter</Link></td>
+                    }, { current: replayExportState })}>filter</Link></td>
                   </tr>
                 ))}
               </tbody>
