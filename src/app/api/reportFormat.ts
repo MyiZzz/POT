@@ -24,3 +24,14 @@ export function unknownApiReportFormat(value: string | null): NextResponse {
     supportedFormats: ["json", "markdown", "md", "csv"],
   }, { status: 400 });
 }
+
+export function apiReportResponse(body: string, filename: string, status?: number): NextResponse {
+  const contentType = filename.endsWith(".csv") ? "text/csv" : "text/markdown";
+  return new NextResponse(body, {
+    status,
+    headers: {
+      "content-type": `${contentType}; charset=utf-8`,
+      "content-disposition": `attachment; filename="${filename}"`,
+    },
+  });
+}

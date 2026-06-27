@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
 import { loadMarketState } from "@/lib/storage";
@@ -51,21 +51,11 @@ export async function GET(request: Request) {
   });
 
   if (format === "markdown") {
-    return new NextResponse(strategyBenchmarkMarkdown(report), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-benchmark.md\"",
-      },
-    });
+    return apiReportResponse(strategyBenchmarkMarkdown(report), "strategy-benchmark.md");
   }
 
   if (format === "csv") {
-    return new NextResponse(strategyBenchmarkCsv(report), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-benchmark.csv\"",
-      },
-    });
+    return apiReportResponse(strategyBenchmarkCsv(report), "strategy-benchmark.csv");
   }
 
   return NextResponse.json({

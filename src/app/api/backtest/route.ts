@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { backtestReplayCsv } from "@/lib/reports/csv";
 import { backtestReplayMarkdown } from "@/lib/reports/markdown";
 import { backtestWindowError, runBacktest } from "@/lib/simulation/backtest";
@@ -119,21 +119,11 @@ export async function GET(request: Request) {
   const result = runBacktest(parameters);
 
   if (format === "markdown") {
-    return new NextResponse(backtestReplayMarkdown(result, parameters), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"backtest-summary.md\"",
-      },
-    });
+    return apiReportResponse(backtestReplayMarkdown(result, parameters), "backtest-summary.md");
   }
 
   if (format === "csv") {
-    return new NextResponse(backtestReplayCsv(result, parameters), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"backtest-summary.csv\"",
-      },
-    });
+    return apiReportResponse(backtestReplayCsv(result, parameters), "backtest-summary.csv");
   }
 
   return NextResponse.json({

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategiesCsv } from "@/lib/reports/csv";
 import { strategiesMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   };
 
   if (format === "markdown") {
-    return new NextResponse([
+    return apiReportResponse([
       "# Strategy Scan",
       "",
       `- generated at: ${result.generatedAt}`,
@@ -74,21 +74,11 @@ export async function GET(request: Request) {
       `- graph max outgoing: ${graphCaps.graphMaxOutgoing ?? "default"}`,
       "",
       strategiesMarkdown(filtered),
-    ].join("\n"), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-scan.md\"",
-      },
-    });
+    ].join("\n"), "strategy-scan.md");
   }
 
   if (format === "csv") {
-    return new NextResponse(strategiesCsv(filtered, exportContext), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-scan.csv\"",
-      },
-    });
+    return apiReportResponse(strategiesCsv(filtered, exportContext), "strategy-scan.csv");
   }
 
   return NextResponse.json({

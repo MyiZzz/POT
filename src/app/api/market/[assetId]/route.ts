@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
 import { assetResearchCsv, assetResearchNotFoundCsv } from "@/lib/reports/csv";
@@ -21,40 +21,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const detail = buildAssetResearch(state, decodeURIComponent(assetId));
   if (!detail) {
     if (format === "markdown") {
-      return new NextResponse(assetResearchNotFoundMarkdown(assetId), {
-        status: 404,
-        headers: {
-          "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": "attachment; filename=\"asset-research-not-found.md\"",
-        },
-      });
+      return apiReportResponse(assetResearchNotFoundMarkdown(assetId), "asset-research-not-found.md", 404);
     }
     if (format === "csv") {
-      return new NextResponse(assetResearchNotFoundCsv(assetId), {
-        status: 404,
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": "attachment; filename=\"asset-research-not-found.csv\"",
-        },
-      });
+      return apiReportResponse(assetResearchNotFoundCsv(assetId), "asset-research-not-found.csv", 404);
     }
     return NextResponse.json({ ok: false, error: "Asset not found." }, { status: 404 });
   }
   if (format === "markdown") {
-    return new NextResponse(assetResearchMarkdown(detail), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": `attachment; filename="${assetResearchFilename(detail.assetName, "md")}"`,
-      },
-    });
+    return apiReportResponse(assetResearchMarkdown(detail), assetResearchFilename(detail.assetName, "md"));
   }
   if (format === "csv") {
-    return new NextResponse(assetResearchCsv(detail), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="${assetResearchFilename(detail.assetName, "csv")}"`,
-      },
-    });
+    return apiReportResponse(assetResearchCsv(detail), assetResearchFilename(detail.assetName, "csv"));
   }
   return NextResponse.json({ ok: true, asset: detail });
 }

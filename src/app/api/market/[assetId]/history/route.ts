@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
 import { assetHistoryCsv, assetHistoryNotFoundCsv } from "@/lib/reports/csv";
@@ -21,42 +21,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const asset = buildAssetResearch(state, decodeURIComponent(assetId));
   if (!asset) {
     if (format === "markdown") {
-      return new NextResponse(assetHistoryNotFoundMarkdown(assetId), {
-        status: 404,
-        headers: {
-          "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": "attachment; filename=\"asset-history-not-found.md\"",
-        },
-      });
+      return apiReportResponse(assetHistoryNotFoundMarkdown(assetId), "asset-history-not-found.md", 404);
     }
     if (format === "csv") {
-      return new NextResponse(assetHistoryNotFoundCsv(assetId), {
-        status: 404,
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": "attachment; filename=\"asset-history-not-found.csv\"",
-        },
-      });
+      return apiReportResponse(assetHistoryNotFoundCsv(assetId), "asset-history-not-found.csv", 404);
     }
     return NextResponse.json({ ok: false, error: "Asset not found." }, { status: 404 });
   }
 
   if (format === "markdown") {
-    return new NextResponse(assetHistoryMarkdown(asset), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": `attachment; filename="${historyFilename(asset.assetName, "md")}"`,
-      },
-    });
+    return apiReportResponse(assetHistoryMarkdown(asset), historyFilename(asset.assetName, "md"));
   }
 
   if (format === "csv") {
-    return new NextResponse(assetHistoryCsv(asset), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="${historyFilename(asset.assetName, "csv")}"`,
-      },
-    });
+    return apiReportResponse(assetHistoryCsv(asset), historyFilename(asset.assetName, "csv"));
   }
 
   return NextResponse.json({

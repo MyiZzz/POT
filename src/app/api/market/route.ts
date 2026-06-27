@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { filterMarketAssets, getMarketBrowserData, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
 import { marketAssetsCsv } from "@/lib/reports/csv";
 import { marketAssetsMarkdown } from "@/lib/reports/markdown";
@@ -19,28 +19,18 @@ export async function GET(request: NextRequest) {
   const returnedAssets = sortMarketAssets(filteredAssets, sort, unit);
 
   if (format === "markdown") {
-    return new NextResponse(marketAssetsMarkdown({
+    return apiReportResponse(marketAssetsMarkdown({
       refreshedAt: state.refreshedAt,
       league: state.league,
       realm: state.realm,
       categories,
       assets: returnedAssets,
       filters: { category, query, sort, unit },
-    }), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"market-assets.md\"",
-      },
-    });
+    }), "market-assets.md");
   }
 
   if (format === "csv") {
-    return new NextResponse(marketAssetsCsv(returnedAssets, { sort, unit }), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"market-assets.csv\"",
-      },
-    });
+    return apiReportResponse(marketAssetsCsv(returnedAssets, { sort, unit }), "market-assets.csv");
   }
 
   return NextResponse.json({

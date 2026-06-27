@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategyDetailCsv, strategyDetailNotFoundCsv } from "@/lib/reports/csv";
 import { strategyDetailMarkdown } from "@/lib/reports/markdown";
 import { runDryRun } from "@/lib/simulation/dryRun";
@@ -43,7 +43,7 @@ export async function GET(
 
   if (!lookup.found) {
     if (format === "markdown") {
-      return new NextResponse([
+      return apiReportResponse([
         "# Strategy Detail",
         "",
         `- ok: no`,
@@ -54,22 +54,10 @@ export async function GET(
         "## Notes",
         "- The strategy id is not present in the current scan.",
         "- It may have been filtered out by ROI, liquidity, risk, freshness, or top-list cutoff.",
-      ].join("\n"), {
-        status: 404,
-        headers: {
-          "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": "attachment; filename=\"strategy-detail.md\"",
-        },
-      });
+      ].join("\n"), "strategy-detail.md", 404);
     }
     if (format === "csv") {
-      return new NextResponse(strategyDetailNotFoundCsv(id, lookup.recipe), {
-        status: 404,
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": "attachment; filename=\"strategy-detail.csv\"",
-        },
-      });
+      return apiReportResponse(strategyDetailNotFoundCsv(id, lookup.recipe), "strategy-detail.csv", 404);
     }
     return NextResponse.json({
       ok: false,
@@ -98,29 +86,19 @@ export async function GET(
   const benchmarkFamily = strategyBenchmarkFamily(benchmark, lookup.strategy.type);
 
   if (format === "markdown") {
-    return new NextResponse(strategyDetailMarkdown(lookup.strategy, {
+    return apiReportResponse(strategyDetailMarkdown(lookup.strategy, {
       generatedAt: result.generatedAt,
       nextValidationTarget: result.nextValidationTarget,
       benchmarkFamily,
-    }), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-detail.md\"",
-      },
-    });
+    }), "strategy-detail.md");
   }
 
   if (format === "csv") {
-    return new NextResponse(strategyDetailCsv(lookup.strategy, {
+    return apiReportResponse(strategyDetailCsv(lookup.strategy, {
       generatedAt: result.generatedAt,
       nextValidationTarget: result.nextValidationTarget,
       benchmarkFamily,
-    }), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"strategy-detail.csv\"",
-      },
-    });
+    }), "strategy-detail.csv");
   }
 
   return NextResponse.json({

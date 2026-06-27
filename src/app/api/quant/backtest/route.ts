@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { MAX_QUANT_VIEW_TOP, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantBacktestCsv } from "@/lib/reports/quantCsv";
@@ -57,21 +57,11 @@ export async function GET(request: NextRequest) {
   };
 
   if (format === "csv") {
-    return new NextResponse(quantBacktestCsv(report, exportContext), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"quant-backtest.csv\"",
-      },
-    });
+    return apiReportResponse(quantBacktestCsv(report, exportContext), "quant-backtest.csv");
   }
 
   if (format === "markdown") {
-    return new NextResponse(quantBacktestMarkdown(report, exportContext), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"quant-backtest.md\"",
-      },
-    });
+    return apiReportResponse(quantBacktestMarkdown(report, exportContext), "quant-backtest.md");
   }
 
   return NextResponse.json({

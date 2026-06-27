@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport } from "@/lib/reports/backtestHistory";
 import { backtestRunDetailCsv, backtestRunHistoryCsv } from "@/lib/reports/csv";
 import { backtestRunDetailMarkdown, backtestRunHistoryMarkdown } from "@/lib/reports/markdown";
@@ -77,20 +77,10 @@ export async function GET(request: Request) {
       },
     );
     if (format === "markdown") {
-      return new NextResponse(backtestRunDetailMarkdown(report), {
-        headers: {
-          "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": "attachment; filename=\"backtest-run-detail.md\"",
-        },
-      });
+      return apiReportResponse(backtestRunDetailMarkdown(report), "backtest-run-detail.md");
     }
     if (format === "csv") {
-      return new NextResponse(backtestRunDetailCsv(report), {
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": "attachment; filename=\"backtest-run-detail.csv\"",
-        },
-      });
+      return apiReportResponse(backtestRunDetailCsv(report), "backtest-run-detail.csv");
     }
     return NextResponse.json(report);
   }
@@ -114,20 +104,10 @@ export async function GET(request: Request) {
   );
 
   if (format === "markdown") {
-    return new NextResponse(backtestRunHistoryMarkdown(report), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"backtest-run-history.md\"",
-      },
-    });
+    return apiReportResponse(backtestRunHistoryMarkdown(report), "backtest-run-history.md");
   }
   if (format === "csv") {
-    return new NextResponse(backtestRunHistoryCsv(report), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"backtest-run-history.csv\"",
-      },
-    });
+    return apiReportResponse(backtestRunHistoryCsv(report), "backtest-run-history.csv");
   }
 
   return NextResponse.json(report);

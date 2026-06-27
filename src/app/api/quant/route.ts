@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiReportFormat, unknownApiReportFormat } from "@/app/api/reportFormat";
+import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFilters } from "@/lib/quant/view";
 import { quantSignalCsv } from "@/lib/reports/quantCsv";
@@ -25,21 +25,11 @@ export async function GET(request: NextRequest) {
   };
 
   if (format === "csv") {
-    return new NextResponse(quantSignalCsv(report, exportContext), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": "attachment; filename=\"quant-signals.csv\"",
-      },
-    });
+    return apiReportResponse(quantSignalCsv(report, exportContext), "quant-signals.csv");
   }
 
   if (format === "markdown") {
-    return new NextResponse(quantSignalMarkdown(report, exportContext), {
-      headers: {
-        "content-type": "text/markdown; charset=utf-8",
-        "content-disposition": "attachment; filename=\"quant-signals.md\"",
-      },
-    });
+    return apiReportResponse(quantSignalMarkdown(report, exportContext), "quant-signals.md");
   }
 
   return NextResponse.json({
