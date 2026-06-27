@@ -101,15 +101,11 @@ function pctChange(current: number, prior: number): number {
   return prior > 0 ? (current - prior) / prior : 0;
 }
 
-function pricePointKey(point: Pick<PricePoint, "time">): string {
-  return point.time;
-}
-
 function snapshotPriceTimeline(snapshot: MarketSnapshot): PricePoint[] {
   const byTime = new Map<string, PricePoint>();
   for (const point of snapshot.history ?? []) {
     if (Number.isFinite(point.priceEx) && point.priceEx > 0) {
-      byTime.set(pricePointKey(point), point);
+      byTime.set(point.time, point);
     }
   }
   if (Number.isFinite(snapshot.priceEx) && snapshot.priceEx > 0) {
@@ -122,13 +118,9 @@ function snapshotPriceTimeline(snapshot: MarketSnapshot): PricePoint[] {
   return [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 }
 
-function historyThrough(points: PricePoint[], time: string): PricePoint[] {
-  const cutoff = Date.parse(time);
-  return points.filter((point) => Date.parse(point.time) <= cutoff);
-}
-
 function cloneSnapshotAt(snapshot: MarketSnapshot, timeline: PricePoint[], time: string): MarketSnapshot | null {
-  const history = historyThrough(timeline, time);
+  const cutoff = Date.parse(time);
+  const history = timeline.filter((point) => Date.parse(point.time) <= cutoff);
   const latest = history[history.length - 1];
   if (!latest) {
     return null;
@@ -191,9 +183,10 @@ function assetLookup(assets: MarketAssetSummary[]): Map<string, MarketAssetSumma
 
 function fallbackAsset(
   assets: MarketAssetSummary[],
+  assetsByKey: Map<string, MarketAssetSummary>,
   signal: Pick<QuantSignal, "assetKey" | "assetName" | "category">,
 ): MarketAssetSummary | undefined {
-  return assetLookup(assets).get(signal.assetKey)
+  return assetsByKey.get(signal.assetKey)
     ?? assets.find((asset) => asset.assetName === signal.assetName && asset.category === signal.category);
 }
 
@@ -331,11 +324,13 @@ export function runQuantSignalBacktest(options: {
 
     const openAssets = summarizeMarketAssets(openState);
     const closeAssets = summarizeMarketAssets(closeState);
+    const openAssetsByKey = assetLookup(openAssets);
+    const closeAssetsByKey = assetLookup(closeAssets);
     const windowTrades: QuantSignalBacktestTrade[] = [];
 
     for (const signal of selectedSignals) {
-      const openAsset = fallbackAsset(openAssets, signal);
-      const closeAsset = fallbackAsset(closeAssets, signal);
+      const openAsset = fallbackAsset(openAssets, openAssetsByKey, signal);
+      const closeAsset = fallbackAsset(closeAssets, closeAssetsByKey, signal);
       if (!openAsset || !closeAsset || openAsset.priceEx <= 0 || closeAsset.priceEx <= 0) {
         continue;
       }
