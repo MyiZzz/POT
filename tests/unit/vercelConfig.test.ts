@@ -66,7 +66,7 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("`VERCEL_TOKEN` is a GitHub Actions repository secret");
     expect(deploymentDoc).toContain("`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are non-token GitHub Actions repository variables");
     expect(deploymentDoc).toContain("hourly `0 * * * *` Vercel Cron schedule");
-    expect(deploymentDoc).toContain("GitHub Actions as a secondary hourly scheduler fallback");
+    expect(deploymentDoc).toContain("GitHub Actions as a manual scheduler fallback");
     expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
   });
 
@@ -117,14 +117,16 @@ describe("Vercel production cron configuration", () => {
     expect(readiness.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
   });
 
-  it("keeps the GitHub Actions hourly fallback aligned with the protected cron endpoint", () => {
+  it("keeps the GitHub Actions manual fallback aligned with the protected cron endpoint", () => {
     const workflow = readFileSync(new URL(`../../${GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH}`, import.meta.url), "utf8");
     const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
     const readiness = buildCronReadiness(databaseStatus());
 
-    expect(workflow).toContain(`- cron: "${GITHUB_ACTIONS_REFRESH_SCHEDULE}"`);
-    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=disabled"`);
-    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?force=1&persist=required"`);
+    expect(GITHUB_ACTIONS_REFRESH_SCHEDULE).toBe("manual");
+    expect(workflow).not.toContain("schedule:");
+    expect(workflow).not.toContain("force=1");
+    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?persist=disabled"`);
+    expect(workflow).toContain(`"\${REFRESH_URL%/}${CRON_REFRESH_PATH}?persist=required"`);
     expect(workflow).toContain('--header "Authorization: Bearer ${CRON_SECRET}"');
     expect(workflow).toContain("Refresh Market Cache cannot run; missing repository secret(s):");
     expect(workflow).toContain("Refresh Market Cache cannot verify persistence; missing repository secret(s):");
@@ -139,12 +141,13 @@ describe("Vercel production cron configuration", () => {
       provider: "github_actions",
       workflowPath: GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH,
       schedule: GITHUB_ACTIONS_REFRESH_SCHEDULE,
-      hourly: true,
+      hourly: false,
       route: CRON_REFRESH_PATH,
       persistRequired: false,
       requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
     });
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("persist=disabled");
+    expect(readiness.fallbackScheduler.notes.join(" ")).toContain("manual");
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("REQUIRE_POSTGRES_REFRESH=true");
     expect(deploymentDoc).toContain("If the `Refresh Market Cache` workflow fails with HTTP 402");
   });

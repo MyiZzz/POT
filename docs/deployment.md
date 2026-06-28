@@ -76,15 +76,15 @@ The `persist=required` mode is strict even when the market cache is already fres
 `GET /api/cron/refresh?persist=disabled` refreshes only the file/Blob runtime cache and strategy/backtest cache. Use this for cache freshness while the cloud warehouse is not configured.
 When required persistence cannot run because the database URL is missing, the route returns structured 503 JSON with action items instead of an unhandled server error.
 
-`vercel.json` registers the protected refresh route on the hourly `0 * * * *` Vercel Cron schedule required for the Phase 1 production ingestion target. The repository also keeps GitHub Actions as a secondary hourly scheduler fallback for near-hourly cache refresh, scheduler evidence, manual recovery, and cache refresh continuity. If Vercel rejects the hourly cron because of project, account, or usage limits, treat that as a deployment availability blocker and use the GitHub Actions workflow until the Vercel project can accept the hourly schedule. See [Vercel Cron Jobs usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing) before changing plan assumptions. Configure these GitHub repository secrets:
+`vercel.json` registers the protected refresh route on the hourly `0 * * * *` Vercel Cron schedule required for the Phase 1 production ingestion target. The repository keeps GitHub Actions as a manual scheduler fallback for cache refresh evidence and recovery, but it no longer runs hourly beside Vercel Cron. If Vercel rejects the hourly cron because of project, account, or usage limits, treat that as a deployment availability blocker before re-enabling any external hourly fallback. See [Vercel Cron Jobs usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing) before changing plan assumptions. Configure these GitHub repository secrets:
 
 ```text
 CRON_SECRET=<same value as the Vercel production CRON_SECRET>
 REFRESH_URL=<production Vercel URL, for example https://pot.vercel.app>
 ```
 
-The scheduled GitHub Actions refresh first calls `GET /api/cron/refresh?force=1&persist=disabled`, so the production UI cache can stay fresh even before the warehouse is configured.
-The workflow then calls `GET /api/cron/refresh?force=1&persist=required` as warehouse evidence. By default, a non-2xx required-persistence response is printed but does not fail the job while Phase 1 is still missing `DATABASE_URL`.
+The manual GitHub Actions refresh first calls `GET /api/cron/refresh?persist=disabled`, so the production UI cache can stay fresh even before the warehouse is configured without forcing another POE2Scout read inside the normal freshness window.
+The workflow then calls `GET /api/cron/refresh?persist=required` as warehouse evidence. By default, a non-2xx required-persistence response is printed but does not fail the job while Phase 1 is still missing `DATABASE_URL`.
 Set the GitHub repository variable `REQUIRE_POSTGRES_REFRESH=true` once `DATABASE_URL` is configured and migrations are applied. With that variable enabled, the workflow fails unless the required Postgres refresh succeeds.
 The workflow prints both cron response bodies, so structured 503 action items from missing required persistence remain visible in GitHub Actions logs.
 `REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable. Set it to the production alias without a trailing slash.
@@ -97,7 +97,7 @@ After each production deployment, run a read-only deployment smoke check:
 npm run cli -- deploy smoke --url https://pot.vercel.app --format markdown
 ```
 
-When `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` is available in local env, add `--refresh-cache` to first call the protected cron endpoint with `force=1&persist=disabled`, then run smoke against the fresh production UI cache:
+When `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` is available in local env, add `--refresh-cache` to first call the protected cron endpoint with `persist=disabled`, then run smoke against the production UI cache:
 
 ```bash
 npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown
@@ -112,13 +112,13 @@ If a smoke run reports `fetch failed` while Vercel logs show the same endpoints 
 If local Node.js cannot reach Vercel directly but the system browser/PowerShell can, pass a proxy explicitly, for example `--proxy http://127.0.0.1:7890`, or set `HTTPS_PROXY` before running the command.
 When production smoke reports `production cache stale`, first trigger the `Refresh Market Cache` GitHub Actions workflow manually, or run `npm run cli -- deploy smoke --url https://pot.vercel.app --refresh-cache --format markdown` from an environment that has `CRON_SECRET` or `POE2ARB_REFRESH_SECRET`.
 If the `Refresh Market Cache` workflow fails with HTTP 402, restore the Vercel project/account live state before rerunning the scheduler. This is a Vercel availability or billing state problem, not a cache, cron-secret, or Postgres migration result.
-To diagnose whether the hourly GitHub Actions fallback itself is stale, run:
+To diagnose whether the manual GitHub Actions fallback itself is stale, run:
 
 ```bash
 npm run cli -- deploy scheduler --repo MyiZzz/POT --workflow refresh-market-cache.yml --include-failure-log --format markdown
 ```
 
-The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Add `--include-failure-log` when the latest failed run should be classified from `gh run view --log-failed`, including missing scheduler secrets, Vercel HTTP 402 project/account availability failures, and other refresh HTTP failures. Add `--strict` when a checkpoint should fail if the scheduler is stale.
+The scheduler audit reads recent workflow runs through `gh run list`, compares the latest successful run with the near-hourly freshness target, and prints recovery actions without triggering refresh or exposing secret values. Because the workflow is manual, stale scheduler evidence is a recovery signal, not a second automatic hourly scheduler. Add `--include-failure-log` when the latest failed run should be classified from `gh run view --log-failed`, including missing scheduler secrets, Vercel HTTP 402 project/account availability failures, and other refresh HTTP failures. Add `--strict` when a checkpoint should fail if the scheduler is stale.
 Use `--format csv` when the scheduler recency result, recent workflow run evidence, action items, and read-only boundary need to be handed off as spreadsheet-safe deployment evidence.
 
 ## Persistence
@@ -140,7 +140,7 @@ If `DATABASE_URL` is absent, `db status` reports the database as unconfigured an
 Use `npm run cli -- db status --format csv` when the warehouse configuration, migration state, action items, and next commands need to be handed off as spreadsheet-safe operational evidence.
 Use `npm run cli -- db preflight --format csv` or `npm run cli -- db preflight --local --format csv` before enabling writes when the preflight result, local runtime checks, action items, and next commands need the same tabular handoff.
 Use `npm run cli -- db migrate --dry-run --format csv` to capture migration IDs, titles, SQL hashes, and statement counts as review evidence without writing SQL bodies into the handoff.
-Use `npm run cli -- phase verify --production-url https://pot.vercel.app --include-unit-tests --include-scheduler --include-env --include-failure-log --format markdown` to include read-only production `/api/ingestion` evidence, GitHub Actions scheduler recency evidence, scheduler failed-log diagnosis, the latest `Deploy to Vercel` workflow run diagnosis, and deployment environment configuration evidence in the Phase 1 report. If `--production-url` is omitted, the verifier falls back to `POT_PRODUCTION_URL` and then the scheduler's non-secret `REFRESH_URL`. This distinguishes local shell environment gaps from the actual Vercel runtime state, including whether the deployed refresh endpoints are secret-protected, whether the hourly fallback has recent successful runs or a classified failure, whether the latest deployment workflow failed before reaching Vercel, and whether production `DATABASE_URL` is configured. The production smoke check passes only when the deployment endpoints respond and Phase 1 has no production blockers; otherwise it records the remaining blockers in the verifier output.
+Use `npm run cli -- phase verify --production-url https://pot.vercel.app --include-unit-tests --include-scheduler --include-env --include-failure-log --format markdown` to include read-only production `/api/ingestion` evidence, GitHub Actions scheduler recency evidence, scheduler failed-log diagnosis, the latest `Deploy to Vercel` workflow run diagnosis, and deployment environment configuration evidence in the Phase 1 report. If `--production-url` is omitted, the verifier falls back to `POT_PRODUCTION_URL` and then the scheduler's non-secret `REFRESH_URL`. This distinguishes local shell environment gaps from the actual Vercel runtime state, including whether the deployed refresh endpoints are secret-protected, whether the manual fallback has recent successful runs or a classified failure, whether the latest deployment workflow failed before reaching Vercel, and whether production `DATABASE_URL` is configured. The production smoke check passes only when the deployment endpoints respond and Phase 1 has no production blockers; otherwise it records the remaining blockers in the verifier output.
 If production checks report `Vercel deployment disabled` or a 402 `DEPLOYMENT_DISABLED` response, restore the Vercel project or account live state before rerunning smoke or Phase 1 verification. This is a project/account availability blocker, not a database migration result.
 Add `--refresh-cache` when a checkpoint must first update the active file/Blob cache before auditing it. This mode writes the active market cache but still does not write Postgres rows.
 Phase verification also includes a bounded backfill preview over the latest UTC day boundary window. The preview proves cached history can reconstruct hourly market snapshots and does not write Postgres rows.
@@ -171,7 +171,7 @@ The public operational status endpoint is:
 GET /api/ingestion
 ```
 
-It reports cache counts, latest strategies, backtest cache availability, remote and local warehouse migration/table counts, cron readiness action items, GitHub Actions hourly fallback metadata, and remote/local sync action items without exposing database URLs.
+It reports cache counts, latest strategies, backtest cache availability, remote and local warehouse migration/table counts, cron readiness action items, GitHub Actions manual fallback metadata, and remote/local sync action items without exposing database URLs.
 
 Use a read-only deployment environment audit to combine production runtime status, GitHub Actions scheduler evidence, scheduler configuration names, and the latest deployment workflow run:
 

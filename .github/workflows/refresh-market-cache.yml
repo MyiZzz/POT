@@ -1,8 +1,6 @@
 name: Refresh Market Cache
 
 on:
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -29,7 +27,7 @@ jobs:
               --write-out "%{http_code}" \
               --output "$response_file" \
               --header "Authorization: Bearer ${CRON_SECRET}" \
-              "${REFRESH_URL%/}/api/cron/refresh?force=1&persist=disabled"
+              "${REFRESH_URL%/}/api/cron/refresh?persist=disabled"
           )"
           cat "$response_file"
           if [ "${http_status#2}" = "$http_status" ]; then
@@ -60,7 +58,7 @@ jobs:
               --write-out "%{http_code}" \
               --output "$response_file" \
               --header "Authorization: Bearer ${CRON_SECRET}" \
-              "${REFRESH_URL%/}/api/cron/refresh?force=1&persist=required"
+              "${REFRESH_URL%/}/api/cron/refresh?persist=required"
           )"
           cat "$response_file"
           if [ "${http_status#2}" = "$http_status" ]; then

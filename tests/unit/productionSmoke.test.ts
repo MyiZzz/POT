@@ -395,7 +395,7 @@ describe("production deployment smoke", () => {
         : null;
 
       expect(url.pathname).toBe("/api/cron/refresh");
-      expect(url.searchParams.get("force")).toBe("1");
+      expect(url.searchParams.has("force")).toBe(false);
       expect(url.searchParams.get("persist")).toBe("disabled");
       expect(init?.method).toBe("GET");
       return jsonResponse({ ok: true, refreshedAt: "2026-06-12T06:00:00.000Z" });
@@ -413,7 +413,7 @@ describe("production deployment smoke", () => {
     expect(observedAuthorization).toBe("Bearer test-refresh-secret");
     expect(report).toMatchObject({
       baseUrl: "https://pot.example.com",
-      path: "/api/cron/refresh?force=1&persist=disabled",
+      path: "/api/cron/refresh?persist=disabled",
       ok: true,
       status: 200,
       contentType: "application/json",
@@ -421,7 +421,7 @@ describe("production deployment smoke", () => {
     expect(markdown).toContain("- cache refresh ok: yes");
     expect(markdown).not.toContain("test-refresh-secret");
     expect(csv.split("\n")[0]).toBe("row_type,section,name,value,status,method,path,expected_status,actual_status,content_type,duration_ms,action_items,notes,error,body_preview,manual_boundary");
-    expect(csv).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?force=1&persist=disabled,,200,application/json");
+    expect(csv).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?persist=disabled,,200,application/json");
     expect(csv).toContain("deployment smoke evidence only; does not deploy, trade, click, order, or send game input");
     expect(csv).not.toContain("test-refresh-secret");
   });
@@ -430,7 +430,7 @@ describe("production deployment smoke", () => {
     const fetcher: typeof fetch = async (input, init) => {
       const url = new URL(String(input));
       expect(url.pathname).toBe("/api/cron/refresh");
-      expect(url.searchParams.get("force")).toBe("1");
+      expect(url.searchParams.has("force")).toBe(false);
       expect(url.searchParams.get("persist")).toBe("required");
       expect(init?.method).toBe("GET");
       return jsonResponse({ ok: true, persisted: true });
@@ -445,13 +445,13 @@ describe("production deployment smoke", () => {
     });
 
     expect(report).toMatchObject({
-      path: "/api/cron/refresh?force=1&persist=required",
+      path: "/api/cron/refresh?persist=required",
       ok: true,
       status: 200,
       contentType: "application/json",
     });
-    expect(productionCacheRefreshMarkdown(report)).toContain("- path: /api/cron/refresh?force=1&persist=required");
-    expect(productionCacheRefreshCsv(report)).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?force=1&persist=required,,200,application/json");
+    expect(productionCacheRefreshMarkdown(report)).toContain("- path: /api/cron/refresh?persist=required");
+    expect(productionCacheRefreshCsv(report)).toContain("cache_refresh,request,refresh,sent,pass,GET,/api/cron/refresh?persist=required,,200,application/json");
   });
 
   it("does not call production refresh when no refresh secret is configured", async () => {

@@ -1711,7 +1711,7 @@ function cronActionItemsFromRequirements(cron: PublicCronReadiness, missingRequi
       ? "Run npm run cli -- db migrate after verifying the production database connection."
       : null,
     missingRequirements.includes("Vercel Pro plan for hourly cron") || missingRequirements.includes("hourly production scheduler")
-      ? "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured."
+      ? "Upgrade the Vercel project for hourly Vercel Cron."
       : null,
   ].filter((item): item is string => item !== null);
 
@@ -1757,7 +1757,7 @@ function cronWithProductionEvidence(cron: PublicCronReadiness, productionSmoke?:
       cron.scheduleMatchesTarget
         ? "Vercel cron schedule matches the hourly ingestion target."
         : cron.fallbackScheduler.hourly
-          ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron is off target."
+          ? "GitHub Actions fallback covers refresh cadence while Vercel Cron is off target."
           : "No hourly production scheduler is configured.",
     ],
   };
@@ -1924,10 +1924,10 @@ function githubActionsSchedulerCheck(schedulerAudit?: GithubActionsSchedulerAudi
       id: "github_actions_scheduler",
       label: "GitHub Actions scheduler",
       summary: schedulerFresh
-        ? "GitHub Actions hourly refresh fallback has recent successful run evidence."
+        ? "GitHub Actions manual refresh fallback has recent successful run evidence."
         : schedulerAudit.status === "missing"
-          ? "GitHub Actions hourly refresh fallback has no successful run evidence."
-          : "GitHub Actions hourly refresh fallback needs attention.",
+          ? "GitHub Actions manual refresh fallback has no successful run evidence."
+          : "GitHub Actions manual refresh fallback needs attention.",
       evidence: [
         `repo: ${schedulerAudit.repo ?? "unknown"}`,
         `workflow: ${schedulerAudit.workflow}`,

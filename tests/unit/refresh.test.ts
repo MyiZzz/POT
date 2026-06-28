@@ -109,12 +109,15 @@ describe("market refresh cache", () => {
     expect(summary.audit.sourceStatuses.poe2scout).toBe("ok");
   });
 
-  it("keeps scheduled production cache refreshes independent from Postgres readiness", () => {
+  it("keeps manual production cache refreshes independent from Postgres readiness without forced rereads", () => {
     const workflow = readFileSync(join(process.cwd(), ".github", "workflows", "refresh-market-cache.yml"), "utf8");
 
+    expect(workflow).toContain("workflow_dispatch:");
+    expect(workflow).not.toContain("schedule:");
+    expect(workflow).not.toContain("force=1");
     expect(workflow).toContain("--header \"Authorization: Bearer ${CRON_SECRET}\"");
-    expect(workflow).toContain("/api/cron/refresh?force=1&persist=disabled");
-    expect(workflow).toContain("/api/cron/refresh?force=1&persist=required");
+    expect(workflow).toContain("/api/cron/refresh?persist=disabled");
+    expect(workflow).toContain("/api/cron/refresh?persist=required");
     expect(workflow).toContain('cat "$response_file"');
     expect(workflow).toContain("Cache refresh failed with HTTP ${http_status}");
     expect(workflow).toContain("REQUIRE_POSTGRES_REFRESH");

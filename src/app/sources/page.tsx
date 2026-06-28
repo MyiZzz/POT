@@ -165,7 +165,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                 <tr><td>cron schedule</td><td>{ingestion.cron.schedule}</td></tr>
                 <tr><td>target schedule</td><td>{ingestion.cron.targetSchedule}</td></tr>
                 <tr><td>schedule matches target</td><td>{yesNo(ingestion.cron.scheduleMatchesTarget)}</td></tr>
-                <tr><td>hourly fallback</td><td>{ingestion.cron.fallbackScheduler.provider}</td></tr>
+                <tr><td>manual fallback</td><td>{ingestion.cron.fallbackScheduler.provider}</td></tr>
                 <tr><td>fallback schedule</td><td>{ingestion.cron.fallbackScheduler.schedule}</td></tr>
                 <tr><td>fallback required secrets</td><td>{ingestion.cron.fallbackScheduler.requiredSecrets.join(", ")}</td></tr>
                 <tr><td>cron protected</td><td>{yesNo(ingestion.cron.protected)}</td></tr>

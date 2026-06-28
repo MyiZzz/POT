@@ -312,7 +312,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
     expect(report.cacheRefresh).toMatchObject({
-      path: "/api/cron/refresh?force=1&persist=required",
+      path: "/api/cron/refresh?persist=required",
       status: null,
       errorMessage: "CRON_SECRET or POE2ARB_REFRESH_SECRET is required for --refresh-cache.",
     });

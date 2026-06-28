@@ -180,7 +180,7 @@ const MAX_RETRY_COUNT = 5;
 const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_CONCURRENCY = 8;
 const BODY_PREVIEW_LIMIT = 180;
-type CacheRefreshPath = `/api/cron/refresh?force=1&persist=${CacheRefreshPersistMode}`;
+type CacheRefreshPath = `/api/cron/refresh?persist=${CacheRefreshPersistMode}`;
 const PRODUCTION_SMOKE_MANUAL_BOUNDARY = "deployment smoke evidence only; does not deploy, trade, click, order, or send game input";
 const SMOKE_CSV_REDACTION: RedactedCsvOptions = {
   bearerTokens: true,
@@ -188,7 +188,7 @@ const SMOKE_CSV_REDACTION: RedactedCsvOptions = {
 };
 
 function cacheRefreshPath(persist: CacheRefreshPersistMode = "disabled"): CacheRefreshPath {
-  return `/api/cron/refresh?force=1&persist=${persist}`;
+  return `/api/cron/refresh?persist=${persist}`;
 }
 
 const ENDPOINTS: EndpointProbe[] = [

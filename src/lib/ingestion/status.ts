@@ -8,7 +8,7 @@ export const CRON_REFRESH_PATH = "/api/cron/refresh" as const;
 export const CRON_REFRESH_TARGET_SCHEDULE: string = "0 * * * *";
 export const CRON_REFRESH_SCHEDULE: string = "0 * * * *";
 export const GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH: string = ".github/workflows/refresh-market-cache.yml";
-export const GITHUB_ACTIONS_REFRESH_SCHEDULE: string = "7 * * * *";
+export const GITHUB_ACTIONS_REFRESH_SCHEDULE: string = "manual";
 export const INGESTION_CACHE_TARGET_MAX_AGE_MINUTES = DEFAULT_REFRESH_COOLDOWN_MINUTES;
 
 export type PublicDatabaseStatus = {
@@ -208,7 +208,7 @@ function buildCronActionItems(options: {
       : null,
     options.hourlySchedulerReady
       ? null
-      : "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      : "Upgrade the Vercel project for hourly Vercel Cron.",
   ].filter((item): item is string => item !== null);
 
   return items.length ? items : ["No cron readiness action is required."];
@@ -240,7 +240,7 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
     scheduleMatchesTarget
       ? "Vercel cron schedule matches the hourly ingestion target."
       : fallbackHourly
-        ? "GitHub Actions hourly fallback covers refresh cadence while Vercel Cron is off target."
+        ? "GitHub Actions fallback covers refresh cadence while Vercel Cron is off target."
         : "No hourly production scheduler is configured.",
   ];
   const actionItems = buildCronActionItems({
@@ -265,8 +265,8 @@ export function buildCronReadiness(database: DatabaseStatus): PublicCronReadines
       persistRequired: false,
       requiredSecrets: ["CRON_SECRET", "REFRESH_URL"],
       notes: [
-        "GitHub Actions remains an hourly cache refresh fallback alongside Vercel Cron.",
-        "The default fallback calls the protected cron route with persist=disabled so the UI cache can stay fresh before the warehouse is configured.",
+        "GitHub Actions remains a manual cache refresh fallback alongside Vercel Cron.",
+        "The manual fallback calls the protected cron route with persist=disabled so the UI cache can stay fresh before the warehouse is configured.",
         "Set the GitHub Actions variable REQUIRE_POSTGRES_REFRESH=true after DATABASE_URL is configured to fail the workflow unless persist=required succeeds.",
       ],
     },

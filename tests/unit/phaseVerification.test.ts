@@ -984,7 +984,7 @@ describe("Phase 1 verification report", () => {
     expect(cronCheck).toMatchObject({ status: "blocked" });
     expect(report.cron.missingRequirements).toEqual(["hourly production scheduler"]);
     expect(report.cron.actionItems).toContain(
-      "Upgrade the Vercel project for hourly Vercel Cron or keep the GitHub Actions hourly refresh configured.",
+      "Upgrade the Vercel project for hourly Vercel Cron.",
     );
     expect(report.cron.actionItems).not.toContain("No cron readiness action is required.");
     expect(cronCheck?.evidence).toContain("missing requirements: hourly production scheduler");
