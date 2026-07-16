@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { assetHistoryMarkdown, assetHistoryNotFoundMarkdown, assetResearchMarkdown, assetResearchNotFoundMarkdown, backtestMarkdown, backtestReplayMarkdown, backtestRunDetailMarkdown, backtestRunHistoryMarkdown, ingestionStatusMarkdown, marketAssetsMarkdown, quantBacktestMarkdown, quantSignalMarkdown, routeGraphAuditMarkdown, sourceHealthMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown, syncPullMarkdown } from "@/lib/reports/markdown";
 import { buildBacktestRunDetailReport, buildBacktestRunHistoryReport, type BacktestRunDetailFilters } from "@/lib/reports/backtestHistory";
-import { assetHistoryCsv, assetHistoryNotFoundCsv, assetResearchCsv, assetResearchNotFoundCsv, backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
+import { assetHistoryCsv, assetNotFoundCsv, assetResearchCsv, backtestReplayCsv, backtestRunDetailCsv, backtestRunHistoryCsv, ingestionStatusCsv, manualArbitrageReportCsv, marketAssetsCsv, routeGraphAuditCsv, sourceHealthCsv, strategiesCsv, syncPullCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import {
@@ -3985,7 +3985,7 @@ async function run(): Promise<void> {
       print(format === "json"
         ? JSON.stringify({ ok: false, error: "Asset not found.", assetKey }, null, 2)
         : format === "csv"
-          ? assetResearchNotFoundCsv(assetKey)
+          ? assetNotFoundCsv(assetKey)
           : assetResearchNotFoundMarkdown(assetKey));
       process.exitCode = 1;
       return;
@@ -4012,7 +4012,7 @@ async function run(): Promise<void> {
       print(format === "json"
         ? JSON.stringify({ ok: false, error: "Asset not found.", assetKey }, null, 2)
         : format === "csv"
-          ? assetHistoryNotFoundCsv(assetKey)
+          ? assetNotFoundCsv(assetKey)
           : assetHistoryNotFoundMarkdown(assetKey));
       process.exitCode = 1;
       return;

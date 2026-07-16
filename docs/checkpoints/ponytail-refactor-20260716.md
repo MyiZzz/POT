@@ -201,6 +201,35 @@
 
 - The response path remains route-local because the existing report helpers already own formatting; adding a generic response callback abstraction would increase code and indirection.
 
+## Slice 7 — shared missing-asset CSV formatter
+
+### Changes
+
+- Exported the existing `assetNotFoundCsv` formatter and deleted the identical research/history pass-through aliases.
+- Both market API routes and both CLI report commands now call the shared formatter directly.
+- Route-owned 404 status codes and research/history attachment names remain separate.
+- Added one parameterized CLI characterization for the two missing-asset CSV commands.
+
+### Delta
+
+- Application source: 8 insertions / 16 deletions; net `-8` lines.
+- `tests/unit/cli.test.ts`: `+8` lines and two cases.
+- Source: 32,981 total / 30,931 non-empty lines; tests: 20,229 lines.
+
+### Verification
+
+- `npm test -- tests/unit/marketApi.test.ts tests/unit/marketBrowser.test.ts tests/unit/cli.test.ts`: 115 passed before the added CLI characterization.
+- `npm test -- tests/unit/cli.test.ts -t 'reports missing'`: 2 passed.
+- Live local HTTP checks returned 404 for both routes, preserved `asset-research-not-found.csv` and `asset-history-not-found.csv`, and produced identical CSV bodies.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 535 tests passed.
+- `npm run build`: passed in 4.99 s; 17 static pages generated.
+- Independent API-agent review confirmed all four callers preserve parameters, status/content type, attachment names, CLI output, and trailing newlines.
+
+### Risks
+
+- The removed named exports could affect unsupported direct source importers outside this repository. The package is private, has no package exports or barrel, and repository-wide search found no remaining references.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -215,7 +244,7 @@
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
-| Reports | Delete two pass-through asset-not-found CSV aliases | Market API/browser/CLI tests | -6 | deferred |
+| Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
 | Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
 | Refresh routes | Share successful refresh response fields while preserving route-specific fields | Refresh route tests | -7 to -10 | deferred |
@@ -227,4 +256,4 @@
 
 ## Next cut
 
-Delete the two pass-through asset-not-found CSV aliases and call their shared formatter directly without changing route filenames or CSV bytes.
+Reuse the shared refresh-success response fields across the manual and cron routes while keeping cron persistence fields and status handling route-specific.

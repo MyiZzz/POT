@@ -415,6 +415,14 @@ describe("CLI Phase 1 audit output", () => {
     expect(Array.isArray(report.volume)).toBe(true);
   }, 30_000);
 
+  it.each(["asset-research", "asset-history"])("reports missing %s assets as the shared CSV", (command) => {
+    const result = runCli(["report", command, "missing-asset", "--format", "csv"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe("ok,error,asset_id,notes\nfalse,asset_not_found,missing-asset,The asset id is not present in the current market browser state.\n");
+  }, 30_000);
+
   it("rejects unknown report subcommands instead of silently running the manual report", () => {
     const result = runCli(["report", "unknown"]);
 

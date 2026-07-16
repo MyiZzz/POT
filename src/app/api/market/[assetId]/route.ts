@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
-import { assetResearchCsv, assetResearchNotFoundCsv } from "@/lib/reports/csv";
+import { assetNotFoundCsv, assetResearchCsv } from "@/lib/reports/csv";
 import { assetResearchMarkdown, assetResearchNotFoundMarkdown } from "@/lib/reports/markdown";
 
 function assetResearchFilename(assetName: string, extension: "csv" | "md"): string {
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return apiReportResponse(assetResearchNotFoundMarkdown(assetId), "asset-research-not-found.md", 404);
     }
     if (format === "csv") {
-      return apiReportResponse(assetResearchNotFoundCsv(assetId), "asset-research-not-found.csv", 404);
+      return apiReportResponse(assetNotFoundCsv(assetId), "asset-research-not-found.csv", 404);
     }
     return NextResponse.json({ ok: false, error: "Asset not found." }, { status: 404 });
   }
