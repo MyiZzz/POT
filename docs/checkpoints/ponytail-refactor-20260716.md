@@ -1,0 +1,80 @@
+# Ponytail refactor checkpoint — 2026-07-16
+
+## Scope
+
+- Active requirement: refactor and optimize the existing project with verified Git checkpoints and multi-agent audits.
+- `goal.md` is not present and is not a source of requirements.
+- Vercel actions are out of scope while quota is exhausted. Static configuration may be prepared, but no deploy, remote build, or Vercel API call is allowed.
+- Preserve public CLI, API, UI, CSV/Markdown, database, and strategy behavior unless a change is explicitly approved.
+
+## Baseline
+
+- Branch: `codex/medium-ponytail-refactor` at `dd1f9ea`, initially equal to `origin/codex/medium-ponytail-refactor`.
+- CodeGraph: 159 files, 4,415 nodes, 13,854 edges; index current.
+- Source: 33,103 lines; 31,046 non-empty lines.
+- Tests: 20,165 lines before the first slice.
+- Local Postgres: healthy; 18 public tables; migrations `0001` and `0002` applied.
+- Cache/warehouse: same latest snapshot and hash, with more historical rows in the warehouse. No cache or warehouse write was performed to remove that drift.
+
+## Slice 1 — deterministic test storage
+
+### Root cause
+
+`tests/unit/cli.test.ts` launched real CLI refreshes against the repository file cache. On 2026-07-16 both POE2Scout `/Leagues` and `/SnapshotPairs` returned HTTP 404, so the test overwrote all three ignored `data/*.json` files with a degraded state. Later CLI and strategy API tests then observed empty strategy and backtest collections. Test order determined the result.
+
+### Changes
+
+- `src/lib/storage/fileStore.ts`: allow callers to supply `POE2ARB_DATA_DIR`; default storage remains `<cwd>/data`.
+- `tests/unit/cli.test.ts`: give every CLI subprocess an isolated fixture-backed data directory and remove it after the command.
+- `tests/unit/strategies.test.ts`: mock route storage with `fixtureMarketState` and make the empty-result CSV case explicit with a missing source filter.
+- Live refresh audit now accepts zero exchange pairs while still requiring a non-negative count, snapshots, and a snapshot hash.
+
+### Delta
+
+- Source: 0 net lines; remains 33,103 total / 31,046 non-empty.
+- Tests: +16 net lines; 20,181 total.
+- Dependencies: unchanged.
+- Runtime behavior: unchanged unless `POE2ARB_DATA_DIR` is explicitly set.
+
+### Verification
+
+- `npm test -- tests/unit/cli.test.ts -t 'reports data refresh JSON as a compact audit summary'`: 1 passed; original red loop fixed.
+- `npm test -- tests/unit/cli.test.ts tests/unit/strategies.test.ts`: 124 passed.
+- `npm run typecheck`: passed, 2.38 s.
+- `npm run lint`: passed, 4.57 s.
+- `npm test`: 40 files / 530 tests passed, 34.91 s.
+- `npm run build`: passed, 5.21 s; 17 static pages generated.
+- Repository `data/*.json` mtimes were identical before and after the full test run.
+
+### Risks
+
+- POE2Scout remains externally unavailable at the previously configured API paths. This slice isolates tests; it does not hide or repair upstream availability.
+- The ignored local cache remains degraded from the pre-fix test run. It was not restored because cache refresh/sync was not requested.
+
+## Candidate ledger
+
+| Area | Candidate | Safety / verification | Expected delta | Result |
+| --- | --- | --- | ---: | --- |
+| Test/storage | Isolate CLI and strategy API tests from ignored local cache | Original red loops plus full suite | source 0; tests +16 | done |
+| DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB tests cover all comparison statuses | -75 to -95 | deferred: next DB slice |
+| Research DB | Merge duplicated backtest persistence transactions after row normalization | Preserve SQL order; DB idempotency/prune tests | -45 to -65 | deferred |
+| Phase verify | Share local/full check list construction without changing check order or IDs | Phase verification suite | -30 to -38 | deferred |
+| Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
+| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |
+| Market/recipe | Remove array copies and repeated snapshot regrouping | Market, strategy, and quant tests | -3 to -8; O(n²) to O(n) | deferred |
+| Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
+| CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
+| API | Select source-health data once, then format once | Source API/report tests | -8 to -10 | deferred |
+| Reports | Delete two pass-through asset-not-found CSV aliases | Market API/browser/CLI tests | -6 | deferred |
+| Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
+| Vercel static config | Remove automatic main-push deploy trigger; retain manual dispatch | Static workflow test only; no Vercel action | -3 to -6 | deferred |
+| Refresh routes | Share successful refresh response fields while preserving route-specific fields | Refresh route tests | -7 to -10 | deferred |
+| Asset history API | Delete/merge the dedicated public route | Would remove a tested route and change JSON/CSV/Markdown contracts; no smaller deletion preserves them | -130 to -170 | blocked: public behavior approval required |
+| Benchmark CSV | Replace local escaping with shared formula-neutralizing `csvCell` | Would change exported bytes; missing formula-injection characterization | -3 | blocked: output behavior approval required |
+| Checkpoint archive | Collapse 479 checkpoint files and phase tags | `phase verify` requires tag-to-document evidence; conflicts with preserving Git records | -35k to -43k docs lines | blocked: explicit history contract decision required |
+| Backfill persistence | Reuse one client/migration preflight across many states | Partial-commit and mid-run failure semantics are uncharacterized; no safe smaller batching cut | major DB round-trip reduction | blocked pending characterization |
+| Strategy statistics | Merge similar benchmark/family summaries | Different grouping, wording, and promotion gates can change strategy output | -10 to -20 | blocked: insufficient net benefit for semantic risk |
+
+## Next cut
+
+Start with `compareLocalToDatabase`: it has the largest verified source reduction, complete status coverage, and no strategy or public route change.

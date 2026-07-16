@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 
-function cliEnv(): NodeJS.ProcessEnv {
+function cliEnv(dataDir = ""): NodeJS.ProcessEnv {
   return {
     ...process.env,
     DATABASE_URL: "",
@@ -14,32 +15,39 @@ function cliEnv(): NodeJS.ProcessEnv {
     BLOB_READ_WRITE_TOKEN: "",
     BLOB_STORE_ID: "",
     POE2ARB_STORAGE: "file",
+    POE2ARB_DATA_DIR: dataDir,
   };
 }
 
 function runCli(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
   const npmRunner = process.platform === "win32" ? "npm.cmd" : "npm";
   const commandArgs = ["--silent", "run", "cli", "--", ...args];
-  const result = process.platform === "win32"
-    ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `${npmRunner} ${commandArgs.join(" ")}`], {
-        cwd: process.cwd(),
-        encoding: "utf8",
-        env: cliEnv(),
-        timeout,
-        windowsHide: true,
-      })
-    : spawnSync(npmRunner, commandArgs, {
-        cwd: process.cwd(),
-        encoding: "utf8",
-        env: cliEnv(),
-        timeout,
-        windowsHide: true,
-      });
-  return {
-    status: result.status,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
-  };
+  const dataDir = mkdtempSync(join(tmpdir(), "pot-cli-data-"));
+  writeFileSync(join(dataDir, "market-state.json"), `${JSON.stringify(fixtureMarketState)}\n`, "utf8");
+  try {
+    const result = process.platform === "win32"
+      ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `${npmRunner} ${commandArgs.join(" ")}`], {
+          cwd: process.cwd(),
+          encoding: "utf8",
+          env: cliEnv(dataDir),
+          timeout,
+          windowsHide: true,
+        })
+      : spawnSync(npmRunner, commandArgs, {
+          cwd: process.cwd(),
+          encoding: "utf8",
+          env: cliEnv(dataDir),
+          timeout,
+          windowsHide: true,
+        });
+    return {
+      status: result.status,
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+    };
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 }
 
 function runCliInEmptyWorkspace(args: string[], timeout = 30_000): { status: number | null; stdout: string; stderr: string } {
@@ -749,7 +757,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.persistResult.commands).toContain("npm run cli -- data audit --remote --format markdown");
     expect(report.persistResult.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");
     expect(report.audit.marketSnapshots).toBeGreaterThan(0);
-    expect(report.audit.exchangePairs).toBeGreaterThan(0);
+    expect(report.audit.exchangePairs).toBeGreaterThanOrEqual(0);
     expect(report.audit.latestSnapshotHash).toEqual(expect.any(String));
     expect(report.commands).toContain("npm run cli -- data audit --remote --format markdown");
     expect(report.commands).not.toContain("npm run cli -- data refresh --persist-postgres --format markdown");

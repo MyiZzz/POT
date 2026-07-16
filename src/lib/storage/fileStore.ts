@@ -39,7 +39,7 @@ export function blobReadTimeoutMs(envValue = process.env.POE2ARB_BLOB_READ_TIMEO
 }
 
 export function getDataDir(): string {
-  return path.join(process.cwd(), "data");
+  return process.env.POE2ARB_DATA_DIR || path.join(process.cwd(), "data");
 }
 
 async function ensureDataDir(): Promise<void> {
@@ -109,7 +109,7 @@ async function readBlobJsonFile<T>(fileName: string): Promise<T | null> {
 
 async function readFileJsonFile<T>(fileName: string): Promise<T | null> {
   try {
-    const text = await fs.readFile(path.join(process.cwd(), "data", fileName), "utf8");
+    const text = await fs.readFile(path.join(getDataDir(), fileName), "utf8");
     return JSON.parse(text) as T;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;

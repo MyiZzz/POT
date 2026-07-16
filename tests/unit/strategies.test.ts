@@ -1,4 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/storage", async () => {
+  const { fixtureMarketState } = await import("@/lib/fixtures/demoMarket");
+  return {
+    loadMarketState: vi.fn(async () => fixtureMarketState),
+  };
+});
+
 import { GET as strategiesApiGET } from "@/app/api/strategies/route";
 import { GET as strategyDetailApiGET } from "@/app/api/strategies/[id]/route";
 import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/route";
@@ -1114,7 +1122,7 @@ describe("dry-run strategy scanner", () => {
 
   it("keeps scanner CSV provenance when filters return no strategies", async () => {
     const response = await strategiesApiGET(new Request(
-      "https://pot.test/api/strategies?format=csv&top=5&family=experimental&minRoiPct=10&minLiquidityScore=10&graphMaxEdges=30&graphMaxOutgoing=3",
+      "https://pot.test/api/strategies?format=csv&top=5&family=experimental&source=missing-source&minRoiPct=10&minLiquidityScore=10&graphMaxEdges=30&graphMaxOutgoing=3",
     ));
     const csv = await response.text();
     const lines = csv.trim().split("\n");
