@@ -230,6 +230,34 @@
 
 - The removed named exports could affect unsupported direct source importers outside this repository. The package is private, has no package exports or barrel, and repository-wide search found no remaining references.
 
+## Slice 8 — shared refresh success response
+
+### Changes
+
+- Manual and cron refresh routes now reuse `refreshSuccessResponse` beside their existing shared failure response.
+- The helper reads the completed refresh result only; authorization, refresh options, persistence execution, and try/catch boundaries remain in each route.
+- Manual responses retain `edgeCount`, including zero; cron responses continue to omit it.
+- Persistence is passed through unchanged, including optional run IDs and row summaries.
+
+### Delta
+
+- Application source: 21 insertions / 27 deletions; net `-6` lines.
+- `tests/unit/refreshRoutes.test.ts`: 67 insertions / 30 deletions; net `+37` lines for a shared success fixture, manual success characterization, exact shapes, key order, zero-edge handling, and persistence passthrough.
+- Source: 32,975 total / 30,924 non-empty lines; tests: 20,266 lines.
+
+### Verification
+
+- The manual success characterization passed against the original route implementation before extraction.
+- `npm test -- tests/unit/refresh.test.ts tests/unit/refreshRoutes.test.ts`: 17 passed.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 536 tests passed.
+- `npm run build`: passed in 4.97 s; 17 static pages generated.
+- Independent API-agent review confirmed field order, zero-value handling, authorization order, refresh options, and persistence passthrough.
+
+### Risks
+
+- The optional numeric parameter exists only for the one route-specific field. It deliberately checks `undefined` rather than truthiness so a valid zero edge count remains present.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -247,7 +275,7 @@
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
 | Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
-| Refresh routes | Share successful refresh response fields while preserving route-specific fields | Refresh route tests | -7 to -10 | deferred |
+| Refresh routes | Share successful refresh response fields while preserving route-specific fields | Manual/cron exact shapes, key order, zero edge count, persistence sentinel, independent review | source -6; tests +37 | done |
 | Asset history API | Delete/merge the dedicated public route | Would remove a tested route and change JSON/CSV/Markdown contracts; no smaller deletion preserves them | -130 to -170 | blocked: public behavior approval required |
 | Benchmark CSV | Replace local escaping with shared formula-neutralizing `csvCell` | Would change exported bytes; missing formula-injection characterization | -3 | blocked: output behavior approval required |
 | Checkpoint archive | Collapse 479 checkpoint files and phase tags | `phase verify` requires tag-to-document evidence; conflicts with preserving Git records | -35k to -43k docs lines | blocked: explicit history contract decision required |
@@ -256,4 +284,4 @@
 
 ## Next cut
 
-Reuse the shared refresh-success response fields across the manual and cron routes while keeping cron persistence fields and status handling route-specific.
+Remove raw-sample JSON serialization and hashing from the database audit count path if direct row counts prove equivalent for every source grouping.

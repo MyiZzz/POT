@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { refreshMarketCache } from "@/lib/refresh/marketCache";
 import { authorizeRefreshRequest } from "@/lib/refresh/auth";
-import { refreshFailureResponse } from "@/lib/refresh/response";
+import { refreshFailureResponse, refreshSuccessResponse } from "@/lib/refresh/response";
 
 export const dynamic = "force-dynamic";
 
@@ -36,16 +36,5 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return refreshFailureResponse(error, { postgresRequired });
   }
-  return NextResponse.json({
-    ok: true,
-    refreshed: result.refreshed,
-    cacheStatus: result.cacheStatus,
-    ageMinutes: result.ageMinutes,
-    maxAgeMinutes: result.maxAgeMinutes,
-    refreshedAt: result.state.refreshedAt,
-    snapshotCount: result.state.snapshots.length,
-    strategyCount: result.strategies.length,
-    persistence: result.persistence,
-    manualOnly: true,
-  });
+  return refreshSuccessResponse(result);
 }

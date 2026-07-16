@@ -5,11 +5,44 @@ const { refreshMarketCacheMock } = vi.hoisted(() => ({
   refreshMarketCacheMock: vi.fn(),
 }));
 
+const successfulRefreshResult = {
+  refreshed: true,
+  cacheStatus: "refreshed",
+  ageMinutes: 0,
+  maxAgeMinutes: 60,
+  state: {
+    refreshedAt: "2026-06-11T20:00:00.000Z",
+    snapshots: [{ assetId: "divine" }],
+    exchangeEdges: [],
+  },
+  strategies: [{ id: "strategy" }],
+  persistence: {
+    postgresEnabled: false,
+    postgresPersisted: false,
+    postgresRequired: false,
+    runId: "refresh-run",
+  },
+};
+
+const successfulRefreshBody = {
+  ok: true,
+  refreshed: true,
+  cacheStatus: "refreshed",
+  ageMinutes: 0,
+  maxAgeMinutes: 60,
+  refreshedAt: "2026-06-11T20:00:00.000Z",
+  snapshotCount: 1,
+  strategyCount: 1,
+  persistence: successfulRefreshResult.persistence,
+  manualOnly: true,
+};
+
 vi.mock("@/lib/refresh/marketCache", () => ({
   refreshMarketCache: refreshMarketCacheMock,
 }));
 
 import { GET as cronRefresh } from "@/app/api/cron/refresh/route";
+import { POST as manualRefresh } from "@/app/api/refresh/route";
 
 describe("refresh API route failures", () => {
   beforeEach(() => {
@@ -74,27 +107,38 @@ describe("refresh API route failures", () => {
     }
   });
 
+  it("returns the manual refresh success fields with an edge count", async () => {
+    const originalSecret = process.env.CRON_SECRET;
+    try {
+      process.env.CRON_SECRET = "secret";
+      refreshMarketCacheMock.mockResolvedValueOnce(successfulRefreshResult);
+
+      const response = await manualRefresh(new NextRequest("https://pot.test/api/refresh", {
+        method: "POST",
+        headers: { authorization: "Bearer secret" },
+      }));
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(Object.keys(body)).toEqual([
+        "ok", "refreshed", "cacheStatus", "ageMinutes", "maxAgeMinutes", "refreshedAt",
+        "snapshotCount", "edgeCount", "strategyCount", "persistence", "manualOnly",
+      ]);
+      expect(body).toEqual({ ...successfulRefreshBody, edgeCount: 0 });
+    } finally {
+      if (originalSecret === undefined) {
+        delete process.env.CRON_SECRET;
+      } else {
+        process.env.CRON_SECRET = originalSecret;
+      }
+    }
+  });
+
   it("supports cache-only cron refreshes without requiring Postgres persistence", async () => {
     const originalSecret = process.env.CRON_SECRET;
     try {
       process.env.CRON_SECRET = "secret";
-      refreshMarketCacheMock.mockResolvedValueOnce({
-        refreshed: true,
-        cacheStatus: "refreshed",
-        ageMinutes: 0,
-        maxAgeMinutes: 60,
-        state: {
-          refreshedAt: "2026-06-11T20:00:00.000Z",
-          snapshots: [{ assetId: "divine" }],
-          exchangeEdges: [],
-        },
-        strategies: [{ id: "strategy" }],
-        persistence: {
-          postgresEnabled: false,
-          postgresPersisted: false,
-          postgresRequired: false,
-        },
-      });
+      refreshMarketCacheMock.mockResolvedValueOnce(successfulRefreshResult);
 
       const response = await cronRefresh(new NextRequest("https://pot.test/api/cron/refresh?force=1&persist=disabled", {
         headers: { authorization: "Bearer secret" },
@@ -102,19 +146,12 @@ describe("refresh API route failures", () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body).toMatchObject({
-        ok: true,
-        refreshed: true,
-        cacheStatus: "refreshed",
-        refreshedAt: "2026-06-11T20:00:00.000Z",
-        snapshotCount: 1,
-        strategyCount: 1,
-        persistence: {
-          postgresEnabled: false,
-          postgresPersisted: false,
-          postgresRequired: false,
-        },
-      });
+      expect(Object.keys(body)).toEqual([
+        "ok", "refreshed", "cacheStatus", "ageMinutes", "maxAgeMinutes", "refreshedAt",
+        "snapshotCount", "strategyCount", "persistence", "manualOnly",
+      ]);
+      expect(body).toEqual(successfulRefreshBody);
+      expect(body).not.toHaveProperty("edgeCount");
       expect(refreshMarketCacheMock).toHaveBeenCalledWith(expect.objectContaining({
         force: true,
         postgresPersistence: "disabled",

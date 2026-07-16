@@ -1,8 +1,25 @@
 import { NextResponse } from "next/server";
+import type { RefreshMarketCacheResult } from "@/lib/refresh/marketCache";
 
 type RefreshFailureOptions = {
   postgresRequired: boolean;
 };
+
+export function refreshSuccessResponse(result: RefreshMarketCacheResult, edgeCount?: number) {
+  return NextResponse.json({
+    ok: true,
+    refreshed: result.refreshed,
+    cacheStatus: result.cacheStatus,
+    ageMinutes: result.ageMinutes,
+    maxAgeMinutes: result.maxAgeMinutes,
+    refreshedAt: result.state.refreshedAt,
+    snapshotCount: result.state.snapshots.length,
+    ...(edgeCount === undefined ? {} : { edgeCount }),
+    strategyCount: result.strategies.length,
+    persistence: result.persistence,
+    manualOnly: true,
+  });
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
