@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -52,6 +53,16 @@ describe("quant signal report", () => {
       expect(families.has(family)).toBe(true);
       expect(report.byFamily[family]).toBeGreaterThan(0);
     }
+  });
+
+  it("keeps full report bytes and shared season age metrics stable", () => {
+    const report = buildQuantSignalReport(fixtureMarketState, { top: 300 });
+    const hash = createHash("sha256").update(JSON.stringify(report)).digest("hex");
+    const seasonSignals = report.signals.filter((signal) => signal.family === "season_phase");
+
+    expect(hash).toBe("b5980437378713ec86c56208ce07e022d1ce30f32fefb71eb30f3f0a9f55bac0");
+    expect(seasonSignals).toHaveLength(11);
+    expect(seasonSignals.every((signal) => signal.metrics.observedAgeHours === 5 && signal.metrics.seasonPhase === "early")).toBe(true);
   });
 
   it("uses the required research labels and explainable reasons", () => {

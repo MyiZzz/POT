@@ -639,6 +639,44 @@
 - The non-null assertion on `JSON.stringify` relies on the private boundary receiving only plain object literals with string/null values. Both callers construct exactly those records in this file, and the type plus characterization lock that assumption.
 - This slice deliberately keeps `localeCompare`; replacing it with code-unit comparison would change the existing ordering contract for some strings.
 
+## Slice 21 — compute observed market age once per quant report
+
+### Changes
+
+- Quant report generation now computes the observed market age once and passes it through the signal-family assembly instead of rescanning all snapshot and history timestamps once per asset.
+- The standalone `buildQuantSignalsForAsset` path keeps the existing default calculation, including its early return when the requested asset is missing.
+- Signal ordering, scores, labels, reasons, metrics, report fields, option filters, and serialized report bytes are unchanged.
+- Added a fixed full-report SHA characterization and exact shared season-age assertions before changing the implementation.
+
+### Delta
+
+- `src/lib/quant/signals.ts`: 5 insertions / 3 deletions; net `+2` source lines.
+- `tests/unit/quantSignals.test.ts`: `+11` lines and one characterization test.
+- Source: 32,855 total / 30,803 non-empty lines; tests: 20,188 lines.
+- Public routes, data contracts, strategy math, persistence, dependencies, and Vercel configuration are unchanged.
+
+### Performance
+
+- Fixed public input: 120 assets with 84 history points each (10,080 history rows), report top 300, 7 measured runs after warm-up.
+- Median `buildQuantSignalReport`: 139.44 ms before; 14.41 ms after (`9.68x`, about 89.7% lower).
+- All 300 returned signals and the full serialized report remained byte-identical; every run produced SHA-256 `118618de145279288530ab1089e902a095ead19785789ec06e702711c5425227`.
+
+### Verification
+
+- The fixed fixture report SHA `b5980437378713ec86c56208ce07e022d1ce30f32fefb71eb30f3f0a9f55bac0` and all 11 season metrics passed against the original implementation before the source change.
+- `npm test -- tests/unit/quantSignals.test.ts`: 43 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 542 tests passed in 30.55 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent quant-agent review confirmed report and standalone paths, empty and zero-limit results, invalid timestamps, sorting, fields, and serialized output remain equivalent.
+- The running server remained on PID 30405 with cwd `/Users/myiz/POT`; `/` and `/quant` returned HTTP 200 after the build.
+
+### Risks
+
+- The report-level value is safe to share because report generation is synchronous and reads one immutable state object; no call mutates timestamps between assets.
+- Empty or zero-limit reports now perform one unused pure timestamp scan before returning the same empty result. Avoiding that scan would add branching for negligible benefit and no observable contract change.
+- `next build` regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -659,7 +697,7 @@
 | Sources UI | Drive paired remote/local database and sync metric rows from ordered descriptors | Exact rendered HTML ordering and text | source -12 to -20 | deferred |
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
 | Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
-| Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, quant suite, synthetic large-state benchmark | source +2 to +4; 122.6x isolated benchmark | deferred |
+| Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, exact season metrics, quant/full suites, synthetic large-state benchmark, independent equivalence review | source +2; tests +11; 9.68x measured speedup | done |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | Exact audit hash, measured benchmark, DB/full tests, real local audit, independent 1:1 mapping review | source -2; 15.97x measured speedup | done |
@@ -673,4 +711,4 @@
 
 ## Next cut
 
-Compute observed market age once per quant report instead of rescanning the full state once per asset, with a fixed report hash and synthetic-state benchmark.
+Share the identical expected-record-array boundary parsing across source adapters, with malformed and non-object response characterizations before deleting the duplicated guards.

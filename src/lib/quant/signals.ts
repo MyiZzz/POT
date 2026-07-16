@@ -736,11 +736,11 @@ function seasonPhaseSignal(
   asset: MarketAssetSummary,
   state: MarketState,
   benchmark: MarketAssetSummary | undefined,
+  observedAgeHours: number,
 ): QuantSignal {
   const category = asset.category.toLowerCase();
   const demandDriver = seasonDemandDriver(asset);
   const isSeasonSensitive = demandDriver !== null;
-  const observedAgeHours = observedMarketAgeHours(state);
   const seasonPhase = seasonPhaseFromAge(observedAgeHours);
   const phaseBias = seasonPhaseBias(demandDriver, seasonPhase);
   const series = prices(asset);
@@ -892,6 +892,7 @@ function signalForFamilies(
   state: MarketState,
   benchmarks: RelativeStrengthBenchmarks,
   sourcePriceIndex: Map<string, SourcePriceObservation[]>,
+  observedAgeHours = observedMarketAgeHours(state),
 ): QuantSignal[] {
   return [
     trendSignal(asset, state.refreshedAt),
@@ -899,7 +900,7 @@ function signalForFamilies(
     volumeExpansionSignal(asset, state.refreshedAt),
     relativeStrengthSignal(asset, benchmarks, state.refreshedAt),
     volatilitySignal(asset, state.refreshedAt),
-    seasonPhaseSignal(asset, state, benchmarks.primary),
+    seasonPhaseSignal(asset, state, benchmarks.primary, observedAgeHours),
     crossSourceSignal(asset, state.refreshedAt, sourceProfileForAsset(asset, sourcePriceIndex)),
   ];
 }
@@ -935,8 +936,9 @@ export function buildQuantSignalReport(state: MarketState, options: QuantSignalR
     .filter((asset) => (options.category ? asset.category === options.category : true))
     .slice(0, assetLimit);
   const sourcePriceIndex = buildSourcePriceIndex(state);
+  const observedAgeHours = observedMarketAgeHours(state);
   const allSignals = assets
-    .flatMap((asset) => signalForFamilies(asset, state, benchmarks, sourcePriceIndex))
+    .flatMap((asset) => signalForFamilies(asset, state, benchmarks, sourcePriceIndex, observedAgeHours))
     .filter((signal) => (options.label ? signal.label === options.label : true))
     .sort((a, b) => {
       const labelWeight = (label: QuantSignalLabel) => label === "Accumulate Candidate" ? 3 : label === "Watch" ? 2 : label === "Avoid / Distribution Risk" ? 1 : 0;
