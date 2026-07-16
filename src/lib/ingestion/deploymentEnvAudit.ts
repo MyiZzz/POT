@@ -7,11 +7,14 @@ import {
   CRON_REFRESH_PATH,
   CRON_REFRESH_TARGET_SCHEDULE,
 } from "@/lib/ingestion/status";
-import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
+import {
+  logEvidenceLines,
+  runtimeLogLines,
+  type GithubActionsSchedulerAudit,
+} from "@/lib/ingestion/githubActionsScheduler";
 import {
   redactedCsvCell as auditCsvCell,
   redactedCsvList as auditCsvList,
-  redactedCsvText as auditCsvText,
 } from "@/lib/reports/redactedCsv";
 
 export type DeploymentEnvProviderStatus = {
@@ -221,20 +224,6 @@ function githubRequiredVariableActionItem(variable: string, project: DeploymentV
     return `Set GitHub repository variable VERCEL_PROJECT_ID to linked Vercel project id ${project.projectId}.`;
   }
   return `Set GitHub repository variable ${variable}.`;
-}
-
-function runtimeLogLines(log: string): string[] {
-  return log
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.includes("\u001B[36;1m"));
-}
-
-function logEvidenceLines(log: string, patterns: RegExp[]): string[] {
-  return [...new Set(runtimeLogLines(log)
-    .filter((line) => patterns.some((pattern) => pattern.test(line)))
-    .map(auditCsvText))]
-    .slice(0, 6);
 }
 
 export function parseDeploymentGithubWorkflowRuns(value: unknown): DeploymentGithubWorkflowRun[] {

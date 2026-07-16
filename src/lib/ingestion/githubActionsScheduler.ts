@@ -149,17 +149,17 @@ function uniqueStrings(values: string[]): string[] {
   return Array.from(new Set(values));
 }
 
-function runtimeLogLines(log: string): string[] {
+export function runtimeLogLines(log: string): string[] {
   return log
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !line.includes("\u001B[36;1m"));
 }
 
-function logEvidenceLines(log: string, patterns: RegExp[]): string[] {
+export function logEvidenceLines(log: string, patterns: RegExp[], redaction?: RedactedCsvOptions): string[] {
   return uniqueStrings(runtimeLogLines(log)
     .filter((line) => patterns.some((pattern) => pattern.test(line)))
-    .map((line) => redactedCsvText(line, SCHEDULER_CSV_REDACTION)))
+    .map((line) => redactedCsvText(line, redaction)))
     .slice(0, 6);
 }
 
@@ -197,7 +197,7 @@ export function diagnoseGithubActionsFailureLog(log: string): GithubActionsFailu
       return {
         category: "missing_refresh_secrets",
         summary: `The scheduler failed before calling production because required GitHub repository secrets are missing: ${secretList}.`,
-        evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i]),
+        evidence: logEvidenceLines(log, [/missing repository secret\(s\):/i], SCHEDULER_CSV_REDACTION),
         actionItems: [`Set missing GitHub repository secret(s): ${secretList}.`],
       };
     }
@@ -207,7 +207,7 @@ export function diagnoseGithubActionsFailureLog(log: string): GithubActionsFailu
     return {
       category: "vercel_deployment_disabled",
       summary: "The scheduler reached production, but Vercel returned an account/project availability response.",
-      evidence: logEvidenceLines(log, [/DEPLOYMENT_DISABLED/i, /HTTP\s*402/i, /Payment required/i]),
+      evidence: logEvidenceLines(log, [/DEPLOYMENT_DISABLED/i, /HTTP\s*402/i, /Payment required/i], SCHEDULER_CSV_REDACTION),
       actionItems: ["Restore the Vercel project/account live state before rerunning the scheduler."],
     };
   }
@@ -217,7 +217,7 @@ export function diagnoseGithubActionsFailureLog(log: string): GithubActionsFailu
     return {
       category: "http_failure",
       summary: `The scheduler reached production, but the refresh endpoint returned HTTP ${httpFailureMatch[2]}.`,
-      evidence: logEvidenceLines(log, [/refresh failed\s+with\s+HTTP\s+[0-9]{3}/i]),
+      evidence: logEvidenceLines(log, [/refresh failed\s+with\s+HTTP\s+[0-9]{3}/i], SCHEDULER_CSV_REDACTION),
       actionItems: ["Inspect the failed workflow response body and rerun production smoke against the same URL."],
     };
   }
