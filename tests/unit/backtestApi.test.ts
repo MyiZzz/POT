@@ -1,27 +1,15 @@
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as backtestHistoryApiGET } from "@/app/api/backtest/history/route";
 
 describe("backtest history API route", () => {
-  const originalRemote = process.env.DATABASE_URL;
-  const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
-
   beforeEach(() => {
-    delete process.env.DATABASE_URL;
-    delete process.env.POT_LOCAL_DATABASE_URL;
+    vi.stubEnv("DATABASE_URL", undefined);
+    vi.stubEnv("POT_LOCAL_DATABASE_URL", undefined);
   });
 
   afterEach(() => {
-    if (originalRemote === undefined) {
-      delete process.env.DATABASE_URL;
-    } else {
-      process.env.DATABASE_URL = originalRemote;
-    }
-    if (originalLocal === undefined) {
-      delete process.env.POT_LOCAL_DATABASE_URL;
-    } else {
-      process.env.POT_LOCAL_DATABASE_URL = originalLocal;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("returns skipped persisted backtest history JSON when the warehouse is not configured", async () => {

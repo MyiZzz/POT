@@ -412,6 +412,34 @@
 - This suite is sequential. Any future `it.concurrent` case that mutates `CRON_SECRET` must use a different isolation design.
 - Cleanup remains explicit instead of relying on Vitest's global `unstubEnvs` timing.
 
+## Slice 14 — managed source/storage/API test environments
+
+### Changes
+
+- `sources.test.ts` now uses `vi.stubEnv` for its repeated timeout/retry transitions and one top-level env cleanup hook; its existing nested global-fetch cleanup hooks remain independent.
+- `fileStore.test.ts` folds env restoration into its existing timer/mock/module cleanup hook and stubs storage/blob values before the same dynamic imports as before.
+- `backtestApi.test.ts` uses `undefined` stubs to delete both database URLs before every test and restores the exact inherited state afterward.
+- Removed defensive `BLOB_STORE_ID` capture/restore code from file-store tests because neither the tests nor storage source write that variable.
+
+### Delta
+
+- Three test files: 27 insertions / 76 deletions; net `-49` test lines.
+- Source remains 32,909 total / 30,856 non-empty lines; tests: 20,126 lines.
+- Managed environment-cleanup slices now remove 151 test lines in total.
+
+### Verification
+
+- Before and after the change, the three-file suite passed 40 tests with safe inherited sentinel values, including an inherited empty `BLOB_STORE_ID` and configured remote/local database URLs.
+- Direct TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 31.97 s.
+- `npm run build`: passed in 4.96 s; 17 static pages generated.
+- Independent test-agent diff review confirmed source env transition order, nested-hook independence, file-store cleanup order and dynamic-import timing, unused `BLOB_STORE_ID` restoration, and both absent-DB route paths.
+
+### Risks
+
+- A pre-change run with inherited `POE2ARB_FETCH_RETRIES=3` made an existing paginated-source failure test exhaust its 5 s timeout. This slice preserves that ambient-env behavior instead of silently changing test semantics; deterministic source-suite defaults are a separate candidate.
+- These suites remain sequential and must not share env stubs with future concurrent tests.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -421,7 +449,8 @@
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
-| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -102 so far | partial: refresh and route tests done |
+| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -151 so far | partial: DB and phase tests remain |
+| Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Hostile inherited retry reproduced a pre-existing timeout; changing it is separate from cleanup equivalence | deterministic test runtime | deferred: needs isolated characterization |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
@@ -438,4 +467,4 @@
 
 ## Next cut
 
-Apply explicit environment-stub cleanup to the source, file-store, and backtest-history API tests without changing their global/mock cleanup behavior.
+Finish manual environment cleanup in DB and phase-verification tests while preserving missing/configured database and refresh-secret branches.

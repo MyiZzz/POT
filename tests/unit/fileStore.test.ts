@@ -13,46 +13,21 @@ vi.mock("@vercel/blob", () => ({
 }));
 
 describe("file storage", () => {
-  const originalStorage = process.env.POE2ARB_STORAGE;
-  const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
-  const originalBlobStore = process.env.BLOB_STORE_ID;
-  const originalBlobReadTimeout = process.env.POE2ARB_BLOB_READ_TIMEOUT_MS;
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.resetModules();
     getBlobMock.mockReset();
     putBlobMock.mockReset();
-
-    if (originalStorage === undefined) {
-      delete process.env.POE2ARB_STORAGE;
-    } else {
-      process.env.POE2ARB_STORAGE = originalStorage;
-    }
-    if (originalBlobToken === undefined) {
-      delete process.env.BLOB_READ_WRITE_TOKEN;
-    } else {
-      process.env.BLOB_READ_WRITE_TOKEN = originalBlobToken;
-    }
-    if (originalBlobStore === undefined) {
-      delete process.env.BLOB_STORE_ID;
-    } else {
-      process.env.BLOB_STORE_ID = originalBlobStore;
-    }
-    if (originalBlobReadTimeout === undefined) {
-      delete process.env.POE2ARB_BLOB_READ_TIMEOUT_MS;
-    } else {
-      process.env.POE2ARB_BLOB_READ_TIMEOUT_MS = originalBlobReadTimeout;
-    }
+    vi.unstubAllEnvs();
   });
 
   it("aborts slow blob reads before falling back to fixture data", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    process.env.POE2ARB_STORAGE = "blob";
-    process.env.BLOB_READ_WRITE_TOKEN = "configured";
-    process.env.POE2ARB_BLOB_READ_TIMEOUT_MS = "25";
+    vi.stubEnv("POE2ARB_STORAGE", "blob");
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "configured");
+    vi.stubEnv("POE2ARB_BLOB_READ_TIMEOUT_MS", "25");
 
     getBlobMock.mockImplementation((_pathname: string, options: { abortSignal?: AbortSignal }) => (
       new Promise((_resolve, reject) => {
@@ -89,7 +64,7 @@ describe("file storage", () => {
 
   it("writes local JSON through a temporary file before publishing the cache", async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), "pot-file-store-"));
-    process.env.POE2ARB_STORAGE = "file";
+    vi.stubEnv("POE2ARB_STORAGE", "file");
     vi.spyOn(process, "cwd").mockReturnValue(tempRoot);
 
     try {

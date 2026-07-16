@@ -26,38 +26,26 @@ function textResponse(value: string, status: number): Response {
   });
 }
 
-function restoreEnv(name: string, value: string | undefined): void {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
-}
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("source HTTP configuration", () => {
   it("bounds fetch timeout and retry overrides from env", () => {
-    const previousTimeout = process.env.POE2ARB_FETCH_TIMEOUT_MS;
-    const previousRetries = process.env.POE2ARB_FETCH_RETRIES;
+    vi.stubEnv("POE2ARB_FETCH_TIMEOUT_MS", "8000");
+    vi.stubEnv("POE2ARB_FETCH_RETRIES", "0");
+    expect(getFetchTimeoutMs()).toBe(8000);
+    expect(getFetchRetries(2)).toBe(0);
 
-    try {
-      process.env.POE2ARB_FETCH_TIMEOUT_MS = "8000";
-      process.env.POE2ARB_FETCH_RETRIES = "0";
-      expect(getFetchTimeoutMs()).toBe(8000);
-      expect(getFetchRetries(2)).toBe(0);
+    vi.stubEnv("POE2ARB_FETCH_TIMEOUT_MS", "10");
+    vi.stubEnv("POE2ARB_FETCH_RETRIES", "99");
+    expect(getFetchTimeoutMs()).toBe(1000);
+    expect(getFetchRetries(2)).toBe(5);
 
-      process.env.POE2ARB_FETCH_TIMEOUT_MS = "10";
-      process.env.POE2ARB_FETCH_RETRIES = "99";
-      expect(getFetchTimeoutMs()).toBe(1000);
-      expect(getFetchRetries(2)).toBe(5);
-
-      process.env.POE2ARB_FETCH_TIMEOUT_MS = "not-a-number";
-      process.env.POE2ARB_FETCH_RETRIES = "not-a-number";
-      expect(getFetchTimeoutMs()).toBe(20000);
-      expect(getFetchRetries(2)).toBe(2);
-    } finally {
-      restoreEnv("POE2ARB_FETCH_TIMEOUT_MS", previousTimeout);
-      restoreEnv("POE2ARB_FETCH_RETRIES", previousRetries);
-    }
+    vi.stubEnv("POE2ARB_FETCH_TIMEOUT_MS", "not-a-number");
+    vi.stubEnv("POE2ARB_FETCH_RETRIES", "not-a-number");
+    expect(getFetchTimeoutMs()).toBe(20000);
+    expect(getFetchRetries(2)).toBe(2);
   });
 });
 
