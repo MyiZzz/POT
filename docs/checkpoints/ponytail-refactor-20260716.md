@@ -709,6 +709,38 @@
 - `cleanOptionalStringArray` has different conversion semantics and remains separate.
 - Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
 
+## Slice 23 — share Sources-page warehouse target rows
+
+### Changes
+
+- Replaced the duplicated remote/local database and sync JSX blocks with two ordered target tuples that reuse the same row definitions for each target.
+- Preserved the target-major order exactly: 13 remote database rows, 13 local database rows, 11 cron rows, 9 remote sync rows, then 9 local sync rows.
+- Every label, `n/a` fallback, comma/space join, delta field, direction, and value source remains unchanged; local warehouse hour intentionally still reads the comparison's `remoteLatestSnapshotHour` field.
+- Dynamic labels render as one template string and stable target/suffix keys, avoiding new SSR text boundaries or React key warnings.
+
+### Delta
+
+- `src/app/sources/page.tsx`: 32 insertions / 48 deletions; net `-16` source lines.
+- `tests/unit/sourcesPage.test.ts`: `+72` lines and one exact ordering/target-binding characterization.
+- Source: 32,801 total / 30,754 non-empty lines; tests: 20,277 lines.
+- Page routes, visible text, table DOM order, styles, data loading, APIs, dependencies, and Vercel configuration are unchanged.
+
+### Verification
+
+- The initial ordering, missing-value, and distinct migration-count characterization passed against the original static JSX before the source change; it was then strengthened with distinct remote/local sync statuses, action text, and warehouse hours.
+- `npm test -- tests/unit/sourcesPage.test.ts`: 3 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 544 tests passed in 36.22 s.
+- `npm run build`: passed after the final label adjustment; all 17 static pages generated.
+- Independent UI-agent review compared all 44 dynamic rows, their keys, the cron boundary, fallback operators, joins, and delta fields and found no blocking difference.
+- The running server remained on PID 30405 with cwd `/Users/myiz/POT`; `/sources` returned HTTP 200 with 55 Warehouse rows from `remote migrations applied` through `local source health delta`.
+
+### Risks
+
+- The order contract is target-major rather than metric-major; the explicit two-element tuples and full label-order test prevent accidental remote/local interleaving.
+- Positive, zero, and negative delta formatting stays in the unchanged `formatDelta` helper. This slice only changes which repeated JSX expression calls it.
+- Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -726,7 +758,7 @@
 | Scanner orchestration | Share filters, caps, top/pool, dry-run, and filter/slice across two pages and two APIs | Full option/result equivalence, page/API/filter suites, full suite/build, independent four-call-site review | source -46; tests +36 | done |
 | CLI formatting | Lazily share five JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | Requires exact CLI byte and evaluation-order characterization | source -32 to -40 | deferred |
 | Source adapters | Share identical expected-record-array boundary parsing | Missing/non-array/non-object behavior, 12-value equivalence proof, source/full suites, independent 11-call-site review | source -38; tests +17 | done |
-| Sources UI | Drive paired remote/local database and sync metric rows from ordered descriptors | Exact rendered HTML ordering and text | source -12 to -20 | deferred |
+| Sources UI | Drive paired remote/local database and sync metric rows from ordered target descriptors | Exact 55-row order, asymmetric target values, page/full suites, live HTML probe, independent 44-row review | source -16; tests +72 | done |
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
 | Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
 | Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, exact season metrics, quant/full suites, synthetic large-state benchmark, independent equivalence review | source +2; tests +11; 9.68x measured speedup | done |
@@ -743,4 +775,4 @@
 
 ## Next cut
 
-Drive the paired remote/local database and sync metrics on the Sources page from ordered descriptors, with exact rendered ordering and text characterization before deleting the repeated row markup.
+Remove the unused locale export and direct `@eslint/eslintrc` dependency declaration after proving there are no callers or imports and that the lockfile remains valid.

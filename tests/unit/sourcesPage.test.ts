@@ -124,4 +124,76 @@ describe("sources page", () => {
     expect(html).toContain("href=\"/api/sources?format=csv&amp;lang=zh-Hant\"");
     expect(html).toContain("href=\"/api/ingestion?format=markdown&amp;lang=zh-Hant\"");
   });
+
+  it("renders remote and local warehouse metrics in their established order", async () => {
+    const status = statusFixture();
+    const baseSync: NonNullable<IngestionStatus["sync"]> = {
+      status: "unknown",
+      localLatestSnapshotHour: null,
+      remoteLatestSnapshotHour: null,
+      latestSnapshotDeltaMinutes: null,
+      localLatestSnapshotHash: null,
+      remoteLatestSnapshotHash: null,
+      latestSnapshotHashMatches: null,
+      rowDeltas: {
+        marketSnapshots: null,
+        exchangePairs: null,
+        itemHistory: null,
+        dailyMarketStats: null,
+        rawSamples: null,
+        sourceHealth: null,
+      },
+      rowDeltaDirections: {
+        marketSnapshots: "unknown",
+        exchangePairs: "unknown",
+        itemHistory: "unknown",
+        dailyMarketStats: "unknown",
+        rawSamples: "unknown",
+        sourceHealth: "unknown",
+      },
+      missingTables: [],
+      notes: [],
+      actionItems: [],
+    };
+    status.databaseTargets = {
+      remote: { ...status.database, migrationsApplied: 11, migrationsPending: 12 },
+      local: { ...status.database, migrationsApplied: 21, migrationsPending: 22 },
+    };
+    status.syncTargets = {
+      remote: { ...baseSync, status: "in_sync", remoteLatestSnapshotHour: "remote-hour", actionItems: ["remote", "repair"] },
+      local: { ...baseSync, status: "behind_local", remoteLatestSnapshotHour: "local-hour", actionItems: ["local", "repair"] },
+    };
+    getIngestionStatusMock.mockResolvedValue(status);
+
+    const element = await SourcesPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+    const rows = [...html.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]*)<\/td><\/tr>/g)]
+      .map((match) => [match[1], match[2]]);
+    const databaseMetrics = [
+      "migrations applied", "migrations pending", "public tables", "missing POT tables", "market rows",
+      "item history rows", "daily market stats", "raw samples", "source health rows", "latest snapshot hour",
+      "latest ingestion run", "latest ingestion status", "latest ingestion errors",
+    ];
+    const syncMetrics = [
+      "sync status", "sync action items", "warehouse latest hour", "market row delta", "exchange row delta",
+      "history row delta", "daily stats delta", "raw sample delta", "source health delta",
+    ];
+    const databaseStart = rows.findIndex(([metric]) => metric === "remote migrations applied");
+    const cronStart = rows.findIndex(([metric]) => metric === "cron route");
+    const syncStart = rows.findIndex(([metric]) => metric === "remote sync status");
+
+    expect(rows.slice(databaseStart, cronStart)).toEqual([
+      ...databaseMetrics.map((metric, index) => [`remote ${metric}`, index === 0 ? "11" : index === 1 ? "12" : "n/a"]),
+      ...databaseMetrics.map((metric, index) => [`local ${metric}`, index === 0 ? "21" : index === 1 ? "22" : "n/a"]),
+    ]);
+    expect(cronStart).toBeGreaterThan(databaseStart);
+    expect(syncStart).toBeGreaterThan(cronStart);
+    expect(rows.slice(syncStart)).toEqual(([
+      ["remote", ["in_sync", "remote repair", "remote-hour"]],
+      ["local", ["behind_local", "local repair", "local-hour"]],
+    ] as const).flatMap(([target, values]) => syncMetrics.map((metric, index) => [
+      `${target} ${metric}`,
+      index < 3 ? values[index] : "n/a (unknown)",
+    ])));
+  });
 });
