@@ -72,13 +72,26 @@ function routeSpreadPersistence(edges: ExchangeRateEdge[], sourceDisagreement: n
   return round(Math.max(0.2, Math.min(0.85, 0.26 + boundedConfidence * 0.32 + sourceQuality * 0.1 - legComplexityPenalty)));
 }
 
-function routeVolatility(state: MarketState, edges: ExchangeRateEdge[]): number {
-  const routeAssetIds = new Set(edges.flatMap((edge) => [edge.fromAssetId, edge.toAssetId]));
-  const routeAssetNames = new Set(edges.flatMap((edge) => [edge.fromAssetName.toLowerCase(), edge.toAssetName.toLowerCase()]));
-  const volatilities = state.snapshots
-    .filter((snapshot) => routeAssetIds.has(snapshot.assetId) || routeAssetNames.has(snapshot.assetName.toLowerCase()))
-    .map((snapshot) => computePriceFeatures(snapshot).volatility)
-    .filter((volatility) => Number.isFinite(volatility));
+function assetVolatilityLookup(state: MarketState): Map<string, number> {
+  const lookup = new Map<string, number>();
+  for (const snapshot of state.snapshots) {
+    const volatility = computePriceFeatures(snapshot).volatility;
+    if (!Number.isFinite(volatility)) continue;
+    const idKey = `id:${snapshot.assetId}`;
+    const nameKey = `name:${snapshot.assetName.toLowerCase()}`;
+    lookup.set(idKey, Math.max(lookup.get(idKey) ?? volatility, volatility));
+    lookup.set(nameKey, Math.max(lookup.get(nameKey) ?? volatility, volatility));
+  }
+  return lookup;
+}
+
+function routeVolatility(lookup: Map<string, number>, edges: ExchangeRateEdge[]): number {
+  const volatilities = edges.flatMap((edge) => [
+    lookup.get(`id:${edge.fromAssetId}`),
+    lookup.get(`name:${edge.fromAssetName.toLowerCase()}`),
+    lookup.get(`id:${edge.toAssetId}`),
+    lookup.get(`name:${edge.toAssetName.toLowerCase()}`),
+  ]).filter((volatility): volatility is number => volatility !== undefined);
   return volatilities.length ? Math.max(...volatilities) : 0.08;
 }
 
@@ -170,7 +183,7 @@ function bestRouteSizeEvaluation(evaluations: RouteSizeEvaluation[]): RouteSizeE
   });
 }
 
-function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>): Strategy | null {
+function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>, volatilities: Map<string, number>): Strategy | null {
   const enrichedEdges = edges.map((edge) => edgeWithIcons(edge, icons));
   const product = routeProduct(enrichedEdges);
   const idealGrossRoi = product - 1;
@@ -182,7 +195,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const freshness = routeFreshnessMinutes(state, enrichedEdges);
   const sourceDisagreement = routeSourceDisagreement(enrichedEdges);
   const spreadPersistence = routeSpreadPersistence(enrichedEdges, sourceDisagreement);
-  const volatility = routeVolatility(state, enrichedEdges);
+  const volatility = routeVolatility(volatilities, enrichedEdges);
   const sizeEvaluations = routeCandidateCapitalSizes(volumeCap)
     .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore, sourceDisagreement, volatility))
     .filter((evaluation): evaluation is RouteSizeEvaluation => evaluation !== null);
@@ -306,6 +319,7 @@ export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptio
   });
   const strategies: Strategy[] = [];
   const icons = assetIconLookup(state);
+  const volatilities = assetVolatilityLookup(state);
   const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number }[] = [
     { length: 3, type: "triangular", maxCycles: 250 },
     { length: 4, type: "quadrilateral", seedLimit: 80, maxCycles: 180 },
@@ -314,7 +328,7 @@ export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptio
 
   for (const search of searches) {
     for (const cycle of findSimpleCycles(graph, search)) {
-      const strategy = cycleToStrategy(state, cycle, search.type, options, icons);
+      const strategy = cycleToStrategy(state, cycle, search.type, options, icons, volatilities);
       if (strategy) {
         strategies.push(strategy);
       }

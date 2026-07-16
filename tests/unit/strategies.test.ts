@@ -26,6 +26,7 @@ import { buildStrategyBenchmarkReport } from "@/lib/strategies/benchmarks";
 import { buildStrategyBenchmarkEvidence, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
+import { scanTriangularAndMultiHop } from "@/lib/strategies/triangularArbitrage";
 import { routeGraphAuditCsv, strategiesCsv } from "@/lib/reports/csv";
 import { strategyBenchmarkCsv } from "@/lib/reports/benchmarkCsv";
 import { routeGraphAuditMarkdown, strategiesMarkdown, strategyBenchmarkMarkdown } from "@/lib/reports/markdown";
@@ -819,6 +820,37 @@ describe("dry-run strategy scanner", () => {
     expect(volatile?.wear.volatilityWearEx).toBeGreaterThan(smooth?.wear.volatilityWearEx ?? 0);
     expect(volatile?.expectedNetRoiNext1h).toBeLessThan(smooth?.expectedNetRoiNext1h ?? 0);
     expect(volatile?.riskReasons.some((reason) => reason.includes("volatility"))).toBe(true);
+  });
+
+  it("uses the greatest finite route volatility across asset-id and name matches", () => {
+    const routeId = "triangular-chaos-vaal-exalted";
+    const snapshotFor = (sourceId: string, assetId: string, assetName: string, prices: number[]): MarketState["snapshots"][number] => ({
+      ...fixtureMarketState.snapshots[0],
+      sourceId,
+      assetId,
+      assetName,
+      iconUrl: undefined,
+      priceEx: prices[prices.length - 1],
+      history: prices.slice(0, -1).map((priceEx, index) => ({
+        time: `2026-06-24T${String(20 + index).padStart(2, "0")}:00:00.000Z`,
+        priceEx,
+      })),
+    });
+    const idMatch = snapshotFor("id-match", "exalted", "Unrelated Name", [10, 15, 10, 15]);
+    const nameMatch = snapshotFor("name-match", "unrelated-id", "eXaLtEd OrB", [10, 20, 5, 20]);
+    const nonFiniteMatch = snapshotFor("non-finite", "chaos", "Unrelated Name", [Number.MAX_VALUE, Number.MIN_VALUE, Number.MAX_VALUE]);
+    const routeWith = (...snapshots: MarketState["snapshots"]) => scanTriangularAndMultiHop({
+      ...fixtureMarketState,
+      snapshots: [...fixtureMarketState.snapshots, ...snapshots],
+    }, { minRoi: -1, minLiquidity: 0 }).find((strategy) => strategy.id === routeId);
+    const baseline = routeWith();
+    const byId = routeWith(idMatch);
+    const byName = routeWith(nameMatch);
+    const combined = routeWith(idMatch, nameMatch, nonFiniteMatch);
+
+    expect(byId?.wear.volatilityWearEx).toBeGreaterThan(baseline?.wear.volatilityWearEx ?? 0);
+    expect(byName?.wear.volatilityWearEx).toBeGreaterThan(byId?.wear.volatilityWearEx ?? 0);
+    expect(combined).toEqual(byName);
   });
 
   it("prices graph route stale data from edge timestamps", () => {
