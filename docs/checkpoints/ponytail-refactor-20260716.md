@@ -539,6 +539,35 @@
 - Targetless `data audit` continues to emit the legacy JSON `target: remote` field while omitting database comparison fields. This odd but public shape is explicitly preserved by the new test.
 - The shared `group === "sync"` default is safe only inside the restricted two-command branch; the union condition and characterization keep that boundary visible.
 
+## Slice 18 — deterministic source-adapter test environment
+
+### Changes
+
+- Source-adapter tests now pin fetch timeout and retry overrides before every case and restore the exact inherited environment afterward.
+- Adapter fixtures use `1000ms` and zero retries; the dedicated HTTP-configuration test still explicitly covers configured values, clamps, invalid values, and production fallbacks `20000ms / 2 retries`.
+- Production source code, fetch defaults, backoff behavior, request headers, adapter output, and dependencies are unchanged.
+
+### Delta
+
+- `tests/unit/sources.test.ts`: 6 insertions / 1 deletion; net `+5` test lines.
+- Source remains 32,899 total / 30,847 non-empty lines; tests: 20,119 lines.
+- Runtime source delta: zero.
+
+### Verification
+
+- Before the change, `POE2ARB_FETCH_TIMEOUT_MS=60000 POE2ARB_FETCH_RETRIES=3` made the paginated 5xx fixture fail at the 5 s Vitest timeout.
+- With the same hostile environment, the paginated case passed in 12 ms and all 27 source tests passed in 29 ms.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 539 tests passed.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent source-test-agent review also passed the configuration and pagination cases with retries set to 5, confirmed Vitest's ambient-value restoration order, and found no test that depends on implicit retry counts.
+- The running server remained on PID 30405; `/` and `/sources` returned HTTP 200 after the build.
+
+### Risks
+
+- A future test that specifically covers retries must set a non-zero retry value explicitly and should use fake timers rather than real backoff delays.
+- Timeout pinning currently has no effect on the immediate fetch mocks, but prevents future abort-aware slow mocks from inheriting a machine-specific value.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -549,7 +578,7 @@
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -215 | done; CLI child env intentionally retained |
-| Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Hostile inherited retry reproduced a pre-existing timeout; changing it is separate from cleanup equivalence | deterministic test runtime | deferred: needs isolated characterization |
+| Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Red/green hostile env, all source/full tests, production fallback assertion, independent hook review | tests +5; deterministic runtime | done |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
@@ -566,4 +595,4 @@
 
 ## Next cut
 
-Characterize and isolate source-adapter tests from inherited retry/timeout overrides so the suite stays deterministic without changing production defaults.
+Run the final cross-lane deletion audit and full read-only verification; only take another code slice if it has a behavior-preserving, high-return proof.

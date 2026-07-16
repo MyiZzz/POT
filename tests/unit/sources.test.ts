@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES,
   FALLBACK_POE2SCOUT_UNIQUE_CATEGORIES,
@@ -25,6 +25,11 @@ function textResponse(value: string, status: number): Response {
     headers: { "content-type": "text/plain" },
   });
 }
+
+beforeEach(() => {
+  vi.stubEnv("POE2ARB_FETCH_TIMEOUT_MS", "1000");
+  vi.stubEnv("POE2ARB_FETCH_RETRIES", "0");
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
