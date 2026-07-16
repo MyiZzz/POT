@@ -16,7 +16,7 @@ import {
 } from "@/lib/db/marketRows";
 import { applyMigrationsWithClient, buildMigrationDryRun, buildMigrationPlan, migrationSqlSha256, migrationStatementCount, readDatabaseOverview, type DatabaseStatus, type Queryable } from "@/lib/db/migrations";
 import { pullMarketStateWithClient } from "@/lib/db/postgresPull";
-import { persistMarketStateWithClient } from "@/lib/db/postgresStore";
+import { persistMarketStatesWithClient, persistMarketStateWithClient } from "@/lib/db/postgresStore";
 import {
   persistBacktestWithClient,
   persistQuantBacktestWithClient,
@@ -125,9 +125,15 @@ class StatefulMutationClient implements Queryable {
 class FailingPersistenceClient implements Queryable {
   queries: Array<{ sql: string; params: unknown[] }> = [];
   failedIngestionRunParams: unknown[][] = [];
+  private transaction = 0;
+
+  constructor(private readonly failOnTransaction = 1) {}
 
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<{ rows: T[]; rowCount: number | null }> {
     this.queries.push({ sql, params });
+    if (sql === "BEGIN") {
+      this.transaction += 1;
+    }
     if (sql.includes("SELECT id FROM pot_schema_migrations")) {
       return { rows: MIGRATIONS.map((migration) => ({ id: migration.id })) as T[], rowCount: MIGRATIONS.length };
     }
@@ -135,7 +141,7 @@ class FailingPersistenceClient implements Queryable {
       this.failedIngestionRunParams.push(params);
       return { rows: [], rowCount: 1 };
     }
-    if (sql.includes("INSERT INTO market_snapshots_hourly")) {
+    if (sql.includes("INSERT INTO market_snapshots_hourly") && this.transaction === this.failOnTransaction) {
       throw new Error("market snapshot upsert failed for postgresql://user:secret@example.test/pot");
     }
     if (sql.includes("RETURNING")) {
@@ -1458,6 +1464,34 @@ describe("Postgres warehouse foundation", () => {
     ]);
     expect(JSON.stringify(errors)).not.toContain("secret");
     expect(JSON.stringify(errors)).not.toContain("postgresql://");
+  });
+
+  it("shares one migration preflight while preserving ordered per-state backfill transactions", async () => {
+    const emptyClient = new RecordingClient();
+    expect(await persistMarketStatesWithClient(emptyClient, [], "backfill")).toEqual([]);
+    expect(emptyClient.queries).toEqual([]);
+
+    const client = new FailingPersistenceClient(2);
+    const states = [0, 1, 2].map((hours) => ({
+      ...fixtureMarketState,
+      refreshedAt: new Date(Date.parse(fixtureMarketState.refreshedAt) + hours * 60 * 60 * 1000).toISOString(),
+    }));
+
+    await expect(persistMarketStatesWithClient(client, states, "backfill")).rejects.toThrow(
+      "market snapshot upsert failed",
+    );
+
+    const sqls = client.queries.map((query) => query.sql);
+    expect(sqls.filter((sql) => sql.includes("CREATE TABLE IF NOT EXISTS pot_schema_migrations"))).toHaveLength(1);
+    expect(sqls.filter((sql) => sql.includes("SELECT id FROM pot_schema_migrations"))).toHaveLength(1);
+    expect(sqls.filter((sql) => ["BEGIN", "COMMIT", "ROLLBACK"].includes(sql))).toEqual([
+      "BEGIN",
+      "COMMIT",
+      "BEGIN",
+      "ROLLBACK",
+    ]);
+    expect(client.failedIngestionRunParams[0]?.[0]).toContain(states[1].refreshedAt);
+    expect(JSON.stringify(client.queries.map((query) => query.params))).not.toContain(states[2].refreshedAt);
   });
 
   it("pulls a rebuildable market state from Postgres warehouse rows", async () => {

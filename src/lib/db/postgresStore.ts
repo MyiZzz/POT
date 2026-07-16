@@ -441,13 +441,12 @@ RETURNING (xmax = 0) AS inserted
   return summary;
 }
 
-export async function persistMarketStateWithClient(
+async function persistMarketStateTransactionWithClient(
   client: Queryable,
   state: MarketState,
   mode: PersistMode,
 ): Promise<PersistMarketStateResult> {
   const runId = runIdFor(state, mode);
-  await applyMigrationsWithClient(client);
   await client.query("BEGIN");
   try {
     await client.query(
@@ -520,10 +519,46 @@ WHERE run_id = $1
   }
 }
 
+export async function persistMarketStatesWithClient(
+  client: Queryable,
+  states: readonly MarketState[],
+  mode: PersistMode,
+): Promise<PersistMarketStateResult[]> {
+  if (states.length === 0) {
+    return [];
+  }
+  await applyMigrationsWithClient(client);
+  const results: PersistMarketStateResult[] = [];
+  for (const state of states) {
+    results.push(await persistMarketStateTransactionWithClient(client, state, mode));
+  }
+  return results;
+}
+
+export async function persistMarketStateWithClient(
+  client: Queryable,
+  state: MarketState,
+  mode: PersistMode,
+): Promise<PersistMarketStateResult> {
+  const [result] = await persistMarketStatesWithClient(client, [state], mode);
+  return result;
+}
+
 export async function persistMarketStateToPostgres(
   state: MarketState,
   mode: PersistMode = "manual",
   target: DatabaseTarget = "remote",
 ): Promise<PersistMarketStateResult> {
   return withPgClient((client) => persistMarketStateWithClient(client, state, mode), target);
+}
+
+export async function persistMarketStatesToPostgres(
+  states: readonly MarketState[],
+  mode: PersistMode,
+  target: DatabaseTarget = "remote",
+): Promise<PersistMarketStateResult[]> {
+  if (states.length === 0) {
+    return [];
+  }
+  return withPgClient((client) => persistMarketStatesWithClient(client, states, mode), target);
 }

@@ -28,6 +28,7 @@ import {
   persistQuantBacktestToPostgres,
   persistQuantSignalReportToPostgres,
   persistStrategyScanToPostgres,
+  persistMarketStatesToPostgres,
   persistMarketStateToPostgres,
   type DataAuditResult,
   type DatabaseTarget,
@@ -2800,8 +2801,7 @@ async function persistBackfillStates(result: HistoryBackfillBuildResult, target:
     rowsUpdated: 0,
     rowsSkipped: 0,
   };
-  for (const state of result.states) {
-    const persisted = await persistMarketStateToPostgres(state, "backfill", target);
+  for (const persisted of await persistMarketStatesToPostgres(result.states, "backfill", target)) {
     totals.runs += 1;
     totals.assets += persisted.assets;
     totals.marketSnapshots += persisted.marketSnapshots;
