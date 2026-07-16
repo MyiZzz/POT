@@ -22,7 +22,9 @@ export function groupSnapshotsByName(snapshots: MarketSnapshot[]): Map<string, M
   const groups = new Map<string, MarketSnapshot[]>();
   for (const snapshot of snapshots) {
     const key = assetKey(snapshot.assetName);
-    groups.set(key, [...(groups.get(key) ?? []), snapshot]);
+    const group = groups.get(key) ?? [];
+    group.push(snapshot);
+    groups.set(key, group);
   }
   return groups;
 }
@@ -39,10 +41,6 @@ export function pickBestSnapshot(snapshots: MarketSnapshot[]): MarketSnapshot | 
     }
     return Date.parse(b.capturedAt) - Date.parse(a.capturedAt);
   })[0];
-}
-
-export function findBestSnapshotByName(snapshots: MarketSnapshot[], name: string): MarketSnapshot | undefined {
-  return pickBestSnapshot(groupSnapshotsByName(snapshots).get(assetKey(name)) ?? []);
 }
 
 export function sourceDisagreement(snapshots: MarketSnapshot[]): number {

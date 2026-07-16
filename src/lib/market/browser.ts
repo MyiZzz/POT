@@ -155,8 +155,10 @@ function historyFromSnapshots(snapshots: MarketSnapshot[]): PricePoint[] {
 export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] {
   const groups = new Map<string, MarketSnapshot[]>();
   for (const snapshot of state.snapshots) {
-    const snapshots = groups.get(groupKey(snapshot)) ?? [];
-    groups.set(groupKey(snapshot), [...snapshots, snapshot]);
+    const key = groupKey(snapshot);
+    const snapshots = groups.get(key) ?? [];
+    snapshots.push(snapshot);
+    groups.set(key, snapshots);
   }
 
   return [...groups.values()]

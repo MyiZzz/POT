@@ -2,7 +2,7 @@ import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
-import { assetKey, findBestSnapshotByName, freshnessMinutes, groupSnapshotsByName, sourceDisagreement } from "@/lib/market/snapshots";
+import { assetKey, freshnessMinutes, groupSnapshotsByName, pickBestSnapshot, sourceDisagreement } from "@/lib/market/snapshots";
 import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import { recipeStrategyId } from "@/lib/strategies/strategyLookup";
@@ -15,8 +15,8 @@ export function scanRecipe3To1(state: MarketState, options: ScanOptions = {}): S
   const strategies: Strategy[] = [];
 
   for (const recipe of state.recipes) {
-    const input = findBestSnapshotByName(state.snapshots, recipe.inputAssetName);
-    const output = findBestSnapshotByName(state.snapshots, recipe.outputAssetName);
+    const input = pickBestSnapshot(groups.get(assetKey(recipe.inputAssetName)) ?? []);
+    const output = pickBestSnapshot(groups.get(assetKey(recipe.outputAssetName)) ?? []);
     if (!input || !output) {
       continue;
     }

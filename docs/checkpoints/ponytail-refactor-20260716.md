@@ -110,6 +110,40 @@
 
 - The shared helper captures the stable POJO fields before awaiting migrations. Concurrent mutation of an input object during persistence is not a supported caller contract.
 
+## Slice 4 — linear market grouping and recipe lookup
+
+### Changes
+
+- Market summaries and name-based snapshot groups now append to their existing buckets instead of copying the full bucket for every snapshot.
+- Recipe scanning reuses the name groups it already builds instead of rebuilding the entire snapshot index twice per recipe.
+- Removed the resulting one-call `findBestSnapshotByName` wrapper.
+- An attempted `latestSnapshot` sort-to-reduce change was rejected after the audit agent proved it can choose a different item when valid and invalid timestamps are mixed. The original sort remains intact.
+
+### Delta
+
+- Three source files: 10 insertions / 10 deletions; zero net source lines.
+- Source: 32,997 total / 30,945 non-empty lines; tests remain 20,205 lines.
+- The grouping and lookup hot path changes from repeated bucket copies and repeated full regrouping to linear grouping plus constant-time lookups.
+
+### Performance
+
+- Fixed synthetic input: 900 snapshots, 120 recipes, 120 returned strategies, 10 measured runs after one warm-up.
+- Median recipe scan: 46.334 ms before; 12.706 ms after (`3.65x`, about 72.6% lower).
+- Serialized output SHA-256 stayed exactly `a232dc540849933cbe103ac16c3e6f48ed40f2c3f2881247c11b71b95de1b23b`.
+
+### Verification
+
+- `npm test -- tests/unit/marketBrowser.test.ts tests/unit/strategies.test.ts tests/unit/quantSignals.test.ts`: 95 passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm test`: 40 files / 531 tests passed.
+- `npm run build`: passed; 17 static pages generated.
+- Independent strategy-agent review proved Map key/bucket order, `pickBestSnapshot` inputs, source/confidence/time precedence, and stable-tie behavior are preserved.
+
+### Risks
+
+- `pickBestSnapshot` still copies and sorts each matched bucket. This preserves its full ordering contract; replacing it needs a separate characterization for invalid timestamps and stable ties.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -120,7 +154,7 @@
 | Phase verify | Share local/full check list construction without changing check order or IDs | Phase verification suite | -30 to -38 | deferred |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |
-| Market/recipe | Remove array copies and repeated snapshot regrouping | Market, strategy, and quant tests | -3 to -8; O(n²) to O(n) | deferred |
+| Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
 | API | Select source-health data once, then format once | Source API/report tests | -8 to -10 | deferred |
@@ -136,4 +170,4 @@
 
 ## Next cut
 
-Start with `compareLocalToDatabase`: it has the largest verified source reduction, complete status coverage, and no strategy or public route change.
+Make the Vercel workflow quota-safe as a static-only slice: remove automatic push deployment while retaining manual dispatch and configuration validation. Do not invoke Vercel, dispatch the workflow, or deploy.
