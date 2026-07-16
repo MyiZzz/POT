@@ -30,6 +30,7 @@ import {
   quantBacktestFamilyLabelDrilldowns,
   quantBacktestPresetCategoryDrilldowns,
   quantSignalDrilldownGroups,
+  quantSignalHref,
 } from "@/lib/quant/view";
 import type { MarketSnapshot } from "@/lib/types";
 
@@ -438,6 +439,14 @@ describe("quant signal report", () => {
       preset: "cross-source-persistence",
       top: 120,
     });
+  });
+
+  it("serializes quant links without changing ordered parameter semantics", () => {
+    const extra: Record<string, string | number | undefined> = { format: "csv", top: 20, horizonHours: 1 };
+    expect(quantSignalHref("/quant", {})).toBe("/quant");
+    expect(quantSignalHref("/quant", { family: undefined, category: "" })).toBe("/quant?category=");
+    expect(quantSignalHref("/api/quant", { top: 120, ...extra }))
+      .toBe("/api/quant?top=20&format=csv&horizonHours=1");
   });
 
   it("filters quant signal reports by category, family, and label", () => {

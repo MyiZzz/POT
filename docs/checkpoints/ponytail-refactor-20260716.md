@@ -324,6 +324,38 @@
 - The array order is a public report-order contract. The exact-ID tests intentionally make future insertions explicit.
 - Optional evidence checks remain spread in their original positions; this slice does not turn report construction into a generic rule table.
 
+## Slice 11 — shared ordered quant-link serializer
+
+### Changes
+
+- Added one `quantSignalHref` serializer that preserves caller-provided parameter order, omits only `undefined`, keeps empty-string values, and returns the bare path when no parameters remain.
+- Dashboard retains its four exported family/category/label/preset wrappers and now shares one private handoff helper; only dashboard backtest links append `runType=quant-backtest`.
+- The Quant page's filter, preset, and state/export links now use the shared serializer while preserving their original key order and label normalization.
+- Backtest shares the serializer only for quant replay links. Warehouse, run-history, export, and locale links remain separate because their contracts differ.
+- Added a direct characterization for undefined versus empty values, empty queries, and spread-overwrite key order.
+
+### Delta
+
+- Four source files: 59 insertions / 98 deletions; net `-39` source lines.
+- `tests/unit/quantSignals.test.ts`: `+9` lines and one test.
+- Source: 32,909 total / 30,856 non-empty lines; tests: 20,277 lines.
+- Dependencies and rendered query values are unchanged.
+
+### Verification
+
+- Before the refactor, `npm test -- tests/unit/dashboard.test.ts tests/unit/quantPage.test.ts tests/unit/backtestPage.test.ts`: 26 passed.
+- `npm test -- tests/unit/dashboard.test.ts tests/unit/quantPage.test.ts tests/unit/backtestPage.test.ts tests/unit/quantSignals.test.ts`: 68 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 31.10 s.
+- `npm run build`: passed in 4.82 s; 17 static pages generated.
+- The running server remained on PID 30405; `/quant`, `/backtest`, and `/` returned HTTP 200 after the build.
+- Independent UI/API-agent review confirmed dashboard `runType`, locale handling, filter/preset priority, label normalization, empty-value behavior, and exact Quant/Backtest parameter order. It also verified that spreading `extra` over `top` keeps the original key position.
+
+### Risks
+
+- Parameter insertion order is observable in rendered href bytes. Callers therefore pass ordered object literals, and existing page tests assert the important hrefs exactly.
+- The shared helper intentionally does not infer filters, locales, presets, or run types; those behavior decisions remain at each caller.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -332,7 +364,7 @@
 | DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB and phase tests cover all comparison statuses; full suite/build green | -65 | done |
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
-| Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
+| Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
@@ -350,4 +382,4 @@
 
 ## Next cut
 
-Reuse one query serializer across dashboard, quant, and backtest links while preserving parameter order, omission rules, and rendered hrefs.
+Replace repeated manual environment restoration in tests with Vitest-managed cleanup while preserving inherited-variable and absent-variable behavior.

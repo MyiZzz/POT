@@ -13,6 +13,7 @@ import {
   quantBacktestFamilyLabelDrilldowns,
   quantBacktestPresetCategoryDrilldowns,
   quantSignalFilterSummary,
+  quantSignalHref,
   quantSignalLabelParam,
   type QuantBacktestPresetCategoryDrilldown,
   type QuantSignalFilterPresetId,
@@ -53,33 +54,19 @@ function quantReplayHref(
   filters: QuantReplayHrefFilters,
   options: QuantReplayHrefOptions = {},
 ): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (filters.preset && (options.preferPreset || (!filters.family && !filters.label))) {
-    params.set("preset", filters.preset);
-  } else {
-    if (filters.family) {
-      params.set("family", filters.family);
-    }
-    if (filters.label) {
-      params.set("label", quantSignalLabelParam(filters.label as QuantSignalLabel));
-    }
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  if (options.current) {
-    params.set("top", String(options.current.top));
-    params.set("horizonHours", String(options.current.horizonHours));
-    params.set("maxWindows", String(options.current.maxWindows));
-  }
-  if (options.format) {
-    params.set("format", options.format);
-  }
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
+  const usePreset = filters.preset && (options.preferPreset || (!filters.family && !filters.label));
+  return quantSignalHref(path, {
+    lang: locale === "zh-Hant" ? locale : undefined,
+    ...(usePreset ? { preset: filters.preset } : {
+      family: filters.family || undefined,
+      label: filters.label ? quantSignalLabelParam(filters.label as QuantSignalLabel) : undefined,
+    }),
+    category: filters.category || undefined,
+    top: options.current?.top,
+    horizonHours: options.current?.horizonHours,
+    maxWindows: options.current?.maxWindows,
+    format: options.format,
+  });
 }
 
 function backtestHistoryHref(

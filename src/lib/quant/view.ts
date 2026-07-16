@@ -383,6 +383,20 @@ export function quantSignalLabelParam(label: QuantSignalLabel): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+export function quantSignalHref(
+  path: string,
+  values: Record<string, string | number | undefined>,
+): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) {
+      params.set(key, String(value));
+    }
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export function quantSignalFilterSummary(filters: QuantSignalFilterState): string {
   const preset = filters.preset
     ? QUANT_SIGNAL_FILTER_PRESETS.find((candidate) => candidate.id === filters.preset)

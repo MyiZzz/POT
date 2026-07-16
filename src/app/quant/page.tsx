@@ -15,6 +15,7 @@ import {
   quantSignalCategoryCounts,
   quantSignalDrilldownGroups,
   quantSignalFilterSummary,
+  quantSignalHref,
   quantSignalLabelParam,
   type QuantSignalFilterPresetId,
   type QuantSignalFilterState,
@@ -42,21 +43,12 @@ function quantFilterHref(
     family: patchValue("family"),
     label: patchValue("label"),
   };
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (next.category) {
-    params.set("category", next.category);
-  }
-  if (next.family) {
-    params.set("family", next.family);
-  }
-  if (next.label) {
-    params.set("label", quantSignalLabelParam(next.label));
-  }
-  const query = params.toString();
-  return query ? `/quant?${query}` : "/quant";
+  return quantSignalHref("/quant", {
+    lang: locale === "zh-Hant" ? locale : undefined,
+    category: next.category || undefined,
+    family: next.family || undefined,
+    label: next.label ? quantSignalLabelParam(next.label) : undefined,
+  });
 }
 
 function quantPresetHref(
@@ -64,15 +56,11 @@ function quantPresetHref(
   current: QuantSignalFilterState,
   preset: QuantSignalFilterPresetId,
 ): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  params.set("preset", preset);
-  if (current.category) {
-    params.set("category", current.category);
-  }
-  return `/quant?${params.toString()}`;
+  return quantSignalHref("/quant", {
+    lang: locale === "zh-Hant" ? locale : undefined,
+    preset,
+    category: current.category || undefined,
+  });
 }
 
 function quantStateHref(
@@ -81,27 +69,15 @@ function quantStateHref(
   path: string,
   extra: Record<string, string> = {},
 ): string {
-  const params = new URLSearchParams();
-  if (locale === "zh-Hant") {
-    params.set("lang", locale);
-  }
-  if (current.category) {
-    params.set("category", current.category);
-  }
-  if (current.preset) {
-    params.set("preset", current.preset);
-  }
-  if (current.family) {
-    params.set("family", current.family);
-  }
-  if (current.label) {
-    params.set("label", quantSignalLabelParam(current.label));
-  }
-  params.set("top", String(current.top));
-  for (const [key, value] of Object.entries(extra)) {
-    params.set(key, value);
-  }
-  return `${path}?${params.toString()}`;
+  return quantSignalHref(path, {
+    lang: locale === "zh-Hant" ? locale : undefined,
+    category: current.category || undefined,
+    preset: current.preset || undefined,
+    family: current.family || undefined,
+    label: current.label ? quantSignalLabelParam(current.label) : undefined,
+    top: current.top,
+    ...extra,
+  });
 }
 
 export default async function QuantPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -1,7 +1,7 @@
 import { getIngestionStatus, type IngestionStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import type { QuantSignalBacktestReport } from "@/lib/quant/backtest";
-import { QUANT_SIGNAL_FILTER_PRESETS, type QuantSignalFilterPreset } from "@/lib/quant/view";
+import { QUANT_SIGNAL_FILTER_PRESETS, quantSignalHref, quantSignalLabelParam, type QuantSignalFilterPreset } from "@/lib/quant/view";
 import {
   buildQuantSignalReport,
   QUANT_SIGNAL_FAMILIES,
@@ -140,13 +140,12 @@ export function dashboardQuantReplayFamilies(
   });
 }
 
+function dashboardQuantHref(path: "/quant" | "/backtest", filter: Record<string, string>): string {
+  return quantSignalHref(path, { ...filter, runType: path === "/backtest" ? "quant-backtest" : undefined });
+}
+
 export function dashboardQuantFamilyHref(path: "/quant" | "/backtest", family: QuantSignalFamily): string {
-  const params = new URLSearchParams();
-  params.set("family", family);
-  if (path === "/backtest") {
-    params.set("runType", "quant-backtest");
-  }
-  return `${path}?${params.toString()}`;
+  return dashboardQuantHref(path, { family });
 }
 
 export function dashboardQuantReplayCategories(
@@ -188,21 +187,11 @@ export function dashboardQuantReplayLabels(
 }
 
 export function dashboardQuantCategoryHref(path: "/quant" | "/backtest", category: string): string {
-  const params = new URLSearchParams();
-  params.set("category", category);
-  if (path === "/backtest") {
-    params.set("runType", "quant-backtest");
-  }
-  return `${path}?${params.toString()}`;
+  return dashboardQuantHref(path, { category });
 }
 
 export function dashboardQuantLabelHref(path: "/quant" | "/backtest", label: QuantSignalLabel): string {
-  const params = new URLSearchParams();
-  params.set("label", label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
-  if (path === "/backtest") {
-    params.set("runType", "quant-backtest");
-  }
-  return `${path}?${params.toString()}`;
+  return dashboardQuantHref(path, { label: quantSignalLabelParam(label) });
 }
 
 export function dashboardQuantPresetHandoffs(): DashboardQuantPresetHandoff[] {
@@ -210,12 +199,7 @@ export function dashboardQuantPresetHandoffs(): DashboardQuantPresetHandoff[] {
 }
 
 export function dashboardQuantPresetHref(path: "/quant" | "/backtest", presetId: DashboardQuantPresetHandoff["id"]): string {
-  const params = new URLSearchParams();
-  params.set("preset", presetId);
-  if (path === "/backtest") {
-    params.set("runType", "quant-backtest");
-  }
-  return `${path}?${params.toString()}`;
+  return dashboardQuantHref(path, { preset: presetId });
 }
 
 export function dashboardSyncStatus(ingestion: Pick<IngestionStatus, "database" | "sync">): string {
