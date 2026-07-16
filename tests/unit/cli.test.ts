@@ -1317,6 +1317,36 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).not.toContain("postgres://");
   }, 30_000);
 
+  it("keeps distinct default database behavior for data audit and sync status", () => {
+    const audit = runCli(["data", "audit", "--format", "json"]);
+    const sync = runCli(["sync", "status", "--format", "json"]);
+    const auditReport = JSON.parse(audit.stdout) as {
+      target: string;
+      database?: unknown;
+      comparison?: unknown;
+      remoteComparison?: unknown;
+    };
+    const syncReport = JSON.parse(sync.stdout) as {
+      target: string;
+      database: { target: string };
+      comparison: { status: string };
+      remoteComparison: { status: string };
+    };
+
+    expect(audit.status).toBe(0);
+    expect(audit.stderr).toBe("");
+    expect(auditReport.target).toBe("remote");
+    expect(auditReport).not.toHaveProperty("database");
+    expect(auditReport).not.toHaveProperty("comparison");
+    expect(auditReport).not.toHaveProperty("remoteComparison");
+    expect(sync.status).toBe(0);
+    expect(sync.stderr).toBe("");
+    expect(syncReport.target).toBe("remote");
+    expect(syncReport.database.target).toBe("remote");
+    expect(syncReport.comparison.status).toBe("not_configured");
+    expect(syncReport.remoteComparison).toEqual(syncReport.comparison);
+  }, 30_000);
+
   it("renders data audit JSON with database recovery commands for both targets", () => {
     const result = runCli(["data", "audit", "--remote", "--local", "--format", "json"]);
     const report = JSON.parse(result.stdout) as {
@@ -1345,6 +1375,26 @@ describe("CLI Phase 1 audit output", () => {
     expect(report.databaseTargets.local.database.commands).not.toContain("npm run cli -- data refresh --persist-postgres --local --format markdown");
     expect(result.stdout).not.toContain("postgres://");
     expect(result.stdout).not.toContain("password");
+  }, 30_000);
+
+  it("keeps remote as the primary sync status target when auditing both warehouses", () => {
+    const result = runCli(["sync", "status", "--local", "--remote", "--format", "json"]);
+    const report = JSON.parse(result.stdout) as {
+      database: { target: string };
+      remoteComparison: { status: string };
+      databaseTargets: {
+        remote: { database: { target: string }; comparison: { status: string } };
+        local: { database: { target: string } };
+      };
+    };
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(Object.keys(report.databaseTargets)).toEqual(["remote", "local"]);
+    expect(report.databaseTargets.remote.database.target).toBe("remote");
+    expect(report.databaseTargets.local.database.target).toBe("local");
+    expect(report.database).toEqual(report.databaseTargets.remote.database);
+    expect(report.remoteComparison).toEqual(report.databaseTargets.remote.comparison);
   }, 30_000);
 
   it("renders single-target data audit JSON with target-neutral comparison", () => {

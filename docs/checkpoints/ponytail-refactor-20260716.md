@@ -507,6 +507,38 @@
 - The clear mutation-based grouping code is five source lines larger than the copy expression; the measured complexity and reliability gain justifies that local increase.
 - SQL ordering and merge semantics remain the source of public history ordering and were not modified.
 
+## Slice 17 — shared data-audit and sync-status orchestration
+
+### Changes
+
+- Merged the duplicated `data audit` and `sync status` command branches without adding a helper or another abstraction layer.
+- The shared branch still loads the cache once, selects single versus multi-target audit exactly once, builds the same CLI report, and preserves the JSON/CSV/Markdown render inputs.
+- Kept the intentional default difference: targetless `data audit` remains cache-only, while targetless `sync status` still compares the remote warehouse.
+- Added characterization for both targetless commands and for remote-primary aliases when `sync status` audits both warehouses.
+
+### Delta
+
+- `src/cli/index.ts`: 5 insertions / 20 deletions; net `-15` source lines.
+- `tests/unit/cli.test.ts`: `+50` lines and two behavior-contract tests.
+- Source: 32,899 total / 30,847 non-empty lines; tests: 20,114 lines.
+- Flags, target priority, report shapes, output bytes, error boundaries, dependencies, and database behavior are unchanged.
+
+### Verification
+
+- The two new characterizations passed against the original implementation before the command branches were merged.
+- `npm test -- tests/unit/cli.test.ts`: 89 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 539 tests passed in 31.21 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Read-only local `data audit` and `sync status` both completed successfully against the configured local Postgres warehouse; each reported the existing cache/warehouse drift and wrote no rows.
+- Independent CLI/DB-agent review confirmed flag validation priority, target order, default semantics, aliases, all three formats, cache errors, and exit codes.
+- The running server remained on PID 30405 with cwd `/Users/myiz/POT`; `/`, `/sources`, and `/strategies/placeholder` returned HTTP 200 after the build.
+
+### Risks
+
+- Targetless `data audit` continues to emit the legacy JSON `target: remote` field while omitting database comparison fields. This odd but public shape is explicitly preserved by the new test.
+- The shared `group === "sync"` default is safe only inside the restricted two-command branch; the union condition and characterization keep that boundary visible.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -520,7 +552,7 @@
 | Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Hostile inherited retry reproduced a pre-existing timeout; changing it is separate from cleanup equivalence | deterministic test runtime | deferred: needs isolated characterization |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
-| CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
+| CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | Exact audit hash, measured benchmark, DB/full tests, real local audit, independent 1:1 mapping review | source -2; 15.97x measured speedup | done |
@@ -534,4 +566,4 @@
 
 ## Next cut
 
-Merge duplicated CLI data-audit and sync-status target selection while preserving flags, commands, formats, and credential-safe errors.
+Characterize and isolate source-adapter tests from inherited retry/timeout overrides so the suite stays deterministic without changing production defaults.

@@ -3286,7 +3286,10 @@ async function run(): Promise<void> {
     return;
   }
 
-  if (group === "data" && action === "audit") {
+  if (
+    (group === "data" && action === "audit") ||
+    (group === "sync" && action === "status")
+  ) {
     const cache = await loadLocalMarketStateForAudit();
     if (!cache.state) {
       print(cache.error ?? "No market state exists. Run data refresh first.");
@@ -3297,7 +3300,7 @@ async function run(): Promise<void> {
     const comparisonTargets = databaseTargetsArg(args);
     const result = comparisonTargets.length > 1
       ? await auditMarketStateTargets(state, comparisonTargets)
-      : await auditMarketState(state, comparisonTargets.length > 0, databaseTarget);
+      : await auditMarketState(state, comparisonTargets.length > 0 || group === "sync", databaseTarget);
     const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
     const report = dataAuditCliReport(result, reportTarget);
     print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
@@ -3360,24 +3363,6 @@ async function run(): Promise<void> {
     } else {
       print(historyBackfillMarkdown(result, persistResult, databaseTarget));
     }
-    return;
-  }
-
-  if (group === "sync" && action === "status") {
-    const cache = await loadLocalMarketStateForAudit();
-    if (!cache.state) {
-      print(cache.error ?? "No market state exists. Run data refresh first.");
-      process.exitCode = 1;
-      return;
-    }
-    const state = cache.state;
-    const comparisonTargets = databaseTargetsArg(args);
-    const result = comparisonTargets.length > 1
-      ? await auditMarketStateTargets(state, comparisonTargets)
-      : await auditMarketState(state, true, databaseTarget);
-    const reportTarget = comparisonTargets.length > 1 ? undefined : databaseTarget;
-    const report = dataAuditCliReport(result, reportTarget);
-    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? dataAuditCsv(report) : dataAuditMarkdown(result));
     return;
   }
 
