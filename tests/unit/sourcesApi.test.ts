@@ -23,6 +23,18 @@ vi.mock("@/lib/sources", () => ({
 import { GET as sourcesApiGET } from "@/app/api/sources/route";
 
 describe("sources API report", () => {
+  it.each([
+    ["cached", "format=json", "poe2scout"],
+    ["live", "live=1&format=json", "poe2scout-live"],
+  ])("returns %s source health as a bare JSON array", async (_mode, query, sourceId) => {
+    const response = await sourcesApiGET(new NextRequest(`https://pot.test/api/sources?${query}`));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(Array.isArray(body)).toBe(true);
+    expect(body).toContainEqual(expect.objectContaining({ sourceId }));
+  });
+
   it("rejects unknown source report formats", async () => {
     const response = await sourcesApiGET(new NextRequest("https://pot.test/api/sources?live=1&format=yaml"));
     const body = await response.json();

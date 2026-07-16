@@ -11,22 +11,14 @@ export async function GET(request: NextRequest) {
   if (!format) {
     return unknownApiReportFormat(requestedFormat);
   }
-  if (request.nextUrl.searchParams.get("live") === "1") {
-    const health = await validateSources();
-    if (format === "markdown") {
-      return apiReportResponse(["# Source Health", "", sourceHealthMarkdown(health)].join("\n"), "source-health.md");
-    }
-    if (format === "csv") {
-      return apiReportResponse(sourceHealthCsv(health), "source-health.csv");
-    }
-    return NextResponse.json(health);
-  }
-  const state = await loadMarketState(true);
+  const health = request.nextUrl.searchParams.get("live") === "1"
+    ? await validateSources()
+    : (await loadMarketState(true)).sourceHealth;
   if (format === "markdown") {
-    return apiReportResponse(["# Source Health", "", sourceHealthMarkdown(state.sourceHealth)].join("\n"), "source-health.md");
+    return apiReportResponse(["# Source Health", "", sourceHealthMarkdown(health)].join("\n"), "source-health.md");
   }
   if (format === "csv") {
-    return apiReportResponse(sourceHealthCsv(state.sourceHealth), "source-health.csv");
+    return apiReportResponse(sourceHealthCsv(health), "source-health.csv");
   }
-  return NextResponse.json(state.sourceHealth);
+  return NextResponse.json(health);
 }

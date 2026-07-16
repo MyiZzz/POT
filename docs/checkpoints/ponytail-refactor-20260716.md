@@ -174,6 +174,33 @@
 - Repository workflow guards do not disable Vercel's native Git Integration; that control-plane setting remains untouched.
 - Existing queued/running workflow jobs are not cancelled by this file change. Manual dispatch from a non-`main` ref remains possible, matching the previous workflow behavior.
 
+## Slice 6 — single source-health response path
+
+### Changes
+
+- The sources API now chooses live or cached health data once, then reuses one JSON/Markdown/CSV response path.
+- Added cached and live JSON characterizations that lock the public response as a bare array.
+- Unknown formats still return before either storage or live source validation is awaited.
+
+### Delta
+
+- `src/app/api/sources/route.ts`: 6 insertions / 14 deletions; net `-8` source lines.
+- `tests/unit/sourcesApi.test.ts`: `+12` lines and two JSON cases.
+- Source: 32,989 total / 30,937 non-empty lines; tests: 20,221 lines.
+
+### Verification
+
+- Characterization passed against the original two-branch implementation.
+- `npm test -- tests/unit/sourcesApi.test.ts tests/unit/sourceReports.test.ts`: 8 passed.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 533 tests passed.
+- `npm run build`: passed in 5.35 s; 17 static pages generated.
+- Independent API-agent review confirmed short-circuit order, one selected async call, bare-array JSON, Markdown/CSV bytes, and attachment names are unchanged.
+
+### Risks
+
+- The response path remains route-local because the existing report helpers already own formatting; adding a generic response callback abstraction would increase code and indirection.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -187,7 +214,7 @@
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
-| API | Select source-health data once, then format once | Source API/report tests | -8 to -10 | deferred |
+| API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | Market API/browser/CLI tests | -6 | deferred |
 | Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
 | Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
@@ -200,4 +227,4 @@
 
 ## Next cut
 
-Select source-health data once, then reuse the existing JSON/Markdown/CSV response path without changing response bytes or attachment names.
+Delete the two pass-through asset-not-found CSV aliases and call their shared formatter directly without changing route filenames or CSV bytes.
