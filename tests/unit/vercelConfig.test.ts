@@ -152,11 +152,12 @@ describe("Vercel production cron configuration", () => {
     expect(deploymentDoc).toContain("If the `Refresh Market Cache` workflow fails with HTTP 402");
   });
 
-  it("keeps the GitHub Actions production deploy fallback guarded by Vercel CI secrets", () => {
+  it("keeps main verification while gating the Vercel deploy fallback to manual runs", () => {
     const workflow = readFileSync(new URL("../../.github/workflows/deploy-vercel.yml", import.meta.url), "utf8");
     const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
 
     expect(workflow).toContain("name: Deploy to Vercel");
+    expect(workflow).toContain("push:");
     expect(workflow).toContain("branches:");
     expect(workflow).toContain("- main");
     expect(workflow).toContain("workflow_dispatch:");
@@ -169,7 +170,7 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).toContain("## Vercel deployment not started");
     expect(workflow).toContain("Set VERCEL_TOKEN as a repository secret. Set VERCEL_ORG_ID and VERCEL_PROJECT_ID as repository variables or legacy secrets before rerunning this workflow.");
     expect(workflow).toContain("exit 1");
-    expect(workflow).toContain("if: steps.vercel_secrets.outputs.configured == 'true'");
+    expect(workflow).toContain("if: github.event_name == 'workflow_dispatch' && steps.vercel_secrets.outputs.configured == 'true'");
     expect(workflow).toContain("npm ci");
     expect(workflow).toContain("npm run typecheck");
     expect(workflow).toContain("npm run lint");
@@ -179,9 +180,12 @@ describe("Vercel production cron configuration", () => {
     expect(workflow).toContain("vercel build --prod");
     expect(workflow).toContain("vercel deploy --prebuilt --prod");
     expect(workflow).toContain('--token="$VERCEL_TOKEN"');
+    expect(workflow.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(4);
     expect(workflow.indexOf("npm run build")).toBeLessThan(workflow.indexOf("Check Vercel deployment configuration"));
     expect(workflow).not.toContain("VERCEL_TOKEN=");
     expect(deploymentDoc).toContain(".github/workflows/deploy-vercel.yml");
+    expect(deploymentDoc).toContain("Pushes to `main` still run the local verification steps");
+    expect(deploymentDoc).toContain("do not call Vercel or create a deployment");
     expect(deploymentDoc).toContain("This path avoids relying on a local Vercel CLI login cache.");
     expect(deploymentDoc).toContain("fails the job");
   });

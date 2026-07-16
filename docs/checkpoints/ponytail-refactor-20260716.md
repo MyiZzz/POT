@@ -144,6 +144,36 @@
 
 - `pickBestSnapshot` still copies and sorts each matched bucket. This preserves its full ordering contract; replacing it needs a separate characterization for invalid timestamps and stable ties.
 
+## Slice 5 — quota-safe Vercel pre-deployment wiring
+
+### Changes
+
+- Kept the `main` push trigger so GitHub Actions still runs install, typecheck, lint, tests, and the local Next.js production build.
+- Gated the deployment configuration check plus all three Vercel CLI steps to `workflow_dispatch` events.
+- Preserved the pinned `vercel@54.14.5` prebuilt flow and its existing secret/variable guard for use after quota is restored.
+- Updated the deployment guide and static workflow test to state the automatic-verification/manual-deployment boundary.
+
+### Delta
+
+- Workflow: 4 insertions / 3 deletions; net `+1` line.
+- Documentation and test: 9 insertions / 4 deletions; net `+5` lines.
+- Dependencies, application source, Vercel project settings, and runtime configuration: unchanged.
+
+### Verification
+
+- Red characterization: the new manual-deployment contract failed against the original automatic Vercel steps.
+- `npm test -- tests/unit/vercelConfig.test.ts`: 6 passed.
+- Parsed the workflow with the installed YAML parser and proved it has both triggers while all four Vercel-specific steps include a `workflow_dispatch` condition.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 531 tests passed.
+- `npm run build`: passed in 4.88 s; 17 static pages generated.
+- No Vercel CLI, API, workflow dispatch, remote build, or deployment was executed.
+
+### Risks
+
+- Repository workflow guards do not disable Vercel's native Git Integration; that control-plane setting remains untouched.
+- Existing queued/running workflow jobs are not cancelled by this file change. Manual dispatch from a non-`main` ref remains possible, matching the previous workflow behavior.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -160,7 +190,7 @@
 | API | Select source-health data once, then format once | Source API/report tests | -8 to -10 | deferred |
 | Reports | Delete two pass-through asset-not-found CSV aliases | Market API/browser/CLI tests | -6 | deferred |
 | Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
-| Vercel static config | Remove automatic main-push deploy trigger; retain manual dispatch | Static workflow test only; no Vercel action | -3 to -6 | deferred |
+| Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
 | Refresh routes | Share successful refresh response fields while preserving route-specific fields | Refresh route tests | -7 to -10 | deferred |
 | Asset history API | Delete/merge the dedicated public route | Would remove a tested route and change JSON/CSV/Markdown contracts; no smaller deletion preserves them | -130 to -170 | blocked: public behavior approval required |
 | Benchmark CSV | Replace local escaping with shared formula-neutralizing `csvCell` | Would change exported bytes; missing formula-injection characterization | -3 | blocked: output behavior approval required |
@@ -170,4 +200,4 @@
 
 ## Next cut
 
-Make the Vercel workflow quota-safe as a static-only slice: remove automatic push deployment while retaining manual dispatch and configuration validation. Do not invoke Vercel, dispatch the workflow, or deploy.
+Select source-health data once, then reuse the existing JSON/Markdown/CSV response path without changing response bytes or attachment names.

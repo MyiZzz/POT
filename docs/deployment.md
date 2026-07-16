@@ -29,7 +29,7 @@ Use either `CRON_SECRET` or `POE2ARB_REFRESH_SECRET` for the protected refresh e
 
 ## Production Deployment
 
-The repository includes `.github/workflows/deploy-vercel.yml` as a production deployment fallback for cases where the Vercel Git integration does not create deployments from `main` pushes. Configure this GitHub repository secret and the two non-secret repository variables:
+The repository includes `.github/workflows/deploy-vercel.yml` as a production deployment fallback for cases where the Vercel Git integration does not create deployments from `main` pushes. Its Vercel preflight and CLI steps are manual-only while Vercel quota is unavailable. Pushes to `main` still run the local verification steps, but they do not call Vercel or create a deployment; use `workflow_dispatch` only after the Vercel project can accept a deployment. Configure this GitHub repository secret and the two non-secret repository variables:
 
 ```text
 VERCEL_TOKEN=<Vercel access token with permission to deploy the project>
@@ -47,13 +47,14 @@ gh secret set VERCEL_TOKEN --body "<Vercel access token>"
 
 Do not paste the Vercel access token into checkpoint docs, logs, or CLI arguments that will be committed.
 
-On every push to `main`, and on manual `workflow_dispatch`, the workflow checks those secrets first. If any are missing, it prints the missing secret names, writes a GitHub step summary, fails the job, and exits before checkout, install, build, or deploy. When all three are present, it runs:
+Both `main` pushes and manual `workflow_dispatch` runs check out the repository, install dependencies, and complete the local application verification. Only a manual run continues to the deployment configuration check. If any value is missing, it prints the missing names, writes a GitHub step summary, fails the job, and exits before any Vercel CLI command. When all three are present, the manual run executes:
 
 ```bash
 npm ci
 npm run typecheck
 npm run lint
 npm test
+npm run build
 npm exec --yes --package vercel@54.14.5 -- vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 npm exec --yes --package vercel@54.14.5 -- vercel build --prod --token="$VERCEL_TOKEN"
 npm exec --yes --package vercel@54.14.5 -- vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

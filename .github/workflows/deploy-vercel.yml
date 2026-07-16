@@ -47,6 +47,7 @@ jobs:
         run: npm run build
 
       - name: Check Vercel deployment configuration
+        if: github.event_name == 'workflow_dispatch'
         id: vercel_secrets
         shell: bash
         run: |
@@ -69,13 +70,13 @@ jobs:
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - name: Pull Vercel production environment
-        if: steps.vercel_secrets.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.vercel_secrets.outputs.configured == 'true'
         run: npm exec --yes --package vercel@54.14.5 -- vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       - name: Build Vercel output
-        if: steps.vercel_secrets.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.vercel_secrets.outputs.configured == 'true'
         run: npm exec --yes --package vercel@54.14.5 -- vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Deploy prebuilt output
-        if: steps.vercel_secrets.outputs.configured == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.vercel_secrets.outputs.configured == 'true'
         run: npm exec --yes --package vercel@54.14.5 -- vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
