@@ -741,6 +741,40 @@
 - Positive, zero, and negative delta formatting stays in the unchanged `formatDelta` helper. This slice only changes which repeated JSX expression calls it.
 - Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
 
+## Slice 24 — remove unused locale and direct ESLint declarations
+
+### Changes
+
+- Deleted the unreferenced `supportedLocales` value while preserving the `Locale` type and every locale resolver, link, label, and test.
+- Removed the direct `@eslint/eslintrc` devDependency declaration from the manifest and root lockfile package metadata.
+- Kept the installed `@eslint/eslintrc@3.3.5` lockfile node because `eslint@9.39.4` still requires it transitively.
+- ESLint configuration, versions, scripts, application dependencies, and runtime code are unchanged.
+
+### Delta
+
+- `src/lib/i18n.ts`: 2 deletions; one non-empty source declaration removed.
+- `package.json` and `package-lock.json`: one direct devDependency entry deleted from each.
+- Source: 32,799 total / 30,753 non-empty lines; tests remain 20,277 lines.
+- No test, route, output, data, schema, or deployment configuration changed.
+
+### Verification
+
+- CodeGraph plus repository-wide static, dynamic, and namespace import searches found no `supportedLocales` consumer and no direct `@eslint/eslintrc` or `FlatCompat` use.
+- `npm ci --ignore-scripts --no-audit --no-fund` accepted the updated manifest and lockfile.
+- `npm ls @eslint/eslintrc --all` reports only `eslint@9.39.4 -> @eslint/eslintrc@3.3.5`.
+- `npm test -- tests/unit/i18n.test.ts`: 2 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 544 tests passed in 31.42 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent repo-hygiene agent confirmed the exact two-line lock/manifest delta and the remaining transitive dependency chain.
+- `npm ci` replaced dependencies and stopped the previous dev child; the agent restarted it, and listener PID 77235 now owns `127.0.0.1:3000` with cwd `/Users/myiz/POT`. `/`, `/sources`, and `/?lang=zh-Hant` return HTTP 200.
+
+### Risks
+
+- This removes only a redundant direct declaration, not the package from the installation tree. If the project later imports `FlatCompat` directly, it must declare `@eslint/eslintrc` again.
+- `npm uninstall --dry-run` unexpectedly rewrites manifests in this npm version and should not be used as a read-only package check.
+- Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -759,7 +793,7 @@
 | CLI formatting | Lazily share five JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | Requires exact CLI byte and evaluation-order characterization | source -32 to -40 | deferred |
 | Source adapters | Share identical expected-record-array boundary parsing | Missing/non-array/non-object behavior, 12-value equivalence proof, source/full suites, independent 11-call-site review | source -38; tests +17 | done |
 | Sources UI | Drive paired remote/local database and sync metric rows from ordered target descriptors | Exact 55-row order, asymmetric target values, page/full suites, live HTML probe, independent 44-row review | source -16; tests +72 | done |
-| Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
+| Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | CodeGraph/reference proof, exact lock delta, clean install/tree, full suite/build, independent review | source -2; metadata -2; direct deps -1 | done |
 | Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
 | Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, exact season metrics, quant/full suites, synthetic large-state benchmark, independent equivalence review | source +2; tests +11; 9.68x measured speedup | done |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
@@ -775,4 +809,4 @@
 
 ## Next cut
 
-Remove the unused locale export and direct `@eslint/eslintrc` dependency declaration after proving there are no callers or imports and that the lockfile remains valid.
+Lazily share the remaining CLI JSON/CSV/Markdown dispatch branches and delete the one-call strategy printer, with exact byte and evaluation-order characterization before changing the entrypoint.

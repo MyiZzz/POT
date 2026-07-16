@@ -4,8 +4,6 @@ export type Locale = "en" | "zh-Hant";
 
 export type SearchParamsLike = Record<string, string | string[] | undefined>;
 
-export const supportedLocales: Locale[] = ["en", "zh-Hant"];
-
 export function resolveLocale(searchParams?: SearchParamsLike): Locale {
   const raw = searchParams?.lang;
   const value = Array.isArray(raw) ? raw[0] : raw;
