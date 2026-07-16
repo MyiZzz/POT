@@ -184,7 +184,6 @@ function ingestionRunOverviewFromRow(row: DatabaseIngestionRunRow | undefined): 
 }
 
 export async function applyMigrationsWithClient(client: Queryable): Promise<MigrationApplyResult> {
-  await ensureMigrationTable(client);
   const appliedIds = await getAppliedMigrationIds(client);
   const applied: MigrationPlanEntry[] = [];
   const skipped: MigrationPlanEntry[] = [];

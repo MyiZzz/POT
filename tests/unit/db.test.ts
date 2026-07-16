@@ -842,6 +842,7 @@ describe("Postgres warehouse foundation", () => {
       title: MIGRATIONS[1].title,
       applied: true,
     }]);
+    expect(sqls.filter((sql) => sql.includes("CREATE TABLE IF NOT EXISTS pot_schema_migrations"))).toHaveLength(1);
     expect(sqls).not.toContain(MIGRATIONS[0].sql);
     expect(beginIndex).toBeGreaterThanOrEqual(0);
     expect(migrationIndex).toBeGreaterThan(beginIndex);
