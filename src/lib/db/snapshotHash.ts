@@ -58,8 +58,8 @@ function contentHash(rows: HashRecord[]): string | null {
   if (rows.length === 0) {
     return null;
   }
-  const sorted = [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return createHash("sha256").update(JSON.stringify(sorted)).digest("hex");
+  const sorted = rows.map((row) => JSON.stringify(row)!).sort((a, b) => a.localeCompare(b));
+  return createHash("sha256").update(`[${sorted.join(",")}]`).digest("hex");
 }
 
 function localMarketHashRecord(row: MarketSnapshotRow): HashRecord {

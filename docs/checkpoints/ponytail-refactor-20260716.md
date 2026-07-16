@@ -601,6 +601,44 @@
 - `runScannerDryRun` is an internal exported boundary shared by page and route code. Its direct equivalence test now makes option or pool semantics explicit before future edits.
 - The helper intentionally does not absorb strategy lookup, family summaries, report formatting, or page-only rendering decisions.
 
+## Slice 20 — serialize snapshot-hash rows once
+
+### Changes
+
+- Snapshot hashing now serializes each canonical row once before sorting instead of serializing both comparator operands on every comparison.
+- The sorted serialized objects are joined with the exact JSON array delimiters used by `JSON.stringify` for the original plain records.
+- Empty input, row multiplicity, locale-aware sort keys, canonical field order, input immutability, and SHA-256 output remain unchanged.
+- Added a fixed-hash characterization with escaped quotes, backslashes, Unicode, embedded newlines, null fields, duplicate rows, and reversed input order.
+
+### Delta
+
+- `src/lib/db/snapshotHash.ts`: 2 insertions / 2 deletions; net zero source lines.
+- `tests/unit/db.test.ts`: `+22` lines and one test.
+- Source remains 32,853 total / 30,801 non-empty lines; tests: 20,177 lines.
+- Hash algorithm, database schema, persisted values, dependencies, and public report shapes are unchanged.
+
+### Performance
+
+- Fixed public input: 20,000 database market-snapshot hash rows, 7 measured runs after warm-up.
+- Median `databaseSnapshotHashFromRows`: 114.19 ms before; 39.58 ms after (`2.88x`, about 65.3% lower).
+- Every run returned the exact same SHA-256 before and after: `9230e6806a159c289efa153d375a19d096d1ec0874e3529f0aabf8f5977a7521`.
+- Independent comparator-focused measurement found 49.12 ms before and 10.49 ms after (`4.68x`).
+
+### Verification
+
+- The fixed special-value SHA `0139c002b4f104a51c90dd1aabaf85f69c6969d052214fe523a753dd5bb6ecfb` passed against the original implementation before the source change.
+- `npm test -- tests/unit/db.test.ts`: 54 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 541 tests passed in 32.04 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent DB-agent review proved the old and new JSON array bytes equivalent for the private plain `HashRecord<string | null>` boundary and found 5,000 randomized escaped/null/duplicate/order cases byte-identical without input mutation.
+- The running server remained on PID 30405; `/` and `/sources` returned HTTP 200 after the build.
+
+### Risks
+
+- The non-null assertion on `JSON.stringify` relies on the private boundary receiving only plain object literals with string/null values. Both callers construct exactly those records in this file, and the type plus characterization lock that assumption.
+- This slice deliberately keeps `localeCompare`; replacing it with code-unit comparison would change the existing ordering contract for some strings.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -620,7 +658,7 @@
 | Source adapters | Share identical expected-record-array boundary parsing | Existing malformed/non-object adapter tests plus full suite | source -18 to -22 | deferred |
 | Sources UI | Drive paired remote/local database and sync metric rows from ordered descriptors | Exact rendered HTML ordering and text | source -12 to -20 | deferred |
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
-| Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Old/new byte and SHA characterization, DB tests, benchmark | source ~0; 4.68x isolated benchmark | deferred |
+| Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
 | Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, quant suite, synthetic large-state benchmark | source +2 to +4; 122.6x isolated benchmark | deferred |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
@@ -635,4 +673,4 @@
 
 ## Next cut
 
-Optimize snapshot hashing by serializing each row once, with exact pre/post JSON bytes and SHA locked before changing the implementation.
+Compute observed market age once per quant report instead of rescanning the full state once per asset, with a fixed report hash and synthetic-state benchmark.

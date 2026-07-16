@@ -26,6 +26,7 @@ import {
   readBacktestRunSummariesWithClient,
 } from "@/lib/db/researchStore";
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
+import { latestSnapshotHashFromRows } from "@/lib/db/snapshotHash";
 import { compareSyncPullAudits, mergePulledMarketState, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
@@ -973,6 +974,27 @@ describe("Postgres warehouse foundation", () => {
 
     expect(reordered.latestSnapshotHash).toBe(baseline.latestSnapshotHash);
     expect(changedPrice.latestSnapshotHash).not.toBe(baseline.latestSnapshotHash);
+  });
+
+  it("preserves snapshot hash bytes for escaped identifiers and duplicate rows", () => {
+    const marketRows = marketSnapshotRowsFromState(fixtureMarketState);
+    const exchangeRows = exchangePairRowsFromState(fixtureMarketState);
+    const snapshotHour = marketRows[0].snapshotHour;
+    const first = { ...marketRows[0], assetId: "rune\"\\雪", canonicalAssetId: "canon,one", snapshotHour, priceDiv: null, demand: null };
+    const second = { ...marketRows[1], assetId: "@formula", canonicalAssetId: "canon\ntwo", snapshotHour, priceChaos: null };
+    const edge = {
+      ...exchangeRows[0],
+      fromAssetId: first.assetId,
+      toAssetId: second.assetId,
+      fromCanonicalAssetId: first.canonicalAssetId,
+      toCanonicalAssetId: second.canonicalAssetId,
+      snapshotHour,
+      goldCost: null,
+    };
+
+    const expected = "0139c002b4f104a51c90dd1aabaf85f69c6969d052214fe523a753dd5bb6ecfb";
+    expect(latestSnapshotHashFromRows([first, { ...first }, second], [edge], snapshotHour)).toBe(expected);
+    expect(latestSnapshotHashFromRows([second, { ...first }, first], [edge], snapshotHour)).toBe(expected);
   });
 
   it("classifies local and remote audit posture without exposing database details", () => {
