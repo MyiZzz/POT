@@ -13,9 +13,11 @@ import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/r
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
+import { computePriceFeatures } from "@/lib/prediction/features";
 import { runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun, runScannerDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
+import { scanCrossCurrencyFlips } from "@/lib/strategies/crossCurrencyFlip";
 import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
@@ -196,6 +198,43 @@ describe("dry-run strategy scanner", () => {
     expect(strategiesCsv([flip])).toContain("category=currency");
     expect(strategiesMarkdown([flip])).toContain("| source | asset | category | icon | captured_at | field | price |");
     expect(strategiesMarkdown([flip])).toContain("| poe-ninja | Perfect   Jeweller's Orb | currency |");
+  });
+
+  it("preserves first snapshot matches and stable extrema ties for cross-source spreads", () => {
+    const capturedAt = "2026-06-25T00:00:00.000Z";
+    const snapshots = [
+      { sourceId: "name-first", assetId: "name-first", assetName: "Tie Asset", priceEx: 15, prices: [15, 10, 8, 15] },
+      { sourceId: "first-low", assetId: "first-low", assetName: "Tie   Asset", priceEx: 10, prices: [10, 10, 10, 10] },
+      { sourceId: "last-low", assetId: "last-low", assetName: "Tie Asset", priceEx: 10, prices: [10, 11, 10, 10] },
+      { sourceId: "last-high", assetId: "last-high", assetName: "Tie Asset", priceEx: 15, prices: [15, 15, 15, 15] },
+    ].map(({ prices, ...snapshot }) => ({
+      ...snapshot,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      capturedAt,
+      category: "currency",
+      volume24h: 5_000,
+      supply: 1_000,
+      confidence: 0.95,
+      sourcePriceFields: { CurrentPrice: snapshot.priceEx },
+      history: prices.map((priceEx, index) => ({ time: `2026-06-24T${String(20 + index).padStart(2, "0")}:00:00.000Z`, priceEx, quantity: 500 })),
+    }));
+    const state: MarketState = {
+      refreshedAt: capturedAt,
+      league: fixtureMarketState.league,
+      realm: fixtureMarketState.realm,
+      sourceHealth: [],
+      exchangeEdges: [],
+      recipes: [],
+      rawSamples: [],
+      notes: [],
+      snapshots,
+    };
+
+    const [flip] = scanCrossCurrencyFlips(state, { minRoi: -10, minLiquidity: 0, maxSourceDisagreement: 2 });
+
+    expect(flip?.sourceRefs.map((ref) => ref.sourceId)).toEqual(["first-low", "last-high"]);
+    expect(flip?.spreadPersistence).toBe(round(computePriceFeatures(snapshots[0]).spreadPersistence));
   });
 
   it("does not group cross-source spreads across different asset categories", () => {

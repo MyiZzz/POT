@@ -116,14 +116,25 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
   const minRoi = options.minRoi ?? 0.05;
   const estimates = estimatesFromState(state);
   const byAsset = new Map<string, Estimate[]>();
+  const snapshotMatches = new Map<string, { index: number; snapshot: MarketState["snapshots"][number] }>();
   const strategies: Strategy[] = [];
+
+  for (const [index, snapshot] of state.snapshots.entries()) {
+    const match = { index, snapshot };
+    const idKey = `id:${snapshot.assetId}`;
+    const nameKey = `name:${JSON.stringify([normalizeAssetName(snapshot.assetName), snapshot.category])}`;
+    if (!snapshotMatches.has(idKey)) snapshotMatches.set(idKey, match);
+    if (!snapshotMatches.has(nameKey)) snapshotMatches.set(nameKey, match);
+  }
 
   for (const estimate of estimates) {
     if (estimate.categoryAmbiguous) {
       continue;
     }
     const key = `${normalizeAssetName(estimate.assetName)}:${estimate.category ?? "unknown"}`;
-    byAsset.set(key, [...(byAsset.get(key) ?? []), estimate]);
+    const assetEstimates = byAsset.get(key) ?? [];
+    assetEstimates.push(estimate);
+    byAsset.set(key, assetEstimates);
   }
 
   for (const assetEstimates of byAsset.values()) {
@@ -131,9 +142,13 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     if (uniqueFields.size < 2) {
       continue;
     }
-    const sorted = [...assetEstimates].sort((a, b) => a.priceEx - b.priceEx);
-    const buy = sorted[0];
-    const sell = sorted[sorted.length - 1];
+    let buy = assetEstimates[0];
+    let sell = buy;
+    for (let index = 1; index < assetEstimates.length; index += 1) {
+      const estimate = assetEstimates[index];
+      if (estimate.priceEx < buy.priceEx) buy = estimate;
+      if (estimate.priceEx >= sell.priceEx) sell = estimate;
+    }
     const sourceDisagreement = (sell.priceEx - buy.priceEx) / ((sell.priceEx + buy.priceEx) / 2);
     const uniqueSources = new Set(assetEstimates.map((estimate) => estimate.sourceId));
     if (uniqueSources.size < 2 && sourceDisagreement > 0.45) {
@@ -147,10 +162,11 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     const liquidityScore = Math.min(buy.liquidityScore, sell.liquidityScore);
     const freshest = Math.max(freshnessMinutes({ ...state.snapshots[0], capturedAt: buy.capturedAt }, generatedAt), freshnessMinutes({ ...state.snapshots[0], capturedAt: sell.capturedAt }, generatedAt));
     const buyName = normalizeAssetName(buy.assetName);
-    const baseSnapshot = state.snapshots.find((snapshot) => (
-      snapshot.assetId === buy.assetId ||
-      (normalizeAssetName(snapshot.assetName) === buyName && snapshot.category === buy.category)
-    ));
+    const idMatch = snapshotMatches.get(`id:${buy.assetId}`);
+    const nameMatch = snapshotMatches.get(`name:${JSON.stringify([buyName, buy.category])}`);
+    const baseSnapshot = !idMatch || (nameMatch && nameMatch.index < idMatch.index)
+      ? nameMatch?.snapshot
+      : idMatch.snapshot;
     const features = baseSnapshot ? computePriceFeatures(baseSnapshot) : { momentum: 0, volatility: 0.12, ewma: buy.priceEx, spreadPersistence: 0.45 };
     const spreadPersistence = round(features.spreadPersistence);
     const wear = calculateWear({
