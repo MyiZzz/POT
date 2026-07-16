@@ -440,6 +440,35 @@
 - A pre-change run with inherited `POE2ARB_FETCH_RETRIES=3` made an existing paginated-source failure test exhaust its 5 s timeout. This slice preserves that ambient-env behavior instead of silently changing test semantics; deterministic source-suite defaults are a separate candidate.
 - These suites remain sequential and must not share env stubs with future concurrent tests.
 
+## Slice 15 — completed DB/phase test environment cleanup
+
+### Changes
+
+- DB tests now use one suite cleanup hook for remote/local URL, pool-size, migration dry-run, and cron-secret stubs.
+- Phase-verification tests use the same explicit cleanup pattern for their missing-secret production-evidence case.
+- Every prior delete uses `vi.stubEnv(name, undefined)`; configured values, URL masking, pool transitions, migration evidence, cron readiness, and production-smoke assertions are unchanged.
+- Repository test search now finds no direct `process.env` mutation or hand-written restoration. CLI tests still read the parent env only to construct an isolated child-process env and were deliberately not migrated.
+
+### Delta
+
+- Two test files: 141 insertions / 205 deletions; net `-64` test lines.
+- Source remains 32,909 total / 30,856 non-empty lines; tests: 20,062 lines.
+- All four managed environment-cleanup slices remove 215 test lines in total.
+
+### Verification
+
+- Six env-specific cases passed before and after the change under configured inherited database, pool, and secret sentinel values.
+- `npm test -- tests/unit/db.test.ts tests/unit/phaseVerification.test.ts`: 104 passed.
+- Direct TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 31.73 s.
+- `npm run build`: passed in 5.54 s; 17 static pages generated.
+- Independent test-agent review confirmed database URL masking, pool unset/configured transitions, local migration dry-run absence, both cron-secret branches, production evidence, cleanup of failures, and no effect on non-env tests.
+
+### Risks
+
+- The DB and phase suites are sequential; future concurrent tests must not mutate their shared worker environment.
+- The CLI child-process environment remains purpose-built and is not interchangeable with in-process `stubEnv` cleanup.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -449,7 +478,7 @@
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
-| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -151 so far | partial: DB and phase tests remain |
+| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -215 | done; CLI child env intentionally retained |
 | Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Hostile inherited retry reproduced a pre-existing timeout; changing it is separate from cleanup equivalence | deterministic test runtime | deferred: needs isolated characterization |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
@@ -467,4 +496,4 @@
 
 ## Next cut
 
-Finish manual environment cleanup in DB and phase-verification tests while preserving missing/configured database and refresh-secret branches.
+Remove quadratic array copying in Postgres pull grouping and measure the multi-row path without changing latest-row selection or merged state ordering.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase, compareLocalToDatabaseTargets } from "@/lib/db/audit";
 import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl, postgresPoolMax } from "@/lib/db/client";
 import { buildHistoryBackfillFromState, historyBackfillMaxHours } from "@/lib/db/historyBackfill";
@@ -590,103 +590,74 @@ function marketStateAt(state: MarketState, capturedAt: string): MarketState {
 }
 
 describe("Postgres warehouse foundation", () => {
-  it("selects remote and local Postgres URLs explicitly without exposing credentials", () => {
-    const originalRemote = process.env.DATABASE_URL;
-    const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
-    try {
-      const remoteUrl = new URL("postgresql://remote.example.test:5432/pot");
-      remoteUrl.username = "remote_user";
-      remoteUrl.password = "remote_password";
-      const localUrl = new URL("postgresql://localhost:5432/pot_local");
-      localUrl.username = "local_user";
-      localUrl.password = "local_password";
-      process.env.DATABASE_URL = remoteUrl.toString();
-      process.env.POT_LOCAL_DATABASE_URL = localUrl.toString();
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
-      expect(databaseTargetFrom(undefined)).toBe("remote");
-      expect(databaseTargetFrom("remote")).toBe("remote");
-      expect(databaseTargetFrom("local")).toBe("local");
-      expect(() => databaseTargetFrom("prod")).toThrow("Unknown database target");
-      expect(hasDatabaseUrl("remote")).toBe(true);
-      expect(hasDatabaseUrl("local")).toBe(true);
-      expect(getDatabaseUrlSelection("remote")).toMatchObject({
-        target: "remote",
-        envVar: "DATABASE_URL",
-        maskedUrl: "postgresql://****:****@remote.example.test:5432/pot",
-      });
-      expect(getDatabaseUrlSelection("local")).toMatchObject({
-        target: "local",
-        envVar: "POT_LOCAL_DATABASE_URL",
-        maskedUrl: "postgresql://****:****@localhost:5432/pot_local",
-      });
-      expect(maskDatabaseUrl("not-a-url://user:secret@example")).not.toContain("secret");
-    } finally {
-      if (originalRemote === undefined) {
-        delete process.env.DATABASE_URL;
-      } else {
-        process.env.DATABASE_URL = originalRemote;
-      }
-      if (originalLocal === undefined) {
-        delete process.env.POT_LOCAL_DATABASE_URL;
-      } else {
-        process.env.POT_LOCAL_DATABASE_URL = originalLocal;
-      }
-    }
+  it("selects remote and local Postgres URLs explicitly without exposing credentials", () => {
+    const remoteUrl = new URL("postgresql://remote.example.test:5432/pot");
+    remoteUrl.username = "remote_user";
+    remoteUrl.password = "remote_password";
+    const localUrl = new URL("postgresql://localhost:5432/pot_local");
+    localUrl.username = "local_user";
+    localUrl.password = "local_password";
+    vi.stubEnv("DATABASE_URL", remoteUrl.toString());
+    vi.stubEnv("POT_LOCAL_DATABASE_URL", localUrl.toString());
+
+    expect(databaseTargetFrom(undefined)).toBe("remote");
+    expect(databaseTargetFrom("remote")).toBe("remote");
+    expect(databaseTargetFrom("local")).toBe("local");
+    expect(() => databaseTargetFrom("prod")).toThrow("Unknown database target");
+    expect(hasDatabaseUrl("remote")).toBe(true);
+    expect(hasDatabaseUrl("local")).toBe(true);
+    expect(getDatabaseUrlSelection("remote")).toMatchObject({
+      target: "remote",
+      envVar: "DATABASE_URL",
+      maskedUrl: "postgresql://****:****@remote.example.test:5432/pot",
+    });
+    expect(getDatabaseUrlSelection("local")).toMatchObject({
+      target: "local",
+      envVar: "POT_LOCAL_DATABASE_URL",
+      maskedUrl: "postgresql://****:****@localhost:5432/pot_local",
+    });
+    expect(maskDatabaseUrl("not-a-url://user:secret@example")).not.toContain("secret");
   });
 
   it("bounds the Postgres pool size environment override", () => {
-    const originalPoolMax = process.env.POT_PG_POOL_MAX;
-    try {
-      delete process.env.POT_PG_POOL_MAX;
-      expect(postgresPoolMax()).toBe(3);
-      process.env.POT_PG_POOL_MAX = "4";
-      expect(postgresPoolMax()).toBe(4);
-      expect(postgresPoolMax("5.9")).toBe(5);
-      expect(postgresPoolMax("0")).toBe(3);
-      expect(postgresPoolMax("bad")).toBe(3);
-      expect(postgresPoolMax("999")).toBe(10);
-    } finally {
-      if (originalPoolMax === undefined) {
-        delete process.env.POT_PG_POOL_MAX;
-      } else {
-        process.env.POT_PG_POOL_MAX = originalPoolMax;
-      }
-    }
+    vi.stubEnv("POT_PG_POOL_MAX", undefined);
+    expect(postgresPoolMax()).toBe(3);
+    vi.stubEnv("POT_PG_POOL_MAX", "4");
+    expect(postgresPoolMax()).toBe(4);
+    expect(postgresPoolMax("5.9")).toBe(5);
+    expect(postgresPoolMax("0")).toBe(3);
+    expect(postgresPoolMax("bad")).toBe(3);
+    expect(postgresPoolMax("999")).toBe(10);
   });
 
   it("builds a no-connection migration dry run for the selected target", () => {
-    const originalLocal = process.env.POT_LOCAL_DATABASE_URL;
-    try {
-      delete process.env.POT_LOCAL_DATABASE_URL;
-      const result = buildMigrationDryRun("local");
+    vi.stubEnv("POT_LOCAL_DATABASE_URL", undefined);
+    const result = buildMigrationDryRun("local");
 
-      expect(result).toMatchObject({
-        dryRun: true,
-        target: "local",
-        envVar: "POT_LOCAL_DATABASE_URL",
-        configured: false,
-        maskedUrl: null,
-        connectionRequired: false,
-        appliedStateKnown: false,
-      });
-      expect(result.migrations).toHaveLength(MIGRATIONS.length);
-      expect(result.migrations[0]).toMatchObject({
-        id: MIGRATIONS[0].id,
-        title: MIGRATIONS[0].title,
-        sqlSha256: migrationSqlSha256(MIGRATIONS[0].sql),
-        statementCount: migrationStatementCount(MIGRATIONS[0].sql),
-      });
-      expect(result.migrations[0].sqlSha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(result.migrations[0].statementCount).toBeGreaterThan(0);
-      expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS assets");
-      expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS market_snapshots_hourly");
-    } finally {
-      if (originalLocal === undefined) {
-        delete process.env.POT_LOCAL_DATABASE_URL;
-      } else {
-        process.env.POT_LOCAL_DATABASE_URL = originalLocal;
-      }
-    }
+    expect(result).toMatchObject({
+      dryRun: true,
+      target: "local",
+      envVar: "POT_LOCAL_DATABASE_URL",
+      configured: false,
+      maskedUrl: null,
+      connectionRequired: false,
+      appliedStateKnown: false,
+    });
+    expect(result.migrations).toHaveLength(MIGRATIONS.length);
+    expect(result.migrations[0]).toMatchObject({
+      id: MIGRATIONS[0].id,
+      title: MIGRATIONS[0].title,
+      sqlSha256: migrationSqlSha256(MIGRATIONS[0].sql),
+      statementCount: migrationStatementCount(MIGRATIONS[0].sql),
+    });
+    expect(result.migrations[0].sqlSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.migrations[0].statementCount).toBeGreaterThan(0);
+    expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS assets");
+    expect(result.migrations[0].sql).toContain("CREATE TABLE IF NOT EXISTS market_snapshots_hourly");
   });
 
   it("defines the required Phase 1 warehouse tables in migrations", () => {
@@ -2123,87 +2094,63 @@ describe("Postgres warehouse foundation", () => {
   });
 
   it("reports missing production cron requirements without exposing secrets", () => {
-    const originalCronSecret = process.env.CRON_SECRET;
-    const originalRefreshSecret = process.env.POE2ARB_REFRESH_SECRET;
-    try {
-      delete process.env.CRON_SECRET;
-      delete process.env.POE2ARB_REFRESH_SECRET;
+    vi.stubEnv("CRON_SECRET", undefined);
+    vi.stubEnv("POE2ARB_REFRESH_SECRET", undefined);
 
-      const readiness = buildCronReadiness(databaseStatus({
-        configured: false,
-        maskedUrl: null,
-        connected: false,
-        overview: null,
-      }));
+    const readiness = buildCronReadiness(databaseStatus({
+      configured: false,
+      maskedUrl: null,
+      connected: false,
+      overview: null,
+    }));
 
-      expect(readiness).toMatchObject({
-        route: "/api/cron/refresh",
-        protected: false,
-        secretConfigured: false,
-        databaseEnvVar: "DATABASE_URL",
-        databaseConfigured: false,
-        productionReady: false,
-      });
-      expect(readiness.missingRequirements).toContain("CRON_SECRET or POE2ARB_REFRESH_SECRET");
-      expect(readiness.missingRequirements).toContain("DATABASE_URL");
-      expect(readiness.actionItems).toEqual(expect.arrayContaining([
-        "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
-        "Set DATABASE_URL in the Vercel production environment.",
-      ]));
-      expect(readiness.notes.join(" ")).toContain("Set CRON_SECRET");
-    } finally {
-      if (originalCronSecret === undefined) {
-        delete process.env.CRON_SECRET;
-      } else {
-        process.env.CRON_SECRET = originalCronSecret;
-      }
-      if (originalRefreshSecret === undefined) {
-        delete process.env.POE2ARB_REFRESH_SECRET;
-      } else {
-        process.env.POE2ARB_REFRESH_SECRET = originalRefreshSecret;
-      }
-    }
+    expect(readiness).toMatchObject({
+      route: "/api/cron/refresh",
+      protected: false,
+      secretConfigured: false,
+      databaseEnvVar: "DATABASE_URL",
+      databaseConfigured: false,
+      productionReady: false,
+    });
+    expect(readiness.missingRequirements).toContain("CRON_SECRET or POE2ARB_REFRESH_SECRET");
+    expect(readiness.missingRequirements).toContain("DATABASE_URL");
+    expect(readiness.actionItems).toEqual(expect.arrayContaining([
+      "Set CRON_SECRET or POE2ARB_REFRESH_SECRET in the Vercel production environment.",
+      "Set DATABASE_URL in the Vercel production environment.",
+    ]));
+    expect(readiness.notes.join(" ")).toContain("Set CRON_SECRET");
   });
 
   it("treats hourly Vercel Cron as scheduler readiness while preserving the manual GitHub Actions fallback", () => {
-    const originalCronSecret = process.env.CRON_SECRET;
-    try {
-      process.env.CRON_SECRET = "test-refresh-value";
-      const ready = buildCronReadiness(databaseStatus({
-        migrations: buildMigrationPlan(new Set(MIGRATIONS.map((migration) => migration.id))),
-      }));
-      const pending = buildCronReadiness(databaseStatus({
-        migrations: buildMigrationPlan(new Set()),
-      }));
+    vi.stubEnv("CRON_SECRET", "test-refresh-value");
+    const ready = buildCronReadiness(databaseStatus({
+      migrations: buildMigrationPlan(new Set(MIGRATIONS.map((migration) => migration.id))),
+    }));
+    const pending = buildCronReadiness(databaseStatus({
+      migrations: buildMigrationPlan(new Set()),
+    }));
 
-      expect(ready).toMatchObject({
-        protected: true,
-        secretConfigured: true,
-        databaseConfigured: true,
-        databaseConnected: true,
-        migrationsPending: 0,
-        scheduleMatchesTarget: true,
-        productionReady: true,
-      });
-      expect(ready.missingRequirements).toEqual([]);
-      expect(ready.actionItems).toEqual(["No cron readiness action is required."]);
-      expect(ready.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
-      expect(ready.fallbackScheduler).toMatchObject({
-        schedule: "manual",
-        hourly: false,
-      });
-      expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
-      expect(pending.productionReady).toBe(false);
-      expect(pending.missingRequirements).toContain("applied database migrations");
-      expect(pending.actionItems).toEqual(expect.arrayContaining([
-        "Run npm run cli -- db migrate after verifying the production database connection.",
-      ]));
-    } finally {
-      if (originalCronSecret === undefined) {
-        delete process.env.CRON_SECRET;
-      } else {
-        process.env.CRON_SECRET = originalCronSecret;
-      }
-    }
+    expect(ready).toMatchObject({
+      protected: true,
+      secretConfigured: true,
+      databaseConfigured: true,
+      databaseConnected: true,
+      migrationsPending: 0,
+      scheduleMatchesTarget: true,
+      productionReady: true,
+    });
+    expect(ready.missingRequirements).toEqual([]);
+    expect(ready.actionItems).toEqual(["No cron readiness action is required."]);
+    expect(ready.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
+    expect(ready.fallbackScheduler).toMatchObject({
+      schedule: "manual",
+      hourly: false,
+    });
+    expect(JSON.stringify(ready)).not.toContain("test-refresh-value");
+    expect(pending.productionReady).toBe(false);
+    expect(pending.missingRequirements).toContain("applied database migrations");
+    expect(pending.actionItems).toEqual(expect.arrayContaining([
+      "Run npm run cli -- db migrate after verifying the production database connection.",
+    ]));
   });
 });

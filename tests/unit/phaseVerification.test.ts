@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase } from "@/lib/db/audit";
 import { buildMigrationPlan, migrationSqlSha256, migrationStatementCount, type DatabaseStatus, type MigrationDryRunResult } from "@/lib/db/migrations";
 import { MIGRATIONS } from "@/lib/db/schema";
@@ -98,6 +98,10 @@ const localRuntimeMissingDocker: Phase1LocalRuntimeEvidence = {
 };
 
 describe("Phase 1 verification report", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("reports local evidence while keeping missing warehouse requirements blocked", () => {
     const remoteDatabase = databaseStatus("remote");
     const localDatabase = databaseStatus("local");
@@ -831,16 +835,13 @@ describe("Phase 1 verification report", () => {
   });
 
   it("uses production ingestion evidence for cron readiness when production URL evidence is available", () => {
-    const originalCronSecret = process.env.CRON_SECRET;
-    const originalRefreshSecret = process.env.POE2ARB_REFRESH_SECRET;
-    try {
-      delete process.env.CRON_SECRET;
-      delete process.env.POE2ARB_REFRESH_SECRET;
+    vi.stubEnv("CRON_SECRET", undefined);
+    vi.stubEnv("POE2ARB_REFRESH_SECRET", undefined);
 
-      const remoteDatabase = databaseStatus("remote");
-      const localDatabase = databaseStatus("local");
-      const local = auditLocalMarketState(fixtureMarketState);
-      const report = buildPhase1VerificationReport({
+    const remoteDatabase = databaseStatus("remote");
+    const localDatabase = databaseStatus("local");
+    const local = auditLocalMarketState(fixtureMarketState);
+    const report = buildPhase1VerificationReport({
         generatedAt: "2026-06-07T10:30:00.000Z",
         sourceHealth: fixtureMarketState.sourceHealth,
         ingestionDryRun: buildIngestionDryRunSummary(fixtureMarketState),
@@ -894,33 +895,21 @@ describe("Phase 1 verification report", () => {
         },
       });
 
-      expect(report.productionSmoke?.baseUrl).toBe("https://pot.example.test");
-      expect(report.cron.protected).toBe(true);
-      expect(report.cron.missingRequirements).toEqual(["DATABASE_URL"]);
-      expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
-      expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "blocked" });
-      expect(report.checks.find((check) => check.id === "production_deployment_smoke")?.actionItems).toEqual([
-        "Set DATABASE_URL in the Vercel production environment.",
-      ]);
-      expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
-        "missing requirements: DATABASE_URL",
-      );
-      expect(report.notes.join(" ")).toContain("Protected hourly cron readiness is blocked by: DATABASE_URL.");
-      expect(report.notes.join(" ")).not.toContain("required environment and plan");
-      expect(report.cron.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
-      expect(phase1VerificationMarkdown(report)).toContain("Production deployment smoke");
-    } finally {
-      if (originalCronSecret === undefined) {
-        delete process.env.CRON_SECRET;
-      } else {
-        process.env.CRON_SECRET = originalCronSecret;
-      }
-      if (originalRefreshSecret === undefined) {
-        delete process.env.POE2ARB_REFRESH_SECRET;
-      } else {
-        process.env.POE2ARB_REFRESH_SECRET = originalRefreshSecret;
-      }
-    }
+    expect(report.productionSmoke?.baseUrl).toBe("https://pot.example.test");
+    expect(report.cron.protected).toBe(true);
+    expect(report.cron.missingRequirements).toEqual(["DATABASE_URL"]);
+    expect(report.cron.actionItems.join(" ")).not.toContain("CRON_SECRET");
+    expect(report.checks.find((check) => check.id === "production_deployment_smoke")).toMatchObject({ status: "blocked" });
+    expect(report.checks.find((check) => check.id === "production_deployment_smoke")?.actionItems).toEqual([
+      "Set DATABASE_URL in the Vercel production environment.",
+    ]);
+    expect(report.checks.find((check) => check.id === "cron_readiness")?.evidence).toContain(
+      "missing requirements: DATABASE_URL",
+    );
+    expect(report.notes.join(" ")).toContain("Protected hourly cron readiness is blocked by: DATABASE_URL.");
+    expect(report.notes.join(" ")).not.toContain("required environment and plan");
+    expect(report.cron.notes.join(" ")).toContain("Vercel cron schedule matches the hourly ingestion target.");
+    expect(phase1VerificationMarkdown(report)).toContain("Production deployment smoke");
   });
 
   it("keeps production cron scheduler gaps actionable", () => {
