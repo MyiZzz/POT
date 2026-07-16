@@ -1,3 +1,4 @@
+import { median } from "@/lib/market/currencyUnits";
 import {
   QUANT_SIGNAL_FAMILIES,
   QUANT_SIGNAL_LABELS,
@@ -164,15 +165,6 @@ export function parseQuantSignalFilters(params: Record<string, string | string[]
 
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
   return Object.fromEntries(all.map((key) => [key, values.filter((value) => value === key).length])) as Record<T, number>;
-}
-
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 function backtestDrilldownStats(trades: QuantSignalBacktestTrade[]): QuantBacktestDrilldownStats | null {

@@ -1,5 +1,5 @@
 import { makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
-import { round } from "@/lib/market/currencyUnits";
+import { median, round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
 import type { BacktestResult, BacktestTrade, MarketState, Strategy, StrategyType } from "@/lib/types";
 import { DEFAULT_LEAGUE } from "@/lib/types";
@@ -19,15 +19,6 @@ const emptyTypeStats = (): Record<StrategyType, { count: number; netRoi: number;
   quadrilateral: { count: 0, netRoi: 0, winRate: 0 },
   multi_hop: { count: 0, netRoi: 0, winRate: 0 },
 });
-
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
 
 function maxDrawdown(equity: { equityEx: number }[]): number {
   let peak = equity[0]?.equityEx ?? 0;

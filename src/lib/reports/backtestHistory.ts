@@ -9,6 +9,7 @@ import {
   type BacktestRunTypeFilter,
   type DatabaseTarget,
 } from "@/lib/db";
+import { median, round } from "@/lib/market/currencyUnits";
 import { parseQuantSignalFilters } from "@/lib/quant/view";
 
 export type BacktestRunDetailFilters = BacktestRunDetailQueryFilters & {
@@ -68,19 +69,6 @@ type QuantTradePayload = {
   liquidityImpactProxy: number;
   outcome: "win" | "loss";
 };
-
-function round(value: number): number {
-  return Math.round(value * 10_000) / 10_000;
-}
-
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
 
 function payloadString(payload: Record<string, unknown> | null, key: string): string | null {
   const value = payload?.[key];

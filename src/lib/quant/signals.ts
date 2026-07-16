@@ -1,4 +1,4 @@
-import { clamp, round } from "@/lib/market/currencyUnits";
+import { average, clamp, pctChange, round } from "@/lib/market/currencyUnits";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
 import type { MarketState } from "@/lib/types";
 
@@ -122,20 +122,12 @@ export function parseQuantSignalLabel(value: string | null | undefined): QuantSi
   return QUANT_SIGNAL_LABEL_ALIASES[normalized.toLowerCase()];
 }
 
-function average(values: number[]): number {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-}
-
 function stddev(values: number[]): number {
   if (values.length < 2) {
     return 0;
   }
   const mean = average(values);
   return Math.sqrt(average(values.map((value) => (value - mean) ** 2)));
-}
-
-function pctChange(current: number, prior: number): number {
-  return prior > 0 ? (current - prior) / prior : 0;
 }
 
 function rangeWidth(values: number[]): number {

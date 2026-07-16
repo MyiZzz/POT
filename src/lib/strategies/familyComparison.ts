@@ -1,4 +1,4 @@
-import { round } from "@/lib/market/currencyUnits";
+import { average, median, round } from "@/lib/market/currencyUnits";
 import { STRATEGY_FAMILY_META } from "@/lib/strategies/familyMeta";
 import type { Strategy, StrategyFamilyLabel } from "@/lib/types";
 
@@ -51,19 +51,6 @@ const STRATEGY_TYPES: Strategy["type"][] = [
   "quadrilateral",
   "multi_hop",
 ];
-
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-function average(values: number[]): number {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-}
 
 function uniqueValues<T>(values: T[]): T[] {
   return [...new Set(values)];

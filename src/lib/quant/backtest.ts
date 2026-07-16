@@ -1,6 +1,6 @@
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
-import { clamp, round } from "@/lib/market/currencyUnits";
+import { clamp, median, pctChange, round } from "@/lib/market/currencyUnits";
 import {
   buildQuantSignalReport,
   QUANT_SIGNAL_FAMILIES,
@@ -76,15 +76,6 @@ export type QuantSignalBacktestReport = {
   notes: string[];
 };
 
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 function maxDrawdown(equity: { equity: number }[]): number {
   let peak = equity[0]?.equity ?? 0;
   let drawdown = 0;
@@ -95,10 +86,6 @@ function maxDrawdown(equity: { equity: number }[]): number {
     }
   }
   return drawdown;
-}
-
-function pctChange(current: number, prior: number): number {
-  return prior > 0 ? (current - prior) / prior : 0;
 }
 
 function snapshotPriceTimeline(snapshot: MarketSnapshot): PricePoint[] {
