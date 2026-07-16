@@ -8,19 +8,10 @@ import { StrategyTable } from "@/components/StrategyTable";
 import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
 import { percent } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { runScannerDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
-import {
-  filterStrategiesForScanner,
-  scannerStrategyFiltersFromParams,
-  scannerStrategyGraphCapsFromParams,
-  scannerStrategyLimitFromParams,
-  scannerStrategyPoolFromParams,
-  type ScannerStrategyFilters,
-  type ScannerStrategyGraphCaps,
-} from "@/lib/strategies/strategyFilters";
 
 function valueFromParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -28,36 +19,28 @@ function valueFromParam(value: string | string[] | undefined): string | undefine
 
 async function loadScannerPageData(
   params: Record<string, string | string[] | undefined>,
-  filters: ScannerStrategyFilters,
-  graphCaps: ScannerStrategyGraphCaps,
 ) {
-  const top = scannerStrategyLimitFromParams(params, 20);
-  const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
   const state = await loadMarketState(true);
-  const dryRun = runDryRun(state, {
-    top: pool,
-    minRoi: Math.min(0.03, filters.minRoiPct / 100),
-    minLiquidity: Math.min(10, filters.minLiquidityScore),
-    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
-    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
-    ...graphCaps,
-  });
-
   return {
     state,
-    dryRun,
-    top,
-    pool,
-    strategies: filterStrategiesForScanner(dryRun.strategies, filters).slice(0, top),
+    ...runScannerDryRun(state, params),
   };
 }
 
 export default async function ScannerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const locale = resolveLocale(params);
-  const filters = scannerStrategyFiltersFromParams(params);
-  const graphCaps = scannerStrategyGraphCapsFromParams(params);
   const selectedStrategyId = valueFromParam(params.detail);
+  const t = uiText[locale];
+  const {
+    state,
+    filteredStrategies: strategies,
+    result: dryRun,
+    filters,
+    graphCaps,
+    top,
+    pool,
+  } = await loadScannerPageData(params);
   const filterKey = [
     filters.minRoiPct,
     filters.minLiquidityScore,
@@ -71,8 +54,6 @@ export default async function ScannerPage({ searchParams }: { searchParams: Prom
     graphCaps.graphMaxEdges ?? "",
     graphCaps.graphMaxOutgoing ?? "",
   ].join("|");
-  const t = uiText[locale];
-  const { state, strategies, dryRun, top, pool } = await loadScannerPageData(params, filters, graphCaps);
   const visibleStrategies = strategies;
   const lastRefresh = latestRefreshTime(state.snapshots) ?? state.refreshedAt;
   const familySummary = summarizeStrategyFamilies(visibleStrategies);

@@ -2,16 +2,9 @@ import { NextResponse } from "next/server";
 import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategyDetailCsv, strategyDetailNotFoundCsv } from "@/lib/reports/csv";
 import { strategyDetailMarkdown } from "@/lib/reports/markdown";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { runScannerDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
-import {
-  filterStrategiesForScanner,
-  scannerStrategyFiltersFromParams,
-  scannerStrategyGraphCapsFromParams,
-  scannerStrategyLimitFromParams,
-  scannerStrategyPoolFromParams,
-} from "@/lib/strategies/strategyFilters";
 import { lookupStrategy } from "@/lib/strategies/strategyLookup";
 
 export async function GET(
@@ -25,20 +18,8 @@ export async function GET(
   if (!format) {
     return unknownApiReportFormat(requestedFormat);
   }
-  const filters = scannerStrategyFiltersFromParams(searchParams);
-  const graphCaps = scannerStrategyGraphCapsFromParams(searchParams);
-  const top = scannerStrategyLimitFromParams(searchParams, 50);
-  const pool = Math.max(top, scannerStrategyPoolFromParams(searchParams, 250));
   const state = await loadMarketState(true);
-  const result = runDryRun(state, {
-    top: pool,
-    minRoi: Math.min(0.03, filters.minRoiPct / 100),
-    minLiquidity: Math.min(10, filters.minLiquidityScore),
-    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
-    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
-    ...graphCaps,
-  });
-  const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+  const { result, filteredStrategies: filtered } = runScannerDryRun(state, searchParams, 50);
   const lookup = lookupStrategy(filtered, state, id);
 
   if (!lookup.found) {

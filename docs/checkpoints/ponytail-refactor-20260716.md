@@ -568,6 +568,39 @@
 - A future test that specifically covers retries must set a non-zero retry value explicitly and should use fake timers rather than real backoff delays.
 - Timeout pinning currently has no effect on the immediate fetch mocks, but prevents future abort-aware slow mocks from inheriting a machine-specific value.
 
+## Slice 19 — shared Scanner dry-run orchestration
+
+### Changes
+
+- Added one `runScannerDryRun` orchestration path for scanner pages and strategy APIs, replacing four copies of filter, graph-cap, top/pool, dry-run, and filter/slice assembly.
+- Scanner page and strategies API retain a default top of 20; strategy detail page and API still pass 50 explicitly.
+- Pool remains at least top, percentage filters retain their exact decimal conversions, graph caps retain their key names, and candidate versus filtered pools retain their original consumers.
+- Strategy detail page still reruns only when a query key other than `lang` exists; its unfiltered candidate pool still feeds benchmark evidence.
+
+### Delta
+
+- Five source files: 51 insertions / 97 deletions; net `-46` source lines.
+- Two test files: 57 insertions / 21 deletions; net `+36` test lines and one new equivalence test.
+- Source: 32,853 total / 30,801 non-empty lines; tests: 20,155 lines.
+- Public routes, response fields, filenames, status codes, rendered links, scan ordering, strategy math, and dependencies are unchanged.
+
+### Verification
+
+- Before the refactor, the four page/API/filter test files passed 54 tests.
+- The first post-refactor run exposed an implementation-coupled page spy. Work stopped; the test was moved to the shared boundary and a direct old-options equivalence characterization was added.
+- The strengthened test compares the complete `runDryRun` result with all five filter options and both graph caps, the exact filter/slice result, default top 20, explicit fallback 50, and pool promotion to top.
+- `npm test -- tests/unit/scannerPage.test.ts tests/unit/strategyDetailPage.test.ts tests/unit/strategies.test.ts tests/unit/strategyFilters.test.ts`: 55 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 540 tests passed in 32.96 s.
+- `npm run build`: passed with the same production diff; all 17 static pages generated.
+- Independent UI/API-agent review compared all four call sites, raised the missing direct equivalence characterization, and confirmed that the added test closed the only finding.
+- The running server remained on PID 30405; filtered `/scanner` and missing-strategy detail pages returned HTTP 200 after the build.
+
+### Risks
+
+- `runScannerDryRun` is an internal exported boundary shared by page and route code. Its direct equivalence test now makes option or pool semantics explicit before future edits.
+- The helper intentionally does not absorb strategy lookup, family summaries, report formatting, or page-only rendering decisions.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -582,6 +615,13 @@
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
+| Scanner orchestration | Share filters, caps, top/pool, dry-run, and filter/slice across two pages and two APIs | Full option/result equivalence, page/API/filter suites, full suite/build, independent four-call-site review | source -46; tests +36 | done |
+| CLI formatting | Lazily share five JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | Requires exact CLI byte and evaluation-order characterization | source -32 to -40 | deferred |
+| Source adapters | Share identical expected-record-array boundary parsing | Existing malformed/non-object adapter tests plus full suite | source -18 to -22 | deferred |
+| Sources UI | Drive paired remote/local database and sync metric rows from ordered descriptors | Exact rendered HTML ordering and text | source -12 to -20 | deferred |
+| Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
+| Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Old/new byte and SHA characterization, DB tests, benchmark | source ~0; 4.68x isolated benchmark | deferred |
+| Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, quant suite, synthetic large-state benchmark | source +2 to +4; 122.6x isolated benchmark | deferred |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | Exact audit hash, measured benchmark, DB/full tests, real local audit, independent 1:1 mapping review | source -2; 15.97x measured speedup | done |
@@ -595,4 +635,4 @@
 
 ## Next cut
 
-Run the final cross-lane deletion audit and full read-only verification; only take another code slice if it has a behavior-preserving, high-return proof.
+Optimize snapshot hashing by serializing each row once, with exact pre/post JSON bytes and SHA locked before changing the implementation.

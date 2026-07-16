@@ -2,6 +2,14 @@ import { scanStrategies } from "@/lib/strategies/ranking";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
+import {
+  filterStrategiesForScanner,
+  scannerStrategyFiltersFromParams,
+  scannerStrategyGraphCapsFromParams,
+  scannerStrategyLimitFromParams,
+  scannerStrategyPoolFromParams,
+  type ScannerStrategyParamSource,
+} from "@/lib/strategies/strategyFilters";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 export type DryRunResult = {
@@ -39,6 +47,29 @@ function droppedEdgeNote(audit: ExchangeGraphAudit): string | null {
 export function runDryRun(state: MarketState, options: ScanOptions = {}): DryRunResult {
   const strategies = scanStrategies(state, options);
   return buildDryRunEvidence(state, strategies, options);
+}
+
+export function runScannerDryRun(state: MarketState, params: ScannerStrategyParamSource, topFallback = 20) {
+  const filters = scannerStrategyFiltersFromParams(params);
+  const graphCaps = scannerStrategyGraphCapsFromParams(params);
+  const top = scannerStrategyLimitFromParams(params, topFallback);
+  const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
+  const result = runDryRun(state, {
+    top: pool,
+    minRoi: Math.min(0.03, filters.minRoiPct / 100),
+    minLiquidity: Math.min(10, filters.minLiquidityScore),
+    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
+    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
+    ...graphCaps,
+  });
+  return {
+    filters,
+    graphCaps,
+    top,
+    pool,
+    result,
+    filteredStrategies: filterStrategiesForScanner(result.strategies, filters).slice(0, top),
+  };
 }
 
 export function buildDryRunEvidence(state: MarketState, strategies: Strategy[], options: ScanOptions = {}): DryRunResult {

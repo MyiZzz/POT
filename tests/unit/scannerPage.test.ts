@@ -14,20 +14,20 @@ vi.mock("@/lib/simulation/dryRun", async (importOriginal) => {
 
   return {
     ...actual,
-    runDryRun: vi.fn(actual.runDryRun),
+    runScannerDryRun: vi.fn(actual.runScannerDryRun),
   };
 });
 
 import ScannerPage from "@/app/scanner/page";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { runScannerDryRun } from "@/lib/simulation/dryRun";
 
-const runDryRunMock = vi.mocked(runDryRun);
+const runScannerDryRunMock = vi.mocked(runScannerDryRun);
 
 describe("scanner page", () => {
   beforeEach(() => {
     loadMarketStateMock.mockReset();
-    runDryRunMock.mockClear();
+    runScannerDryRunMock.mockClear();
     loadMarketStateMock.mockResolvedValue(fixtureMarketState);
   });
 
@@ -66,24 +66,29 @@ describe("scanner page", () => {
   }, 30_000);
 
   it("uses scanner filters to generate the dry-run candidate pool", async () => {
+    const params = {
+      family: "all",
+      minRoiPct: "1",
+      minLiquidityScore: "4",
+      minSpreadPersistencePct: "25",
+      maxSourceDisagreementPct: "40",
+      top: "30",
+      pool: "80",
+    };
     await ScannerPage({
-      searchParams: Promise.resolve({
-        family: "all",
-        minRoiPct: "1",
-        minLiquidityScore: "4",
-        minSpreadPersistencePct: "25",
-        maxSourceDisagreementPct: "40",
-        top: "30",
-        pool: "80",
-      }),
+      searchParams: Promise.resolve(params),
     });
 
-    expect(runDryRunMock).toHaveBeenCalledWith(fixtureMarketState, {
-      top: 80,
-      minRoi: 0.01,
-      minLiquidity: 4,
-      minSpreadPersistence: 0.25,
-      maxSourceDisagreement: 0.4,
-    });
+    expect(runScannerDryRunMock).toHaveBeenCalledWith(fixtureMarketState, params);
+    expect(runScannerDryRunMock).toHaveReturnedWith(expect.objectContaining({
+      top: 30,
+      pool: 80,
+      filters: expect.objectContaining({
+        minRoiPct: 1,
+        minLiquidityScore: 4,
+        minSpreadPersistencePct: 25,
+        maxSourceDisagreementPct: 40,
+      }),
+    }));
   }, 30_000);
 });

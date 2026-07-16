@@ -2,16 +2,9 @@ import { NextResponse } from "next/server";
 import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { strategiesCsv } from "@/lib/reports/csv";
 import { strategiesMarkdown } from "@/lib/reports/markdown";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { runScannerDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
-import {
-  filterStrategiesForScanner,
-  scannerStrategyFiltersFromParams,
-  scannerStrategyGraphCapsFromParams,
-  scannerStrategyLimitFromParams,
-  scannerStrategyPoolFromParams,
-} from "@/lib/strategies/strategyFilters";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -20,22 +13,8 @@ export async function GET(request: Request) {
   if (!format) {
     return unknownApiReportFormat(requestedFormat);
   }
-  const filters = scannerStrategyFiltersFromParams(params);
-  const graphCaps = scannerStrategyGraphCapsFromParams(params);
-  const top = scannerStrategyLimitFromParams(params, 20);
-  const pool = Math.max(top, scannerStrategyPoolFromParams(params, 250));
   const state = await loadMarketState(true);
-  const minRoi = Math.min(0.03, filters.minRoiPct / 100);
-  const minLiquidity = Math.min(10, filters.minLiquidityScore);
-  const result = runDryRun(state, {
-    top: pool,
-    minRoi,
-    minLiquidity,
-    minSpreadPersistence: filters.minSpreadPersistencePct / 100,
-    maxSourceDisagreement: filters.maxSourceDisagreementPct / 100,
-    ...graphCaps,
-  });
-  const filtered = filterStrategiesForScanner(result.strategies, filters).slice(0, top);
+  const { filters, graphCaps, top, pool, result, filteredStrategies: filtered } = runScannerDryRun(state, params);
   const candidateFamilySummary = summarizeStrategyFamilies(result.strategies);
   const filteredFamilySummary = summarizeStrategyFamilies(filtered);
   const exportContext = {

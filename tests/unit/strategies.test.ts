@@ -14,7 +14,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { runBacktest } from "@/lib/simulation/backtest";
-import { runDryRun } from "@/lib/simulation/dryRun";
+import { runDryRun, runScannerDryRun } from "@/lib/simulation/dryRun";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
 import { buildExchangeGraph, edgeKey } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles, isSimpleCycle } from "@/lib/strategies/graph/cycleSearch";
@@ -100,6 +100,37 @@ describe("dry-run strategy scanner", () => {
     const result = runDryRun(fixtureMarketState, { top: -2, minRoi: 0.03, minLiquidity: 10 });
 
     expect(result.strategies).toHaveLength(1);
+  });
+
+  it("preserves scanner parameter orchestration across pages and APIs", () => {
+    const params = new URLSearchParams({
+      family: "all",
+      minRoiPct: "1",
+      minLiquidityScore: "4",
+      minSpreadPersistencePct: "25",
+      maxSourceDisagreementPct: "40",
+      graphMaxEdges: "30",
+      graphMaxOutgoing: "3",
+      top: "30",
+      pool: "80",
+    });
+    const scan = runScannerDryRun(fixtureMarketState, params);
+    const expectedResult = runDryRun(fixtureMarketState, {
+      top: 80,
+      minRoi: 0.01,
+      minLiquidity: 4,
+      minSpreadPersistence: 0.25,
+      maxSourceDisagreement: 0.4,
+      graphMaxEdges: 30,
+      graphMaxOutgoing: 3,
+    });
+
+    expect(scan).toMatchObject({ top: 30, pool: 80, graphCaps: { graphMaxEdges: 30, graphMaxOutgoing: 3 } });
+    expect(scan.result).toEqual(expectedResult);
+    expect(scan.filteredStrategies).toEqual(filterStrategiesForScanner(expectedResult.strategies, scan.filters).slice(0, 30));
+    expect(runScannerDryRun(fixtureMarketState, {}).top).toBe(20);
+    expect(runScannerDryRun(fixtureMarketState, {}, 50).top).toBe(50);
+    expect(runScannerDryRun(fixtureMarketState, { top: "250", pool: "20" }).pool).toBe(250);
   });
 
   it("groups cross-source spreads by normalized asset name when source ids differ", () => {
