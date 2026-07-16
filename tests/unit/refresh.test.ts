@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
@@ -19,6 +19,10 @@ function stateAt(refreshedAt: string) {
 }
 
 describe("market refresh cache", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("treats market state inside the cooldown window as fresh", () => {
     const state = stateAt("2026-06-09T00:30:00.000Z");
     const now = new Date("2026-06-09T01:00:00.000Z");
@@ -47,49 +51,21 @@ describe("market refresh cache", () => {
   });
 
   it("lets explicit file storage override blob credentials", () => {
-    const originalStorage = process.env.POE2ARB_STORAGE;
-    const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
-    const originalBlobStore = process.env.BLOB_STORE_ID;
-    const originalVercel = process.env.VERCEL;
+    vi.stubEnv("POE2ARB_STORAGE", "file");
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "configured");
+    vi.stubEnv("BLOB_STORE_ID", "configured");
+    vi.stubEnv("VERCEL", "1");
+    expect(shouldUseBlobStorage()).toBe(false);
 
-    try {
-      process.env.POE2ARB_STORAGE = "file";
-      process.env.BLOB_READ_WRITE_TOKEN = "configured";
-      process.env.BLOB_STORE_ID = "configured";
-      process.env.VERCEL = "1";
-      expect(shouldUseBlobStorage()).toBe(false);
+    vi.stubEnv("POE2ARB_STORAGE", "blob");
+    expect(shouldUseBlobStorage()).toBe(true);
 
-      process.env.POE2ARB_STORAGE = "blob";
-      expect(shouldUseBlobStorage()).toBe(true);
+    vi.stubEnv("POE2ARB_STORAGE", undefined);
+    vi.stubEnv("VERCEL", undefined);
+    expect(shouldUseBlobStorage()).toBe(false);
 
-      delete process.env.POE2ARB_STORAGE;
-      delete process.env.VERCEL;
-      expect(shouldUseBlobStorage()).toBe(false);
-
-      process.env.VERCEL = "1";
-      expect(shouldUseBlobStorage()).toBe(true);
-    } finally {
-      if (originalStorage === undefined) {
-        delete process.env.POE2ARB_STORAGE;
-      } else {
-        process.env.POE2ARB_STORAGE = originalStorage;
-      }
-      if (originalBlobToken === undefined) {
-        delete process.env.BLOB_READ_WRITE_TOKEN;
-      } else {
-        process.env.BLOB_READ_WRITE_TOKEN = originalBlobToken;
-      }
-      if (originalBlobStore === undefined) {
-        delete process.env.BLOB_STORE_ID;
-      } else {
-        process.env.BLOB_STORE_ID = originalBlobStore;
-      }
-      if (originalVercel === undefined) {
-        delete process.env.VERCEL;
-      } else {
-        process.env.VERCEL = originalVercel;
-      }
-    }
+    vi.stubEnv("VERCEL", "1");
+    expect(shouldUseBlobStorage()).toBe(true);
   });
 
   it("summarizes ingestion dry runs without enabling writes", () => {
@@ -125,44 +101,16 @@ describe("market refresh cache", () => {
   });
 
   it("does not skip required Postgres persistence when the cache is already fresh", async () => {
-    const originalRemote = process.env.DATABASE_URL;
-    const originalStorage = process.env.POE2ARB_STORAGE;
-    const originalBlobToken = process.env.BLOB_READ_WRITE_TOKEN;
-    const originalBlobStore = process.env.BLOB_STORE_ID;
+    vi.stubEnv("DATABASE_URL", undefined);
+    vi.stubEnv("POE2ARB_STORAGE", "file");
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", undefined);
+    vi.stubEnv("BLOB_STORE_ID", undefined);
 
-    try {
-      delete process.env.DATABASE_URL;
-      process.env.POE2ARB_STORAGE = "file";
-      delete process.env.BLOB_READ_WRITE_TOKEN;
-      delete process.env.BLOB_STORE_ID;
-
-      await expect(refreshMarketCache({
-        maxAgeMinutes: 10_000_000,
-        postgresPersistence: "required",
-        postgresPersistMode: "cron",
-      })).rejects.toThrow("DATABASE_URL is not configured.");
-    } finally {
-      if (originalRemote === undefined) {
-        delete process.env.DATABASE_URL;
-      } else {
-        process.env.DATABASE_URL = originalRemote;
-      }
-      if (originalStorage === undefined) {
-        delete process.env.POE2ARB_STORAGE;
-      } else {
-        process.env.POE2ARB_STORAGE = originalStorage;
-      }
-      if (originalBlobToken === undefined) {
-        delete process.env.BLOB_READ_WRITE_TOKEN;
-      } else {
-        process.env.BLOB_READ_WRITE_TOKEN = originalBlobToken;
-      }
-      if (originalBlobStore === undefined) {
-        delete process.env.BLOB_STORE_ID;
-      } else {
-        process.env.BLOB_STORE_ID = originalBlobStore;
-      }
-    }
+    await expect(refreshMarketCache({
+      maxAgeMinutes: 10_000_000,
+      postgresPersistence: "required",
+      postgresPersistMode: "cron",
+    })).rejects.toThrow("DATABASE_URL is not configured.");
   });
 
   it("requires the configured refresh secret for refresh endpoints", () => {
@@ -192,23 +140,14 @@ describe("market refresh cache", () => {
   });
 
   it("blocks the manual refresh route when a configured secret is missing", async () => {
-    const originalSecret = process.env.CRON_SECRET;
-    process.env.CRON_SECRET = "secret";
+    vi.stubEnv("CRON_SECRET", "secret");
 
-    try {
-      const response = await postRefresh(new NextRequest("https://pot.test/api/refresh", { method: "POST" }));
+    const response = await postRefresh(new NextRequest("https://pot.test/api/refresh", { method: "POST" }));
 
-      expect(response.status).toBe(401);
-      await expect(response.json()).resolves.toMatchObject({
-        ok: false,
-        error: "Unauthorized refresh secret.",
-      });
-    } finally {
-      if (originalSecret === undefined) {
-        delete process.env.CRON_SECRET;
-      } else {
-        process.env.CRON_SECRET = originalSecret;
-      }
-    }
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: false,
+      error: "Unauthorized refresh secret.",
+    });
   });
 });

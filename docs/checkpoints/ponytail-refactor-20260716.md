@@ -356,6 +356,35 @@
 - Parameter insertion order is observable in rendered href bytes. Callers therefore pass ordered object literals, and existing page tests assert the important hrefs exactly.
 - The shared helper intentionally does not infer filters, locales, presets, or run types; those behavior decisions remain at each caller.
 
+## Slice 12 — managed refresh-test environment cleanup
+
+### Changes
+
+- Replaced three hand-written `process.env` snapshot/restore blocks in `refresh.test.ts` with Vitest `vi.stubEnv` calls.
+- Missing variables still use `undefined`, which deletes the property rather than writing the string `"undefined"`.
+- Added one file-scoped `afterEach` cleanup so inherited values, inherited empty strings, and absent variables are restored immediately after every test, including failed assertions.
+- Rejected the broader `unstubEnvs` configuration option because Vitest 4.1.8 applies it before the next test rather than in the current test's cleanup phase.
+
+### Delta
+
+- `tests/unit/refresh.test.ts`: 40 insertions / 101 deletions; net `-61` test lines.
+- Source remains 32,909 total / 30,856 non-empty lines; tests: 20,216 lines.
+- Test cases, assertions, runtime source, and dependencies are unchanged.
+
+### Verification
+
+- Before and after the change, `refresh.test.ts` passed 12 tests with sentinel inherited values for storage, blob, Vercel, database, and refresh-secret variables.
+- Direct TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 31.24 s.
+- `npm run build`: passed in 4.99 s; 17 static pages generated.
+- Independent test-agent review confirmed every storage/blob/Vercel transition, the required-persistence missing-DB path, the CRON secret path, first-stub ambient capture, and immediate cleanup semantics.
+- The running local server remained on PID 30405 and `/` returned HTTP 200 after the build.
+
+### Risks
+
+- Environment stubs are process-global within a Vitest worker. This file has no concurrent tests, and explicit `afterEach` cleanup keeps the original sequential isolation contract.
+- Other test files still contain manual environment restoration and are intentionally left for separate, scoped slices.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -365,7 +394,7 @@
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
-| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |
+| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, refresh/full suites, independent cleanup-timing review | tests -61 so far | partial: refresh tests done |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
@@ -382,4 +411,4 @@
 
 ## Next cut
 
-Replace repeated manual environment restoration in tests with Vitest-managed cleanup while preserving inherited-variable and absent-variable behavior.
+Apply the same explicit `stubEnv` cleanup to refresh-route tests while preserving every authorization and failure-path assertion.
