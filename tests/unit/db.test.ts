@@ -52,6 +52,20 @@ class RecordingClient implements Queryable {
   }
 }
 
+class FailingBacktestTradeClient extends RecordingClient {
+  override async query<T = Record<string, unknown>>(
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<{ rows: T[]; rowCount: number | null }> {
+    if (sql.includes("INSERT INTO backtest_trades")) {
+      this.queries.push(sql);
+      this.params.push(params);
+      throw new Error("backtest trade insert failed");
+    }
+    return super.query<T>(sql, params);
+  }
+}
+
 class MigrationRecordingClient implements Queryable {
   queries: Array<{ sql: string; params: unknown[] }> = [];
 
@@ -2046,6 +2060,16 @@ describe("Postgres warehouse foundation", () => {
     expect(sql).toContain("INSERT INTO backtest_trades");
     expect(sql).toContain("ON CONFLICT (run_id, trade_index) DO UPDATE");
     expect(payload.parameters).toMatchObject(parameters);
+  });
+
+  it("rolls back failed backtest trade persistence", async () => {
+    const client = new FailingBacktestTradeClient();
+
+    await expect(persistBacktestWithClient(client, runBacktest())).rejects.toThrow("backtest trade insert failed");
+
+    const transaction = client.queries.slice(client.queries.lastIndexOf("BEGIN"));
+    expect(transaction.at(-1)).toBe("ROLLBACK");
+    expect(transaction).not.toContain("COMMIT");
   });
 
   it("prunes stale fixture backtest trade details for the same run id", async () => {

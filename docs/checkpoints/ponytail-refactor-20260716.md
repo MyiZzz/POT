@@ -80,13 +80,43 @@
 
 - This is object construction reuse only. It does not merge status decisions or user-facing guidance.
 
+## Slice 3 — shared backtest persistence transaction
+
+### Changes
+
+- Standard and quant backtests now share one private transaction for migration checks, run upsert, stale-trade pruning, trade upserts, commit, and rollback.
+- Public functions still produce their own run IDs, payloads, timestamps, realms, strategy/signal IDs, and ROI fields.
+- Identical public option/result types remain exported as aliases.
+- Added a characterization that forces a trade insert failure and proves the persistence transaction rolls back without committing.
+
+### Delta
+
+- `src/lib/db/researchStore.ts`: 49 insertions / 90 deletions; net `-41` source lines.
+- `tests/unit/db.test.ts`: +24 lines for the rollback client and assertion.
+- Source: 32,997 total / 30,944 non-empty lines; tests: 20,205 lines.
+- Queries, migrations, dependencies, and public types: unchanged.
+
+### Verification
+
+- Rollback characterization on the old implementation: 1 passed.
+- `npm test -- tests/unit/db.test.ts`: 53 passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed, 5.23 s.
+- `npm test`: 40 files / 531 tests passed, 32.45 s.
+- `npm run build`: passed, 7.24 s.
+- Independent data-agent review found the same run/prune/trade SQL, positional parameters, transaction boundaries, and type shapes.
+
+### Risks
+
+- The shared helper captures the stable POJO fields before awaiting migrations. Concurrent mutation of an input object during persistence is not a supported caller contract.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
 | --- | --- | --- | ---: | --- |
 | Test/storage | Isolate CLI and strategy API tests from ignored local cache | Original red loops plus full suite | source 0; tests +16 | done |
 | DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB and phase tests cover all comparison statuses; full suite/build green | -65 | done |
-| Research DB | Merge duplicated backtest persistence transactions after row normalization | Preserve SQL order; DB idempotency/prune tests | -45 to -65 | deferred |
+| Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Phase verification suite | -30 to -38 | deferred |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |

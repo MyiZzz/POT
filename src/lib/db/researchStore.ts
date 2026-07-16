@@ -36,16 +36,8 @@ export type PersistBacktestResult = {
   prunedTrades: number;
 };
 
-export type PersistQuantBacktestResult = {
-  runId: string;
-  trades: number;
-  prunedTrades: number;
-};
-
-export type PersistQuantBacktestOptions = {
-  databaseTarget?: DatabaseTarget;
-  parameters?: unknown;
-};
+export type PersistQuantBacktestResult = PersistBacktestResult;
+export type PersistQuantBacktestOptions = PersistBacktestOptions;
 
 export type BacktestRunSummary = {
   runId: string;
@@ -594,15 +586,20 @@ export async function persistQuantSignalReportToPostgres(
   );
 }
 
-export async function persistBacktestWithClient(
+async function persistBacktestRunWithClient<T>(
   client: Queryable,
-  result: BacktestResult,
-  options: PersistBacktestOptions = {},
+  run: {
+    runId: string;
+    generatedAt: string;
+    league: string;
+    realm: string;
+    from: string | null;
+    to: string | null;
+    payload: unknown;
+    trades: readonly T[];
+    tradeParams: (trade: T) => [string, string, string, number, string];
+  },
 ): Promise<PersistBacktestResult> {
-  const runId = backtestRunId(result, options);
-  const payload = backtestPayload(result, options);
-  const generatedAt = timestampOrNull(result.to) ?? new Date().toISOString();
-
   await applyMigrationsWithClient(client);
   await client.query("BEGIN");
   try {
@@ -614,24 +611,16 @@ ON CONFLICT (run_id) DO UPDATE SET
   generated_at = EXCLUDED.generated_at,
   payload = EXCLUDED.payload
 `,
-      [
-        runId,
-        generatedAt,
-        result.league,
-        DEFAULT_REALM,
-        timestampOrNull(result.from),
-        timestampOrNull(result.to),
-        JSON.stringify(payload),
-      ],
+      [run.runId, run.generatedAt, run.league, run.realm, run.from, run.to, JSON.stringify(run.payload)],
     );
 
     const pruneResult = await client.query(
       "DELETE FROM backtest_trades WHERE run_id = $1 AND trade_index >= $2",
-      [runId, result.trades.length],
+      [run.runId, run.trades.length],
     );
     const prunedTrades = pruneResult.rowCount ?? 0;
 
-    for (const [index, trade] of result.trades.entries()) {
+    for (const [index, trade] of run.trades.entries()) {
       await client.query(
         `
 INSERT INTO backtest_trades (
@@ -644,24 +633,35 @@ ON CONFLICT (run_id, trade_index) DO UPDATE SET
   net_roi = EXCLUDED.net_roi,
   payload = EXCLUDED.payload
 `,
-        [
-          runId,
-          index,
-          trade.strategyId,
-          trade.openedAt,
-          trade.closedAt,
-          trade.netRoi,
-          JSON.stringify(trade),
-        ],
+        [run.runId, index, ...run.tradeParams(trade)],
       );
     }
 
     await client.query("COMMIT");
-    return { runId, trades: result.trades.length, prunedTrades };
+    return { runId: run.runId, trades: run.trades.length, prunedTrades };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   }
+}
+
+export async function persistBacktestWithClient(
+  client: Queryable,
+  result: BacktestResult,
+  options: PersistBacktestOptions = {},
+): Promise<PersistBacktestResult> {
+  const runId = backtestRunId(result, options);
+  return persistBacktestRunWithClient(client, {
+    runId,
+    generatedAt: timestampOrNull(result.to) ?? new Date().toISOString(),
+    league: result.league,
+    realm: DEFAULT_REALM,
+    from: timestampOrNull(result.from),
+    to: timestampOrNull(result.to),
+    payload: backtestPayload(result, options),
+    trades: result.trades,
+    tradeParams: (trade) => [trade.strategyId, trade.openedAt, trade.closedAt, trade.netRoi, JSON.stringify(trade)],
+  });
 }
 
 export async function persistBacktestToPostgres(
@@ -773,58 +773,17 @@ export async function persistQuantBacktestWithClient(
   options: PersistQuantBacktestOptions = {},
 ): Promise<PersistQuantBacktestResult> {
   const runId = quantBacktestRunId(report);
-  const payload = quantBacktestPayload(report, options);
-  await applyMigrationsWithClient(client);
-  await client.query("BEGIN");
-  try {
-    await client.query(
-      `
-INSERT INTO backtest_runs (run_id, generated_at, league, realm, from_time, to_time, payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-ON CONFLICT (run_id) DO UPDATE SET
-  generated_at = EXCLUDED.generated_at,
-  payload = EXCLUDED.payload
-`,
-      [runId, report.generatedAt, report.league, report.realm, timestampOrNull(report.from), timestampOrNull(report.to), JSON.stringify(payload)],
-    );
-
-    const pruneResult = await client.query(
-      "DELETE FROM backtest_trades WHERE run_id = $1 AND trade_index >= $2",
-      [runId, report.trades.length],
-    );
-    const prunedTrades = pruneResult.rowCount ?? 0;
-
-    for (const [index, trade] of report.trades.entries()) {
-      await client.query(
-        `
-INSERT INTO backtest_trades (
-  run_id, trade_index, strategy_id, opened_at, closed_at, net_roi, payload
-) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-ON CONFLICT (run_id, trade_index) DO UPDATE SET
-  strategy_id = EXCLUDED.strategy_id,
-  opened_at = EXCLUDED.opened_at,
-  closed_at = EXCLUDED.closed_at,
-  net_roi = EXCLUDED.net_roi,
-  payload = EXCLUDED.payload
-`,
-        [
-          runId,
-          index,
-          trade.signalId,
-          trade.openedAt,
-          trade.closedAt,
-          trade.directionAdjustedReturn,
-          JSON.stringify(trade),
-        ],
-      );
-    }
-
-    await client.query("COMMIT");
-    return { runId, trades: report.trades.length, prunedTrades };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  }
+  return persistBacktestRunWithClient(client, {
+    runId,
+    generatedAt: report.generatedAt,
+    league: report.league,
+    realm: report.realm,
+    from: timestampOrNull(report.from),
+    to: timestampOrNull(report.to),
+    payload: quantBacktestPayload(report, options),
+    trades: report.trades,
+    tradeParams: (trade) => [trade.signalId, trade.openedAt, trade.closedAt, trade.directionAdjustedReturn, JSON.stringify(trade)],
+  });
 }
 
 export async function persistQuantBacktestToPostgres(
