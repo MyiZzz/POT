@@ -1,4 +1,5 @@
 import { average, median, round } from "@/lib/market/currencyUnits";
+import { fillRiskProfileFor, liquidityProfileFor, sourceDisagreementProfileFor } from "@/lib/strategies/familyComparison";
 import { STRATEGY_FAMILY_META } from "@/lib/strategies/familyMeta";
 import { scanStrategies } from "@/lib/strategies/ranking";
 import type { BacktestResult, BacktestTrade, MarketState, ScanOptions, Strategy, StrategyType } from "@/lib/types";
@@ -292,22 +293,6 @@ function persistenceEvidenceFor(
   };
 }
 
-function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: number, volumeMinMedianEx: number): string {
-  if (strategies.length === 0) {
-    return "No candidates survived filters.";
-  }
-  const depth = averageLiquidityScore >= 70 ? "deep" : averageLiquidityScore >= 45 ? "moderate" : "thin";
-  return `${depth} liquidity: average score ${round(averageLiquidityScore)}, median capacity floor ${round(volumeMinMedianEx)} Ex.`;
-}
-
-function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: number, falsePositiveProxy: number): string {
-  if (strategies.length === 0) {
-    return "No fill-risk evidence because no candidates survived filters.";
-  }
-  const profile = averageFillProbability >= 0.65 ? "lower" : averageFillProbability >= 0.5 ? "moderate" : "elevated";
-  return `${profile} fill risk: average fill ${round(averageFillProbability * 100)}%, high-risk proxy ${round(falsePositiveProxy * 100)}%.`;
-}
-
 function routeSizingProfileFor(
   strategies: Strategy[],
   evaluatedSizeCountMedian: number,
@@ -323,14 +308,6 @@ function routeSizingProfileFor(
     return "No graph route capital sizing evidence is attached to this family.";
   }
   return `capital-aware sizing: median ${round(evaluatedSizeCountMedian)} candidate sizes, median selected size ${round(selectedSizeMedianEx)} Ex, sampled net ROI range ${round(sizingNetRoiMin * 100)}% to ${round(sizingNetRoiMax * 100)}%.`;
-}
-
-function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisagreement: number): string {
-  if (strategies.length === 0) {
-    return "No source-disagreement evidence because no candidates survived filters.";
-  }
-  const profile = averageSourceDisagreement >= 0.12 ? "elevated" : averageSourceDisagreement >= 0.05 ? "moderate" : "low";
-  return `${profile} source disagreement: average proxy ${round(averageSourceDisagreement * 100)}% across surviving candidates.`;
 }
 
 function spreadPersistenceProfileFor(strategies: Strategy[], averageSpreadPersistence: number): string {

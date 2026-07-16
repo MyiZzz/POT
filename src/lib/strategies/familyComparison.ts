@@ -60,7 +60,7 @@ function strategyTypesFor(label: StrategyFamilyLabel): Strategy["type"][] {
   return STRATEGY_TYPES.filter((type) => STRATEGY_FAMILY_META[type].label === label);
 }
 
-function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: number, volumeMinMedianEx: number): string {
+export function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: number, volumeMinMedianEx: number): string {
   if (strategies.length === 0) {
     return "No candidates survived filters.";
   }
@@ -68,7 +68,7 @@ function liquidityProfileFor(strategies: Strategy[], averageLiquidityScore: numb
   return `${depth} liquidity: average score ${round(averageLiquidityScore)}, median capacity floor ${round(volumeMinMedianEx)} Ex.`;
 }
 
-function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: number, falsePositiveProxy: number): string {
+export function fillRiskProfileFor(strategies: Strategy[], averageFillProbability: number, falsePositiveProxy: number): string {
   if (strategies.length === 0) {
     return "No fill-risk evidence because no candidates survived filters.";
   }
@@ -84,7 +84,7 @@ function spreadPersistenceProfileFor(strategies: Strategy[], averageSpreadPersis
   return `${profile} spread persistence: average proxy ${round(averageSpreadPersistence * 100)}%.`;
 }
 
-function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisagreement: number): string {
+export function sourceDisagreementProfileFor(strategies: Strategy[], averageSourceDisagreement: number): string {
   if (strategies.length === 0) {
     return "No source-disagreement evidence because no candidates survived filters.";
   }
