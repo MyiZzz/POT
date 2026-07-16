@@ -469,6 +469,44 @@
 - The DB and phase suites are sequential; future concurrent tests must not mutate their shared worker environment.
 - The CLI child-process environment remains purpose-built and is not interchangeable with in-process `stubEnv` cleanup.
 
+## Slice 16 — linear Postgres pull grouping
+
+### Changes
+
+- Postgres item-history pull now appends to each existing asset bucket instead of copying the complete bucket for every row.
+- Latest pulled snapshot time is selected with a finite-aware single-pass maximum instead of allocating a timestamp array and spreading it into `Math.max`.
+- `mergeHistory` remains unchanged and still owns invalid-point filtering, time-key replacement, cutoff handling, and ascending output order.
+- Strengthened the warehouse reconstruction test to require the multi-point Storm Rune history values and order to equal the source fixture exactly.
+
+### Delta
+
+- `src/lib/db/postgresPull.ts`: 8 insertions / 3 deletions; net `+5` source lines.
+- `tests/unit/db.test.ts`: `+2` lines.
+- Source: 32,914 total / 30,861 non-empty lines; tests: 20,064 lines.
+- History grouping changes from repeated bucket copies to linear append and the latest-time path no longer risks argument-spread limits.
+
+### Performance
+
+- Fixed public pull input: one snapshot with 8,000 history rows for the same asset, 7 measured runs after warm-up.
+- Median `pullMarketStateWithClient`: 29.014 ms before; 7.053 ms after (`4.11x`, about 75.7% lower).
+- Rebuilt history length stayed 8,000, refreshed time stayed `2026-01-02T00:00:00.000Z`, and serialized state SHA-256 stayed exactly `94bd0d4420dc002af6c4bede66c50fd38909dad697844bdf65a3859e757aa56b`.
+- Independent direct-loop measurement found the 10,000-row grouping step 304.6x faster; at 200,000 timestamps the old spread raised `RangeError` while the single-pass maximum completed.
+
+### Verification
+
+- The exact Storm Rune history characterization passed against the original implementation before the source change.
+- `npm test -- tests/unit/db.test.ts tests/unit/syncPull.test.ts`: 73 passed.
+- Direct TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 31.23 s.
+- `npm run build`: passed in 5.36 s; 17 static pages generated.
+- Independent DB-agent review confirmed asset row order, Map ownership, history merge/tie behavior, empty/all-invalid fallback, negative timestamps, ISO normalization, and the large-array reliability improvement.
+- No database connection or write was used by the benchmark or tests.
+
+### Risks
+
+- The clear mutation-based grouping code is five source lines larger than the copy expression; the measured complexity and reliability gain justifies that local increase.
+- SQL ordering and merge semantics remain the source of public history ordering and were not modified.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -481,7 +519,7 @@
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -215 | done; CLI child env intentionally retained |
 | Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Hostile inherited retry reproduced a pre-existing timeout; changing it is separate from cleanup equivalence | deterministic test runtime | deferred: needs isolated characterization |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
-| Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
+| Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
@@ -496,4 +534,4 @@
 
 ## Next cut
 
-Remove quadratic array copying in Postgres pull grouping and measure the multi-row path without changing latest-row selection or merged state ordering.
+Merge duplicated CLI data-audit and sync-status target selection while preserving flags, commands, formats, and credential-safe errors.

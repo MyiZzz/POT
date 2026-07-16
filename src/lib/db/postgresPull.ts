@@ -354,7 +354,9 @@ function attachHistoryToSnapshots(snapshots: MarketSnapshot[], rows: ItemHistory
       continue;
     }
     const key = historyKey(row);
-    byAsset.set(key, [...(byAsset.get(key) ?? []), point]);
+    const points = byAsset.get(key) ?? [];
+    points.push(point);
+    byAsset.set(key, points);
   }
 
   return snapshots.map((snapshot) => ({
@@ -364,8 +366,11 @@ function attachHistoryToSnapshots(snapshots: MarketSnapshot[], rows: ItemHistory
 }
 
 function latestCapturedAt(snapshots: MarketSnapshot[], fallback: string): string {
-  const times = snapshots.map((snapshot) => Date.parse(snapshot.capturedAt)).filter(Number.isFinite);
-  return times.length ? new Date(Math.max(...times)).toISOString() : fallback;
+  const latest = snapshots.reduce((max, snapshot) => {
+    const capturedAt = Date.parse(snapshot.capturedAt);
+    return Number.isFinite(capturedAt) ? Math.max(max, capturedAt) : max;
+  }, Number.NEGATIVE_INFINITY);
+  return Number.isFinite(latest) ? new Date(latest).toISOString() : fallback;
 }
 
 export async function pullMarketStateWithClient(client: Queryable, options: PullMarketStateOptions = {}): Promise<MarketState> {

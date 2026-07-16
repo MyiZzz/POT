@@ -1440,6 +1440,7 @@ describe("Postgres warehouse foundation", () => {
   it("pulls a rebuildable market state from Postgres warehouse rows", async () => {
     const state = await pullMarketStateWithClient(new WarehouseReadClient());
     const stormRune = state.snapshots.find((snapshot) => snapshot.assetName === "Storm Rune");
+    const fixtureStormRune = fixtureMarketState.snapshots.find((snapshot) => snapshot.assetName === "Storm Rune");
 
     expect(state.refreshedAt).toBe(fixtureMarketState.refreshedAt);
     expect(state.snapshots.length).toBe(fixtureMarketState.snapshots.length);
@@ -1454,6 +1455,7 @@ describe("Postgres warehouse foundation", () => {
       baseType: "Storm Rune",
     });
     expect(stormRune?.history?.length).toBeGreaterThan(0);
+    expect(stormRune?.history).toEqual(fixtureStormRune?.history);
     expect(state.notes.join(" ")).toContain("Pulled from Postgres warehouse");
   });
 
