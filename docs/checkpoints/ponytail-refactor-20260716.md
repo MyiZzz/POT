@@ -775,6 +775,38 @@
 - `npm uninstall --dry-run` unexpectedly rewrites manifests in this npm version and should not be used as a read-only package check.
 - Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
 
+## Slice 25 — collapse pure CLI format dispatch branches
+
+### Changes
+
+- Collapsed the five remaining pure single-print JSON/CSV/Markdown branches into the entrypoint's existing conditional-expression pattern: ingestion status, source validation, data backfill, strategy benchmark, and standalone graph audit.
+- Deleted the one-call `printStrategies` wrapper; the already-selected scan CSV and Markdown branches now call `strategiesCsv` and `strategiesMarkdown` directly.
+- Removed the now-unused `Strategy` type import without adding a helper, export, abstraction, dependency, or format map.
+- Commands with additional Markdown sections, persistence guidance, exit-code handling, or composite reports remain explicit and unchanged.
+
+### Delta
+
+- `src/cli/index.ts`: 8 insertions / 48 deletions; net `-40` source lines.
+- Source: 32,759 total / 30,714 non-empty lines; tests remain 20,277 lines.
+- CLI names, flags, validation priority, report builders, output bytes, trailing newlines, errors, exit codes, persistence, and dependencies are unchanged.
+
+### Verification
+
+- `npm test -- tests/unit/cli.test.ts`: 89 passed before and after the refactor.
+- `npm test -- tests/unit/ingestionStatus.test.ts tests/unit/sourceReports.test.ts tests/unit/sourcesApi.test.ts tests/unit/strategies.test.ts`: 55 passed.
+- Fixed local scan output remained byte-identical before and after: CSV SHA-256 `7a973d47133e32d8b81e05310efcb5ac495b2cf182798b54aa51a45925e1fd5a`; Markdown SHA-256 `130db860f9a2b5cd14a947e78286b66ae217ba069bd5f003b068d45514fdc7c1`.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 544 tests passed in 28.29 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent CLI agent identified the exact five eligible branches, traced formatter coverage, and confirmed the conditional operands preserve lazy evaluation and one-print newline behavior.
+- The running server remained on PID 77235 with cwd `/Users/myiz/POT`; `/` and `/scanner` returned HTTP 200 after the build.
+
+### Risks
+
+- `sourceValidationCliReport` generates a timestamp and intentionally remains inside the JSON operand; conditional expressions evaluate only the selected operand, matching the original branch.
+- The compact form is limited to pure one-print branches. Applying it to commands with extra Markdown or persistence output would hide behavior and is deliberately blocked from this slice.
+- Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -790,7 +822,7 @@
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
 | Scanner orchestration | Share filters, caps, top/pool, dry-run, and filter/slice across two pages and two APIs | Full option/result equivalence, page/API/filter suites, full suite/build, independent four-call-site review | source -46; tests +36 | done |
-| CLI formatting | Lazily share five JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | Requires exact CLI byte and evaluation-order characterization | source -32 to -40 | deferred |
+| CLI formatting | Collapse five lazy JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | CLI/formatter/full suites, exact scan bytes, conditional laziness proof, independent branch audit | source -40 | done |
 | Source adapters | Share identical expected-record-array boundary parsing | Missing/non-array/non-object behavior, 12-value equivalence proof, source/full suites, independent 11-call-site review | source -38; tests +17 | done |
 | Sources UI | Drive paired remote/local database and sync metric rows from ordered target descriptors | Exact 55-row order, asymmetric target values, page/full suites, live HTML probe, independent 44-row review | source -16; tests +72 | done |
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | CodeGraph/reference proof, exact lock delta, clean install/tree, full suite/build, independent review | source -2; metadata -2; direct deps -1 | done |
@@ -809,4 +841,4 @@
 
 ## Next cut
 
-Lazily share the remaining CLI JSON/CSV/Markdown dispatch branches and delete the one-call strategy printer, with exact byte and evaluation-order characterization before changing the entrypoint.
+No unblocked high-return candidate remains from the final whole-repository audit. Run the final local database, phase verification, full regression, live-runtime, Git-history, and blocked-candidate audit before tagging completion.

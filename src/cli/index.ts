@@ -114,7 +114,7 @@ import {
   saveMarketState,
 } from "@/lib/storage";
 import { DEFAULT_LEAGUE, DEFAULT_REALM, type Realm } from "@/lib/types";
-import type { SourceHealth, Strategy } from "@/lib/types";
+import type { SourceHealth } from "@/lib/types";
 
 loadEnv({ path: ".env.local", override: false, quiet: true });
 loadEnv({ path: ".env", override: false, quiet: true });
@@ -917,16 +917,6 @@ function githubNameList(repo: string | null, kind: "secret" | "variable"): { nam
     return { names: githubNamesFromJson(JSON.parse(result.stdout)) };
   } catch (error) {
     return { names: [], errorMessage: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-function printStrategies(format: Format, strategies: Strategy[]): void {
-  if (format === "json") {
-    print(JSON.stringify(strategies, null, 2));
-  } else if (format === "csv") {
-    print(strategiesCsv(strategies));
-  } else {
-    print(strategiesMarkdown(strategies));
   }
 }
 
@@ -3203,13 +3193,7 @@ async function run(): Promise<void> {
 
   if (group === "ingestion" && action === "status") {
     const status = await getIngestionStatus();
-    if (format === "json") {
-      print(JSON.stringify(status, null, 2));
-    } else if (format === "csv") {
-      print(ingestionStatusCsv(status));
-    } else {
-      print(ingestionStatusMarkdown(status));
-    }
+    print(format === "json" ? JSON.stringify(status, null, 2) : format === "csv" ? ingestionStatusCsv(status) : ingestionStatusMarkdown(status));
     return;
   }
 
@@ -3242,13 +3226,7 @@ async function run(): Promise<void> {
 
   if (group === "sources" && action === "validate") {
     const health = await validateSources(league, realm);
-    if (format === "json") {
-      print(JSON.stringify(sourceValidationCliReport(health), null, 2));
-    } else if (format === "csv") {
-      print(sourceHealthCsv(health));
-    } else {
-      print(sourceHealthMarkdown(health));
-    }
+    print(format === "json" ? JSON.stringify(sourceValidationCliReport(health), null, 2) : format === "csv" ? sourceHealthCsv(health) : sourceHealthMarkdown(health));
     return;
   }
 
@@ -3356,13 +3334,7 @@ async function run(): Promise<void> {
       maxHours: maxHours.value,
     });
     const persistResult = shouldPersistPostgres(args) ? await persistBackfillStates(result, databaseTarget) : null;
-    if (format === "json") {
-      print(JSON.stringify(historyBackfillSummary(result, persistResult, databaseTarget), null, 2));
-    } else if (format === "csv") {
-      print(historyBackfillCsv(result, persistResult, databaseTarget));
-    } else {
-      print(historyBackfillMarkdown(result, persistResult, databaseTarget));
-    }
+    print(format === "json" ? JSON.stringify(historyBackfillSummary(result, persistResult, databaseTarget), null, 2) : format === "csv" ? historyBackfillCsv(result, persistResult, databaseTarget) : historyBackfillMarkdown(result, persistResult, databaseTarget));
     return;
   }
 
@@ -3459,7 +3431,7 @@ async function run(): Promise<void> {
     if (format === "json") {
       print(JSON.stringify(persistResult ? { ...result, ...strategyScanMetadata, persistResult } : { ...result, ...strategyScanMetadata }, null, 2));
     } else if (format === "csv") {
-      printStrategies(format, result.strategies);
+      print(strategiesCsv(result.strategies));
     } else {
       print([
         "# Strategy Scan",
@@ -3471,7 +3443,7 @@ async function run(): Promise<void> {
         `- filters: min ROI ${filters.minRoiPct}%, min liquidity ${filters.minLiquidityScore}, min spread persistence ${filters.minSpreadPersistencePct}%, max source disagreement ${filters.maxSourceDisagreementPct}%, risk ${filters.risk}, type ${filters.type}, family ${filters.family}, source ${filters.sourceId}, freshness ${filters.freshness}`,
         "",
       ].join("\n"));
-      printStrategies(format, result.strategies);
+      print(strategiesMarkdown(result.strategies));
       print(`\n${routeGraphAuditMarkdown(result.graphAudit, result.graphAuditGuide)}`);
       print(`\nDry-run notes:\n${result.notes.map((note) => `- ${note}`).join("\n")}`);
       print(`\nNext validation target: ${result.nextValidationTarget}`);
@@ -3544,13 +3516,7 @@ async function run(): Promise<void> {
       graphMaxEdges: graphCaps.graphMaxEdges,
       graphMaxOutgoing: graphCaps.graphMaxOutgoing,
     });
-    if (format === "json") {
-      print(JSON.stringify(report, null, 2));
-    } else if (format === "csv") {
-      print(strategyBenchmarkCsv(report));
-    } else {
-      print(strategyBenchmarkMarkdown(report));
-    }
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? strategyBenchmarkCsv(report) : strategyBenchmarkMarkdown(report));
     return;
   }
 
@@ -4047,13 +4013,7 @@ async function run(): Promise<void> {
       graphAuditGuide: dryRun.graphAuditGuide,
       notes: dryRun.notes,
     };
-    if (format === "json") {
-      print(JSON.stringify(report, null, 2));
-    } else if (format === "csv") {
-      print(routeGraphAuditCsv(dryRun.graphAudit, dryRun.graphAuditGuide));
-    } else {
-      print(routeGraphAuditMarkdown(dryRun.graphAudit, dryRun.graphAuditGuide));
-    }
+    print(format === "json" ? JSON.stringify(report, null, 2) : format === "csv" ? routeGraphAuditCsv(dryRun.graphAudit, dryRun.graphAuditGuide) : routeGraphAuditMarkdown(dryRun.graphAudit, dryRun.graphAuditGuide));
     return;
   }
 
