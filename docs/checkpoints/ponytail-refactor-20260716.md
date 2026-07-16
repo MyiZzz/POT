@@ -385,6 +385,33 @@
 - Environment stubs are process-global within a Vitest worker. This file has no concurrent tests, and explicit `afterEach` cleanup keeps the original sequential isolation contract.
 - Other test files still contain manual environment restoration and are intentionally left for separate, scoped slices.
 
+## Slice 13 — managed refresh-route environment cleanup
+
+### Changes
+
+- Replaced five repeated `CRON_SECRET` save/restore `try/finally` blocks in `refreshRoutes.test.ts` with per-test `vi.stubEnv` calls.
+- One suite-level `afterEach` now restores the exact inherited secret state after successful requests, rejected refreshes, route exceptions, or assertion failures.
+- Mock reset, mock resolve/reject setup, request URLs and headers, route calls, response assertions, and their order remain unchanged.
+
+### Delta
+
+- `tests/unit/refreshRoutes.test.ts`: 94 insertions / 135 deletions; net `-41` test lines.
+- Source remains 32,909 total / 30,856 non-empty lines; tests: 20,175 lines.
+- The two managed environment-cleanup slices now remove 102 test lines in total.
+
+### Verification
+
+- Before and after the change, `CRON_SECRET=inherited npm test -- tests/unit/refreshRoutes.test.ts`: 5 passed.
+- Direct TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 537 tests passed in 29.69 s.
+- `npm run build`: passed in 4.99 s; 17 static pages generated.
+- Independent test-agent diff review confirmed all five secret, mock, request, response, error-redaction, and failure-cleanup paths are equivalent.
+
+### Risks
+
+- This suite is sequential. Any future `it.concurrent` case that mutates `CRON_SECRET` must use a different isolation design.
+- Cleanup remains explicit instead of relying on Vitest's global `unstubEnvs` timing.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -394,7 +421,7 @@
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
-| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, refresh/full suites, independent cleanup-timing review | tests -61 so far | partial: refresh tests done |
+| Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -102 so far | partial: refresh and route tests done |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | DB/sync tests plus multi-row characterization | 0 to +2; O(n²) to O(n) | deferred |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
@@ -411,4 +438,4 @@
 
 ## Next cut
 
-Apply the same explicit `stubEnv` cleanup to refresh-route tests while preserving every authorization and failure-path assertion.
+Apply explicit environment-stub cleanup to the source, file-store, and backtest-history API tests without changing their global/mock cleanup behavior.
