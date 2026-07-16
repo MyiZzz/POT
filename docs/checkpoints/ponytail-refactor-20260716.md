@@ -677,6 +677,38 @@
 - Empty or zero-limit reports now perform one unused pure timestamp scan before returning the same empty result. Avoiding that scan would add branching for negligible benefit and no observable contract change.
 - `next build` regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
 
+## Slice 22 — share source response record-array validation
+
+### Changes
+
+- Moved the identical expected-record-array boundary check from the poe.ninja and POE2Scout adapters into their existing shared HTTP boundary module.
+- Eleven call sites now reuse one implementation while every adapter-specific health status, error message, note, skipped-row count, and normalization step remains at its original call site.
+- Null and missing fields remain empty but not malformed; other non-arrays remain malformed; arrays still retain every truthy object and count falsy or primitive rows as ignored.
+- Added a pre-refactor characterization proving that a missing poe.ninja `lines` field produces the existing empty-lines health message rather than the malformed-field message.
+
+### Delta
+
+- Three source files: 12 insertions / 50 deletions; net `-38` source lines.
+- `tests/unit/sources.test.ts`: `+17` lines and one characterization test.
+- Source: 32,817 total / 30,770 non-empty lines; tests: 20,205 lines.
+- Fetch behavior, retries, timeouts, source output, persistence, dependencies, and public contracts are unchanged.
+
+### Verification
+
+- Before the refactor, all 27 source-adapter tests and the new missing-field characterization passed against the duplicated implementations.
+- `npm test -- tests/unit/sources.test.ts`: 28 passed.
+- TypeScript, `npm run lint`, and `git diff --check`: passed.
+- `npm test`: 40 files / 543 tests passed in 37.41 s.
+- `npm run build`: passed; all 17 static pages generated.
+- Independent source-agent review mapped all 11 call sites and found the old poe.ninja, old POE2Scout, and shared results deeply equal across 12 nullish, malformed, primitive, nested-array, and valid-record inputs.
+- The running server remained on PID 30405 with cwd `/Users/myiz/POT`; `/` and `/sources` returned HTTP 200 after the build.
+
+### Risks
+
+- Arrays are objects in JavaScript, so nested arrays continue to pass the legacy record predicate. Tightening that predicate would be a behavior change and is deliberately outside this slice.
+- `cleanOptionalStringArray` has different conversion semantics and remains separate.
+- Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -693,7 +725,7 @@
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
 | Scanner orchestration | Share filters, caps, top/pool, dry-run, and filter/slice across two pages and two APIs | Full option/result equivalence, page/API/filter suites, full suite/build, independent four-call-site review | source -46; tests +36 | done |
 | CLI formatting | Lazily share five JSON/CSV/Markdown dispatch branches and remove one-call strategy printer | Requires exact CLI byte and evaluation-order characterization | source -32 to -40 | deferred |
-| Source adapters | Share identical expected-record-array boundary parsing | Existing malformed/non-object adapter tests plus full suite | source -18 to -22 | deferred |
+| Source adapters | Share identical expected-record-array boundary parsing | Missing/non-array/non-object behavior, 12-value equivalence proof, source/full suites, independent 11-call-site review | source -38; tests +17 | done |
 | Sources UI | Drive paired remote/local database and sync metric rows from ordered descriptors | Exact rendered HTML ordering and text | source -12 to -20 | deferred |
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | Repo-wide reference search, lockfile verification, typecheck/lint/build | source/package -2; direct deps -1 | deferred |
 | Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
@@ -711,4 +743,4 @@
 
 ## Next cut
 
-Share the identical expected-record-array boundary parsing across source adapters, with malformed and non-object response characterizations before deleting the duplicated guards.
+Drive the paired remote/local database and sync metrics on the Sources page from ordered descriptors, with exact rendered ordering and text characterization before deleting the repeated row markup.

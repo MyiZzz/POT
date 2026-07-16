@@ -50,6 +50,16 @@ export function excerptJson(value: unknown, maxLength = 1400): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 }
 
+export function expectedRecordArray<T extends object>(value: unknown): { items: T[]; malformed: boolean; ignoredRows: number } {
+  const rows = Array.isArray(value) ? value : [];
+  const items = rows.filter((item): item is T => Boolean(item) && typeof item === "object");
+  return {
+    items,
+    malformed: value !== undefined && value !== null && !Array.isArray(value),
+    ignoredRows: rows.length - items.length,
+  };
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -1,5 +1,5 @@
 import type { SourceAdapter, SourceContext, SourceRefreshResult } from "@/lib/sources/SourceAdapter";
-import { excerptJson, fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
+import { excerptJson, expectedRecordArray, fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
 import type { ExchangeRateEdge, MarketSnapshot, PricePoint, RawSample, SourceHealth } from "@/lib/types";
 
 type ScoutLeague = {
@@ -103,15 +103,6 @@ type ScoutPairRates = {
   twoPriceEx?: number;
 };
 
-type ArrayShapeResult<T> = {
-  items: T[];
-  malformed: boolean;
-};
-
-type RecordArrayShapeResult<T> = ArrayShapeResult<T> & {
-  ignoredRows: number;
-};
-
 const BASE_URL = "https://api.poe2scout.com/api";
 export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
   "abyss",
@@ -196,23 +187,6 @@ function cleanOptionalNumber(value: unknown): { skipped: number; value?: number 
   }
   const normalized = Number(value);
   return Number.isFinite(normalized) && normalized >= 0 ? { skipped: 0, value: normalized } : { skipped: 1 };
-}
-
-function expectedArray<T>(value: unknown): ArrayShapeResult<T> {
-  if (Array.isArray(value)) {
-    return { items: value as T[], malformed: false };
-  }
-  return { items: [], malformed: value !== undefined && value !== null };
-}
-
-function expectedRecordArray<T extends object>(value: unknown): RecordArrayShapeResult<T> {
-  const rows = expectedArray<unknown>(value);
-  const items = rows.items.filter((item): item is T => Boolean(item) && typeof item === "object");
-  return {
-    items,
-    malformed: rows.malformed,
-    ignoredRows: rows.items.length - items.length,
-  };
 }
 
 function requiredPositiveNumber(value: unknown): { skipped: number; value?: number } {

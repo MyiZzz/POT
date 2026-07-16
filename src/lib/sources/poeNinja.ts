@@ -1,5 +1,5 @@
 import type { SourceAdapter, SourceContext, SourceRefreshResult } from "@/lib/sources/SourceAdapter";
-import { fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
+import { expectedRecordArray, fetchJson, rawSampleFromFetch } from "@/lib/sources/http";
 import type { MarketSnapshot, SourceHealth } from "@/lib/types";
 
 type NinjaNumber = number | string | null;
@@ -39,12 +39,6 @@ type NinjaResponse = {
   currencyDetails?: unknown[];
 };
 
-type RecordArrayShapeResult<T> = {
-  items: T[];
-  malformed: boolean;
-  ignoredRows: number;
-};
-
 const EXCHANGE_ENDPOINT = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
 
 function exchangeEndpoint(context: SourceContext): string {
@@ -67,22 +61,6 @@ function makeHealth(context: SourceContext, status: SourceHealth["status"], endp
     sampleItemCount,
     endpoint,
     errorMessage,
-  };
-}
-
-function expectedRecordArray<T extends object>(value: unknown): RecordArrayShapeResult<T> {
-  if (!Array.isArray(value)) {
-    return {
-      items: [],
-      malformed: value !== undefined && value !== null,
-      ignoredRows: 0,
-    };
-  }
-  const items = value.filter((item): item is T => Boolean(item) && typeof item === "object");
-  return {
-    items,
-    malformed: false,
-    ignoredRows: value.length - items.length,
   };
 }
 

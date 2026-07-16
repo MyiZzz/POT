@@ -253,6 +253,23 @@ describe("poe.ninja source adapter", () => {
     });
   });
 
+  it("treats a missing poe.ninja lines field as empty rather than malformed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ items: [] })));
+
+    const health = await poeNinjaAdapter.validate({
+      league: DEFAULT_LEAGUE,
+      realm: DEFAULT_REALM,
+      capturedAt: "2026-06-09T11:35:00.000Z",
+    });
+
+    expect(health).toMatchObject({
+      sourceId: "poe_ninja",
+      status: "degraded",
+      sampleItemCount: 0,
+      errorMessage: "Endpoint returned no lines.",
+    });
+  });
+
   it("keeps usable poe.ninja rows while degrading malformed collection fields", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
       core: {
