@@ -807,6 +807,178 @@
 - The compact form is limited to pure one-print branches. Applying it to commands with extra Markdown or persistence output would hide behavior and is deliberately blocked from this slice.
 - Type generation and the build regenerated `next-env.d.ts`; the user's pre-existing local import was restored and remains excluded from this checkpoint.
 
+## Slice 26 — linear cross-source strategy scan
+
+### Changes
+
+- Reused each asset bucket in place instead of copying it on every estimate.
+- Replaced per-bucket sorting with one extrema scan while preserving the original stable tie contract: first minimum for the buy side and last maximum for the sell side.
+- Indexed the first snapshot match by asset id and normalized name/category, preserving the original earliest `find(id || name/category)` result.
+- Added a characterization covering both tie directions and the case where the earliest name/category match precedes the exact-id match.
+
+### Delta and performance
+
+- `src/lib/strategies/crossCurrencyFlip.ts`: 24 insertions / 8 deletions; tests `+39` lines.
+- Source: 32,775 total / 30,729 non-empty; tests: 20,316 lines.
+- Synthetic measurements with equal aggregate results: grouping `5.70x`, extrema selection `28.82x`, snapshot lookup including index construction `50.72x`.
+
+### Verification
+
+- The complete fixed fixture output remained 3 strategies with SHA-256 `85b74db9600aee4df4212749381498d1962c6f403846a43a3e4b0f946607dc16`.
+- `npm test -- tests/unit/strategies.test.ts`: 41 passed.
+- TypeScript, lint, and `git diff --check`: passed.
+- Commit: `a45d8a8 Optimize cross-source strategy scans`; pushed to `origin/codex/medium-ponytail-refactor`.
+
+### Risks
+
+- The index stores source-order positions specifically to preserve the old OR-predicate's first-match semantics; selecting exact id unconditionally would have changed volatility input.
+
+## Slice 27 — single migration-table preflight
+
+### Changes
+
+- Deleted the outer `ensureMigrationTable` call from `applyMigrationsWithClient`; `getAppliedMigrationIds` already performs the identical preflight immediately before selecting migration ids.
+- Added a query-count assertion to the existing transactional migration test.
+
+### Delta and verification
+
+- `src/lib/db/migrations.ts`: `-1` source line; `tests/unit/db.test.ts`: `+1` line.
+- Source: 32,774 total / 30,728 non-empty; tests: 20,317 lines.
+- The new assertion failed against the original implementation with two preflights, then passed with exactly one.
+- `npm test -- tests/unit/db.test.ts`: 54 passed.
+- Commit: `76320fa Remove duplicate migration table check`; pushed.
+
+### Risks
+
+- Migration creation, selection, per-migration transactions, ordering, and rollback behavior remain in the same exported path; only one adjacent idempotent query was removed.
+
+## Slice 28 — current-goal rule source
+
+### Changes
+
+- Removed stale active-rule references to `goal.md` from tracked `agents.md` and made the current user request the requirements source.
+- Kept historical checkpoint references intact because they record prior work rather than define the current goal.
+- Confirmed `goal.md` does not exist and is not tracked.
+
+### Delta and verification
+
+- `agents.md`: 3 insertions / 3 deletions; source and test counts unchanged.
+- Active rule search, missing-file check, Git tracking check, and `git diff --check`: passed.
+- Commit: `7f1f76e Remove stale goal file references`; pushed.
+
+## Slice 29 — indexed triangular route volatility
+
+### Changes
+
+- Precomputed the maximum finite price volatility by exact asset id and lower-cased asset name once per strategy scan.
+- Each triangular, quadrilateral, or multi-hop route now looks up its bounded edge keys instead of rescanning every snapshot and recomputing price features.
+- Preserved exact id matching, name-only lowercase normalization, maximum semantics, finite-value filtering, and the `0.08` no-match fallback.
+- Added a characterization for id matches, mixed-case name matches, maximum selection, and ignored non-finite volatility.
+
+### Delta and performance
+
+- `src/lib/strategies/triangularArbitrage.ts`: 24 insertions / 10 deletions; tests `+32` lines.
+- Source: 32,788 total / 30,741 non-empty; tests: 20,349 lines.
+- Independent synthetic benchmark with 6,000 snapshots and 500 three-leg routes: 122.67 ms to 17.44 ms including index construction (`7.03x`), equal results.
+
+### Verification
+
+- The complete fixed fixture output remained 2 strategies with SHA-256 `6c56132811732e2cd5d973d997e2ba0042a0cd91189e497f5d284661c685cb44`.
+- `npm test -- tests/unit/strategies.test.ts`: 42 passed.
+- TypeScript, lint, and `git diff --check`: passed.
+- Commit: `4c857f2 Index triangular route volatility`; pushed.
+
+### Risks
+
+- The lookup intentionally does not trim or collapse asset-name whitespace because the old route matcher only lower-cased names.
+
+## Slice 30 — shared backfill database session
+
+### Changes
+
+- Split migration preflight from the unchanged single-state transaction body and added ordered plural persistence APIs.
+- History backfill now borrows one pooled client and applies migrations once, then awaits each state sequentially.
+- Every state still owns its own `BEGIN` / `COMMIT`; a failing state still rolls back, records its failed ingestion row, rethrows, and prevents later states from starting.
+- Empty plural input returns before migration queries or pool acquisition.
+
+### Delta and performance
+
+- `src/cli/index.ts`: 2 insertions / 2 deletions; `src/lib/db/postgresStore.ts`: 37 insertions / 2 deletions; tests: 36 insertions / 2 deletions.
+- Source: 32,823 total / 30,773 non-empty; tests: 20,383 lines.
+- At the 744-hour cap, the migration and session slices together can avoid 743 pool borrows/releases and 2,230 migration-preflight SQL round trips compared with the original path.
+
+### Verification
+
+- New red/green characterization proves zero-query empty input, one migration create/select, first-state commit, second-state rollback and failed-run record, and no third-state query.
+- `npm test -- tests/unit/db.test.ts`: 55 passed.
+- `npm test -- tests/unit/cli.test.ts`: 89 passed.
+- TypeScript, lint, and `git diff --check`: passed.
+- Commit: `5d052da Reuse backfill database sessions`; pushed.
+
+### Risks
+
+- The batch is deliberately not wrapped in one transaction and is not parallelized. Prefix commits and stop-on-first-error remain the external persistence contract.
+- Row-level SQL is still sequential; bulk upsert requires separate real-database idempotency, count, truncation, and rollback characterization.
+
+## Slice 31 — shared numeric summary primitives
+
+### Changes
+
+- Consolidated six identical medians, three identical averages, and two identical percentage-change functions into the existing `market/currencyUnits.ts` module.
+- Reused the same module's four-decimal `round` in backtest history and deleted its exact local copy.
+- Preserved empty-array results, copied numeric sorting, even-length median arithmetic, and non-positive-prior percentage behavior.
+
+### Delta and verification
+
+- Eight source files: 24 insertions / 83 deletions; net `-59` source lines.
+- Source: 32,764 total / 30,723 non-empty; tests remain 20,383 lines.
+- The same focused suite passed before and after: 4 files / 101 tests covering backtest reports, simulation, strategy reports, and quant signals.
+- TypeScript, lint, and `git diff --check`: passed.
+- Commit: `030c968 Share numeric summary helpers`; pushed.
+
+### Risks
+
+- Only byte-identical numeric bodies were merged; max-drawdown and other domain formulas remain local.
+
+## Slice 32 — shared strategy profile summaries
+
+### Changes
+
+- Exported the existing liquidity, fill-risk, and source-disagreement profile builders from family comparison and reused them in benchmark reports.
+- Kept the two spread-persistence builders separate because their visible sentences intentionally differ.
+
+### Delta and verification
+
+- Two source files: 4 insertions / 27 deletions; net `-23` lines.
+- Source: 32,741 total / 30,703 non-empty; tests remain 20,383 lines.
+- `npm test -- tests/unit/strategies.test.ts`: 42 passed.
+- `git diff --check`: passed.
+- Commit: `3038b23 Share strategy profile summaries`; pushed.
+
+### Risks
+
+- This shares exact wording only; family grouping, promotion gates, benchmark baselines, and recommendation decisions remain separate.
+
+## Slice 33 — shared workflow log evidence parsing
+
+### Changes
+
+- Reused one runtime-log line normalizer and one pattern/evidence selector across scheduler and deployment audits.
+- Made redaction policy explicit at the caller: scheduler evidence retains its existing `databaseUrls: false` policy, while deployment evidence keeps default database-URL redaction.
+- Preserved trimming, PowerShell trace-line filtering, pattern order, redaction-before-deduplication, insertion order, and the six-line cap.
+
+### Delta and verification
+
+- Two source files: 11 insertions / 22 deletions; net `-11` lines.
+- Source: 32,730 total / 30,694 non-empty; tests remain 20,383 lines.
+- The same two-file audit suite passed before and after: 27 tests.
+- TypeScript, lint, and `git diff --check`: passed.
+- Commit: `6687713 Share workflow log evidence parsing`; pushed.
+
+### Risks
+
+- Scheduler and deployment redaction policies remain intentionally different; replacing the explicit scheduler option with the default would change diagnostic evidence.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -814,11 +986,15 @@
 | Test/storage | Isolate CLI and strategy API tests from ignored local cache | Original red loops plus full suite | source 0; tests +16 | done |
 | DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB and phase tests cover all comparison statuses; full suite/build green | -65 | done |
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
+| DB migrations | Remove the adjacent duplicate migration-table preflight | Red/green query-count assertion plus migration transaction suite | source -1; one SQL round trip per call | done |
+| Backfill persistence | Reuse one client and migration preflight while retaining one transaction per state | Empty, prefix-commit, rollback, failed-run, stop-on-error characterization; DB/CLI suites | source +35; up to 743 connections and 2,230 original preflight SQL round trips avoided | done |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Exact page/dashboard hrefs, helper edge characterization, full suite/build, independent order review | source -39; tests +9 | done |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Sentinel inherited env, focused/full suites, independent cleanup-timing reviews | tests -215 | done; CLI child env intentionally retained |
 | Source test isolation | Neutralize inherited fetch retry/timeout overrides across adapter tests | Red/green hostile env, all source/full tests, production fallback assertion, independent hook review | tests +5; deterministic runtime | done |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
+| Cross-source strategy | Push into asset groups, scan extrema, and index earliest matching snapshots | Stable-tie/first-match characterization, fixed full-output hash, focused suite, three synthetic measurements | source +16; 5.70x / 28.82x / 50.72x isolated paths | done |
+| Graph strategy | Precompute finite asset volatility once per triangular/multi-hop scan | ID/name/non-finite characterization, fixed full-output hash, focused suite, independent benchmark | source +14; 7.03x synthetic scan | done |
 | Postgres pull | Push history into existing groups and reduce latest timestamp without spread | Exact multi-row history, public output hash, measured benchmark, DB/sync/full suites, independent edge review | source +5; tests +2; 4.11x public path | done |
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | Default/single/dual target characterizations, CLI/full suites, real local reports, independent contract review | source -15; tests +50 | done |
 | Scanner orchestration | Share filters, caps, top/pool, dry-run, and filter/slice across two pages and two APIs | Full option/result equivalence, page/API/filter suites, full suite/build, independent four-call-site review | source -46; tests +36 | done |
@@ -828,17 +1004,55 @@
 | Repo hygiene | Remove unused `supportedLocales` and direct `@eslint/eslintrc` declaration | CodeGraph/reference proof, exact lock delta, clean install/tree, full suite/build, independent review | source -2; metadata -2; direct deps -1 | done |
 | Snapshot hash | Serialize rows once before sort while preserving exact JSON array bytes and SHA | Fixed and randomized byte/SHA characterizations, DB/full suites, public and isolated benchmarks, independent proof | source 0; 2.88x public / 4.68x isolated | done |
 | Quant report | Compute observed market age once per report rather than once per asset | Fixed report hash, exact season metrics, quant/full suites, synthetic large-state benchmark, independent equivalence review | source +2; tests +11; 9.68x measured speedup | done |
+| Numeric primitives | Share exact median, average, percentage-change, and four-decimal rounding bodies | Identical-body audit; same 101 focused tests before/after; typecheck/lint | source -59 | done |
+| Strategy profiles | Reuse exact liquidity, fill-risk, and source-disagreement wording | Strategy suite; preserved distinct spread-persistence wording and promotion logic | source -23 | done |
+| Workflow evidence | Share log normalization/evidence selection with caller-owned redaction policy | Same 27 scheduler/deployment tests before/after; typecheck/lint | source -11 | done |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
 | Audit performance | Count raw samples without serializing and hashing them | Exact audit hash, measured benchmark, DB/full tests, real local audit, independent 1:1 mapping review | source -2; 15.97x measured speedup | done |
 | Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
 | Refresh routes | Share successful refresh response fields while preserving route-specific fields | Manual/cron exact shapes, key order, zero edge count, persistence sentinel, independent review | source -6; tests +37 | done |
-| Asset history API | Delete/merge the dedicated public route | Would remove a tested route and change JSON/CSV/Markdown contracts; no smaller deletion preserves them | -130 to -170 | blocked: public behavior approval required |
+| Active rules | Remove stale current-rule references to the absent `goal.md` | File/tracking checks and active-rule search; historical checkpoint evidence preserved | source/test 0 | done |
+| Asset history API | Delete/merge the dedicated public route | Would remove a tested 53-line route and change JSON/CSV/Markdown contracts; larger deletion estimates include its tests/contracts | route source -53 | blocked: public behavior approval required |
 | Benchmark CSV | Replace local escaping with shared formula-neutralizing `csvCell` | Would change exported bytes; missing formula-injection characterization | -3 | blocked: output behavior approval required |
-| Checkpoint archive | Collapse 479 checkpoint files and phase tags | `phase verify` requires tag-to-document evidence; conflicts with preserving Git records | -35k to -43k docs lines | blocked: explicit history contract decision required |
-| Backfill persistence | Reuse one client/migration preflight across many states | Partial-commit and mid-run failure semantics are uncharacterized; no safe smaller batching cut | major DB round-trip reduction | blocked pending characterization |
-| Strategy statistics | Merge similar benchmark/family summaries | Different grouping, wording, and promotion gates can change strategy output | -10 to -20 | blocked: insufficient net benefit for semantic risk |
+| Checkpoint archive | Collapse 480 tracked checkpoint files and 475 `phase-*` tags (474 verifier-covered) | `phase verify` requires tag-to-document evidence; conflicts with preserving Git records | over 46k documentation lines | blocked: explicit history contract decision required |
+| Strategy report semantics | Merge the remaining similar benchmark/family calculations | Grouping, spread-persistence wording, and promotion gates differ; the exact helper subset is already shared | -10 to -20 | blocked: insufficient net benefit for semantic risk |
+| DB bulk upsert | Replace per-row warehouse and research SQL with set-based statements | Duplicate conflict keys, inserted/updated/skipped counts, rewrite trimming, payload bytes, and rollback need independent real-DB characterization | major SQL round-trip reduction | blocked: separate high-risk DB project |
+
+## Final closure verification
+
+### Size and history
+
+- Source moved from 33,103 to 32,730 lines (`-373`, about `-1.13%`) and from 31,046 to 30,694 non-empty lines (`-352`).
+- Tests moved from 20,165 to 20,383 lines (`+218`) because behavior boundaries, transaction failure, stable ties, ordering, and environment isolation were characterized.
+- All 33 focused slice commits through `6687713` were pushed to `origin/codex/medium-ponytail-refactor` before this closure checkpoint.
+- One redundant direct dependency declaration was removed; no dependency, framework, route, schema, strategy family, data source, or product feature was added.
+- `goal.md` is absent and untracked. The user's existing `next-env.d.ts` development-route import remains an unstaged local change and is excluded from every commit.
+
+### Regression checks
+
+- `npm run typecheck`: passed in 0.92 s.
+- `npm run lint`: passed in 2.66 s with zero warnings.
+- `npm test`: 40 files / 547 tests passed in 29.48 s.
+- `npm run build`: passed in 5.49 s; 17 static pages generated and all dynamic routes compiled.
+- `npm run cli -- phase verify --local-only --include-unit-tests --format markdown`: command exited 0 in 40.54 s; its bounded suite passed 23 files / 426 tests.
+- Phase verification reported 19 passes, 2 warnings, and 7 blocked checks. It remained `ok: no` because current source/cache evidence is incomplete, not because a regression test failed.
+
+### Local data and runtime
+
+- Local Postgres connected with 18 required tables, no missing table, and migrations `0001` / `0002` applied.
+- `db status`, `data audit --local`, and `sync status --local` all exited 0 and were read-only.
+- The cache is newer than the local warehouse and their latest hashes differ; the warehouse retains substantially more history. No cache or warehouse row was written to conceal this drift.
+- POE2Scout still returns HTTP 404, leaving exchange pairs, history, categories, metadata breadth, and backfill preview incomplete. This accounts for the seven blocked phase checks together with the known freshness/sync warnings.
+- The development server remains owned by PID 10417 with cwd `/Users/myiz/POT`; `/`, `/sources`, `/scanner`, `/quant`, and `/backtest` each returned HTTP 200 after the production build.
+- No Vercel deploy, remote build, API call, control-plane mutation, or quota-consuming action was run. Only static/manual-dispatch pre-wiring and local tests were retained.
+
+### Independent audits
+
+- DB closure audit: PASS; no P0–P2 issue in empty batches, migration preflight, per-state transactions, prefix commits, failed-run recording, CLI totals, or connection release.
+- Strategy/helper closure audit: PASS; parent/child hashes and edge matrices confirmed cross-source ties, triangular volatility, numeric special values, profile text, and workflow redaction behavior.
+- Final CodeGraph candidate audit: no unblocked high-return candidate remains. Remaining small duplicates are lower-return than their coupling cost, while the ledger's route/CSV/history/DB items require behavior approval or separate real-database characterization.
 
 ## Next cut
 
-No unblocked high-return candidate remains from the final whole-repository audit. Run the final local database, phase verification, full regression, live-runtime, Git-history, and blocked-candidate audit before tagging completion.
+No unblocked high-return refactor candidate remains. Keep the current external data warnings visible; revisit only when POE2Scout endpoints recover, the user approves a public-output change, or a separate real-database bulk-upsert project is authorized.
