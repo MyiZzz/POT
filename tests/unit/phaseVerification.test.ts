@@ -126,6 +126,7 @@ describe("Phase 1 verification report", () => {
       cron: buildCronReadiness(remoteDatabase),
     });
 
+    expect(report.checks.map((item) => item.id).join(",")).toBe("source_validation,ingestion_dry_run,remote_migration_dry_run,local_migration_dry_run,migration_schema_contract,market_persistence_contract,history_persistence_contract,strategy_research_contract,quant_backtest_contract,asset_identity_contract,ingestion_run_audit_contract,source_observability_contract,row_count_audit,latest_snapshot_audit,raw_sample_audit,local_cache_freshness,file_cache_temp_files,remote_sync_audit,local_sync_audit,degraded_source_handling,web_api_surface_contract,refresh_endpoint_protection,deployment_evidence_required,github_actions_scheduler,cron_readiness,idempotent_upsert_test");
     expect(report.ok).toBe(false);
     expect(report.checks.find((check) => check.id === "ingestion_dry_run")).toMatchObject({ status: "pass" });
     expect(report.checks.find((check) => check.id === "migration_schema_contract")).toMatchObject({ status: "pass" });
@@ -624,6 +625,7 @@ describe("Phase 1 verification report", () => {
     const checkIds = report.checks.map((check) => check.id);
     const markdown = phase1VerificationMarkdown(report);
 
+    expect(checkIds.join(",")).toBe("source_validation,ingestion_dry_run,local_migration_dry_run,migration_schema_contract,market_persistence_contract,history_persistence_contract,strategy_research_contract,quant_backtest_contract,asset_identity_contract,ingestion_run_audit_contract,source_observability_contract,row_count_audit,latest_snapshot_audit,raw_sample_audit,local_cache_freshness,file_cache_temp_files,local_sync_audit,degraded_source_handling,web_api_surface_contract,refresh_endpoint_protection,idempotent_upsert_test");
     expect(report.scope).toBe("local");
     expect(report.ok).toBe(false);
     expect(report.summary.blocked).toBe(1);

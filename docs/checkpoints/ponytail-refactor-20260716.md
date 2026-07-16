@@ -291,6 +291,39 @@
 
 - Inputs that violate `MarketState` with throwing getters, Symbols, or a non-array `rawSamples` value may fail at a different point. Those values are outside the typed cache contract; normal missing fields were not validated by the removed hash operation either.
 
+## Slice 10 — single phase-verification check list
+
+### Changes
+
+- `buildPhase1VerificationReport` now assembles one check list for local and full scopes instead of constructing a local list and then discarding it in full mode.
+- Three conditional slots preserve the original differences: migration dry runs, remote sync audit, and the production-only deployment/scheduler/cron tail.
+- Contract checks still use the local migration in local scope and the remote migration in full scope; the final unit-test check still receives the original scope.
+- Added exact local and full check-ID order characterizations.
+
+### Delta
+
+- `src/lib/ingestion/phase1Verification.ts`: 24 insertions / 47 deletions; net `-23` source lines.
+- `tests/unit/phaseVerification.test.ts`: `+2` lines.
+- Source: 32,948 total / 30,897 non-empty lines; tests: 20,268 lines.
+- Full-mode report construction no longer builds and discards the complete local check list.
+
+### Verification
+
+- The two new exact-order characterizations passed against the original implementation before the refactor.
+- `npm test -- tests/unit/phaseVerification.test.ts`: 51 passed.
+- Canonical local and full check-ID sequences were identical before and after the refactor.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 536 tests passed in 30.43 s.
+- `npm run build`: passed in 5.39 s; 17 static pages generated.
+- `npm run cli -- phase verify --local-only --include-unit-tests --format markdown`: command passed in 42.84 s and its bounded suite passed 23 files / 418 tests. The read-only report remained blocked by the existing POE2Scout HTTP 404 and incomplete live/cache coverage; no cache or database rows were written.
+- Independent DB/CLI-agent review confirmed the exact local/full migration, optional evidence, sync, production-tail, unit command/status, summary, and rendering-order contracts.
+- The running local server remained on PID 30405; `/`, `/sources`, and `/strategies/placeholder` returned HTTP 200 after the build.
+
+### Risks
+
+- The array order is a public report-order contract. The exact-ID tests intentionally make future insertions explicit.
+- Optional evidence checks remain spread in their original positions; this slice does not turn report construction into a generic rule table.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -298,7 +331,7 @@
 | Test/storage | Isolate CLI and strategy API tests from ignored local cache | Original red loops plus full suite | source 0; tests +16 | done |
 | DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB and phase tests cover all comparison statuses; full suite/build green | -65 | done |
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | SQL/parameter review, rollback characterization, DB and full suites | source -41; tests +24 | done |
-| Phase verify | Share local/full check list construction without changing check order or IDs | Phase verification suite | -30 to -38 | deferred |
+| Phase verify | Share local/full check list construction without changing check order or IDs | Exact local/full ID order, phase/full suites, real local report, independent contract review | source -23; tests +2 | done |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
 | Test config | Replace manual environment restoration with Vitest `stubEnv` cleanup | Full suite required | -55 to -75 | deferred |
 | Market/recipe | Remove array copies and repeated snapshot regrouping | Exact output hash, measured benchmark, market/strategy/quant tests, independent ordering review | source 0; 3.65x measured speedup | done |
@@ -317,4 +350,4 @@
 
 ## Next cut
 
-Share the local/full phase-verification check list construction while preserving exact check IDs, order, commands, and checkpoint coverage behavior.
+Reuse one query serializer across dashboard, quant, and backtest links while preserving parameter order, omission rules, and rendered hrefs.
