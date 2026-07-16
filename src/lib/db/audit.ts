@@ -256,19 +256,22 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     sourceHealth: null,
   };
   const unknownRowDeltaDirections = rowDeltaDirections(emptyDeltas);
+  const unavailableComparison = {
+    localLatestSnapshotHour,
+    remoteLatestSnapshotHour: null,
+    latestSnapshotDeltaMinutes: null,
+    localLatestSnapshotHash: local.latestSnapshotHash,
+    remoteLatestSnapshotHash: null,
+    latestSnapshotHashMatches: null,
+    rowDeltas: emptyDeltas,
+    rowDeltaDirections: unknownRowDeltaDirections,
+    missingTables: [],
+  };
 
   if (!database.configured) {
     return {
       status: "not_configured",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour: null,
-      latestSnapshotDeltaMinutes: null,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: null,
-      latestSnapshotHashMatches: null,
-      rowDeltas: emptyDeltas,
-      rowDeltaDirections: unknownRowDeltaDirections,
-      missingTables: [],
+      ...unavailableComparison,
       notes: [`${database.envVar} is not configured, so ${warehouse} audit cannot run.`],
       actionItems: warehouseAuditActionItems("not_configured", database),
     };
@@ -277,15 +280,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (!database.connected) {
     return {
       status: "unreachable",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour: null,
-      latestSnapshotDeltaMinutes: null,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: null,
-      latestSnapshotHashMatches: null,
-      rowDeltas: emptyDeltas,
-      rowDeltaDirections: unknownRowDeltaDirections,
-      missingTables: [],
+      ...unavailableComparison,
       notes: [`${database.envVar} is configured, but the ${warehouse} is not reachable.`],
       actionItems: warehouseAuditActionItems("unreachable", database),
     };
@@ -294,15 +289,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (!database.overview) {
     return {
       status: "unknown",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour: null,
-      latestSnapshotDeltaMinutes: null,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: null,
-      latestSnapshotHashMatches: null,
-      rowDeltas: emptyDeltas,
-      rowDeltaDirections: unknownRowDeltaDirections,
-      missingTables: [],
+      ...unavailableComparison,
       notes: [`${warehouse} overview is unavailable.`],
       actionItems: warehouseAuditActionItems("unknown", database),
     };
@@ -324,18 +311,22 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
     local.latestSnapshotHash && overview.latestSnapshotHash
       ? local.latestSnapshotHash === overview.latestSnapshotHash
       : null;
+  const availableComparison = {
+    localLatestSnapshotHour,
+    remoteLatestSnapshotHour,
+    latestSnapshotDeltaMinutes,
+    localLatestSnapshotHash: local.latestSnapshotHash,
+    remoteLatestSnapshotHash: overview.latestSnapshotHash,
+    latestSnapshotHashMatches,
+    rowDeltas,
+    rowDeltaDirections: directions,
+    missingTables: [],
+  };
 
   if (overview.missingTables.length > 0) {
     return {
       status: "schema_incomplete",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
+      ...availableComparison,
       missingTables: overview.missingTables,
       notes: [`${warehouse} is reachable but required POT tables are missing.`],
       actionItems: warehouseAuditActionItems("schema_incomplete", database),
@@ -345,15 +336,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (!remoteLatestSnapshotHour && (overview.marketSnapshotRows ?? 0) === 0) {
     return {
       status: "empty_remote",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} has schema but no market snapshots yet.`],
       actionItems: warehouseAuditActionItems("empty_remote", database),
     };
@@ -362,15 +345,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes < 0) {
     return {
       status: "stale_remote",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} latest snapshot hour is older than the local cache.`],
       actionItems: warehouseAuditActionItems("stale_remote", database),
     };
@@ -380,15 +355,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (latestIngestionRun && latestIngestionRun.status !== "ok") {
     return {
       status: "unknown",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} latest ingestion run ${latestIngestionRun.runId} ended with status ${latestIngestionRun.status}.`],
       actionItems: [
         `Inspect latest ${warehouse} ingestion run ${latestIngestionRun.runId} before treating audit as in sync.`,
@@ -400,15 +367,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (hasNegativeDelta(rowDeltas)) {
     return {
       status: "behind_local",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} has fewer rows than the local cache for at least one audited table.`],
       actionItems: warehouseAuditActionItems("behind_local", database),
     };
@@ -417,15 +376,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if ((latestSnapshotDeltaMinutes !== null && latestSnapshotDeltaMinutes > 0) || hasPositiveMarketDelta(rowDeltas)) {
     return {
       status: "remote_ahead",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} has newer or more historical data than the local cache.`],
       actionItems: warehouseAuditActionItems("remote_ahead", database),
     };
@@ -434,15 +385,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
   if (latestSnapshotHashMatches === false) {
     return {
       status: "snapshot_mismatch",
-      localLatestSnapshotHour,
-      remoteLatestSnapshotHour,
-      latestSnapshotDeltaMinutes,
-      localLatestSnapshotHash: local.latestSnapshotHash,
-      remoteLatestSnapshotHash: overview.latestSnapshotHash,
-      latestSnapshotHashMatches,
-      rowDeltas,
-      rowDeltaDirections: directions,
-      missingTables: [],
+      ...availableComparison,
       notes: [`${warehouse} row counts and latest snapshot hour match, but latest snapshot hash differs.`],
       actionItems: warehouseAuditActionItems("snapshot_mismatch", database),
     };
@@ -450,15 +393,7 @@ export function compareLocalToDatabase(local: LocalMarketAudit, database: Databa
 
   return {
     status: "in_sync",
-    localLatestSnapshotHour,
-    remoteLatestSnapshotHour,
-    latestSnapshotDeltaMinutes,
-    localLatestSnapshotHash: local.latestSnapshotHash,
-    remoteLatestSnapshotHash: overview.latestSnapshotHash,
-    latestSnapshotHashMatches,
-    rowDeltas,
-    rowDeltaDirections: directions,
-    missingTables: [],
+    ...availableComparison,
     notes: [`${warehouse} row counts, latest snapshot hour, and latest snapshot hash match the local cache audit.`],
     actionItems: warehouseAuditActionItems("in_sync", database),
   };

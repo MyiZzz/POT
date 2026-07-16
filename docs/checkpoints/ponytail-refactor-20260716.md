@@ -51,12 +51,41 @@
 - POE2Scout remains externally unavailable at the previously configured API paths. This slice isolates tests; it does not hide or repair upstream availability.
 - The ignored local cache remains degraded from the pre-fix test run. It was not restored because cache refresh/sync was not requested.
 
+## Slice 2 — DB comparison payload reuse
+
+### Changes
+
+- `compareLocalToDatabase` now builds one payload for unavailable warehouse states and one for available warehouse states.
+- Every status branch still owns its original status, note, action items, and branch priority.
+- `schema_incomplete` still replaces `missingTables`; failed ingestion still uses its dedicated two-item recovery guidance.
+- Public JSON field order remains `status`, common comparison fields, `notes`, then `actionItems`.
+
+### Delta
+
+- `src/lib/db/audit.ts`: 33 insertions / 98 deletions; net `-65` lines.
+- Source: 33,038 total / 30,981 non-empty lines.
+- Dependencies and runtime queries: unchanged.
+
+### Verification
+
+- `npm test -- tests/unit/db.test.ts tests/unit/phaseVerification.test.ts`: 103 passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed, 5.63 s.
+- `npm test`: 40 files / 530 tests passed, 33.04 s.
+- `npm run build`: passed, 7.80 s.
+- `npm run cli -- data audit --local --format json`: passed with the existing public field order.
+- Independent DB-agent diff review: no semantic difference in branch priority, missing-table handling, ingestion-failure guidance, or JSON keys.
+
+### Risks
+
+- This is object construction reuse only. It does not merge status decisions or user-facing guidance.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
 | --- | --- | --- | ---: | --- |
 | Test/storage | Isolate CLI and strategy API tests from ignored local cache | Original red loops plus full suite | source 0; tests +16 | done |
-| DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB tests cover all comparison statuses | -75 to -95 | deferred: next DB slice |
+| DB audit | Build shared comparison fields once in `compareLocalToDatabase` | DB and phase tests cover all comparison statuses; full suite/build green | -65 | done |
 | Research DB | Merge duplicated backtest persistence transactions after row normalization | Preserve SQL order; DB idempotency/prune tests | -45 to -65 | deferred |
 | Phase verify | Share local/full check list construction without changing check order or IDs | Phase verification suite | -30 to -38 | deferred |
 | Quant UI | Reuse one query serializer across dashboard, quant, and backtest links | Page/dashboard link tests | -45 to -65 | deferred |
