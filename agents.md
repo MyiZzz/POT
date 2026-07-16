@@ -1,9 +1,9 @@
 # POT Local Agent Rules
 
 ## 1. Mission
-- Execute `goal.md`: Aggressive Ponytail Ultra Slimming Refactor.
+- Execute the current user goal.
 - Active repo: `/Users/myiz/POT`.
-- Source order: `goal.md`, this file, existing code, tests, checkpoints.
+- Source order: current user request, this file, existing code, tests, checkpoints.
 - This is refactor and maintenance work, not feature development.
 - Use Ponytail `ultra`: delete, merge, reuse, and simplify first.
 - Preserve verified external behavior.
@@ -99,7 +99,7 @@ Blocked candidates need:
 Do not write vague "too risky" notes.
 
 ## 10. Required Lanes
-Complete every lane from `goal.md`:
+For a repository-wide refactor goal, complete every applicable lane:
 1. CLI entrypoint and command/report assembly.
 2. Phase verification and audit report builders.
 3. API routes and JSON/Markdown/CSV response handling.
