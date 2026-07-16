@@ -6,7 +6,6 @@ import {
   exchangePairRowsFromState,
   itemHistoryRowsFromState,
   marketSnapshotRowsFromState,
-  rawSampleRowsFromState,
 } from "@/lib/db/marketRows";
 import { latestSnapshotHashFromRows } from "@/lib/db/snapshotHash";
 import type { MarketState, SourceHealth } from "@/lib/types";
@@ -84,7 +83,6 @@ export type RemoteDataComparison = {
 export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
   const marketRows = marketSnapshotRowsFromState(state);
   const exchangeRows = exchangePairRowsFromState(state);
-  const rawSampleRows = rawSampleRowsFromState(state);
   const snapshotHours = [...new Set(marketRows.map((row) => row.snapshotHour))].sort();
   const latestSnapshotHour = snapshotHours.length ? snapshotHours[snapshotHours.length - 1] : null;
   return {
@@ -96,7 +94,7 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
     exchangePairs: exchangeRows.length,
     itemHistory: itemHistoryRowsFromState(state).length,
     dailyMarketStats: dailyMarketStatRowsFromState(state).length,
-    rawSamples: rawSampleRows.length,
+    rawSamples: state.rawSamples.length,
     sourceHealth: state.sourceHealth.length,
     snapshotHours,
     latestSnapshotHash: latestSnapshotHashFromRows(marketRows, exchangeRows, latestSnapshotHour),
@@ -109,7 +107,7 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
       sampleItemCount: health.sampleItemCount,
     })),
     rawSampleSourceCounts: Object.fromEntries(
-      [...rawSampleRows.reduce((counts, sample) => {
+      [...state.rawSamples.reduce((counts, sample) => {
         counts.set(sample.sourceId, (counts.get(sample.sourceId) ?? 0) + 1);
         return counts;
       }, new Map<string, number>())].sort(([left], [right]) => left.localeCompare(right)),

@@ -258,6 +258,39 @@
 
 - The optional numeric parameter exists only for the one route-specific field. It deliberately checks `undefined` rather than truthiness so a valid zero edge count remains present.
 
+## Slice 9 — raw-sample audit without persistence hashes
+
+### Changes
+
+- `auditLocalMarketState` now counts and groups `state.rawSamples` directly.
+- Removed its call to `rawSampleRowsFromState`, which is a one-to-one persistence mapping that computes a SHA-256 for every sample.
+- The persistence path still uses `rawSampleRowsFromState` and `rawSampleHash`; database deduplication behavior is unchanged.
+
+### Delta
+
+- `src/lib/db/audit.ts`: 2 insertions / 4 deletions; net `-2` source lines.
+- Source: 32,973 total / 30,922 non-empty lines; tests remain 20,266 lines.
+- Removes one object allocation and one SHA-256 calculation per raw sample from every local data audit.
+
+### Performance
+
+- Fixed synthetic input: 20,000 raw samples, 15 measured audits after one warm-up.
+- Median local audit: 9.152 ms before; 0.573 ms after (`15.97x`, about 93.7% lower).
+- Serialized audit SHA-256 stayed exactly `406fec4e2643e45612c50b489bd0654334414ac9befde29f659cdaa3bae06afa`.
+
+### Verification
+
+- `npm test -- tests/unit/db.test.ts`: 53 passed, including raw-sample counts and source grouping.
+- `npm run typecheck` and `npm run lint`: passed.
+- `npm test`: 40 files / 536 tests passed.
+- `npm run build`: passed in 5.02 s; 17 static pages generated.
+- `npm run cli -- data audit --local --format markdown`: passed against the healthy local database in 10.36 s and reported the pre-existing `stale_remote` cache/warehouse drift without writing data.
+- Independent DB-agent review confirmed the removed mapping is strictly one-to-one and preserves `sourceId` without filtering, sorting, or deduplication.
+
+### Risks
+
+- Inputs that violate `MarketState` with throwing getters, Symbols, or a non-array `rawSamples` value may fail at a different point. Those values are outside the typed cache contract; normal missing fields were not validated by the removed hash operation either.
+
 ## Candidate ledger
 
 | Area | Candidate | Safety / verification | Expected delta | Result |
@@ -273,7 +306,7 @@
 | CLI | Merge data-audit/sync-status orchestration and duplicate target flags | CLI audit/sync tests | -10 to -16 | deferred |
 | API | Select source-health data once, then format once | JSON characterizations, source API/report tests, independent short-circuit review | source -8; tests +12 | done |
 | Reports | Delete two pass-through asset-not-found CSV aliases | API filenames/body checks, CLI byte characterization, live HTTP, independent caller review | source -8; tests +8 | done |
-| Audit performance | Count raw samples without serializing and hashing them | DB tests | -2 to -3; remove N hashes | deferred |
+| Audit performance | Count raw samples without serializing and hashing them | Exact audit hash, measured benchmark, DB/full tests, real local audit, independent 1:1 mapping review | source -2; 15.97x measured speedup | done |
 | Vercel static config | Keep main verification but gate every Vercel-specific step to manual dispatch | Red/green static test plus parsed trigger/step conditions; no Vercel action | workflow +1; tests/docs +5 | done |
 | Refresh routes | Share successful refresh response fields while preserving route-specific fields | Manual/cron exact shapes, key order, zero edge count, persistence sentinel, independent review | source -6; tests +37 | done |
 | Asset history API | Delete/merge the dedicated public route | Would remove a tested route and change JSON/CSV/Markdown contracts; no smaller deletion preserves them | -130 to -170 | blocked: public behavior approval required |
@@ -284,4 +317,4 @@
 
 ## Next cut
 
-Remove raw-sample JSON serialization and hashing from the database audit count path if direct row counts prove equivalent for every source grouping.
+Share the local/full phase-verification check list construction while preserving exact check IDs, order, commands, and checkpoint coverage behavior.
