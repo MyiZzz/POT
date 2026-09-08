@@ -314,6 +314,21 @@ describe("poe.ninja source adapter", () => {
 });
 
 describe("source registry", () => {
+  it("requests the current Scout API and refuses another league's exchange rates", async () => {
+    const fetchMock = vi.fn(async (url: Parameters<typeof fetch>[0]) => {
+      expect(String(url)).toBe("https://api.poe2scout.com/poe2/Leagues");
+      return jsonResponse([{ Value: "Another league", IsCurrent: true, DivinePrice: 999, ChaosDivinePrice: 99 }]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const context = { league: "Forbidden Rites", realm: DEFAULT_REALM, capturedAt: "2026-09-09T00:00:00.000Z" };
+    const result = await poe2ScoutAdapter.refresh(context);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://api.poe2scout.com/poe2/Leagues");
+    expect(result.health.status).toBe("down");
+    expect(result.snapshots).toEqual([]);
+    expect(result.exchangeEdges).toEqual([]);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

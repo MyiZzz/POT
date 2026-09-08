@@ -103,7 +103,7 @@ type ScoutPairRates = {
   twoPriceEx?: number;
 };
 
-const BASE_URL = "https://api.poe2scout.com/api";
+const BASE_URL = "https://api.poe2scout.com";
 export const FALLBACK_POE2SCOUT_CURRENCY_CATEGORIES = [
   "abyss",
   "breach",
@@ -571,7 +571,7 @@ async function fetchLeagueInfo(context: SourceContext): Promise<{ league?: Scout
     return { sample, error: "League endpoint returned a non-array response." };
   }
   return {
-    league: leagues.items.find((league) => league.Value === context.league) ?? leagues.items.find((league) => league.IsCurrent),
+    league: leagues.items.find((league) => league.Value === context.league),
     sample,
   };
 }
