@@ -46,3 +46,9 @@ Tracing the new empty-cache flow exposed a pre-existing unconditional `toISOStri
 - Reproduce with `node --import tsx tests/benchmarks/quantReplay.ts frozen-market.json baseline-module.mts`; extract the baseline module from `3aa91af:src/lib/quant/backtest.ts`. Without a baseline path the script reports current timing/hash. Use identical frozen inputs.
 - Added a filtered-result and input-nonmutation check for supplied summaries. Quant tests 44 passed; related quant/dashboard/backtest-page tests passed; typecheck and lint passed.
 - Delta: source +4 lines. One 36-line benchmark script replaces ad hoc performance claims with a reusable exact-output check. No formulas, ordering, selection bounds or time-window rules changed.
+
+## Slice 4 — merge duplicate snapshot-history calculations
+
+- Replaced `snapshotPriorPrice` and `snapshotHistoryHours` with one `snapshotPriceObservation`; their only caller now receives both values from one filter/sort pass. Same prior-price search, invalid-time fallback, price validity and stable-tie ordering.
+- Source -16 lines. Quant/DB tests: 99 passed. Typecheck and lint passed. Complete frozen scan/signal/replay/cycle hashes match; paired reference comparison also matched eight empty/invalid/tied timestamp variants.
+- Signal timing was noisy: one alternating run measured 5.054 → 4.382 ms; another under concurrent phase verification measured 7.338 → 7.435 ms. No stable whole-report speedup is claimed for this slice. It removes a demonstrably duplicated filter/sort and reduces code.

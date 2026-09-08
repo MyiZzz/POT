@@ -237,7 +237,7 @@ function sourceComparisonKey(assetName: string, category: string): string {
   return `${normalizeName(assetName)}:${category}`;
 }
 
-function snapshotPriorPrice(snapshot: MarketState["snapshots"][number]): number | null {
+function snapshotPriceObservation(snapshot: MarketState["snapshots"][number]): SourcePriceObservation {
   const capturedAt = Date.parse(snapshot.capturedAt);
   const validHistory = (snapshot.history ?? [])
     .filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0)
@@ -246,22 +246,11 @@ function snapshotPriorPrice(snapshot: MarketState["snapshots"][number]): number 
     const time = Date.parse(point.time);
     return Number.isFinite(time) && (!Number.isFinite(capturedAt) || time < capturedAt);
   });
-  return prior?.priceEx ?? null;
-}
-
-function snapshotHistoryHours(snapshot: MarketState["snapshots"][number]): number {
-  const validHistory = (snapshot.history ?? [])
-    .filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0)
-    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  if (validHistory.length === 0) {
-    return 0;
-  }
-  const start = Date.parse(validHistory[0].time);
-  const end = Date.parse(snapshot.capturedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    return Math.max(0, validHistory.length - 1);
-  }
-  return Math.max(0, (end - start) / (60 * 60 * 1000));
+  const start = Date.parse(validHistory[0]?.time ?? "");
+  const historyHours = validHistory.length === 0 ? 0
+    : !Number.isFinite(start) || !Number.isFinite(capturedAt) ? Math.max(0, validHistory.length - 1)
+    : Math.max(0, (capturedAt - start) / (60 * 60 * 1000));
+  return { sourceId: snapshot.sourceId, latestPrice: snapshot.priceEx, priorPrice: prior?.priceEx ?? null, historyHours };
 }
 
 function buildSourcePriceIndex(state: MarketState): Map<string, SourcePriceObservation[]> {
@@ -272,12 +261,7 @@ function buildSourcePriceIndex(state: MarketState): Map<string, SourcePriceObser
     }
     const key = sourceComparisonKey(snapshot.assetName, snapshot.category);
     const observations = index.get(key) ?? [];
-    observations.push({
-      sourceId: snapshot.sourceId,
-      latestPrice: snapshot.priceEx,
-      priorPrice: snapshotPriorPrice(snapshot),
-      historyHours: snapshotHistoryHours(snapshot),
-    });
+    observations.push(snapshotPriceObservation(snapshot));
     index.set(key, observations);
   }
   return index;
