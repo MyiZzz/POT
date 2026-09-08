@@ -1,3 +1,4 @@
+import { DEFAULT_LEAGUE } from "@/lib/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditLocalMarketState, compareLocalToDatabase, compareLocalToDatabaseTargets } from "@/lib/db/audit";
 import { databaseTargetFrom, getDatabaseUrlSelection, hasDatabaseUrl, maskDatabaseUrl, postgresPoolMax } from "@/lib/db/client";
@@ -28,7 +29,7 @@ import {
 import { MIGRATIONS, REQUIRED_TABLES } from "@/lib/db/schema";
 import { latestSnapshotHashFromRows } from "@/lib/db/snapshotHash";
 import { compareSyncPullAudits, mergePulledMarketState, runSyncPull, syncPullErrorMessage } from "@/lib/db/syncPull";
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { fixtureMarketState, makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { buildCronReadiness, toPublicDatabaseStatus } from "@/lib/ingestion/status";
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
@@ -715,7 +716,8 @@ describe("Postgres warehouse foundation", () => {
     const summaries = await readBacktestRunSummariesWithClient(client, { limit: 2 });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([2, null, null]);
+    expect(client.params[0]).toEqual([2, null, null, DEFAULT_LEAGUE]);
+    expect(client.queries[0]).toContain("AND r.league = $4");
     expect(sql).toContain("FROM backtest_runs r");
     expect(sql).toContain("LEFT JOIN backtest_trades t ON t.run_id = r.run_id");
     expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
@@ -758,7 +760,7 @@ describe("Postgres warehouse foundation", () => {
     await readBacktestRunSummariesWithClient(client, { limit: 5, runId });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([5, runId, null]);
+    expect(client.params[0]).toEqual([5, runId, null, DEFAULT_LEAGUE]);
     expect(sql).toContain("AND ($2::text IS NULL OR r.run_id = $2)");
     expect(sql).toContain("AND ($3::text IS NULL OR r.run_id LIKE $3)");
     expect(sql).toContain("LIMIT $1");
@@ -769,7 +771,7 @@ describe("Postgres warehouse foundation", () => {
     await readBacktestRunSummariesWithClient(client, { limit: 6, runType: "quant-backtest" });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([6, null, "quant-backtest:%"]);
+    expect(client.params[0]).toEqual([6, null, "quant-backtest:%", DEFAULT_LEAGUE]);
     expect(sql).toContain("AND ($3::text IS NULL OR r.run_id LIKE $3)");
   });
 
@@ -779,7 +781,7 @@ describe("Postgres warehouse foundation", () => {
     const detail = await readBacktestRunDetailWithClient(client, { runId, tradeLimit: 1 });
     const sql = client.queries.join("\n");
 
-    expect(client.params[0]).toEqual([1, runId, null]);
+    expect(client.params[0]).toEqual([1, runId, null, DEFAULT_LEAGUE]);
     expect(client.params[1]).toEqual([runId, 2, null, null, null]);
     expect(sql).toContain("FROM backtest_trades");
     expect(sql).toContain("payload->>'family'");
@@ -984,8 +986,8 @@ describe("Postgres warehouse foundation", () => {
   });
 
   it("preserves snapshot hash bytes for escaped identifiers and duplicate rows", () => {
-    const marketRows = marketSnapshotRowsFromState(fixtureMarketState);
-    const exchangeRows = exchangePairRowsFromState(fixtureMarketState);
+    const marketRows = marketSnapshotRowsFromState(fixtureMarketState).map((row) => ({ ...row, league: "Runes of Aldur" }));
+    const exchangeRows = exchangePairRowsFromState(fixtureMarketState).map((row) => ({ ...row, league: "Runes of Aldur" }));
     const snapshotHour = marketRows[0].snapshotHour;
     const first = { ...marketRows[0], assetId: "rune\"\\雪", canonicalAssetId: "canon,one", snapshotHour, priceDiv: null, demand: null };
     const second = { ...marketRows[1], assetId: "@formula", canonicalAssetId: "canon\ntwo", snapshotHour, priceChaos: null };
@@ -2077,7 +2079,7 @@ describe("Postgres warehouse foundation", () => {
       maxTradesPerWindow: 3,
       maxTradesPerType: 1,
     };
-    const report = runBacktest(parameters);
+    const report = runBacktest({ ...parameters, states: makeHistoricalFixtureStates() });
     const result = await persistBacktestWithClient(client, report, { parameters });
     const sql = client.queries.join("\n");
     const runInsertIndex = client.queries.findIndex((query) => query.includes("INSERT INTO backtest_runs"));
@@ -2095,7 +2097,7 @@ describe("Postgres warehouse foundation", () => {
   it("rolls back failed backtest trade persistence", async () => {
     const client = new FailingBacktestTradeClient();
 
-    await expect(persistBacktestWithClient(client, runBacktest())).rejects.toThrow("backtest trade insert failed");
+    await expect(persistBacktestWithClient(client, runBacktest({ states: makeHistoricalFixtureStates() }))).rejects.toThrow("backtest trade insert failed");
 
     const transaction = client.queries.slice(client.queries.lastIndexOf("BEGIN"));
     expect(transaction.at(-1)).toBe("ROLLBACK");
@@ -2112,7 +2114,7 @@ describe("Postgres warehouse foundation", () => {
       maxTradesPerWindow: 3,
       maxTradesPerType: 1,
     };
-    const report = runBacktest(parameters);
+    const report = runBacktest({ ...parameters, states: makeHistoricalFixtureStates() });
 
     const first = await persistBacktestWithClient(client, report, { parameters });
     client.addTrade(first.runId, report.trades.length + 2);

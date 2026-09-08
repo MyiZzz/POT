@@ -1,5 +1,5 @@
 export const DEFAULT_REALM = "poe2" as const;
-export const DEFAULT_LEAGUE = "Runes of Aldur";
+export const DEFAULT_LEAGUE = "Forbidden Rites";
 
 export type Realm = typeof DEFAULT_REALM;
 

@@ -183,7 +183,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- sources validate [--format markdown|json|csv]",
-  'npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]',
+  'npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Forbidden Rites" --realm poe2 [--format markdown|json|csv]',
   "npm run cli -- data refresh --persist-postgres [--mode manual|cron] [--local|--db-target remote|local] [--format markdown|json|csv]",
   "npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]",
   "npm run cli -- data audit [--remote] [--local] [--db-target remote|local] [--format markdown|json|csv]",
@@ -3232,7 +3232,7 @@ async function run(): Promise<void> {
 
   if (group === "data" && action === "refresh") {
     const persistMode = dataRefreshPersistModeArg(args).value;
-    const state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
+    const state = await refreshMarketData({ league, realm });
     if (hasFlag(args, "--dry-run")) {
       const dryRun = ingestionDryRunCliReport(buildIngestionDryRunSummary(state), persistMode, shouldPersistPostgres(args), databaseTarget);
       print(format === "json" ? JSON.stringify(dryRun, null, 2) : format === "csv" ? ingestionRefreshCsv(dryRun) : ingestionDryRunMarkdown(dryRun));
@@ -3685,7 +3685,7 @@ async function run(): Promise<void> {
     }, async () => {
       const [sourceHealth, dryRunState, remoteDatabase] = await Promise.all([
         validateSources(league, realm),
-        refreshMarketData({ league, realm, allowFixtureFallback: true }),
+        refreshMarketData({ league, realm }),
         localOnly
           ? Promise.resolve({
               target: "remote" as const,
@@ -3996,7 +3996,7 @@ async function run(): Promise<void> {
     }
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
-      state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
+      state = await refreshMarketData({ league, realm });
       await saveMarketState(state);
     }
     const dryRun = runDryRun(state, {
@@ -4033,7 +4033,7 @@ async function run(): Promise<void> {
     }
     let state = await loadMarketState(true);
     if (hasFlag(args, "--refresh")) {
-      state = await refreshMarketData({ league, realm, allowFixtureFallback: true });
+      state = await refreshMarketData({ league, realm });
       await saveMarketState(state);
     }
     const dryRun = runDryRun(state, {

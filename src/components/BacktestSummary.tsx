@@ -13,6 +13,7 @@ export function BacktestSummary({ result, locale }: { result: BacktestResult; lo
           <h2>{t.fixtureReplay}</h2>
         </div>
       </div>
+      {result.equityCurve.length < 2 ? <p>{locale === "zh-Hant" ? "尚無本賽季歷史策略快照，無法評估回測績效。" : "No historical strategy snapshots are available for this league; backtest performance cannot be evaluated."}</p> : null}
       <div className="kpiGrid wide">
         <div><small>{t.totalNetRoi}</small><strong>{percent(result.totalNetRoi)}</strong></div>
         <div><small>{t.winRate}</small><strong>{percent(result.winRate)}</strong></div>

@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
 
   let result: Awaited<ReturnType<typeof refreshMarketCache>>;
   try {
-    result = await refreshMarketCache({ allowFixtureFallback: true, includeBacktest: true });
+    result = await refreshMarketCache({ includeBacktest: true });
   } catch (error) {
     return refreshFailureResponse(error, { postgresRequired: false });
   }

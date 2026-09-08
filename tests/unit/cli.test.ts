@@ -8,6 +8,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 function cliEnv(dataDir = ""): NodeJS.ProcessEnv {
   return {
     ...process.env,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${new URL("../fixtures/cli-network.mjs", import.meta.url).href}`,
     DATABASE_URL: "",
     POT_LOCAL_DATABASE_URL: "",
     POT_PRODUCTION_URL: "",
@@ -85,7 +86,7 @@ describe("CLI Phase 1 audit output", () => {
     expect(result.stdout).toContain("npm run cli -- db status [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db preflight [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- db migrate [--dry-run] [--local|--db-target remote|local] [--format markdown|json|csv]");
-    expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Runes of Aldur" --realm poe2 [--format markdown|json|csv]');
+    expect(result.stdout).toContain('npm run cli -- data refresh [--dry-run] [--mode manual|cron] --league "Forbidden Rites" --realm poe2 [--format markdown|json|csv]');
     expect(result.stdout).toContain("npm run cli -- data refresh --persist-postgres [--mode manual|cron] [--local|--db-target remote|local] [--format markdown|json|csv]");
     expect(result.stdout).toContain("npm run cli -- data backfill --from 2026-06-01 --to 2026-06-09 [--max-hours 744] [--persist-postgres] [--source poe2scout] [--format markdown|json|csv]");
     expect(result.stdout).toContain("phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache]");
@@ -255,7 +256,7 @@ describe("CLI Phase 1 audit output", () => {
     for (const result of [audit, sync, phaseVerify]) {
       expect(result.status).toBe(1);
       expect(result.stderr).toBe("");
-      expect(result.stdout.trim()).toBe("No market state exists. Run data refresh first.");
+      expect(result.stdout.trim()).toBe("No market state exists for Forbidden Rites. Run data refresh first.");
       expect(result.stdout).not.toContain("fixture:");
       expect(result.stdout).not.toContain("latestSnapshotHash");
       expect(result.stdout).not.toContain("marketSnapshots");
@@ -1907,7 +1908,7 @@ describe("CLI Phase 1 audit output", () => {
       maxTradesPerType: 1,
     });
     expect(report.capitalEx).toBe(500);
-    expect(report.trades.length).toBeGreaterThan(0);
+    expect(report.trades).toEqual([]);
   }, 30_000);
 
   it("rejects invalid backtest windows before saving or persistence", () => {

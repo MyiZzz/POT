@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import { get, put } from "@vercel/blob";
 import path from "path";
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 import type { BacktestResult, MarketState, Strategy } from "@/lib/types";
 
 const STATE_FILE = "market-state.json";
@@ -157,12 +157,26 @@ async function writeJsonFile(fileName: string, value: unknown): Promise<void> {
   }
 }
 
-export async function loadMarketState(allowFixture = true): Promise<MarketState> {
+export async function loadMarketState(allowEmpty = true): Promise<MarketState> {
   const state = await readJsonFile<MarketState>(STATE_FILE);
-  if (state) {
+  if (state?.league === DEFAULT_LEAGUE && state.realm === DEFAULT_REALM
+    && [...state.snapshots, ...state.exchangeEdges].every((row) => row.league === DEFAULT_LEAGUE && row.realm === DEFAULT_REALM)) {
     return state;
   }
-  return allowFixture ? fixtureMarketState : Promise.reject(new Error("No market state exists. Run data refresh first."));
+  if (!allowEmpty) {
+    throw new Error(`No market state exists for ${DEFAULT_LEAGUE}. Run data refresh first.`);
+  }
+  return {
+    league: DEFAULT_LEAGUE,
+    realm: DEFAULT_REALM,
+    refreshedAt: "",
+    snapshots: [],
+    exchangeEdges: [],
+    recipes: [],
+    rawSamples: [],
+    sourceHealth: [],
+    notes: [`No market data available for ${DEFAULT_LEAGUE}. Run data refresh first.`],
+  };
 }
 
 export async function saveMarketState(state: MarketState): Promise<void> {
@@ -170,7 +184,8 @@ export async function saveMarketState(state: MarketState): Promise<void> {
 }
 
 export async function loadLatestStrategies(): Promise<Strategy[] | null> {
-  return readJsonFile<Strategy[]>(STRATEGIES_FILE);
+  const strategies = await readJsonFile<Strategy[]>(STRATEGIES_FILE);
+  return strategies?.every((strategy) => strategy.league === DEFAULT_LEAGUE && strategy.realm === DEFAULT_REALM) ? strategies : null;
 }
 
 export async function saveLatestStrategies(strategies: Strategy[]): Promise<void> {
@@ -178,7 +193,8 @@ export async function saveLatestStrategies(strategies: Strategy[]): Promise<void
 }
 
 export async function loadLatestBacktest(): Promise<BacktestResult | null> {
-  return readJsonFile<BacktestResult>(BACKTEST_FILE);
+  const result = await readJsonFile<BacktestResult>(BACKTEST_FILE);
+  return result?.league === DEFAULT_LEAGUE ? result : null;
 }
 
 export async function saveLatestBacktest(result: BacktestResult): Promise<void> {

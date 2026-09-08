@@ -1,5 +1,6 @@
 import { BarChart3, BookOpen, Database, Languages, LayoutDashboard, RefreshCw, ScanLine, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
+import { DEFAULT_LEAGUE } from "@/lib/types";
 import type { ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
 import { localeHref, oppositeLocale, uiText } from "@/lib/i18n";
@@ -40,7 +41,7 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
 
         <div className="leagueBlock">
           <span className="sideLabel">{t.league.toUpperCase()}</span>
-          <div className="leagueSelect">{league ?? "Runes of Aldur"}</div>
+          <div className="leagueSelect">{league ?? DEFAULT_LEAGUE}</div>
           <p className="updatedLine">{updatedAt ? `${t.updated} ${updatedAt}` : t.manualOnlyShort}</p>
         </div>
 

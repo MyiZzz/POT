@@ -10,7 +10,7 @@ vi.mock("@/lib/storage", async () => {
 import { GET as strategiesApiGET } from "@/app/api/strategies/route";
 import { GET as strategyDetailApiGET } from "@/app/api/strategies/[id]/route";
 import { GET as strategyBenchmarkApiGET } from "@/app/api/strategies/benchmark/route";
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { fixtureMarketState, makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { round } from "@/lib/market/currencyUnits";
 import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
@@ -891,7 +891,7 @@ describe("dry-run strategy scanner", () => {
   });
 
   it("benchmarks baseline and experimental strategy families separately", () => {
-    const backtest = runBacktest({ capitalEx: 1000 });
+    const backtest = runBacktest({ capitalEx: 1000, states: makeHistoricalFixtureStates() });
     const report = buildStrategyBenchmarkReport(fixtureMarketState, {
       top: 50,
       minRoi: 0.02,
@@ -984,7 +984,7 @@ describe("dry-run strategy scanner", () => {
       top: 50,
       minRoi: 0.02,
       minLiquidity: 10,
-      backtest: runBacktest({ capitalEx: 1000 }),
+      backtest: runBacktest({ capitalEx: 1000, states: makeHistoricalFixtureStates() }),
       backtestEvidenceSource: "unit_fixture",
     });
     const markdown = strategyBenchmarkMarkdown(report);
@@ -1033,8 +1033,8 @@ describe("dry-run strategy scanner", () => {
     expect(body.ok).toBe(true);
     expect(body.report.benchmarkBaseline).toBe("triangular");
     expect(body.report.graphCaps).toEqual({ maxEdges: 30, maxOutgoing: 3 });
-    expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("fixture_family_balanced");
-    expect(quadrilateral.persistenceEvidence.status).toBe("persistent");
+    expect(quadrilateral.drawdownEvidence.evidenceSource).toBe("no_history");
+    expect(quadrilateral.persistenceEvidence.status).toBe("no_backtest_trades");
     expect(body.report.families.every((family: { routeSizingProfile: string }) =>
       typeof family.routeSizingProfile === "string" && family.routeSizingProfile.includes("sizing"),
     )).toBe(true);
@@ -1340,7 +1340,7 @@ describe("dry-run strategy scanner", () => {
   }, 15_000);
 
   it("looks up benchmark family evidence for strategy detail panels", () => {
-    const report = buildStrategyBenchmarkEvidence(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10 });
+    const report = buildStrategyBenchmarkEvidence(fixtureMarketState, { top: 50, minRoi: 0.02, minLiquidity: 10, backtest: runBacktest({ states: makeHistoricalFixtureStates() }) });
     const family = strategyBenchmarkFamily(report, "quadrilateral");
 
     expect(family?.type).toBe("quadrilateral");

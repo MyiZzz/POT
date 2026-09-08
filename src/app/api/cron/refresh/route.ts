@@ -28,7 +28,6 @@ export async function GET(request: NextRequest) {
   try {
     result = await refreshMarketCache({
       force: request.nextUrl.searchParams.get("force") === "1",
-      allowFixtureFallback: true,
       includeBacktest: true,
       postgresPersistence,
       postgresPersistMode: "cron",

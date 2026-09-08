@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { GET as backtestApiGET } from "@/app/api/backtest/route";
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { fixtureMarketState, makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { backtestMarkdown } from "@/lib/reports/markdown";
 import { runBacktest } from "@/lib/simulation/backtest";
 import type { MarketState } from "@/lib/types";
 
 describe("fixture backtest", () => {
+  it("does not fabricate history when no states are supplied", () => {
+    const result = runBacktest();
+    expect(result.trades).toEqual([]);
+    expect(result.from).toBe("unavailable");
+    expect(result.to).toBe("unavailable");
+  });
   it("produces bounded replay metrics without network access", () => {
-    const result = runBacktest({ capitalEx: 1000 });
+    const result = runBacktest({ capitalEx: 1000, states: makeHistoricalFixtureStates() });
 
     expect(result.strategiesGenerated).toBeGreaterThan(0);
     expect(result.equityCurve.length).toBeGreaterThan(1);
@@ -50,7 +56,7 @@ describe("fixture backtest", () => {
   });
 
   it("renders backtest markdown with by-type and false-positive evidence", () => {
-    const result = runBacktest({ capitalEx: 1000 });
+    const result = runBacktest({ capitalEx: 1000, states: makeHistoricalFixtureStates() });
     const markdown = backtestMarkdown(result);
 
     expect(markdown).toContain("# Backtest Summary");
@@ -71,7 +77,7 @@ describe("fixture backtest", () => {
     const csv = await csvResponse.text();
 
     expect(jsonResponse.status).toBe(200);
-    expect(json.trades.length).toBeGreaterThan(0);
+    expect(json.trades).toEqual([]);
     expect(json.byType.triangular).toBeDefined();
     expect(markdownResponse.status).toBe(200);
     expect(markdownResponse.headers.get("content-type")).toContain("text/markdown");
@@ -137,7 +143,7 @@ describe("fixture backtest", () => {
       maxTradesPerType: 1,
     });
     expect(json.capitalEx).toBe(500);
-    expect(json.trades.length).toBeGreaterThan(0);
+    expect(json.trades).toEqual([]);
   });
 
   it("renders requested backtest parameters in markdown exports", async () => {

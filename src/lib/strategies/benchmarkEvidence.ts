@@ -35,7 +35,7 @@ export function buildStrategyBenchmarkEvidence(
     graphMaxEdges: options.graphMaxEdges,
     graphMaxOutgoing: options.graphMaxOutgoing,
     backtest,
-    backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? "fixture_family_balanced" : undefined,
+    backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? (backtest.trades.length ? "provided_replay" : "no_history") : undefined,
     minimumPersistenceWindows: options.minimumPersistenceWindows,
   });
 }
@@ -49,7 +49,7 @@ export function buildStrategyBenchmarkEvidenceFromStrategies(
 
   return buildStrategyBenchmarkReportFromStrategies(state, strategies, {
     backtest,
-    backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? "fixture_family_balanced" : undefined,
+    backtestEvidenceSource: backtest ? options.backtestEvidenceSource ?? (backtest.trades.length ? "provided_replay" : "no_history") : undefined,
     minimumPersistenceWindows: options.minimumPersistenceWindows,
   });
 }

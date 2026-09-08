@@ -1,4 +1,3 @@
-import { makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { median, round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
 import type { BacktestResult, BacktestTrade, MarketState, Strategy, StrategyType } from "@/lib/types";
@@ -62,9 +61,9 @@ export function runBacktest(options?: {
   maxTradesPerWindow?: number;
   maxTradesPerType?: number;
 }): BacktestResult {
-  const states = options?.states ?? makeHistoricalFixtureStates();
-  const from = options?.from ?? states[0]?.refreshedAt ?? "fixture-start";
-  const to = options?.to ?? states[states.length - 1]?.refreshedAt ?? "fixture-end";
+  const states = options?.states ?? [];
+  const from = options?.from ?? states[0]?.refreshedAt ?? "unavailable";
+  const to = options?.to ?? states[states.length - 1]?.refreshedAt ?? "unavailable";
   const capitalEx = options?.capitalEx ?? 1000;
   const scanTop = options?.scanTop ?? 50;
   const minRoi = options?.minRoi ?? 0.02;

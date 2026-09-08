@@ -1,6 +1,6 @@
 # Backtesting
 
-The MVP backtest replays fixture and stored snapshot states. It is designed to validate plumbing and assumptions, not to prove profitability.
+The strategy backtest replays explicitly supplied snapshot states. Production defaults no longer fabricate fixture history; without supplied historical strategy states the result is empty. Tests pass synthetic states explicitly. It is designed to validate plumbing and assumptions, not to prove profitability.
 
 Rules:
 

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { POST as postRefresh } from "@/app/api/refresh/route";
@@ -101,16 +103,23 @@ describe("market refresh cache", () => {
   });
 
   it("does not skip required Postgres persistence when the cache is already fresh", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "pot-refresh-"));
+    vi.stubEnv("POE2ARB_DATA_DIR", dataDir);
     vi.stubEnv("DATABASE_URL", undefined);
     vi.stubEnv("POE2ARB_STORAGE", "file");
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", undefined);
     vi.stubEnv("BLOB_STORE_ID", undefined);
 
-    await expect(refreshMarketCache({
-      maxAgeMinutes: 10_000_000,
-      postgresPersistence: "required",
-      postgresPersistMode: "cron",
-    })).rejects.toThrow("DATABASE_URL is not configured.");
+    try {
+      await writeFile(join(dataDir, "market-state.json"), JSON.stringify(stateAt(new Date().toISOString())));
+      await expect(refreshMarketCache({
+        maxAgeMinutes: 10_000_000,
+        postgresPersistence: "required",
+        postgresPersistMode: "cron",
+      })).rejects.toThrow("DATABASE_URL is not configured.");
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
 
   it("requires the configured refresh secret for refresh endpoints", () => {

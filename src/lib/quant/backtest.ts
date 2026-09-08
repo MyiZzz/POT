@@ -1,4 +1,4 @@
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
 import { clamp, median, pctChange, round } from "@/lib/market/currencyUnits";
 import {
@@ -272,12 +272,12 @@ export function runQuantSignalBacktest(options: {
   maxWindows?: number;
   assetLimit?: number;
 } = {}): QuantSignalBacktestReport {
-  const states = [...(options.states ?? buildQuantBacktestStatesFromMarketState(options.state ?? fixtureMarketState, {
+  const states = [...(options.states ?? (options.state ? buildQuantBacktestStatesFromMarketState(options.state, {
     maxWindows: options.maxWindows,
-  }))].sort((a, b) => Date.parse(a.refreshedAt) - Date.parse(b.refreshedAt));
+  }) : []))].sort((a, b) => Date.parse(a.refreshedAt) - Date.parse(b.refreshedAt));
   const horizonHours = Math.max(1, Math.floor(options.horizonHours ?? 1));
   const trades: QuantSignalBacktestTrade[] = [];
-  const equityCurve: { time: string; equity: number }[] = [{ time: states[0]?.refreshedAt ?? "fixture-start", equity: 1 }];
+  const equityCurve: { time: string; equity: number }[] = [{ time: states[0]?.refreshedAt ?? "unavailable", equity: 1 }];
   const turnoverSamples: number[] = [];
   let previousSignalIds = new Set<string>();
   let equity = 1;
@@ -374,10 +374,10 @@ export function runQuantSignalBacktest(options: {
 
   return {
     generatedAt: new Date().toISOString(),
-    from: states[0]?.refreshedAt ?? "fixture-start",
-    to: states[states.length - 1]?.refreshedAt ?? "fixture-end",
-    league: states[0]?.league ?? fixtureMarketState.league,
-    realm: states[0]?.realm ?? fixtureMarketState.realm,
+    from: states[0]?.refreshedAt ?? "unavailable",
+    to: states[states.length - 1]?.refreshedAt ?? "unavailable",
+    league: states[0]?.league ?? options.state?.league ?? DEFAULT_LEAGUE,
+    realm: states[0]?.realm ?? options.state?.realm ?? DEFAULT_REALM,
     horizonHours,
     observedHorizonHours,
     windowCount: evaluatedWindows,

@@ -1,4 +1,3 @@
-import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 import { buildRecipeRulesFromSnapshots } from "@/lib/strategies/recipeRules";
 import { poe2DbAdapter } from "@/lib/sources/poe2db";
 import { poe2ScoutAdapter } from "@/lib/sources/poe2scout";
@@ -38,7 +37,6 @@ export async function validateSources(
 export async function refreshMarketData(options?: {
   league?: string;
   realm?: Realm;
-  allowFixtureFallback?: boolean;
 }): Promise<MarketState> {
   const context: SourceContext = {
     league: options?.league ?? DEFAULT_LEAGUE,
@@ -58,24 +56,6 @@ export async function refreshMarketData(options?: {
     notes: results.flatMap((result) => result.notes),
   };
   state.recipes = buildRecipeRulesFromSnapshots(state.snapshots, state.recipes);
-
-  if (state.snapshots.length === 0 && options?.allowFixtureFallback) {
-    return {
-      ...fixtureMarketState,
-      refreshedAt: context.capturedAt,
-      league: context.league,
-      realm: context.realm,
-      sourceHealth: [
-        ...state.sourceHealth,
-        ...fixtureMarketState.sourceHealth.map((health) => ({
-          ...health,
-          status: health.sourceId === "poe2scout" ? "degraded" : health.status,
-          errorMessage: "Live refresh failed; fixture fallback is active.",
-        })),
-      ],
-      notes: [...state.notes, "Live sources returned no snapshots. Fixture fallback is active."],
-    };
-  }
 
   return state;
 }

@@ -739,6 +739,7 @@ export function backtestMarkdown(result: BacktestResult): string {
     "",
     `Backtest ${result.from} -> ${result.to}`,
     "",
+    ...(result.equityCurve.length < 2 ? ["No historical strategy snapshots available; performance cannot be evaluated.", ""] : []),
     `- total net ROI: ${percent(result.totalNetRoi)}`,
     `- average net ROI: ${percent(result.averageNetRoi)}`,
     `- median net ROI: ${percent(result.medianNetRoi)}`,

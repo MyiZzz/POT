@@ -699,10 +699,11 @@ WHERE (
 )
   AND ($2::text IS NULL OR r.run_id = $2)
   AND ($3::text IS NULL OR r.run_id LIKE $3)
+  AND r.league = $4
 GROUP BY r.run_id, r.generated_at, r.league, r.realm, r.from_time, r.to_time, r.payload
 ORDER BY r.generated_at DESC, r.run_id DESC
 LIMIT $1
-`, [limit, runId, runTypePrefix]);
+`, [limit, runId, runTypePrefix, DEFAULT_LEAGUE]);
   return result.rows.map(backtestRunSummaryFromRow);
 }
 

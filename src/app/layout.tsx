@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "PoE2 Manual Arbitrage Console",
-  description: "Manual-only PoE2 0.5 market strategy and prediction dashboard.",
+  description: "Manual-only PoE2 0.5.5 market strategy and prediction dashboard.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -56,7 +56,12 @@ describe("quant signal report", () => {
   });
 
   it("keeps full report bytes and shared season age metrics stable", () => {
-    const report = buildQuantSignalReport(fixtureMarketState, { top: 300 });
+    const report = buildQuantSignalReport({
+      ...fixtureMarketState,
+      league: "Runes of Aldur",
+      snapshots: fixtureMarketState.snapshots.map((row) => ({ ...row, league: "Runes of Aldur" })),
+      exchangeEdges: fixtureMarketState.exchangeEdges.map((row) => ({ ...row, league: "Runes of Aldur" })),
+    }, { top: 300 });
     const hash = createHash("sha256").update(JSON.stringify(report)).digest("hex");
     const seasonSignals = report.signals.filter((signal) => signal.family === "season_phase");
 

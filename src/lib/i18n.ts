@@ -40,7 +40,7 @@ export function relativeTimeLabel(value: string, locale: Locale, now = new Date(
 
 export const uiText = {
   en: {
-    appEyebrow: "PoE2 international 0.5",
+    appEyebrow: "PoE2 international 0.5.5",
     appTitle: "Manual Arbitrage Console",
     dashboard: "Dashboard",
     navigation: "Navigation",
@@ -128,7 +128,7 @@ export const uiText = {
     backtestReview: "Backtest Review",
     equityCurve: "Equity curve",
     to: "to",
-    fixtureReplay: "Fixture and snapshot replay",
+    fixtureReplay: "Strategy snapshot replay",
     totalNetRoi: "Total net ROI",
     winRate: "Win rate",
     maxDrawdown: "Max drawdown",
@@ -155,7 +155,7 @@ export const uiText = {
     disabled: "disabled",
   },
   "zh-Hant": {
-    appEyebrow: "PoE2 國際服 0.5",
+    appEyebrow: "PoE2 國際服 0.5.5",
     appTitle: "手動套利分析控制台",
     dashboard: "儀表板",
     navigation: "導覽",
@@ -243,7 +243,7 @@ export const uiText = {
     backtestReview: "回測檢視",
     equityCurve: "權益曲線",
     to: "至",
-    fixtureReplay: "Fixture 與快照回放",
+    fixtureReplay: "策略快照回放",
     totalNetRoi: "總淨 ROI",
     winRate: "勝率",
     maxDrawdown: "最大回撤",

@@ -22,7 +22,6 @@ type RefreshMarketCacheOptions = {
   maxAgeMinutes?: number;
   league?: string;
   realm?: Realm;
-  allowFixtureFallback?: boolean;
   includeBacktest?: boolean;
   postgresPersistence?: PostgresPersistenceMode;
   postgresPersistMode?: PersistMode;
@@ -175,7 +174,6 @@ async function refreshStaleMarketCache(
   const state = await refreshMarketData({
     league: options.league,
     realm: options.realm,
-    allowFixtureFallback: options.allowFixtureFallback,
   });
   await saveMarketState(state);
   const persistence = await persistIfConfigured(state, options);

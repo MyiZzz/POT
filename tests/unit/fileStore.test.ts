@@ -22,7 +22,7 @@ describe("file storage", () => {
     vi.unstubAllEnvs();
   });
 
-  it("aborts slow blob reads before falling back to fixture data", async () => {
+  it("aborts slow blob reads and reports empty current-season data", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("POE2ARB_STORAGE", "blob");
@@ -45,12 +45,42 @@ describe("file storage", () => {
     await expect(pendingState).resolves.toMatchObject({
       league: fixtureMarketState.league,
       realm: fixtureMarketState.realm,
+      snapshots: [],
+      exchangeEdges: [],
     });
     expect(getBlobMock).toHaveBeenCalledWith("pot-cache/market-state.json", expect.objectContaining({
       access: "private",
       useCache: false,
       abortSignal: expect.any(AbortSignal),
     }));
+  });
+
+  it("rejects old-season and mixed-season caches without changing their files", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "pot-season-cache-"));
+    vi.stubEnv("POE2ARB_STORAGE", "file");
+    vi.stubEnv("POE2ARB_DATA_DIR", tempRoot);
+    try {
+      const { loadMarketState, loadLatestBacktest, loadLatestStrategies } = await import("@/lib/storage/fileStore");
+      const oldState = { ...fixtureMarketState, league: "Runes of Aldur" };
+      const original = JSON.stringify(oldState);
+      await writeFile(join(tempRoot, "market-state.json"), original);
+      await writeFile(join(tempRoot, "latest-backtest.json"), JSON.stringify({ league: oldState.league }));
+      await writeFile(join(tempRoot, "latest-strategies.json"), JSON.stringify([{ league: oldState.league }]));
+      expect((await loadMarketState()).snapshots).toEqual([]);
+      await expect(loadMarketState(false)).rejects.toThrow("Run data refresh first");
+      expect(await loadLatestBacktest()).toBeNull();
+      expect(await loadLatestStrategies()).toBeNull();
+      expect(await readFile(join(tempRoot, "market-state.json"), "utf8")).toBe(original);
+      await writeFile(join(tempRoot, "market-state.json"), JSON.stringify({
+        ...fixtureMarketState,
+        snapshots: [{ ...fixtureMarketState.snapshots[0], league: oldState.league }],
+      }));
+      expect((await loadMarketState()).snapshots).toEqual([]);
+      await writeFile(join(tempRoot, "market-state.json"), JSON.stringify(fixtureMarketState));
+      expect(await loadMarketState(false)).toEqual(fixtureMarketState);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
   });
 
   it("bounds blob read timeout environment values", async () => {

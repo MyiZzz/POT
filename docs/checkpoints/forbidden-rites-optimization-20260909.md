@@ -20,3 +20,16 @@ Research targets PoE2 0.5.5 Forbidden Rites only. Existing Runes of Aldur record
 - Checks: sources suite 29 passed; typecheck passed; lint passed; diff whitespace check passed. One test mock lint warning was corrected before completion.
 - Delta: source 0; tests +15 (20,398 total). No files merged/deleted, dependencies added, or DB writes.
 - Next: default season, cache/research isolation, current live refresh; then measure algorithm paths before edits.
+
+## Slice 2 — current-season research isolation
+
+- Default league and UI/CLI documentation now name Forbidden Rites / 0.5.5. Cache reads reject old/mixed market states and old strategy/replay caches. DB replay history and detail lookup require the current league.
+- Removed automatic synthetic fallback from refresh, storage, strategy replay, and quant replay. Empty input stays empty. Strategy replay formulas for explicitly supplied states are unchanged; its production entrypoints have no historical exchange-state loader and now correctly report unavailable history. Quant replay uses the available current-season price history.
+- Added cache isolation/nonmutation and absent-history checks. Existing fixture math tests now supply their synthetic states explicitly. Two fixed hash characterizations pin their original league, retaining the exact prior expected hashes.
+- Found a pre-existing refresh test tied to the real repository cache. Isolated it in a temporary directory. CLI tests formerly fetched live sources; after the API repair these became unbounded/slow. Interrupted the failing run and added a small test-only network preload, keeping actual source verification separate. Subsequent CLI suite: 89 passed, 28 s.
+- Final regression: 40 files / 550 tests passed, 29.21 s. Typecheck, lint and production build passed; narrow source/cache/DB/strategy/quant/API checks passed. Tests never require live research data.
+- Live dry run: 687 snapshots, 2,914 directed exchange edges, 2,525 historical prices. Actual refresh: 688 snapshots and 2,914 edges, all Forbidden Rites. The slight count difference is between two live requests.
+- Preserved all three prior local cache files as ignored `data/*-before-forbidden-rites-20260909.json` before refreshing. No warehouse writes or old-row deletion. Existing warehouse remains Runes of Aldur and current replay history is empty.
+- Source quality remains visible: null/non-positive historical prices and malformed exchange pairs were skipped; Scout category discovery supplied no unique categories. No fabricated replacement data.
+- Source 32,726 / 30,691 non-empty (slice -4 / -3); tests 20,452 (+54), excluding the eight-line test-only `.mjs` network preload. No dependency additions.
+- Next measurement baseline on a frozen 688-snapshot/2,914-edge cache (11 samples, two warmups): scan 17.483 ms; quant report 6.290 ms; quant replay 35.382 ms; five-edge capped cycle search 0.112 ms. The cycle search does not justify complexity on this measured workload. Investigate repeated replay market summarization first.

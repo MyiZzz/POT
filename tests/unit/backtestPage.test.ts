@@ -1,3 +1,4 @@
+import { makeHistoricalFixtureStates } from "@/lib/fixtures/demoMarket";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +10,7 @@ vi.mock("@/lib/storage", async () => {
   const { fixtureMarketState } = await import("@/lib/fixtures/demoMarket");
   const { runBacktest } = await import("@/lib/simulation/backtest");
   return {
-    loadLatestBacktest: vi.fn(async () => runBacktest({ capitalEx: 1000 })),
+    loadLatestBacktest: vi.fn(async () => runBacktest({ capitalEx: 1000, states: makeHistoricalFixtureStates() })),
     loadMarketState: vi.fn(async () => fixtureMarketState),
   };
 });
