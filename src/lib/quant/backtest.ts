@@ -282,6 +282,7 @@ export function runQuantSignalBacktest(options: {
   let previousSignalIds = new Set<string>();
   let equity = 1;
   let evaluatedWindows = 0;
+  const stateAssets: MarketAssetSummary[][] = [];
 
   for (let index = 0; index < Math.max(0, states.length - 1); index += 1) {
     const openState = states[index];
@@ -290,6 +291,8 @@ export function runQuantSignalBacktest(options: {
       continue;
     }
     const closeState = states[closeIndex];
+    const openAssets = stateAssets[index] ??= summarizeMarketAssets(openState);
+    const closeAssets = stateAssets[closeIndex] ??= summarizeMarketAssets(closeState);
     evaluatedWindows += 1;
     const requestedTop = options.top ?? 80;
     const report = buildQuantSignalReport(openState, {
@@ -297,7 +300,7 @@ export function runQuantSignalBacktest(options: {
       category: options.category,
       label: options.label,
       assetLimit: options.assetLimit,
-    });
+    }, openAssets);
     const signals = options.family
       ? report.signals.filter((signal) => signal.family === options.family)
       : report.signals.slice(0, requestedTop);
@@ -309,8 +312,6 @@ export function runQuantSignalBacktest(options: {
     }
     previousSignalIds = currentSignalIds;
 
-    const openAssets = summarizeMarketAssets(openState);
-    const closeAssets = summarizeMarketAssets(closeState);
     const openAssetsByKey = assetLookup(openAssets);
     const closeAssetsByKey = assetLookup(closeAssets);
     const windowTrades: QuantSignalBacktestTrade[] = [];

@@ -919,9 +919,9 @@ function boundedLimit(value: number | undefined, fallback: number): number {
   return Math.max(0, Math.floor(value));
 }
 
-export function buildQuantSignalReport(state: MarketState, options: QuantSignalReportOptions = {}): QuantSignalReport {
+export function buildQuantSignalReport(state: MarketState, options: QuantSignalReportOptions = {}, marketAssets = summarizeMarketAssets(state)): QuantSignalReport {
   const assetLimit = boundedLimit(options.assetLimit, 120);
-  const allAssets = summarizeMarketAssets(state)
+  const allAssets = marketAssets
     .filter((asset) => asset.priceEx > 0);
   const benchmarks = relativeStrengthBenchmarks(allAssets);
   const assets = allAssets

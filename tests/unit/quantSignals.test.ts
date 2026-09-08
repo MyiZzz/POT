@@ -12,6 +12,7 @@ vi.mock("@/lib/storage", async () => {
 import { GET as quantApiGET } from "@/app/api/quant/route";
 import { GET as quantBacktestApiGET } from "@/app/api/quant/backtest/route";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { summarizeMarketAssets } from "@/lib/market/browser";
 import { buildQuantBacktestStatesFromMarketState, runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { quantBacktestCsv, quantSignalCsv } from "@/lib/reports/quantCsv";
 import { quantBacktestMarkdown, quantSignalMarkdown } from "@/lib/reports/markdown";
@@ -68,6 +69,15 @@ describe("quant signal report", () => {
     expect(hash).toBe("b5980437378713ec86c56208ce07e022d1ce30f32fefb71eb30f3f0a9f55bac0");
     expect(seasonSignals).toHaveLength(11);
     expect(seasonSignals.every((signal) => signal.metrics.observedAgeHours === 5 && signal.metrics.seasonPhase === "early")).toBe(true);
+  });
+
+  it("reuses market summaries without changing filtered signals or mutating inputs", () => {
+    const assets = summarizeMarketAssets(fixtureMarketState);
+    const original = JSON.stringify(assets);
+    for (const options of [{}, { category: "currency", top: 8 }, { assetLimit: 0 }]) {
+      expect(buildQuantSignalReport(fixtureMarketState, options, assets)).toEqual(buildQuantSignalReport(fixtureMarketState, options));
+    }
+    expect(JSON.stringify(assets)).toBe(original);
   });
 
   it("uses the required research labels and explainable reasons", () => {

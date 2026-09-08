@@ -37,3 +37,12 @@ Research targets PoE2 0.5.5 Forbidden Rites only. Existing Runes of Aldur record
 ### Empty-cache report boundary
 
 Tracing the new empty-cache flow exposed a pre-existing unconditional `toISOString()` in `buildDryRunEvidence`. Missing refresh time now produces `unavailable`, preserving valid timestamp behavior. The cache isolation test also runs a dry-run report on the empty state. Focused cache/strategy tests pass; source +1 line, tests +2.
+
+## Slice 3 — reuse quant replay market summaries
+
+- `runQuantSignalBacktest` lazily summarizes each visited historical state once. `buildQuantSignalReport` accepts that already-computed summary; ordinary callers retain the same default calculation. Memoization is local to one replay, with no cross-request stale state.
+- Complete frozen-cache output hashes match for strategy scans, signal reports, replay trades/metrics and cycle searches. Replay hash: `f889860b090ba1edfc23e6dd769b357024117a47fdc7a5f59ee9debd859b7412` (only wall-clock generatedAt normalized).
+- Alternating in-process A/B, 21 measured samples per variant after warmups: baseline 36.054 ms, current 28.162 ms, about 21.9% lower. An earlier paired run measured 27.889 → 21.757 ms, consistent improvement despite absolute runtime variation.
+- Reproduce with `node --import tsx tests/benchmarks/quantReplay.ts frozen-market.json baseline-module.mts`; extract the baseline module from `3aa91af:src/lib/quant/backtest.ts`. Without a baseline path the script reports current timing/hash. Use identical frozen inputs.
+- Added a filtered-result and input-nonmutation check for supplied summaries. Quant tests 44 passed; related quant/dashboard/backtest-page tests passed; typecheck and lint passed.
+- Delta: source +4 lines. One 36-line benchmark script replaces ad hoc performance claims with a reusable exact-output check. No formulas, ordering, selection bounds or time-window rules changed.
