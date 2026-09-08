@@ -33,3 +33,7 @@ Research targets PoE2 0.5.5 Forbidden Rites only. Existing Runes of Aldur record
 - Source quality remains visible: null/non-positive historical prices and malformed exchange pairs were skipped; Scout category discovery supplied no unique categories. No fabricated replacement data.
 - Source 32,726 / 30,691 non-empty (slice -4 / -3); tests 20,452 (+54), excluding the eight-line test-only `.mjs` network preload. No dependency additions.
 - Next measurement baseline on a frozen 688-snapshot/2,914-edge cache (11 samples, two warmups): scan 17.483 ms; quant report 6.290 ms; quant replay 35.382 ms; five-edge capped cycle search 0.112 ms. The cycle search does not justify complexity on this measured workload. Investigate repeated replay market summarization first.
+
+### Empty-cache report boundary
+
+Tracing the new empty-cache flow exposed a pre-existing unconditional `toISOString()` in `buildDryRunEvidence`. Missing refresh time now produces `unavailable`, preserving valid timestamp behavior. The cache isolation test also runs a dry-run report on the empty state. Focused cache/strategy tests pass; source +1 line, tests +2.

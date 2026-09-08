@@ -79,7 +79,8 @@ export function buildDryRunEvidence(state: MarketState, strategies: Strategy[], 
     maxOutgoing: options.graphMaxOutgoing ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxOutgoing,
   }).audit;
   const graphAuditGuide = buildExchangeGraphAuditGuide(graphAudit);
-  const nextValidationTarget = new Date(Date.parse(state.refreshedAt) + 60 * 60 * 1000).toISOString();
+  const refreshedAt = Date.parse(state.refreshedAt);
+  const nextValidationTarget = Number.isFinite(refreshedAt) ? new Date(refreshedAt + 60 * 60 * 1000).toISOString() : "unavailable";
   const optionalDroppedEdgeNote = droppedEdgeNote(graphAudit);
   const notes = [
     "Dry-run only: no game input, clicking, order placement, or trading is performed.",

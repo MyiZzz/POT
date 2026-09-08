@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { runDryRun } from "@/lib/simulation/dryRun";
 
 const getBlobMock = vi.fn();
 const putBlobMock = vi.fn();
@@ -67,6 +68,7 @@ describe("file storage", () => {
       await writeFile(join(tempRoot, "latest-backtest.json"), JSON.stringify({ league: oldState.league }));
       await writeFile(join(tempRoot, "latest-strategies.json"), JSON.stringify([{ league: oldState.league }]));
       expect((await loadMarketState()).snapshots).toEqual([]);
+      expect(runDryRun(await loadMarketState()).nextValidationTarget).toBe("unavailable");
       await expect(loadMarketState(false)).rejects.toThrow("Run data refresh first");
       expect(await loadLatestBacktest()).toBeNull();
       expect(await loadLatestStrategies()).toBeNull();
