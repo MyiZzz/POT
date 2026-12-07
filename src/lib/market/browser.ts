@@ -116,21 +116,43 @@ function groupKey(snapshot: MarketSnapshot): string {
 }
 
 function latestSnapshot(snapshots: MarketSnapshot[]): MarketSnapshot {
-  return [...snapshots].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0];
+  if (snapshots.length <= 1) {
+    return snapshots[0];
+  }
+  let best = snapshots[0];
+  let bestMs = Date.parse(best.capturedAt);
+  for (let index = 1; index < snapshots.length; index += 1) {
+    const candidate = snapshots[index];
+    const ms = Date.parse(candidate.capturedAt);
+    if (ms > bestMs) {
+      best = candidate;
+      bestMs = ms;
+    }
+  }
+  return best;
 }
 
 function latestSnapshotsBySource(snapshots: MarketSnapshot[]): MarketSnapshot[] {
-  const bySource = new Map<string, MarketSnapshot>();
+  if (snapshots.length <= 1) {
+    return snapshots;
+  }
+  const bySource = new Map<string, { snapshot: MarketSnapshot; ms: number }>();
   for (const snapshot of snapshots) {
+    const ms = Date.parse(snapshot.capturedAt);
     const current = bySource.get(snapshot.sourceId);
-    if (!current || Date.parse(snapshot.capturedAt) > Date.parse(current.capturedAt)) {
-      bySource.set(snapshot.sourceId, snapshot);
+    if (!current || ms > current.ms) {
+      bySource.set(snapshot.sourceId, { snapshot, ms });
     }
   }
-  return [...bySource.values()].sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+  return [...bySource.values()]
+    .map((entry) => entry.snapshot)
+    .sort((a, b) => a.sourceId.localeCompare(b.sourceId));
 }
 
 function sourceSpreadsFromSnapshots(snapshots: MarketSnapshot[]): Record<MarketPriceUnit, SourcePriceSpread | null> {
+  if (snapshots.length < 2) {
+    return { ex: null, div: null, chaos: null };
+  }
   const latestBySource = latestSnapshotsBySource(snapshots);
   return {
     ex: sourcePriceSpread(latestBySource, "ex"),
@@ -140,16 +162,32 @@ function sourceSpreadsFromSnapshots(snapshots: MarketSnapshot[]): Record<MarketP
 }
 
 function historyFromSnapshots(snapshots: MarketSnapshot[]): PricePoint[] {
-  const points = snapshots.flatMap((snapshot) =>
-    snapshot.history?.length
+  const byTime = new Map<string, { point: PricePoint; ms: number }>();
+  let ordered = true;
+  let lastMs = -Infinity;
+  for (const snapshot of snapshots) {
+    const list = snapshot.history?.length
       ? snapshot.history
-      : [{ time: snapshot.capturedAt, priceEx: snapshot.priceEx, quantity: snapshot.supply }],
-  );
-  const byTime = new Map<string, PricePoint>();
-  for (const point of points) {
-    byTime.set(point.time, point);
+      : [{ time: snapshot.capturedAt, priceEx: snapshot.priceEx, quantity: snapshot.supply }];
+    for (const point of list) {
+      const existing = byTime.get(point.time);
+      const ms = existing ? existing.ms : Date.parse(point.time);
+      if (existing) {
+        existing.point = point;
+      } else {
+        if (ms < lastMs) {
+          ordered = false;
+        }
+        lastMs = ms;
+        byTime.set(point.time, { point, ms });
+      }
+    }
   }
-  return [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const entries = [...byTime.values()];
+  if (!ordered) {
+    entries.sort((a, b) => a.ms - b.ms);
+  }
+  return entries.map((entry) => entry.point);
 }
 
 export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] {

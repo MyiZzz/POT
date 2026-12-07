@@ -1,7 +1,7 @@
 import { round } from "@/lib/market/currencyUnits";
 import { normalizeAssetName } from "@/lib/db/marketRows";
 import { liquidityScoreForSnapshot } from "@/lib/market/liquidity";
-import { freshnessMinutes } from "@/lib/market/snapshots";
+import { minutesBetween } from "@/lib/market/snapshots";
 import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
@@ -31,6 +31,7 @@ function setUniqueCategory(categories: Map<string, string | null>, key: string, 
 function resolveCategory(
   categoryByAsset: Map<string, string>,
   categoryByName: Map<string, string | null>,
+  normalizeCached: (name: string) => string,
   assetId: string,
   assetName: string,
   explicitCategory?: string,
@@ -39,119 +40,164 @@ function resolveCategory(
   if (category) {
     return { category };
   }
-  const nameCategory = categoryByName.get(normalizeAssetName(assetName));
+  const nameCategory = categoryByName.get(normalizeCached(assetName));
   return {
     category: nameCategory ?? undefined,
     categoryAmbiguous: nameCategory === null,
   };
 }
 
-function estimatesFromState(state: MarketState): Estimate[] {
-  const categoryByAsset = new Map<string, string>();
-  const categoryByName = new Map<string, string | null>();
-  const iconByAsset = new Map(state.snapshots.flatMap((snapshot) => {
-    categoryByAsset.set(snapshot.assetId, snapshot.category);
-    setUniqueCategory(categoryByName, normalizeAssetName(snapshot.assetName), snapshot.category);
-    if (!snapshot.iconUrl) {
-      return [];
-    }
-    return [
-      [snapshot.assetId, snapshot.iconUrl] as const,
-      [snapshot.assetName.toLowerCase(), snapshot.iconUrl] as const,
-    ];
-  }));
-  const fromSnapshots: Estimate[] = state.snapshots.map((snapshot) => ({
-    assetId: snapshot.assetId,
-    assetName: snapshot.assetName,
-    category: snapshot.category,
-    iconUrl: snapshot.iconUrl,
-    sourceId: snapshot.sourceId,
-    capturedAt: snapshot.capturedAt,
-    priceEx: snapshot.priceEx,
-    confidence: snapshot.confidence,
-    liquidityScore: liquidityScoreForSnapshot(snapshot),
-    priceField: "CurrentPrice",
-    volumeEx: snapshot.volume24h,
-  }));
-  const fromEdges: Estimate[] = [];
-  for (const edge of state.exchangeEdges) {
-    const fromCategory = resolveCategory(categoryByAsset, categoryByName, edge.fromAssetId, edge.fromAssetName, edge.fromCategory);
-    const toCategory = resolveCategory(categoryByAsset, categoryByName, edge.toAssetId, edge.toAssetName, edge.toCategory);
-    if (edge.fromPriceEx && edge.fromPriceEx > 0) {
-      fromEdges.push({
-        assetId: edge.fromAssetId,
-        assetName: edge.fromAssetName,
-        ...fromCategory,
-        iconUrl: edge.fromIconUrl ?? iconByAsset.get(edge.fromAssetId) ?? iconByAsset.get(edge.fromAssetName.toLowerCase()),
-        sourceId: edge.sourceId,
-        capturedAt: edge.capturedAt,
-        priceEx: edge.fromPriceEx,
-        confidence: edge.confidence,
-        liquidityScore: Math.round(edge.confidence * 100),
-        priceField: "SnapshotPairs.CurrencyOneData.RelativePrice",
-        volumeEx: edge.volumeEx,
-      });
-    }
-    if (edge.toPriceEx && edge.toPriceEx > 0) {
-      fromEdges.push({
-        assetId: edge.toAssetId,
-        assetName: edge.toAssetName,
-        ...toCategory,
-        iconUrl: edge.toIconUrl ?? iconByAsset.get(edge.toAssetId) ?? iconByAsset.get(edge.toAssetName.toLowerCase()),
-        sourceId: edge.sourceId,
-        capturedAt: edge.capturedAt,
-        priceEx: edge.toPriceEx,
-        confidence: edge.confidence,
-        liquidityScore: Math.round(edge.confidence * 100),
-        priceField: "SnapshotPairs.CurrencyTwoData.RelativePrice",
-        volumeEx: edge.volumeEx,
-      });
-    }
+type AssetEstimateBucket = {
+  buy: Estimate;
+  sell: Estimate;
+  firstSourceId: string;
+  firstFieldKey: string;
+  hasMultipleFields: boolean;
+  hasMultipleSources: boolean;
+};
+
+function addEstimateToBucket(
+  buckets: Map<string, AssetEstimateBucket>,
+  key: string,
+  estimate: Estimate,
+) {
+  const fieldKey = `${estimate.sourceId}:${estimate.priceField}`;
+  const bucket = buckets.get(key);
+  if (!bucket) {
+    buckets.set(key, {
+      buy: estimate,
+      sell: estimate,
+      firstSourceId: estimate.sourceId,
+      firstFieldKey: fieldKey,
+      hasMultipleFields: false,
+      hasMultipleSources: false,
+    });
+    return;
   }
-  return [...fromSnapshots, ...fromEdges].filter((estimate) => Number.isFinite(estimate.priceEx) && estimate.priceEx > 0);
+  if (!bucket.hasMultipleFields && fieldKey !== bucket.firstFieldKey) {
+    bucket.hasMultipleFields = true;
+  }
+  if (!bucket.hasMultipleSources && estimate.sourceId !== bucket.firstSourceId) {
+    bucket.hasMultipleSources = true;
+  }
+  if (estimate.priceEx < bucket.buy.priceEx) {
+    bucket.buy = estimate;
+  }
+  if (estimate.priceEx >= bucket.sell.priceEx) {
+    bucket.sell = estimate;
+  }
 }
 
 export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions = {}): Strategy[] {
   const generatedAt = state.refreshedAt;
   const minRoi = options.minRoi ?? 0.05;
-  const estimates = estimatesFromState(state);
-  const byAsset = new Map<string, Estimate[]>();
+  const normalizedNameCache = new Map<string, string>();
+  const lowerNameCache = new Map<string, string>();
+  const normalizeCached = (name: string): string => {
+    let cached = normalizedNameCache.get(name);
+    if (cached === undefined) {
+      cached = normalizeAssetName(name);
+      normalizedNameCache.set(name, cached);
+    }
+    return cached;
+  };
+  const lowerCached = (name: string): string => {
+    let cached = lowerNameCache.get(name);
+    if (cached === undefined) {
+      cached = name.toLowerCase();
+      lowerNameCache.set(name, cached);
+    }
+    return cached;
+  };
+
+  const categoryByAsset = new Map<string, string>();
+  const categoryByName = new Map<string, string | null>();
+  const iconByAsset = new Map<string, string>();
+  const buckets = new Map<string, AssetEstimateBucket>();
   const snapshotMatches = new Map<string, { index: number; snapshot: MarketState["snapshots"][number] }>();
   const strategies: Strategy[] = [];
 
-  for (const [index, snapshot] of state.snapshots.entries()) {
+  for (let index = 0; index < state.snapshots.length; index += 1) {
+    const snapshot = state.snapshots[index];
+    const norm = normalizeCached(snapshot.assetName);
+    categoryByAsset.set(snapshot.assetId, snapshot.category);
+    setUniqueCategory(categoryByName, norm, snapshot.category);
+    if (snapshot.iconUrl) {
+      iconByAsset.set(snapshot.assetId, snapshot.iconUrl);
+      iconByAsset.set(lowerCached(snapshot.assetName), snapshot.iconUrl);
+    }
     const match = { index, snapshot };
     const idKey = `id:${snapshot.assetId}`;
-    const nameKey = `name:${JSON.stringify([normalizeAssetName(snapshot.assetName), snapshot.category])}`;
+    const nameKey = `name:${norm}\0${snapshot.category}`;
     if (!snapshotMatches.has(idKey)) snapshotMatches.set(idKey, match);
     if (!snapshotMatches.has(nameKey)) snapshotMatches.set(nameKey, match);
+
+    if (Number.isFinite(snapshot.priceEx) && snapshot.priceEx > 0) {
+      addEstimateToBucket(buckets, `${norm}:${snapshot.category}`, {
+        assetId: snapshot.assetId,
+        assetName: snapshot.assetName,
+        category: snapshot.category,
+        iconUrl: snapshot.iconUrl,
+        sourceId: snapshot.sourceId,
+        capturedAt: snapshot.capturedAt,
+        priceEx: snapshot.priceEx,
+        confidence: snapshot.confidence,
+        liquidityScore: liquidityScoreForSnapshot(snapshot),
+        priceField: "CurrentPrice",
+        volumeEx: snapshot.volume24h,
+      });
+    }
   }
 
-  for (const estimate of estimates) {
-    if (estimate.categoryAmbiguous) {
-      continue;
+  for (const edge of state.exchangeEdges) {
+    const liq = Math.round(edge.confidence * 100);
+    if (edge.fromPriceEx && Number.isFinite(edge.fromPriceEx) && edge.fromPriceEx > 0) {
+      const fromCategory = resolveCategory(categoryByAsset, categoryByName, normalizeCached, edge.fromAssetId, edge.fromAssetName, edge.fromCategory);
+      if (!fromCategory.categoryAmbiguous) {
+        const norm = normalizeCached(edge.fromAssetName);
+        addEstimateToBucket(buckets, `${norm}:${fromCategory.category ?? "unknown"}`, {
+          assetId: edge.fromAssetId,
+          assetName: edge.fromAssetName,
+          category: fromCategory.category,
+          iconUrl: edge.fromIconUrl ?? iconByAsset.get(edge.fromAssetId) ?? iconByAsset.get(lowerCached(edge.fromAssetName)),
+          sourceId: edge.sourceId,
+          capturedAt: edge.capturedAt,
+          priceEx: edge.fromPriceEx,
+          confidence: edge.confidence,
+          liquidityScore: liq,
+          priceField: "SnapshotPairs.CurrencyOneData.RelativePrice",
+          volumeEx: edge.volumeEx,
+        });
+      }
     }
-    const key = `${normalizeAssetName(estimate.assetName)}:${estimate.category ?? "unknown"}`;
-    const assetEstimates = byAsset.get(key) ?? [];
-    assetEstimates.push(estimate);
-    byAsset.set(key, assetEstimates);
+    if (edge.toPriceEx && Number.isFinite(edge.toPriceEx) && edge.toPriceEx > 0) {
+      const toCategory = resolveCategory(categoryByAsset, categoryByName, normalizeCached, edge.toAssetId, edge.toAssetName, edge.toCategory);
+      if (!toCategory.categoryAmbiguous) {
+        const norm = normalizeCached(edge.toAssetName);
+        addEstimateToBucket(buckets, `${norm}:${toCategory.category ?? "unknown"}`, {
+          assetId: edge.toAssetId,
+          assetName: edge.toAssetName,
+          category: toCategory.category,
+          iconUrl: edge.toIconUrl ?? iconByAsset.get(edge.toAssetId) ?? iconByAsset.get(lowerCached(edge.toAssetName)),
+          sourceId: edge.sourceId,
+          capturedAt: edge.capturedAt,
+          priceEx: edge.toPriceEx,
+          confidence: edge.confidence,
+          liquidityScore: liq,
+          priceField: "SnapshotPairs.CurrencyTwoData.RelativePrice",
+          volumeEx: edge.volumeEx,
+        });
+      }
+    }
   }
 
-  for (const assetEstimates of byAsset.values()) {
-    const uniqueFields = new Set(assetEstimates.map((estimate) => `${estimate.sourceId}:${estimate.priceField}`));
-    if (uniqueFields.size < 2) {
+  for (const bucket of buckets.values()) {
+    if (!bucket.hasMultipleFields) {
       continue;
     }
-    let buy = assetEstimates[0];
-    let sell = buy;
-    for (let index = 1; index < assetEstimates.length; index += 1) {
-      const estimate = assetEstimates[index];
-      if (estimate.priceEx < buy.priceEx) buy = estimate;
-      if (estimate.priceEx >= sell.priceEx) sell = estimate;
-    }
+    const { buy, sell } = bucket;
     const sourceDisagreement = (sell.priceEx - buy.priceEx) / ((sell.priceEx + buy.priceEx) / 2);
-    const uniqueSources = new Set(assetEstimates.map((estimate) => estimate.sourceId));
-    if (uniqueSources.size < 2 && sourceDisagreement > 0.45) {
+    if (!bucket.hasMultipleSources && sourceDisagreement > 0.45) {
       continue;
     }
     const rawSize = ((buy.volumeEx ?? 100) / Math.max(buy.priceEx, 0.01)) * 0.05;
@@ -160,10 +206,10 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     const expectedSellValueEx = sell.priceEx * size;
     const grossProfitEx = expectedSellValueEx - capitalRequiredEx;
     const liquidityScore = Math.min(buy.liquidityScore, sell.liquidityScore);
-    const freshest = Math.max(freshnessMinutes({ ...state.snapshots[0], capturedAt: buy.capturedAt }, generatedAt), freshnessMinutes({ ...state.snapshots[0], capturedAt: sell.capturedAt }, generatedAt));
-    const buyName = normalizeAssetName(buy.assetName);
+    const freshest = Math.max(minutesBetween(generatedAt, buy.capturedAt), minutesBetween(generatedAt, sell.capturedAt));
+    const buyName = normalizeCached(buy.assetName);
     const idMatch = snapshotMatches.get(`id:${buy.assetId}`);
-    const nameMatch = snapshotMatches.get(`name:${JSON.stringify([buyName, buy.category])}`);
+    const nameMatch = buy.category !== undefined ? snapshotMatches.get(`name:${buyName}\0${buy.category}`) : undefined;
     const baseSnapshot = !idMatch || (nameMatch && nameMatch.index < idMatch.index)
       ? nameMatch?.snapshot
       : idMatch.snapshot;

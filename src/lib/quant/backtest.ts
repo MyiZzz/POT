@@ -88,26 +88,36 @@ function maxDrawdown(equity: { equity: number }[]): number {
   return drawdown;
 }
 
-function snapshotPriceTimeline(snapshot: MarketSnapshot): PricePoint[] {
-  const byTime = new Map<string, PricePoint>();
+type TimedPricePoint = { point: PricePoint; ms: number };
+
+function snapshotPriceTimeline(snapshot: MarketSnapshot): TimedPricePoint[] {
+  const byTime = new Map<string, TimedPricePoint>();
   for (const point of snapshot.history ?? []) {
     if (Number.isFinite(point.priceEx) && point.priceEx > 0) {
-      byTime.set(point.time, point);
+      byTime.set(point.time, { point, ms: Date.parse(point.time) });
     }
   }
   if (Number.isFinite(snapshot.priceEx) && snapshot.priceEx > 0) {
     byTime.set(snapshot.capturedAt, {
-      time: snapshot.capturedAt,
-      priceEx: snapshot.priceEx,
-      quantity: snapshot.supply,
+      point: {
+        time: snapshot.capturedAt,
+        priceEx: snapshot.priceEx,
+        quantity: snapshot.supply,
+      },
+      ms: Date.parse(snapshot.capturedAt),
     });
   }
-  return [...byTime.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  return [...byTime.values()].sort((a, b) => a.ms - b.ms);
 }
 
-function cloneSnapshotAt(snapshot: MarketSnapshot, timeline: PricePoint[], time: string): MarketSnapshot | null {
-  const cutoff = Date.parse(time);
-  const history = timeline.filter((point) => Date.parse(point.time) <= cutoff);
+function cloneSnapshotAt(snapshot: MarketSnapshot, timeline: TimedPricePoint[], time: string, cutoff: number): MarketSnapshot | null {
+  const history: PricePoint[] = [];
+  for (let i = 0; i < timeline.length; i += 1) {
+    const entry = timeline[i];
+    if (entry.ms <= cutoff) {
+      history.push(entry.point);
+    }
+  }
   const latest = history[history.length - 1];
   if (!latest) {
     return null;
@@ -133,22 +143,35 @@ function cloneSnapshotAt(snapshot: MarketSnapshot, timeline: PricePoint[], time:
 
 export function buildQuantBacktestStatesFromMarketState(
   state: MarketState,
-  options: { maxWindows?: number } = {},
+  options: { maxWindows?: number; includeExchangeEdges?: boolean } = {},
 ): MarketState[] {
   const timelines = state.snapshots.map((snapshot) => ({
     snapshot,
     timeline: snapshotPriceTimeline(snapshot),
   }));
-  const allTimes = [...new Set(timelines.flatMap((item) => item.timeline.map((point) => point.time)))]
-    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  const timeMsByIso = new Map<string, number>();
+  for (const item of timelines) {
+    for (const entry of item.timeline) {
+      if (!timeMsByIso.has(entry.point.time)) {
+        timeMsByIso.set(entry.point.time, entry.ms);
+      }
+    }
+  }
+  const allTimes = [...timeMsByIso.entries()]
+    .sort((a, b) => a[1] - b[1]);
   const maxWindows = Math.max(2, Math.floor(options.maxWindows ?? 12));
   const selectedTimes = allTimes.slice(-maxWindows);
+  const includeEdges = options.includeExchangeEdges !== false;
 
   return selectedTimes
-    .map((time) => {
-      const snapshots = timelines
-        .map((item) => cloneSnapshotAt(item.snapshot, item.timeline, time))
-        .filter((snapshot): snapshot is MarketSnapshot => snapshot !== null);
+    .map(([time, cutoff]) => {
+      const snapshots: MarketSnapshot[] = [];
+      for (const item of timelines) {
+        const cloned = cloneSnapshotAt(item.snapshot, item.timeline, time, cutoff);
+        if (cloned !== null) {
+          snapshots.push(cloned);
+        }
+      }
       return {
         ...state,
         refreshedAt: time,
@@ -158,7 +181,9 @@ export function buildQuantBacktestStatesFromMarketState(
           lastSuccessAt: source.lastSuccessAt ? time : undefined,
         })),
         snapshots,
-        exchangeEdges: state.exchangeEdges.map((edge) => ({ ...edge, capturedAt: time })),
+        exchangeEdges: includeEdges
+          ? state.exchangeEdges.map((edge) => ({ ...edge, capturedAt: time }))
+          : [],
       };
     })
     .filter((candidate) => candidate.snapshots.length > 0);
@@ -255,10 +280,14 @@ function categoryStats(trades: QuantSignalBacktestTrade[]): Record<string, Quant
   return Object.fromEntries(categories.map((category) => [category, statsFor(trades.filter((trade) => trade.category === category))]));
 }
 
-function closeIndexFor(states: MarketState[], openIndex: number, horizonHours: number): number | null {
-  const targetTime = Date.parse(states[openIndex].refreshedAt) + horizonHours * 60 * 60 * 1000;
-  const targetIndex = states.findIndex((state, index) => index > openIndex && Date.parse(state.refreshedAt) >= targetTime);
-  return targetIndex === -1 ? null : targetIndex;
+function closeIndexFor(stateTimes: number[], openIndex: number, horizonHours: number): number | null {
+  const targetTime = stateTimes[openIndex] + horizonHours * 60 * 60 * 1000;
+  for (let index = openIndex + 1; index < stateTimes.length; index += 1) {
+    if (stateTimes[index] >= targetTime) {
+      return index;
+    }
+  }
+  return null;
 }
 
 export function runQuantSignalBacktest(options: {
@@ -272,9 +301,15 @@ export function runQuantSignalBacktest(options: {
   maxWindows?: number;
   assetLimit?: number;
 } = {}): QuantSignalBacktestReport {
-  const states = [...(options.states ?? (options.state ? buildQuantBacktestStatesFromMarketState(options.state, {
+  const rawStates = options.states ?? (options.state ? buildQuantBacktestStatesFromMarketState(options.state, {
     maxWindows: options.maxWindows,
-  }) : []))].sort((a, b) => Date.parse(a.refreshedAt) - Date.parse(b.refreshedAt));
+    includeExchangeEdges: false,
+  }) : []);
+  const timedStates = rawStates
+    .map((state) => ({ state, ms: Date.parse(state.refreshedAt) }))
+    .sort((a, b) => a.ms - b.ms);
+  const states = timedStates.map((entry) => entry.state);
+  const stateTimes = timedStates.map((entry) => entry.ms);
   const horizonHours = Math.max(1, Math.floor(options.horizonHours ?? 1));
   const trades: QuantSignalBacktestTrade[] = [];
   const equityCurve: { time: string; equity: number }[] = [{ time: states[0]?.refreshedAt ?? "unavailable", equity: 1 }];
@@ -286,7 +321,7 @@ export function runQuantSignalBacktest(options: {
 
   for (let index = 0; index < Math.max(0, states.length - 1); index += 1) {
     const openState = states[index];
-    const closeIndex = closeIndexFor(states, index, horizonHours);
+    const closeIndex = closeIndexFor(stateTimes, index, horizonHours);
     if (closeIndex === null) {
       continue;
     }

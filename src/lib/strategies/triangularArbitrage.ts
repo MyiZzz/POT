@@ -72,27 +72,61 @@ function routeSpreadPersistence(edges: ExchangeRateEdge[], sourceDisagreement: n
   return round(Math.max(0.2, Math.min(0.85, 0.26 + boundedConfidence * 0.32 + sourceQuality * 0.1 - legComplexityPenalty)));
 }
 
-function assetVolatilityLookup(state: MarketState): Map<string, number> {
-  const lookup = new Map<string, number>();
+type LazyVolatilityLookup = {
+  get(key: string): number | undefined;
+};
+
+function assetVolatilityLookup(state: MarketState): LazyVolatilityLookup {
+  const byKey = new Map<string, MarketState["snapshots"][number][]>();
   for (const snapshot of state.snapshots) {
-    const volatility = computePriceFeatures(snapshot).volatility;
-    if (!Number.isFinite(volatility)) continue;
     const idKey = `id:${snapshot.assetId}`;
     const nameKey = `name:${snapshot.assetName.toLowerCase()}`;
-    lookup.set(idKey, Math.max(lookup.get(idKey) ?? volatility, volatility));
-    lookup.set(nameKey, Math.max(lookup.get(nameKey) ?? volatility, volatility));
+    const idList = byKey.get(idKey);
+    if (idList) idList.push(snapshot);
+    else byKey.set(idKey, [snapshot]);
+    const nameList = byKey.get(nameKey);
+    if (nameList) nameList.push(snapshot);
+    else byKey.set(nameKey, [snapshot]);
   }
-  return lookup;
+  const cache = new Map<string, number | undefined>();
+  return {
+    get(key: string): number | undefined {
+      if (cache.has(key)) {
+        return cache.get(key);
+      }
+      const list = byKey.get(key);
+      if (!list) {
+        cache.set(key, undefined);
+        return undefined;
+      }
+      let best: number | undefined;
+      for (const snapshot of list) {
+        const volatility = computePriceFeatures(snapshot).volatility;
+        if (!Number.isFinite(volatility)) continue;
+        best = best === undefined ? volatility : Math.max(best, volatility);
+      }
+      cache.set(key, best);
+      return best;
+    },
+  };
 }
 
-function routeVolatility(lookup: Map<string, number>, edges: ExchangeRateEdge[]): number {
-  const volatilities = edges.flatMap((edge) => [
-    lookup.get(`id:${edge.fromAssetId}`),
-    lookup.get(`name:${edge.fromAssetName.toLowerCase()}`),
-    lookup.get(`id:${edge.toAssetId}`),
-    lookup.get(`name:${edge.toAssetName.toLowerCase()}`),
-  ]).filter((volatility): volatility is number => volatility !== undefined);
-  return volatilities.length ? Math.max(...volatilities) : 0.08;
+function routeVolatility(lookup: LazyVolatilityLookup, edges: ExchangeRateEdge[]): number {
+  let maxVol: number | undefined;
+  for (const edge of edges) {
+    const candidates = [
+      lookup.get(`id:${edge.fromAssetId}`),
+      lookup.get(`name:${edge.fromAssetName.toLowerCase()}`),
+      lookup.get(`id:${edge.toAssetId}`),
+      lookup.get(`name:${edge.toAssetName.toLowerCase()}`),
+    ];
+    for (const v of candidates) {
+      if (v !== undefined) {
+        maxVol = maxVol === undefined ? v : Math.max(maxVol, v);
+      }
+    }
+  }
+  return maxVol ?? 0.08;
 }
 
 type RouteSizeEvaluation = {
@@ -183,7 +217,7 @@ function bestRouteSizeEvaluation(evaluations: RouteSizeEvaluation[]): RouteSizeE
   });
 }
 
-function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>, volatilities: Map<string, number>): Strategy | null {
+function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: GraphRouteType, options: ScanOptions, icons: Map<string, string>, volatilities: LazyVolatilityLookup): Strategy | null {
   const enrichedEdges = edges.map((edge) => edgeWithIcons(edge, icons));
   const product = routeProduct(enrichedEdges);
   const idealGrossRoi = product - 1;

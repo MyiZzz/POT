@@ -10,6 +10,18 @@ const BACKTEST_FILE = "latest-backtest.json";
 const BLOB_PREFIX = "pot-cache";
 export const DEFAULT_BLOB_READ_TIMEOUT_MS = 2500;
 const MAX_BLOB_READ_TIMEOUT_MS = 10_000;
+const LOCAL_FILE_CACHE_MIN_BYTES = 64 * 1024;
+
+type LocalJsonCacheEntry = {
+  fullPath: string;
+  mtimeMs: number;
+  ctimeMs: number;
+  ino: number;
+  size: number;
+  value: unknown;
+};
+
+const localJsonCache = new Map<string, LocalJsonCacheEntry>();
 
 export type FileCacheTempFile = {
   relativePath: string;
@@ -108,10 +120,38 @@ async function readBlobJsonFile(fileName: string): Promise<unknown> {
 }
 
 async function readFileJsonFile(fileName: string): Promise<unknown> {
+  const fullPath = path.join(getDataDir(), fileName);
   try {
-    const text = await fs.readFile(path.join(getDataDir(), fileName), "utf8");
-    return JSON.parse(text) as unknown;
+    const stats = await fs.stat(fullPath);
+    if (stats.isFile() && stats.size >= LOCAL_FILE_CACHE_MIN_BYTES) {
+      const cached = localJsonCache.get(fullPath);
+      if (
+        cached
+        && cached.mtimeMs === stats.mtimeMs
+        && cached.ctimeMs === stats.ctimeMs
+        && cached.ino === stats.ino
+        && cached.size === stats.size
+      ) {
+        return cached.value;
+      }
+    }
+    const text = await fs.readFile(fullPath, "utf8");
+    const parsed = JSON.parse(text) as unknown;
+    if (stats.isFile() && stats.size >= LOCAL_FILE_CACHE_MIN_BYTES) {
+      localJsonCache.set(fullPath, {
+        fullPath,
+        mtimeMs: stats.mtimeMs,
+        ctimeMs: stats.ctimeMs,
+        ino: stats.ino,
+        size: stats.size,
+        value: parsed,
+      });
+    } else {
+      localJsonCache.delete(fullPath);
+    }
+    return parsed;
   } catch (error) {
+    localJsonCache.delete(fullPath);
     if (error instanceof SyntaxError) {
       return null;
     }
@@ -193,6 +233,7 @@ async function writeJsonFile(fileName: string, value: unknown): Promise<void> {
   try {
     await fs.writeFile(tempPath, body, "utf8");
     await fs.rename(tempPath, targetPath);
+    localJsonCache.delete(targetPath);
   } catch (error) {
     await fs.rm(tempPath, { force: true }).catch(() => {});
     throw error;

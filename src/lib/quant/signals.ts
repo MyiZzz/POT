@@ -167,7 +167,23 @@ function priceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] 
 }
 
 function sortedPriceHistory(asset: MarketAssetSummary): MarketAssetSummary["history"] {
-  return [...priceHistory(asset)].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const values = priceHistory(asset);
+  if (values.length <= 1) {
+    return values;
+  }
+  const timed = values.map((point) => ({ point, ms: Date.parse(point.time) }));
+  let sorted = true;
+  for (let i = 1; i < timed.length; i += 1) {
+    if (timed[i].ms < timed[i - 1].ms) {
+      sorted = false;
+      break;
+    }
+  }
+  if (sorted) {
+    return values;
+  }
+  timed.sort((a, b) => a.ms - b.ms);
+  return timed.map((entry) => entry.point);
 }
 
 function prices(asset: MarketAssetSummary): number[] {
@@ -239,18 +255,34 @@ function sourceComparisonKey(assetName: string, category: string): string {
 
 function snapshotPriceObservation(snapshot: MarketState["snapshots"][number]): SourcePriceObservation {
   const capturedAt = Date.parse(snapshot.capturedAt);
-  const validHistory = (snapshot.history ?? [])
-    .filter((point) => Number.isFinite(point.priceEx) && point.priceEx > 0)
-    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  const prior = validHistory.find((point) => {
-    const time = Date.parse(point.time);
-    return Number.isFinite(time) && (!Number.isFinite(capturedAt) || time < capturedAt);
-  });
-  const start = Date.parse(validHistory[0]?.time ?? "");
+  const validHistory: { priceEx: number; ms: number }[] = [];
+  let ordered = true;
+  let lastMs = -Infinity;
+  for (const point of snapshot.history ?? []) {
+    if (Number.isFinite(point.priceEx) && point.priceEx > 0) {
+      const ms = Date.parse(point.time);
+      if (ms < lastMs) {
+        ordered = false;
+      }
+      lastMs = ms;
+      validHistory.push({ priceEx: point.priceEx, ms });
+    }
+  }
+  if (!ordered) {
+    validHistory.sort((a, b) => a.ms - b.ms);
+  }
+  let priorPrice: number | null = null;
+  for (const entry of validHistory) {
+    if (Number.isFinite(entry.ms) && (!Number.isFinite(capturedAt) || entry.ms < capturedAt)) {
+      priorPrice = entry.priceEx;
+      break;
+    }
+  }
+  const start = validHistory[0]?.ms ?? Number.NaN;
   const historyHours = validHistory.length === 0 ? 0
     : !Number.isFinite(start) || !Number.isFinite(capturedAt) ? Math.max(0, validHistory.length - 1)
     : Math.max(0, (capturedAt - start) / (60 * 60 * 1000));
-  return { sourceId: snapshot.sourceId, latestPrice: snapshot.priceEx, priorPrice: prior?.priceEx ?? null, historyHours };
+  return { sourceId: snapshot.sourceId, latestPrice: snapshot.priceEx, priorPrice, historyHours };
 }
 
 function buildSourcePriceIndex(state: MarketState): Map<string, SourcePriceObservation[]> {
