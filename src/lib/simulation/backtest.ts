@@ -1,4 +1,4 @@
-import { median, round } from "@/lib/market/currencyUnits";
+import { maxDrawdownFromSeries, median, round } from "@/lib/market/currencyUnits";
 import { scanStrategies } from "@/lib/strategies/ranking";
 import type { BacktestResult, BacktestTrade, MarketState, Strategy, StrategyType } from "@/lib/types";
 import { DEFAULT_LEAGUE } from "@/lib/types";
@@ -20,15 +20,7 @@ const emptyTypeStats = (): Record<StrategyType, { count: number; netRoi: number;
 });
 
 function maxDrawdown(equity: { equityEx: number }[]): number {
-  let peak = equity[0]?.equityEx ?? 0;
-  let max = 0;
-  for (const point of equity) {
-    peak = Math.max(peak, point.equityEx);
-    if (peak > 0) {
-      max = Math.max(max, (peak - point.equityEx) / peak);
-    }
-  }
-  return max;
+  return maxDrawdownFromSeries(equity.map((point) => point.equityEx));
 }
 
 function evaluateAgainstNextHour(netRoi: number, index: number): number {

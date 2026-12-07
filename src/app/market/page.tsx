@@ -4,12 +4,8 @@ import { AppChrome } from "@/components/AppChrome";
 import { MarketMoversPanel } from "@/components/MarketMoversPanel";
 import { MarketTable } from "@/components/MarketTable";
 import { filterMarketAssets, getMarketBrowserData, marketMovers, parseMarketPriceUnit, parseMarketSortKey, sortMarketAssets } from "@/lib/market/browser";
-import { localeHref, oppositeLocale, resolveLocale, uiText } from "@/lib/i18n";
+import { localeHref, oppositeLocale, resolveLocale, uiText, valueFromParam } from "@/lib/i18n";
 import { marketApiHref, marketHref } from "@/lib/market/navigation";
-
-function valueFromParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 export default async function MarketPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;

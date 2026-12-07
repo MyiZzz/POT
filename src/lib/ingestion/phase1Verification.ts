@@ -7,6 +7,7 @@ import type { IngestionDryRunSummary } from "@/lib/ingestion/dryRun";
 import type { GithubActionsSchedulerAudit } from "@/lib/ingestion/githubActionsScheduler";
 import { PHASE1_UNIT_COVERAGE_NOTES } from "@/lib/ingestion/phase1UnitSuite";
 import type { ProductionSmokeReport } from "@/lib/ingestion/productionSmoke";
+import { yesNoUnknown } from "@/lib/ingestion/productionUrl";
 import { buildCacheFreshness, type PublicCacheFreshness, type PublicCronReadiness } from "@/lib/ingestion/status";
 import { validateRefreshSecret } from "@/lib/refresh/auth";
 import { marketStateAgeMinutes } from "@/lib/refresh/marketCache";
@@ -1824,10 +1825,6 @@ function cronReadinessCheck(cron: PublicCronReadiness): Phase1VerificationCheck 
     ],
     actionItems: cron.actionItems,
   });
-}
-
-function yesNoUnknown(value: boolean | null | undefined): string {
-  return value === null || value === undefined ? "unknown" : value ? "yes" : "no";
 }
 
 function deploymentEvidenceRequiredCheck(input: Phase1VerificationInput): Phase1VerificationCheck {

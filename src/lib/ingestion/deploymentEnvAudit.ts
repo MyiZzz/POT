@@ -4,6 +4,18 @@ import {
   vercelDeploymentBlockerFromText,
 } from "@/lib/ingestion/deploymentHttpStatus";
 import {
+  asRecord,
+  booleanProp,
+  nonEmptyStringProp as stringProp,
+  normalizeBaseUrl,
+  numberProp,
+  objectProp,
+  parseJson,
+  proxyUrlFromEnv,
+  stringArrayProp,
+  yesNoUnknown,
+} from "@/lib/ingestion/productionUrl";
+import {
   CRON_REFRESH_PATH,
   CRON_REFRESH_TARGET_SCHEDULE,
 } from "@/lib/ingestion/status";
@@ -161,42 +173,6 @@ type UndiciRequestInit = NonNullable<Parameters<typeof undiciFetch>[1]> & {
 const REQUIRED_GITHUB_SECRETS = ["CRON_SECRET", "REFRESH_URL", "VERCEL_TOKEN"];
 const REQUIRED_GITHUB_VARIABLES = ["VERCEL_ORG_ID", "VERCEL_PROJECT_ID"];
 const RECOMMENDED_GITHUB_VARIABLES = ["REQUIRE_POSTGRES_REFRESH"];
-
-function normalizeBaseUrl(value: string): string {
-  const trimmed = value.trim();
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  return withProtocol.replace(/\/+$/, "");
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
-function objectProp(parent: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
-  return parent ? asRecord(parent[key]) : null;
-}
-
-function booleanProp(parent: Record<string, unknown> | null, key: string): boolean | null {
-  const value = parent?.[key];
-  return typeof value === "boolean" ? value : null;
-}
-
-function numberProp(parent: Record<string, unknown> | null, key: string): number | null {
-  const value = parent?.[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function stringProp(parent: Record<string, unknown> | null, key: string): string | null {
-  const value = parent?.[key];
-  return typeof value === "string" && value.trim() ? value : null;
-}
-
-function stringArrayProp(parent: Record<string, unknown> | null, key: string): string[] {
-  const value = parent?.[key];
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
 
 function objectArrayProp(parent: Record<string, unknown> | null, key: string): Record<string, unknown>[] {
   const value = parent?.[key];
@@ -426,13 +402,6 @@ export function buildVercelControlPlaneStatus(
   };
 }
 
-function proxyUrlFromEnv(): string | undefined {
-  return process.env.HTTPS_PROXY
-    ?? process.env.https_proxy
-    ?? process.env.HTTP_PROXY
-    ?? process.env.http_proxy;
-}
-
 function envAuditFetch(proxyUrl?: string, fetcher?: EnvAuditFetch): EnvAuditFetch {
   if (fetcher) {
     return fetcher;
@@ -446,14 +415,6 @@ function envAuditFetch(proxyUrl?: string, fetcher?: EnvAuditFetch): EnvAuditFetc
     ...(init as UndiciRequestInit | undefined),
     dispatcher,
   } as UndiciRequestInit);
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }
 
 export function githubNamesFromJson(value: unknown): string[] {
@@ -760,10 +721,6 @@ export async function runDeploymentEnvAudit(options: {
     githubDeployFailureDiagnosis: options.githubDeployFailureDiagnosis,
     githubSchedulerAudit: options.githubSchedulerAudit,
   });
-}
-
-function yesNoUnknown(value: boolean | null): string {
-  return value === null ? "unknown" : value ? "yes" : "no";
 }
 
 export function deploymentEnvAuditMarkdown(report: DeploymentEnvAudit): string {

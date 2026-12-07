@@ -190,6 +190,17 @@ function historyFromSnapshots(snapshots: MarketSnapshot[]): PricePoint[] {
   return entries.map((entry) => entry.point);
 }
 
+export function compareMarketAssetsByVolume(
+  a: Pick<MarketAssetSummary, "assetKey" | "assetName" | "volume24h">,
+  b: Pick<MarketAssetSummary, "assetKey" | "assetName" | "volume24h">,
+): number {
+  const bucketDelta = Math.round((b.volume24h ?? 0) * 1000) - Math.round((a.volume24h ?? 0) * 1000);
+  if (bucketDelta !== 0) {
+    return bucketDelta;
+  }
+  return a.assetName.localeCompare(b.assetName) || a.assetKey.localeCompare(b.assetKey);
+}
+
 export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] {
   const groups = new Map<string, MarketSnapshot[]>();
   for (const snapshot of state.snapshots) {
@@ -224,13 +235,7 @@ export function summarizeMarketAssets(state: MarketState): MarketAssetSummary[] 
         history: historyFromSnapshots(snapshots),
       };
     })
-    .sort((a, b) => {
-      const volumeDelta = (b.volume24h ?? 0) - (a.volume24h ?? 0);
-      if (Math.abs(volumeDelta) > 0.001) {
-        return volumeDelta;
-      }
-      return a.assetName.localeCompare(b.assetName);
-    });
+    .sort(compareMarketAssetsByVolume);
 }
 
 export function marketCategories(assets: MarketAssetSummary[]): { category: string; count: number }[] {

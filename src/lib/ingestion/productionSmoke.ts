@@ -3,6 +3,17 @@ import {
   vercelDeploymentBlockerActionItem,
   vercelDeploymentBlockerFromText,
 } from "@/lib/ingestion/deploymentHttpStatus";
+import {
+  asRecord,
+  booleanProp,
+  normalizeBaseUrl,
+  numberProp,
+  objectProp,
+  parseJson,
+  proxyUrlFromEnv,
+  stringArrayProp,
+  stringProp,
+} from "@/lib/ingestion/productionUrl";
 import { redactedCsvCell, redactedCsvList, type RedactedCsvOptions } from "@/lib/reports/redactedCsv";
 
 export type ProductionSmokeEndpoint = {
@@ -468,12 +479,6 @@ const ENDPOINTS: EndpointProbe[] = [
   { id: "cron_unauthorized", method: "GET", path: "/api/cron/refresh", expectedStatus: 401 },
 ];
 
-function normalizeBaseUrl(value: string): string {
-  const trimmed = value.trim();
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  return withProtocol.replace(/\/+$/, "");
-}
-
 function bodyPreview(text: string): string | undefined {
   return text ? text.slice(0, BODY_PREVIEW_LIMIT) : undefined;
 }
@@ -506,36 +511,6 @@ function endpointFailureMessage(
   return failures.length ? failures.join(" ") : undefined;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
-function objectProp(parent: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
-  return parent ? asRecord(parent[key]) : null;
-}
-
-function stringProp(parent: Record<string, unknown> | null, key: string): string | null {
-  const value = parent?.[key];
-  return typeof value === "string" ? value : null;
-}
-
-function numberProp(parent: Record<string, unknown> | null, key: string): number | null {
-  const value = parent?.[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function booleanProp(parent: Record<string, unknown> | null, key: string): boolean | null {
-  const value = parent?.[key];
-  return typeof value === "boolean" ? value : null;
-}
-
-function stringArrayProp(parent: Record<string, unknown> | null, key: string): string[] {
-  const value = parent?.[key];
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
-
 function recordOfStrings(parent: Record<string, unknown> | null, key: string): Record<string, string> {
   const value = objectProp(parent, key);
   if (!value) {
@@ -544,14 +519,6 @@ function recordOfStrings(parent: Record<string, unknown> | null, key: string): R
   return Object.fromEntries(
     Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
   );
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }
 
 function firstMarketAssetKey(value: unknown): string | null {
@@ -957,13 +924,6 @@ function phase1Blockers(ingestion: ProductionIngestionEvidence | null, endpoints
     ...ingestion.cronMissingRequirements,
   ].filter((item): item is string => item !== null);
   return [...new Set(blockers)];
-}
-
-function proxyUrlFromEnv(): string | undefined {
-  return process.env.HTTPS_PROXY
-    ?? process.env.https_proxy
-    ?? process.env.HTTP_PROXY
-    ?? process.env.http_proxy;
 }
 
 function smokeFetch(options: ProductionSmokeOptions): FetchLike {

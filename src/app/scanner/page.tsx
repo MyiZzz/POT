@@ -5,17 +5,13 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { RouteGraphAuditPanel } from "@/components/RouteGraphAuditSummary";
 import { StrategyDetail } from "@/components/StrategyDetail";
 import { StrategyTable } from "@/components/StrategyTable";
-import { localeHref, relativeTimeLabel, resolveLocale, uiText } from "@/lib/i18n";
+import { localeHref, relativeTimeLabel, resolveLocale, uiText, valueFromParam } from "@/lib/i18n";
 import { percent } from "@/lib/market/currencyUnits";
 import { latestRefreshTime } from "@/lib/market/snapshots";
 import { runScannerDryRun } from "@/lib/simulation/dryRun";
 import { loadMarketState } from "@/lib/storage";
 import { buildStrategyBenchmarkEvidenceFromStrategies, strategyBenchmarkFamily } from "@/lib/strategies/benchmarkEvidence";
 import { summarizeStrategyFamilies } from "@/lib/strategies/familyComparison";
-
-function valueFromParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 async function loadScannerPageData(
   params: Record<string, string | string[] | undefined>,

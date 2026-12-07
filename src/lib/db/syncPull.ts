@@ -1,4 +1,4 @@
-import { auditLocalMarketState, type LocalMarketAudit } from "@/lib/db/audit";
+import { auditLocalMarketState, latestAuditHour, latestDeltaMinutes, type LocalMarketAudit } from "@/lib/db/audit";
 import { databaseEnvVarForTarget, hasDatabaseUrl, type DatabaseTarget } from "@/lib/db/client";
 import { snapshotHour } from "@/lib/db/marketRows";
 import { pullMarketStateFromPostgres, type PullMarketStateOptions } from "@/lib/db/postgresPull";
@@ -123,18 +123,6 @@ function syncPullFailureActionItems(source: DatabaseTarget): string[] {
   ];
 }
 
-function latestHour(audit: LocalMarketAudit): string | null {
-  return audit.snapshotHours.length ? audit.snapshotHours[audit.snapshotHours.length - 1] : null;
-}
-
-function latestDeltaMinutes(pulled: string | null, local: string | null): number | null {
-  if (!pulled || !local) {
-    return null;
-  }
-  const delta = Date.parse(pulled) - Date.parse(local);
-  return Number.isFinite(delta) ? Math.round(delta / 60_000) : null;
-}
-
 function hasRowDelta(deltas: SyncPullRowDeltas): boolean {
   return Object.values(deltas).some((delta) => delta !== 0);
 }
@@ -207,8 +195,8 @@ function unsafeReplaceMessage(comparison: SyncPullComparison | undefined): strin
 }
 
 export function compareSyncPullAudits(local: LocalMarketAudit, pulled: LocalMarketAudit): SyncPullComparison {
-  const localLatestSnapshotHour = latestHour(local);
-  const pulledLatestSnapshotHour = latestHour(pulled);
+  const localLatestSnapshotHour = latestAuditHour(local);
+  const pulledLatestSnapshotHour = latestAuditHour(pulled);
   const latestSnapshotDeltaMinutes = latestDeltaMinutes(pulledLatestSnapshotHour, localLatestSnapshotHour);
   const latestSnapshotHashMatches =
     local.latestSnapshotHash && pulled.latestSnapshotHash

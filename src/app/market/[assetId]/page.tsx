@@ -20,7 +20,7 @@ import {
   type MarketPriceUnit,
 } from "@/lib/market/browser";
 import { decodeMarketAssetId, marketAssetApiHref, marketAssetHistoryApiHref, marketAssetHref, marketHref } from "@/lib/market/navigation";
-import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
+import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, strategyTypeLabel, valueFromParam } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(4);
@@ -35,10 +35,6 @@ function formatDelta(value: number): string {
 }
 
 const PRICE_UNITS: MarketPriceUnit[] = ["ex", "div", "chaos"];
-
-function valueFromParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function selectedUnitRatio(asset: { priceEx: number; priceDiv: number | null; priceChaos: number | null }, unit: MarketPriceUnit): number | null {
   const current = priceInUnit(asset, unit);

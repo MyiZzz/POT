@@ -1,6 +1,6 @@
 import { DEFAULT_LEAGUE, DEFAULT_REALM } from "@/lib/types";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
-import { clamp, median, pctChange, round } from "@/lib/market/currencyUnits";
+import { clamp, maxDrawdownFromSeries, median, pctChange, round } from "@/lib/market/currencyUnits";
 import {
   buildQuantSignalReport,
   QUANT_SIGNAL_FAMILIES,
@@ -77,15 +77,7 @@ export type QuantSignalBacktestReport = {
 };
 
 function maxDrawdown(equity: { equity: number }[]): number {
-  let peak = equity[0]?.equity ?? 0;
-  let drawdown = 0;
-  for (const point of equity) {
-    peak = Math.max(peak, point.equity);
-    if (peak > 0) {
-      drawdown = Math.max(drawdown, (peak - point.equity) / peak);
-    }
-  }
-  return drawdown;
+  return maxDrawdownFromSeries(equity.map((point) => point.equity));
 }
 
 type TimedPricePoint = { point: PricePoint; ms: number };

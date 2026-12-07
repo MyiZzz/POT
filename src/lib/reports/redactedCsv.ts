@@ -1,3 +1,5 @@
+import { csvCell } from "@/lib/reports/csvCell";
+
 export type RedactedCsvOptions = {
   databaseUrls?: boolean;
   bearerTokens?: boolean;
@@ -29,8 +31,10 @@ export function redactedCsvText(value: unknown, options?: RedactedCsvOptions | n
 }
 
 export function redactedCsvCell(value: unknown, options?: RedactedCsvOptions | number): string {
-  const text = redactedCsvText(value, options);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return csvCell(value);
+  }
+  return csvCell(redactedCsvText(value, options));
 }
 
 export function redactedCsvList(values: readonly string[], options?: RedactedCsvOptions): string {

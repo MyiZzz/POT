@@ -115,7 +115,7 @@ export function auditLocalMarketState(state: MarketState): LocalMarketAudit {
   };
 }
 
-function latestHour(local: LocalMarketAudit): string | null {
+export function latestAuditHour(local: LocalMarketAudit): string | null {
   return local.snapshotHours.length ? local.snapshotHours[local.snapshotHours.length - 1] : null;
 }
 
@@ -147,7 +147,7 @@ function rowDeltaDirections(deltas: RemoteRowDeltas): RemoteRowDeltaDirections {
   };
 }
 
-function latestDeltaMinutes(remote: string | null, local: string | null): number | null {
+export function latestDeltaMinutes(remote: string | null, local: string | null): number | null {
   if (!remote || !local) {
     return null;
   }
@@ -243,7 +243,7 @@ function warehouseAuditActionItems(status: RemoteComparisonStatus, database: Dat
 }
 
 export function compareLocalToDatabase(local: LocalMarketAudit, database: DatabaseStatus): RemoteDataComparison {
-  const localLatestSnapshotHour = latestHour(local);
+  const localLatestSnapshotHour = latestAuditHour(local);
   const warehouse = warehouseLabel(database);
   const emptyDeltas = {
     marketSnapshots: null,

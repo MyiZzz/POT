@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
+import { compareMarketAssetsByVolume } from "@/lib/market/browser";
 import { clamp, median } from "@/lib/market/currencyUnits";
 import { decodeMarketAssetId } from "@/lib/market/navigation";
 import { minutesBetween } from "@/lib/market/snapshots";
@@ -13,6 +14,7 @@ import { csvCell } from "@/lib/reports/csvCell";
 import { redactedCsvCell, redactedCsvText } from "@/lib/reports/redactedCsv";
 import { backtestWindowError, runBacktest } from "@/lib/simulation/backtest";
 import { runDryRun } from "@/lib/simulation/dryRun";
+import { compareRankedStrategies } from "@/lib/strategies/ranking";
 import {
   defaultScannerStrategyFilters,
   filterStrategiesForScanner,
@@ -287,51 +289,74 @@ describe("Property tests from historical bug fixes & formal invariant verificati
     expect(earlier(r2.trades)).toEqual(earlier(r1.trades));
   });
 
-  // Formally Discovered Counterexamples (documented & characterized without altering locked strategy math)
-  it("Counterexamples Found [Formal Audit]: documents 6 concrete counterexamples to implicit codebase invariants", () => {
-    // CE-1: ranking.ts epsilon-band comparator forms a non-transitive cycle C > B > A > C
-    const rankingCmp = (a: { netRoi: number; predictionScore: number }, b: { netRoi: number; predictionScore: number }) => {
-      const roiDelta = b.netRoi - a.netRoi;
-      return Math.abs(roiDelta) > 0.002 ? roiDelta : b.predictionScore - a.predictionScore;
-    };
-    const rA = { netRoi: 0.103, predictionScore: 10 };
-    const rB = { netRoi: 0.1015, predictionScore: 50 };
-    const rC = { netRoi: 0.100, predictionScore: 90 };
-    expect(rankingCmp(rC, rB)).toBeLessThan(0);
-    expect(rankingCmp(rB, rA)).toBeLessThan(0);
-    expect(rankingCmp(rA, rC)).toBeLessThan(0);
+  // All 6 previously discovered formal counterexamples are now fixed and proven via property tests!
+  it("Proven Invariants [All 6 Formal Counterexamples Fixed]: strict weak ordering, redactedCsvCell safety, NaN/invalid-date/negative-wear totality", () => {
+    const rng = mulberry32(20261208);
 
-    // CE-2: browser.ts volume comparator forms the same epsilon-band non-transitive cycle
-    const marketCmp = (a: { volume24h: number; assetName: string }, b: { volume24h: number; assetName: string }) => {
-      const volumeDelta = b.volume24h - a.volume24h;
-      return Math.abs(volumeDelta) > 0.001 ? volumeDelta : a.assetName.localeCompare(b.assetName);
-    };
-    const mA = { volume24h: 10.0016, assetName: "Zeta" };
-    const mB = { volume24h: 10.0008, assetName: "Mid" };
-    const mC = { volume24h: 10.0000, assetName: "Alpha" };
-    expect(marketCmp(mC, mB)).toBeLessThan(0);
-    expect(marketCmp(mB, mA)).toBeLessThan(0);
-    expect(marketCmp(mA, mC)).toBeLessThan(0);
+    // CE-1 fixed: compareRankedStrategies is reflexive, antisymmetric, and transitive across 500 random triples
+    const rA = { id: "a", netRoi: 0.103, predictionScore: 10 };
+    const rB = { id: "b", netRoi: 0.1015, predictionScore: 50 };
+    const rC = { id: "c", netRoi: 0.100, predictionScore: 90 };
+    expect([rA, rB, rC].sort(compareRankedStrategies).map((x) => x.id))
+      .toEqual([rC, rA, rB].sort(compareRankedStrategies).map((x) => x.id));
 
-    // CE-3: redactedCsvCell does not neutralize spreadsheet formulas or quote lone \r
-    expect(redactedCsvCell("=CMD()")).toBe("=CMD()");
-    expect(redactedCsvCell("a\rb")).toBe("a\rb");
+    for (let i = 0; i < 500; i += 1) {
+      const mk = (id: string) => ({ id, netRoi: 0.095 + rng() * 0.01, predictionScore: Math.floor(rng() * 100) });
+      const a = mk("a");
+      const b = mk("b");
+      const c = mk("c");
+      expect(compareRankedStrategies(a, a)).toBe(0);
+      expect(Math.sign(compareRankedStrategies(a, b))).toBe(-Math.sign(compareRankedStrategies(b, a)));
+      if (compareRankedStrategies(a, b) <= 0 && compareRankedStrategies(b, c) <= 0) {
+        expect(compareRankedStrategies(a, c)).toBeLessThanOrEqual(0);
+      }
+    }
 
-    // CE-4: clamp(NaN) leaks NaN instead of staying within [min, max]
-    expect(Number.isNaN(clamp(Number.NaN, 0, 100))).toBe(true);
+    // CE-2 fixed: compareMarketAssetsByVolume is transitive across 500 random triples
+    const mA = { assetKey: "a", volume24h: 10.0016, assetName: "Zeta" };
+    const mB = { assetKey: "b", volume24h: 10.0008, assetName: "Mid" };
+    const mC = { assetKey: "c", volume24h: 10.0000, assetName: "Alpha" };
+    expect([mA, mB, mC].sort(compareMarketAssetsByVolume).map((x) => x.assetKey))
+      .toEqual([mC, mA, mB].sort(compareMarketAssetsByVolume).map((x) => x.assetKey));
 
-    // CE-5: minutesBetween returns NaN on invalid ISO strings
-    expect(Number.isNaN(minutesBetween("invalid", "2026-09-09T00:00:00.000Z"))).toBe(true);
+    for (let i = 0; i < 500; i += 1) {
+      const mk = (k: string) => ({ assetKey: k, volume24h: 10 + rng() * 0.005, assetName: k });
+      const a = mk("Alpha");
+      const b = mk("Mid");
+      const c = mk("Zeta");
+      expect(compareMarketAssetsByVolume(a, a)).toBe(0);
+      expect(Math.sign(compareMarketAssetsByVolume(a, b))).toBe(-Math.sign(compareMarketAssetsByVolume(b, a)));
+      if (compareMarketAssetsByVolume(a, b) <= 0 && compareMarketAssetsByVolume(b, c) <= 0) {
+        expect(compareMarketAssetsByVolume(a, c)).toBeLessThanOrEqual(0);
+      }
+    }
 
-    // CE-6: calculateWear produces negative wear on negative tradeValueEx
-    expect(calculateWear({
-      capitalEx: 100,
+    // CE-3 fixed: redactedCsvCell neutralizes formulas on strings and quotes \r
+    expect(redactedCsvCell("=CMD()")).toBe("'=CMD()");
+    expect(redactedCsvCell("a\rb")).toBe("\"a\rb\"");
+    expect(redactedCsvCell(-12.5)).toBe("-12.5");
+
+    // CE-4 fixed: clamp(NaN) stays inside [min, max] and median ignores NaN
+    expect(clamp(Number.NaN, 0, 100)).toBe(0);
+    expect(clamp(Number.POSITIVE_INFINITY, 0, 100)).toBe(100);
+    expect(clamp(Number.NEGATIVE_INFINITY, 0, 100)).toBe(0);
+    expect(median([1, Number.NaN, 3])).toBe(2);
+
+    // CE-5 fixed: minutesBetween always returns finite >= 0 on invalid ISO strings
+    expect(minutesBetween("invalid", "2026-09-09T00:00:00.000Z")).toBe(0);
+    expect(minutesBetween("2026-09-09T00:00:00.000Z", "invalid")).toBe(0);
+
+    // CE-6 fixed: calculateWear is non-negative and finite even on negative/NaN inputs
+    const negWear = calculateWear({
+      capitalEx: -50,
       tradeValueEx: -100,
-      steps: 2,
-      freshnessMinutes: 30,
-      sourceDisagreement: 0.05,
-      volatility: 0.1,
-      liquidityScore: 50,
-    }).totalWearEx).toBeLessThan(0);
+      steps: -3,
+      freshnessMinutes: Number.NaN,
+      sourceDisagreement: Number.NaN,
+      volatility: Number.NaN,
+      liquidityScore: Number.NaN,
+    });
+    expect(negWear.totalWearEx).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(negWear.totalWearEx)).toBe(true);
   });
 });

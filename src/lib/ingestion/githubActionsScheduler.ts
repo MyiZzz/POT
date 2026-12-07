@@ -1,3 +1,4 @@
+import { numberProp, stringProp } from "@/lib/ingestion/productionUrl";
 import { redactedCsvCell, redactedCsvList, redactedCsvText, type RedactedCsvOptions } from "@/lib/reports/redactedCsv";
 
 export type GithubActionsRun = {
@@ -64,16 +65,6 @@ const SCHEDULER_MANUAL_BOUNDARY = "read-only scheduler audit; does not trigger r
 const SCHEDULER_CSV_REDACTION: RedactedCsvOptions = { databaseUrls: false };
 
 type RawRun = Record<string, unknown>;
-
-function stringProp(value: RawRun, key: string): string | null {
-  const prop = value[key];
-  return typeof prop === "string" ? prop : null;
-}
-
-function numberProp(value: RawRun, key: string): number | null {
-  const prop = value[key];
-  return typeof prop === "number" && Number.isFinite(prop) ? prop : null;
-}
 
 function isValidIsoDate(value: string | null): value is string {
   return value !== null && Number.isFinite(Date.parse(value));

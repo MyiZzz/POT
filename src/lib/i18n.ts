@@ -4,9 +4,12 @@ export type Locale = "en" | "zh-Hant";
 
 export type SearchParamsLike = Record<string, string | string[] | undefined>;
 
+export function valueFromParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export function resolveLocale(searchParams?: SearchParamsLike): Locale {
-  const raw = searchParams?.lang;
-  const value = Array.isArray(raw) ? raw[0] : raw;
+  const value = valueFromParam(searchParams?.lang);
   return value === "zh-Hant" ? "zh-Hant" : "en";
 }
 

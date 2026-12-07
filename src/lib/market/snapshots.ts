@@ -11,7 +11,12 @@ export function assetKey(name: string): string {
 }
 
 export function minutesBetween(laterIso: string, earlierIso: string): number {
-  return Math.max(0, Math.round((Date.parse(laterIso) - Date.parse(earlierIso)) / 60_000));
+  const later = Date.parse(laterIso);
+  const earlier = Date.parse(earlierIso);
+  if (!Number.isFinite(later) || !Number.isFinite(earlier)) {
+    return 0;
+  }
+  return Math.max(0, Math.round((later - earlier) / 60_000));
 }
 
 export function freshnessMinutes(snapshot: MarketSnapshot, generatedAt: string): number {
