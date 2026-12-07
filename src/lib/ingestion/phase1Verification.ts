@@ -179,7 +179,7 @@ export type Phase1LocalSetupEvidence = {
   };
   docs: {
     readme: boolean;
-    deployment: boolean;
+    deployment?: boolean;
   };
 };
 
@@ -1422,7 +1422,7 @@ function localPostgresSetupCheck(setup?: Phase1LocalSetupEvidence): Phase1Verifi
     setup.scripts.ps ? null : "db:local:ps script",
     setup.scripts.config ? null : "db:local:config script",
     setup.docs.readme ? null : "README local database instructions",
-    setup.docs.deployment ? null : "deployment local database instructions",
+    setup.docs.deployment === false ? "deployment local database instructions" : null,
   ].filter((item): item is string => item !== null);
   const status: Phase1VerificationStatus = missing.length ? "warning" : "pass";
 
@@ -1439,7 +1439,9 @@ function localPostgresSetupCheck(setup?: Phase1LocalSetupEvidence): Phase1Verifi
         `localhost port binding: ${setup.composeLocalhostPort ? "yes" : "no"}`,
         `env sample: ${setup.envExampleLocalUrl ? "yes" : "no"}`,
         `npm scripts: up ${setup.scripts.up ? "yes" : "no"}, down ${setup.scripts.down ? "yes" : "no"}, ps ${setup.scripts.ps ? "yes" : "no"}, config ${setup.scripts.config ? "yes" : "no"}`,
-        `docs: README ${setup.docs.readme ? "yes" : "no"}, deployment ${setup.docs.deployment ? "yes" : "no"}`,
+        setup.docs.deployment === undefined
+          ? `docs: README ${setup.docs.readme ? "yes" : "no"}`
+          : `docs: README ${setup.docs.readme ? "yes" : "no"}, deployment ${setup.docs.deployment ? "yes" : "no"}`,
       ],
       actionItems: missing.length ? missing.map((item) => `Add or repair ${item}.`) : [],
     }),

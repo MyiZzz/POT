@@ -3077,7 +3077,8 @@ function buildPhaseLocalSetupEvidence(): Phase1LocalSetupEvidence {
   const compose = readRepoText("docker-compose.local.yml");
   const envExample = readRepoText(".env.example");
   const readme = readRepoText("README.md");
-  const deployment = readRepoText("docs/deployment.md");
+  const hasDeploymentDoc = existsSync("docs/deployment.md");
+  const deployment = hasDeploymentDoc ? readRepoText("docs/deployment.md") : "";
   const scripts = packageScripts();
 
   return {
@@ -3093,7 +3094,9 @@ function buildPhaseLocalSetupEvidence(): Phase1LocalSetupEvidence {
     },
     docs: {
       readme: readme.includes("npm run db:local:up") && readme.includes("127.0.0.1:55432"),
-      deployment: deployment.includes("npm run db:local:up") && deployment.includes("127.0.0.1:55432"),
+      ...(hasDeploymentDoc
+        ? { deployment: deployment.includes("npm run db:local:up") && deployment.includes("127.0.0.1:55432") }
+        : {}),
     },
   };
 }

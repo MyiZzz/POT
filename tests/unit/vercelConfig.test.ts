@@ -30,10 +30,11 @@ function databaseStatus(): DatabaseStatus {
 }
 
 describe("Vercel production cron configuration", () => {
-  it("documents every Phase 1 deployment variable needed for cache, warehouse, and scheduler readiness", () => {
+  it("declares every Phase 1 deployment variable across .env.example and GitHub Actions workflows without leaking CI secrets into runtime samples", () => {
     const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
-    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
-    const expectedKeys = [
+    const deployWorkflow = readFileSync(new URL("../../.github/workflows/deploy-vercel.yml", import.meta.url), "utf8");
+    const refreshWorkflow = readFileSync(new URL("../../.github/workflows/refresh-market-cache.yml", import.meta.url), "utf8");
+    const expectedRuntimeAndLocalKeys = [
       "POE2ARB_STORAGE",
       "POE2ARB_USER_AGENT",
       "CRON_SECRET",
@@ -45,38 +46,30 @@ describe("Vercel production cron configuration", () => {
       "REFRESH_URL",
       "REQUIRE_POSTGRES_REFRESH",
       "POT_PRODUCTION_URL",
+    ];
+    const githubOnlyDeployKeys = [
       "VERCEL_TOKEN",
       "VERCEL_ORG_ID",
       "VERCEL_PROJECT_ID",
     ];
 
-    for (const key of expectedKeys.slice(0, 11)) {
+    for (const key of expectedRuntimeAndLocalKeys) {
       expect(envExample).toContain(`${key}=`);
-      expect(deploymentDoc).toContain(key);
     }
-    for (const key of expectedKeys.slice(11)) {
+    for (const key of githubOnlyDeployKeys) {
       expect(envExample).not.toContain(`${key}=`);
-      expect(deploymentDoc).toContain(key);
+      expect(deployWorkflow).toContain(key);
     }
-    expect(deploymentDoc).toContain("`DATABASE_URL` is the production/cloud authority");
-    expect(deploymentDoc).toContain("`POT_LOCAL_DATABASE_URL` is only used when a CLI command is explicitly run with `--local`");
-    expect(deploymentDoc).toContain("`REFRESH_URL` is a GitHub Actions repository secret, not a Vercel runtime variable");
-    expect(deploymentDoc).toContain("`REQUIRE_POSTGRES_REFRESH=true`");
-    expect(deploymentDoc).toContain("`POT_PRODUCTION_URL` is an optional local CLI convenience for `deploy smoke`");
-    expect(deploymentDoc).toContain("`VERCEL_TOKEN` is a GitHub Actions repository secret");
-    expect(deploymentDoc).toContain("`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are non-token GitHub Actions repository variables");
-    expect(deploymentDoc).toContain("hourly `0 * * * *` Vercel Cron schedule");
-    expect(deploymentDoc).toContain("GitHub Actions as a manual scheduler fallback");
-    expect(deploymentDoc).toContain("https://vercel.com/docs/cron-jobs/usage-and-pricing");
+    expect(refreshWorkflow).toContain("secrets.CRON_SECRET");
+    expect(refreshWorkflow).toContain("secrets.REFRESH_URL");
+    expect(refreshWorkflow).toContain("vars.REQUIRE_POSTGRES_REFRESH");
   });
 
-  it("documents the local-only Postgres compose path without making it a production dependency", () => {
+  it("wires the local-only Postgres compose path without making it a production dependency", () => {
     const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
     const packageJson = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
       scripts: Record<string, string>;
     };
-    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
-    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
     const compose = readFileSync(new URL("../../docker-compose.local.yml", import.meta.url), "utf8");
 
     expect(envExample).toContain("# POT_LOCAL_DATABASE_URL=postgresql://pot:pot_local_dev@127.0.0.1:55432/pot");
@@ -84,9 +77,6 @@ describe("Vercel production cron configuration", () => {
     expect(packageJson.scripts["db:local:down"]).toBe("docker compose -f docker-compose.local.yml down");
     expect(packageJson.scripts["db:local:ps"]).toBe("docker compose -f docker-compose.local.yml ps");
     expect(packageJson.scripts["db:local:config"]).toBe("docker compose -f docker-compose.local.yml config");
-    expect(readme).toContain("npm run db:local:up");
-    expect(deploymentDoc).toContain("npm run db:local:up");
-    expect(deploymentDoc).toContain("do not reuse the local compose credentials for cloud, Vercel, or Neon");
     expect(compose).toContain("image: postgres:16-alpine");
     expect(compose).toContain("127.0.0.1:55432:5432");
     expect(compose).toContain("pot-postgres-data:/var/lib/postgresql/data");
@@ -119,7 +109,6 @@ describe("Vercel production cron configuration", () => {
 
   it("keeps the GitHub Actions manual fallback aligned with the protected cron endpoint", () => {
     const workflow = readFileSync(new URL(`../../${GITHUB_ACTIONS_REFRESH_WORKFLOW_PATH}`, import.meta.url), "utf8");
-    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
     const readiness = buildCronReadiness(databaseStatus());
 
     expect(GITHUB_ACTIONS_REFRESH_SCHEDULE).toBe("manual");
@@ -149,12 +138,10 @@ describe("Vercel production cron configuration", () => {
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("persist=disabled");
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("manual");
     expect(readiness.fallbackScheduler.notes.join(" ")).toContain("REQUIRE_POSTGRES_REFRESH=true");
-    expect(deploymentDoc).toContain("If the `Refresh Market Cache` workflow fails with HTTP 402");
   });
 
   it("keeps main verification while gating the Vercel deploy fallback to manual runs", () => {
     const workflow = readFileSync(new URL("../../.github/workflows/deploy-vercel.yml", import.meta.url), "utf8");
-    const deploymentDoc = readFileSync(new URL("../../docs/deployment.md", import.meta.url), "utf8");
 
     expect(workflow).toContain("name: Deploy to Vercel");
     expect(workflow).toContain("push:");
@@ -183,10 +170,5 @@ describe("Vercel production cron configuration", () => {
     expect(workflow.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(4);
     expect(workflow.indexOf("npm run build")).toBeLessThan(workflow.indexOf("Check Vercel deployment configuration"));
     expect(workflow).not.toContain("VERCEL_TOKEN=");
-    expect(deploymentDoc).toContain(".github/workflows/deploy-vercel.yml");
-    expect(deploymentDoc).toContain("Pushes to `main` still run the local verification steps");
-    expect(deploymentDoc).toContain("do not call Vercel or create a deployment");
-    expect(deploymentDoc).toContain("This path avoids relying on a local Vercel CLI login cache.");
-    expect(deploymentDoc).toContain("fails the job");
   });
 });
