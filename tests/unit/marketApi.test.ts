@@ -309,4 +309,52 @@ describe("market asset history API route", () => {
     expect(markdown).toContain("# Asset History");
     expect(markdown).toContain("asset_not_found");
   });
+
+  it("handles malformed percent-encoded assetIds with 404 across detail and history routes without leaking raw newlines or unneutralized CSV formulas", async () => {
+    const asset = firstStormRune();
+    const validDetail = await assetApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}`),
+      assetParams(asset.assetKey),
+    );
+    const validHistory = await assetHistoryApiGET(
+      new NextRequest(`https://pot.test/api/market/${encodeURIComponent(asset.assetKey)}/history`),
+      assetParams(asset.assetKey),
+    );
+    expect(validDetail.status).toBe(200);
+    expect(validHistory.status).toBe(200);
+
+    for (const badId of ["%E0%A4%A", "%ZZ", "=HYPERLINK(\"http://evil\")%ZZ"]) {
+      const rawParams = { params: Promise.resolve({ assetId: badId }) };
+      for (const [format, contentType] of [
+        [null, "application/json"],
+        ["markdown", "text/markdown"],
+        ["csv", "text/csv"],
+      ] as const) {
+        const suffix = format ? `?format=${format}` : "";
+        const detailRes = await assetApiGET(
+          new NextRequest(`https://pot.test/api/market/bad${suffix}`),
+          rawParams,
+        );
+        const historyRes = await assetHistoryApiGET(
+          new NextRequest(`https://pot.test/api/market/bad/history${suffix}`),
+          rawParams,
+        );
+        expect(detailRes.status).toBe(404);
+        expect(historyRes.status).toBe(404);
+        expect(detailRes.headers.get("content-type")).toContain(contentType);
+        expect(historyRes.headers.get("content-type")).toContain(contentType);
+        if (format === "csv" && badId.startsWith("=")) {
+          expect(await detailRes.text()).toContain("'=HYPERLINK");
+          expect(await historyRes.text()).toContain("'=HYPERLINK");
+        }
+      }
+    }
+
+    const newlineMd = await assetApiGET(
+      new NextRequest("https://pot.test/api/market/bad?format=markdown"),
+      { params: Promise.resolve({ assetId: "missing%0Ainjected" }) },
+    );
+    expect(newlineMd.status).toBe(404);
+    expect(await newlineMd.text()).toContain("missing%0Ainjected");
+  });
 });

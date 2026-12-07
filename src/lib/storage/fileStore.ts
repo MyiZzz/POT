@@ -78,7 +78,7 @@ function warnBlobReadFallback(fileName: string, reason: string): void {
   console.warn(`Vercel Blob read for ${fileName} ${reason}; falling back to file cache.`);
 }
 
-async function readBlobJsonFile<T>(fileName: string): Promise<T | null> {
+async function readBlobJsonFile(fileName: string): Promise<unknown> {
   const timeoutMs = blobReadTimeoutMs();
   const abortController = new AbortController();
   const timeout = setTimeout(() => abortController.abort(), timeoutMs);
@@ -93,7 +93,7 @@ async function readBlobJsonFile<T>(fileName: string): Promise<T | null> {
       return null;
     }
     const text = await new Response(result.stream).text();
-    return JSON.parse(text) as T;
+    return JSON.parse(text) as unknown;
   } catch (error) {
     if (isAbortError(error)) {
       warnBlobReadFallback(fileName, `timed out after ${timeoutMs}ms`);
@@ -107,11 +107,14 @@ async function readBlobJsonFile<T>(fileName: string): Promise<T | null> {
   }
 }
 
-async function readFileJsonFile<T>(fileName: string): Promise<T | null> {
+async function readFileJsonFile(fileName: string): Promise<unknown> {
   try {
     const text = await fs.readFile(path.join(getDataDir(), fileName), "utf8");
-    return JSON.parse(text) as T;
+    return JSON.parse(text) as unknown;
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return null;
+    }
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") {
       return null;
@@ -120,10 +123,10 @@ async function readFileJsonFile<T>(fileName: string): Promise<T | null> {
   }
 }
 
-async function readJsonFile<T>(fileName: string): Promise<T | null> {
+async function readJsonFile(fileName: string): Promise<unknown> {
   if (shouldUseBlobStorage()) {
-    const blobValue = await readBlobJsonFile<T>(fileName);
-    if (blobValue) {
+    const blobValue = await readBlobJsonFile(fileName);
+    if (blobValue !== null) {
       return blobValue;
     }
     if (process.env.POE2ARB_STORAGE === "blob") {
@@ -131,7 +134,46 @@ async function readJsonFile<T>(fileName: string): Promise<T | null> {
     }
   }
 
-  return readFileJsonFile<T>(fileName);
+  return readFileJsonFile(fileName);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCurrentLeagueRow(value: unknown): boolean {
+  return isRecord(value) && value.league === DEFAULT_LEAGUE && value.realm === DEFAULT_REALM;
+}
+
+function isValidMarketState(value: unknown): value is MarketState {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.league !== DEFAULT_LEAGUE || value.realm !== DEFAULT_REALM) {
+    return false;
+  }
+  if (
+    !Array.isArray(value.snapshots)
+    || !Array.isArray(value.exchangeEdges)
+    || !Array.isArray(value.recipes)
+    || !Array.isArray(value.rawSamples)
+    || !Array.isArray(value.sourceHealth)
+    || !Array.isArray(value.notes)
+  ) {
+    return false;
+  }
+  return value.snapshots.every(isCurrentLeagueRow) && value.exchangeEdges.every(isCurrentLeagueRow);
+}
+
+function isValidStrategyArray(value: unknown): value is Strategy[] {
+  return Array.isArray(value) && value.every(isCurrentLeagueRow);
+}
+
+function isValidBacktestResult(value: unknown): value is BacktestResult {
+  return isRecord(value)
+    && value.league === DEFAULT_LEAGUE
+    && Array.isArray(value.trades)
+    && value.trades.every(isRecord);
 }
 
 async function writeJsonFile(fileName: string, value: unknown): Promise<void> {
@@ -158,9 +200,8 @@ async function writeJsonFile(fileName: string, value: unknown): Promise<void> {
 }
 
 export async function loadMarketState(allowEmpty = true): Promise<MarketState> {
-  const state = await readJsonFile<MarketState>(STATE_FILE);
-  if (state?.league === DEFAULT_LEAGUE && state.realm === DEFAULT_REALM
-    && [...state.snapshots, ...state.exchangeEdges].every((row) => row.league === DEFAULT_LEAGUE && row.realm === DEFAULT_REALM)) {
+  const state = await readJsonFile(STATE_FILE);
+  if (isValidMarketState(state)) {
     return state;
   }
   if (!allowEmpty) {
@@ -184,8 +225,8 @@ export async function saveMarketState(state: MarketState): Promise<void> {
 }
 
 export async function loadLatestStrategies(): Promise<Strategy[] | null> {
-  const strategies = await readJsonFile<Strategy[]>(STRATEGIES_FILE);
-  return strategies?.every((strategy) => strategy.league === DEFAULT_LEAGUE && strategy.realm === DEFAULT_REALM) ? strategies : null;
+  const strategies = await readJsonFile(STRATEGIES_FILE);
+  return isValidStrategyArray(strategies) ? strategies : null;
 }
 
 export async function saveLatestStrategies(strategies: Strategy[]): Promise<void> {
@@ -193,8 +234,8 @@ export async function saveLatestStrategies(strategies: Strategy[]): Promise<void
 }
 
 export async function loadLatestBacktest(): Promise<BacktestResult | null> {
-  const result = await readJsonFile<BacktestResult>(BACKTEST_FILE);
-  return result?.league === DEFAULT_LEAGUE ? result : null;
+  const result = await readJsonFile(BACKTEST_FILE);
+  return isValidBacktestResult(result) ? result : null;
 }
 
 export async function saveLatestBacktest(result: BacktestResult): Promise<void> {

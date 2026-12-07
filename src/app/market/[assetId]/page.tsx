@@ -19,7 +19,7 @@ import {
   sourcePriceSpread,
   type MarketPriceUnit,
 } from "@/lib/market/browser";
-import { marketAssetApiHref, marketAssetHistoryApiHref, marketAssetHref, marketHref } from "@/lib/market/navigation";
+import { decodeMarketAssetId, marketAssetApiHref, marketAssetHistoryApiHref, marketAssetHref, marketHref } from "@/lib/market/navigation";
 import { assetNameLabel, localeHref, oppositeLocale, resolveLocale, strategyTypeLabel } from "@/lib/i18n";
 
 function formatPrice(value: number | null): string {
@@ -63,8 +63,12 @@ export default async function AssetDetailPage({
   const [{ assetId }, search] = await Promise.all([params, searchParams]);
   const locale = resolveLocale(search);
   const unit = parseMarketPriceUnit(search.unit);
+  const decodedAssetId = decodeMarketAssetId(assetId);
+  if (decodedAssetId === null) {
+    notFound();
+  }
   const { state } = await getMarketBrowserData();
-  const detail = buildAssetResearch(state, decodeURIComponent(assetId));
+  const detail = buildAssetResearch(state, decodedAssetId);
 
   if (!detail) {
     notFound();

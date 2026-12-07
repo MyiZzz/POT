@@ -1,12 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { loadMarketStateMock } = vi.hoisted(() => ({
+const { loadMarketStateMock, notFoundMock } = vi.hoisted(() => ({
   loadMarketStateMock: vi.fn(),
+  notFoundMock: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
 }));
 
 vi.mock("@/lib/storage", () => ({
   loadMarketState: loadMarketStateMock,
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: notFoundMock,
 }));
 
 import AssetDetailPage from "@/app/market/[assetId]/page";
@@ -16,6 +23,7 @@ import { fixtureMarketState } from "@/lib/fixtures/demoMarket";
 describe("asset detail page", () => {
   beforeEach(() => {
     loadMarketStateMock.mockReset();
+    notFoundMock.mockClear();
     loadMarketStateMock.mockResolvedValue(fixtureMarketState);
   });
 
@@ -108,5 +116,16 @@ describe("asset detail page", () => {
     expect(html).toContain("Chaos");
     expect(html).toContain("Storm Rune");
     expect(html).toContain("0.274 Chaos");
+  });
+
+  it("calls notFound() on malformed percent-encoded assetId instead of throwing URIError", async () => {
+    await expect(
+      AssetDetailPage({
+        params: Promise.resolve({ assetId: "%E0%A4%A" }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(notFoundMock).toHaveBeenCalledTimes(1);
+    expect(loadMarketStateMock).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiReportFormat, apiReportResponse, unknownApiReportFormat } from "@/app/api/reportFormat";
 import { buildAssetResearch } from "@/lib/market/assetResearch";
 import { getMarketBrowserData } from "@/lib/market/browser";
+import { decodeMarketAssetId } from "@/lib/market/navigation";
 import { assetHistoryCsv, assetNotFoundCsv } from "@/lib/reports/csv";
 import { assetHistoryMarkdown, assetHistoryNotFoundMarkdown } from "@/lib/reports/markdown";
 
@@ -17,8 +18,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!format) {
     return unknownApiReportFormat(requestedFormat);
   }
-  const { state } = await getMarketBrowserData();
-  const asset = buildAssetResearch(state, decodeURIComponent(assetId));
+  const decodedAssetId = decodeMarketAssetId(assetId);
+  const asset = decodedAssetId === null
+    ? null
+    : buildAssetResearch((await getMarketBrowserData()).state, decodedAssetId);
   if (!asset) {
     if (format === "markdown") {
       return apiReportResponse(assetHistoryNotFoundMarkdown(assetId), "asset-history-not-found.md", 404);

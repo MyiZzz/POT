@@ -145,4 +145,57 @@ describe("file storage", () => {
       await rm(tempRoot, { recursive: true, force: true });
     }
   });
+
+  it("handles malformed JSON and structurally invalid caches safely without mutating files or swallowing unrelated FS errors", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "pot-corrupt-cache-"));
+    vi.stubEnv("POE2ARB_STORAGE", "file");
+    vi.stubEnv("POE2ARB_DATA_DIR", tempRoot);
+
+    try {
+      const { loadMarketState, loadLatestStrategies, loadLatestBacktest } = await import("@/lib/storage/fileStore");
+
+      const truncated = "{\"league\":\"Forbidden Rites\",\"snapshots\":[";
+      await writeFile(join(tempRoot, "market-state.json"), truncated, "utf8");
+      const empty = await loadMarketState(true);
+      expect(empty.league).toBe(fixtureMarketState.league);
+      expect(empty.snapshots).toEqual([]);
+      expect(await readFile(join(tempRoot, "market-state.json"), "utf8")).toBe(truncated);
+      await expect(loadMarketState(false)).rejects.toThrow("Run data refresh first");
+
+      for (const badState of [
+        "null",
+        "[]",
+        JSON.stringify({ league: fixtureMarketState.league, realm: fixtureMarketState.realm, snapshots: [], exchangeEdges: [] }),
+        JSON.stringify({ ...fixtureMarketState, snapshots: [null] }),
+        JSON.stringify({ ...fixtureMarketState, recipes: null }),
+      ]) {
+        await writeFile(join(tempRoot, "market-state.json"), badState, "utf8");
+        expect((await loadMarketState(true)).snapshots).toEqual([]);
+      }
+
+      for (const badStrategies of ["{bad", "{}", "42", JSON.stringify([null])]) {
+        await writeFile(join(tempRoot, "latest-strategies.json"), badStrategies, "utf8");
+        expect(await loadLatestStrategies()).toBeNull();
+      }
+
+      for (const badBacktest of [
+        "[bad",
+        "null",
+        "[]",
+        JSON.stringify({ league: fixtureMarketState.league }),
+        JSON.stringify({ league: fixtureMarketState.league, trades: "invalid" }),
+        JSON.stringify({ league: fixtureMarketState.league, trades: [null] }),
+      ]) {
+        await writeFile(join(tempRoot, "latest-backtest.json"), badBacktest, "utf8");
+        expect(await loadLatestBacktest()).toBeNull();
+      }
+
+      // Unrelated FS errors (EISDIR) must still propagate rather than being swallowed.
+      await rm(join(tempRoot, "market-state.json"), { force: true });
+      await mkdir(join(tempRoot, "market-state.json"));
+      await expect(loadMarketState(true)).rejects.toThrow(/EISDIR/);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
 });

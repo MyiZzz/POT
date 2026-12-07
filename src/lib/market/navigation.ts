@@ -56,3 +56,14 @@ export function marketAssetHref(assetKey: string, context: MarketNavigationConte
   const query = marketSearchParams(context).toString();
   return `/market/${encodeURIComponent(assetKey)}${query ? `?${query}` : ""}`;
 }
+
+export function decodeMarketAssetId(rawAssetId: string): string | null {
+  try {
+    return decodeURIComponent(rawAssetId);
+  } catch (error) {
+    if (error instanceof URIError) {
+      return null;
+    }
+    throw error;
+  }
+}
