@@ -66,7 +66,7 @@ describe("quant signal report", () => {
     const hash = createHash("sha256").update(JSON.stringify(report)).digest("hex");
     const seasonSignals = report.signals.filter((signal) => signal.family === "season_phase");
 
-    expect(hash).toBe("b5980437378713ec86c56208ce07e022d1ce30f32fefb71eb30f3f0a9f55bac0");
+    expect(hash).toBe("56e712db76ec852d070fa8347f6164c40616add5bab3f6b65266909d527d0635");
     expect(seasonSignals).toHaveLength(11);
     expect(seasonSignals.every((signal) => signal.metrics.observedAgeHours === 5 && signal.metrics.seasonPhase === "early")).toBe(true);
   });

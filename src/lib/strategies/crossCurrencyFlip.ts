@@ -5,6 +5,7 @@ import { minutesBetween } from "@/lib/market/snapshots";
 import { calculateWear } from "@/lib/market/wear";
 import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
+import { buildReferencePriceMap } from "@/lib/strategies/graph/buildExchangeGraph";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
@@ -149,9 +150,25 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
     }
   }
 
+  const referencePrices = buildReferencePriceMap(state.snapshots);
+  const isConsistentWithReference = (assetId: string, assetName: string, priceEx: number): boolean => {
+    const band = referencePrices.get(assetId) ?? referencePrices.get(lowerCached(assetName));
+    if (!band) {
+      return true;
+    }
+    const lowRatio = priceEx / band.max;
+    const highRatio = priceEx / band.min;
+    return Number.isFinite(lowRatio) && Number.isFinite(highRatio) && highRatio >= 0.4 && lowRatio <= 2.5;
+  };
+
   for (const edge of state.exchangeEdges) {
     const liq = Math.round(edge.confidence * 100);
-    if (edge.fromPriceEx && Number.isFinite(edge.fromPriceEx) && edge.fromPriceEx > 0) {
+    if (
+      edge.fromPriceEx
+      && Number.isFinite(edge.fromPriceEx)
+      && edge.fromPriceEx > 0
+      && isConsistentWithReference(edge.fromAssetId, edge.fromAssetName, edge.fromPriceEx)
+    ) {
       const fromCategory = resolveCategory(categoryByAsset, categoryByName, normalizeCached, edge.fromAssetId, edge.fromAssetName, edge.fromCategory);
       if (!fromCategory.categoryAmbiguous) {
         const norm = normalizeCached(edge.fromAssetName);
@@ -170,7 +187,12 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
         });
       }
     }
-    if (edge.toPriceEx && Number.isFinite(edge.toPriceEx) && edge.toPriceEx > 0) {
+    if (
+      edge.toPriceEx
+      && Number.isFinite(edge.toPriceEx)
+      && edge.toPriceEx > 0
+      && isConsistentWithReference(edge.toAssetId, edge.toAssetName, edge.toPriceEx)
+    ) {
       const toCategory = resolveCategory(categoryByAsset, categoryByName, normalizeCached, edge.toAssetId, edge.toAssetName, edge.toCategory);
       if (!toCategory.categoryAmbiguous) {
         const norm = normalizeCached(edge.toAssetName);
@@ -196,11 +218,14 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       continue;
     }
     const { buy, sell } = bucket;
+    const sameSourceLag = buy.sourceId === sell.sourceId;
     const sourceDisagreement = (sell.priceEx - buy.priceEx) / ((sell.priceEx + buy.priceEx) / 2);
-    if (!bucket.hasMultipleSources && sourceDisagreement > 0.45) {
+    if (sameSourceLag && sourceDisagreement > 0.35) {
       continue;
     }
-    const rawSize = ((buy.volumeEx ?? 100) / Math.max(buy.priceEx, 0.01)) * 0.05;
+    // Size conservatively using the tighter visible side (both buy and sell depth).
+    const bottleneckVolumeEx = Math.min(buy.volumeEx ?? 100, sell.volumeEx ?? buy.volumeEx ?? 100);
+    const rawSize = (bottleneckVolumeEx / Math.max(buy.priceEx, 0.01)) * 0.05;
     const size = Math.max(1, Math.min(10, Math.floor(rawSize)));
     const capitalRequiredEx = buy.priceEx * size;
     const expectedSellValueEx = sell.priceEx * size;
@@ -223,7 +248,7 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       sourceDisagreement,
       volatility: features.volatility,
       liquidityScore,
-      riskMultiplier: 0.7,
+      riskMultiplier: sameSourceLag ? 0.95 : 0.7,
     });
     const netProfitEx = grossProfitEx - wear.totalWearEx;
     const netRoi = capitalRequiredEx > 0 ? netProfitEx / capitalRequiredEx : 0;
@@ -272,13 +297,18 @@ export function scanCrossCurrencyFlips(state: MarketState, options: ScanOptions 
       netRoi: round(netRoi),
       expectedNetRoiNext1h: prediction.expectedNetRoiNext1h,
       volumeMinEx: round(Math.min(buy.volumeEx ?? capitalRequiredEx, sell.volumeEx ?? expectedSellValueEx)),
-      maxRecommendedSizeEx: round(Math.min(capitalRequiredEx * 3, buy.volumeEx ? buy.volumeEx * 0.08 : capitalRequiredEx)),
+      maxRecommendedSizeEx: round(Math.min(capitalRequiredEx * 3, bottleneckVolumeEx * 0.08)),
       roundingLossEx: round(Math.max(0, Math.min(10, rawSize) - size) * buy.priceEx),
       liquidityScore,
       predictionScore: prediction.predictionScore,
       fillProbabilityEstimate: prediction.fillProbabilityEstimate,
       riskLevel: prediction.predictionScore >= 70 ? "medium" : "high",
-      riskReasons: ["This scanner is driven by source/endpoint spread and is sensitive to stale quotes.", ...persistenceRiskReasons, ...prediction.riskReasons],
+      riskReasons: [
+        "This scanner is driven by source/endpoint spread and is sensitive to stale quotes.",
+        ...(sameSourceLag ? ["Buy and sell quotes come from the same source's different endpoints; extra lag wear is applied."] : []),
+        ...persistenceRiskReasons,
+        ...prediction.riskReasons,
+      ],
       predictionExplanation: prediction.explanation,
       sourceRefs: [
         { sourceId: buy.sourceId, assetId: buy.assetId, assetName: buy.assetName, category: buy.category, iconUrl: buy.iconUrl, capturedAt: buy.capturedAt, priceField: buy.priceField, priceEx: buy.priceEx },

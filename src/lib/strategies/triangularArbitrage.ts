@@ -4,7 +4,7 @@ import { computePriceFeatures } from "@/lib/prediction/features";
 import { scorePrediction } from "@/lib/prediction/score";
 import type { ExchangeRateEdge, MarketState, ScanOptions, Strategy } from "@/lib/types";
 import { strategyFamilyLabel } from "@/lib/strategies/familyMeta";
-import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
+import { buildExchangeGraph, buildReferencePriceMap, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import { cycleKey, findSimpleCycles } from "@/lib/strategies/graph/cycleSearch";
 import { buildRouteExecutionPlan, type RouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { routeFreshnessMinutes, routeLiquidityScore, routeProduct, routeTitle, routeVolumeCap } from "@/lib/strategies/graph/routePricing";
@@ -148,9 +148,24 @@ function routeMaxRecommendedSizeEx(volumeCap: number): number {
   return Math.max(5, Math.min(100, volumeCap * 0.05));
 }
 
-function routeCandidateCapitalSizes(volumeCap: number): number[] {
+function routeCandidateCapitalSizes(edges: ExchangeRateEdge[], volumeCap: number): number[] {
   const maxSize = routeMaxRecommendedSizeEx(volumeCap);
-  return [...new Set([5, 10, 25, 50, 100, maxSize]
+  const startPrice = routeStartPriceEx(edges[0]);
+  const baseCandidates = [5, 10, 25, 50, 100, maxSize];
+  const dustOptimized: number[] = [];
+  if (edges[0] && edges[0].rate > 0 && startPrice > 0) {
+    // Include integer multiples of 1 / rate so leg-1 output lands close to exact integers,
+    // staying at or above the 5 Ex minimum viable trade size.
+    const unitLeg1Qty = 1 / edges[0].rate;
+    for (const targetOut of [1, 2, 3, 5, 8, 12, 20]) {
+      const qty = Math.ceil(targetOut * unitLeg1Qty);
+      const capEx = qty * startPrice;
+      if (Number.isFinite(capEx) && capEx >= 5 && capEx <= maxSize) {
+        dustOptimized.push(capEx);
+      }
+    }
+  }
+  return [...new Set([...baseCandidates, ...dustOptimized]
     .map((candidate) => round(Math.min(maxSize, candidate)))
     .filter((candidate) => Number.isFinite(candidate) && candidate > 0))]
     .sort((a, b) => a - b);
@@ -189,7 +204,9 @@ function evaluateRouteSize(
     riskMultiplier: 0.25,
   });
   const grossProfitEx = capitalRequiredEx * grossRoi;
-  const netProfitEx = grossProfitEx - wear.totalWearEx - execution.roundingLossEx;
+  // grossRoi = execution.realizedProduct - 1 already reflects Math.floor() integer dust on every leg;
+  // do not subtract execution.roundingLossEx a second time.
+  const netProfitEx = grossProfitEx - wear.totalWearEx;
   const netRoi = netProfitEx / capitalRequiredEx;
 
   return {
@@ -206,11 +223,14 @@ function evaluateRouteSize(
 }
 
 function bestRouteSizeEvaluation(evaluations: RouteSizeEvaluation[]): RouteSizeEvaluation {
-  return evaluations.reduce((best, current) => {
-    if (current.netRoi > best.netRoi) {
+  const peakRoi = Math.max(...evaluations.map((evaluation) => evaluation.netRoi));
+  const nearPeakTolerance = 0.01;
+  const candidates = evaluations.filter((evaluation) => evaluation.netRoi >= peakRoi - nearPeakTolerance);
+  return candidates.reduce((best, current) => {
+    if (current.netProfitEx > best.netProfitEx) {
       return current;
     }
-    if (current.netRoi === best.netRoi && current.netProfitEx > best.netProfitEx) {
+    if (current.netProfitEx === best.netProfitEx && current.netRoi > best.netRoi) {
       return current;
     }
     return best;
@@ -230,7 +250,7 @@ function cycleToStrategy(state: MarketState, edges: ExchangeRateEdge[], type: Gr
   const sourceDisagreement = routeSourceDisagreement(enrichedEdges);
   const spreadPersistence = routeSpreadPersistence(enrichedEdges, sourceDisagreement);
   const volatility = routeVolatility(volatilities, enrichedEdges);
-  const sizeEvaluations = routeCandidateCapitalSizes(volumeCap)
+  const sizeEvaluations = routeCandidateCapitalSizes(enrichedEdges, volumeCap)
     .map((candidate) => evaluateRouteSize(enrichedEdges, candidate, volumeCap, freshness, liquidityScore, sourceDisagreement, volatility))
     .filter((evaluation): evaluation is RouteSizeEvaluation => evaluation !== null);
   if (!sizeEvaluations.length) {
@@ -350,14 +370,15 @@ export function scanTriangularAndMultiHop(state: MarketState, options: ScanOptio
     ...DEFAULT_EXCHANGE_GRAPH_OPTIONS,
     maxEdges: options.graphMaxEdges ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxEdges,
     maxOutgoing: options.graphMaxOutgoing ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxOutgoing,
+    referencePricesByAsset: buildReferencePriceMap(state.snapshots),
   });
   const strategies: Strategy[] = [];
   const icons = assetIconLookup(state);
   const volatilities = assetVolatilityLookup(state);
-  const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number }[] = [
-    { length: 3, type: "triangular", maxCycles: 250 },
-    { length: 4, type: "quadrilateral", seedLimit: 80, maxCycles: 180 },
-    { length: 5, type: "multi_hop", seedLimit: 30, maxCycles: 60 },
+  const searches: { length: number; type: GraphRouteType; seedLimit?: number; maxCycles: number; minProduct: number }[] = [
+    { length: 3, type: "triangular", maxCycles: 250, minProduct: 1.005 },
+    { length: 4, type: "quadrilateral", seedLimit: 120, maxCycles: 180, minProduct: 1.01 },
+    { length: 5, type: "multi_hop", seedLimit: 40, maxCycles: 60, minProduct: 1.015 },
   ];
 
   for (const search of searches) {

@@ -1,4 +1,4 @@
-import { average, clamp, pctChange, round } from "@/lib/market/currencyUnits";
+import { average, clamp, median, pctChange, round } from "@/lib/market/currencyUnits";
 import { summarizeMarketAssets, type MarketAssetSummary } from "@/lib/market/browser";
 import type { MarketState } from "@/lib/types";
 
@@ -18,6 +18,75 @@ export type QuantSignalLabel =
   | "Experimental";
 
 type SeasonPhase = "early" | "mid" | "late";
+
+export type MarketRegime = "expansion" | "mean_reverting" | "contraction" | "neutral";
+
+export type MarketRegimeContext = {
+  regime: MarketRegime;
+  breadthUp: number;
+  breadthDown: number;
+  medianMomentum: number;
+  medianRecentMomentum: number;
+  sampleSize: number;
+};
+
+const MIN_REGIME_SAMPLE_SIZE = 20;
+
+export function detectMarketRegime(assets: MarketAssetSummary[]): MarketRegimeContext {
+  const fullMomentums: number[] = [];
+  const recentMomentums: number[] = [];
+  for (const asset of assets) {
+    if (!(asset.priceEx > 0) || asset.confidence < 0.4) {
+      continue;
+    }
+    const series = prices(asset);
+    if (series.length < 2) {
+      continue;
+    }
+    const full = pctChange(series[series.length - 1], series[0]);
+    const recentStart = series[Math.max(0, series.length - 3)];
+    const recent = pctChange(series[series.length - 1], recentStart);
+    if (Number.isFinite(full) && Number.isFinite(recent)) {
+      fullMomentums.push(full);
+      recentMomentums.push(recent);
+    }
+  }
+  const sampleSize = fullMomentums.length;
+  if (sampleSize === 0) {
+    return {
+      regime: "neutral",
+      breadthUp: 0,
+      breadthDown: 0,
+      medianMomentum: 0,
+      medianRecentMomentum: 0,
+      sampleSize: 0,
+    };
+  }
+  const breadthUp = fullMomentums.filter((value) => value > 0.02).length / sampleSize;
+  const breadthDown = fullMomentums.filter((value) => value < -0.02).length / sampleSize;
+  const medianMomentum = median(fullMomentums);
+  const medianRecentMomentum = median(recentMomentums);
+
+  let regime: MarketRegime = "neutral";
+  if (sampleSize >= MIN_REGIME_SAMPLE_SIZE) {
+    if (breadthUp >= 0.55 && medianMomentum >= 0.05 && medianRecentMomentum >= 0.03) {
+      regime = "expansion";
+    } else if (breadthDown >= 0.5 && medianMomentum <= -0.03) {
+      regime = "contraction";
+    } else {
+      regime = "mean_reverting";
+    }
+  }
+
+  return {
+    regime,
+    breadthUp: round(breadthUp, 4),
+    breadthDown: round(breadthDown, 4),
+    medianMomentum: round(medianMomentum, 4),
+    medianRecentMomentum: round(medianRecentMomentum, 4),
+    sampleSize,
+  };
+}
 
 type SourcePriceObservation = {
   sourceId: string;
@@ -474,7 +543,7 @@ function windowedMomentum(points: MarketAssetSummary["history"], windowHours: nu
   };
 }
 
-function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
+function trendSignal(asset: MarketAssetSummary, generatedAt: string, regimeContext: MarketRegimeContext): QuantSignal {
   const history = sortedPriceHistory(asset);
   const series = history.map((point) => point.priceEx);
   const current = series[series.length - 1];
@@ -493,7 +562,10 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
   const breakoutPct = breakoutAboveRecentHigh ? pctChange(current, priorHigh) : 0;
   const higherCloseRun = trailingDirectionalRun(series, "up");
   const lowerCloseRun = trailingDirectionalRun(series, "down");
-  const score = 50
+  const liquidity = assetLiquidityProfile(asset, current);
+  const regime = regimeContext.regime;
+
+  let score = 50
     + momentum * 180
     + hourlyWindow.momentum * 60
     + dailyWindow.momentum * 40
@@ -503,7 +575,46 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
     + Math.min(higherCloseRun, 5) * 2
     - Math.min(lowerCloseRun, 5) * 2
     + asset.confidence * 10;
-  const label: QuantSignalLabel = momentum > 0.12 && maSpread > 0.03 ? "Accumulate Candidate" : momentum < -0.1 ? "Avoid / Distribution Risk" : "Watch";
+
+  let label: QuantSignalLabel = momentum > 0.12 && maSpread > 0.03
+    ? "Accumulate Candidate"
+    : momentum < -0.1
+      ? "Avoid / Distribution Risk"
+      : "Watch";
+  let regimeNote = "Market regime is neutral; baseline trend thresholds apply.";
+
+  if (regime === "expansion") {
+    if (momentum > 0.08 && lowerCloseRun === 0 && shortAverageSlope > 0) {
+      score += 10;
+    }
+    if (label === "Accumulate Candidate" && (!liquidity.liquidityAcceptable || lowerCloseRun > 0 || shortAverageSlope <= 0 || asset.confidence < 0.5)) {
+      label = "Watch";
+      score -= 8;
+    } else if (label === "Avoid / Distribution Risk" && !(momentum < -0.18 && lowerCloseRun >= 2)) {
+      label = "Watch";
+    }
+    regimeNote = "Expansion regime favors liquid trend continuation with rising short average.";
+  } else if (regime === "mean_reverting" || regime === "contraction") {
+    if (momentum > 0.55 && (lowerCloseRun >= 1 || shortAverageSlope <= 0)) {
+      label = "Avoid / Distribution Risk";
+      score = Math.min(score, 68);
+    } else if (momentum > 0.12) {
+      score -= 18;
+      const freshLiquidBreakout = momentum <= 0.45
+        && maSpread > 0.03
+        && breakoutAboveRecentHigh === 1
+        && higherCloseRun >= 2
+        && liquidity.liquidityAcceptable === 1
+        && asset.confidence >= 0.72;
+      label = freshLiquidBreakout ? "Watch" : "Experimental";
+    } else if (momentum < -0.1 && regime === "mean_reverting") {
+      label = "Watch";
+    } else if (regime === "contraction" && label === "Watch" && momentum < 0.05) {
+      label = "Experimental";
+    }
+    regimeNote = `Regime (${regime}) dampens late trend chasing and requires fresh liquid breakouts.`;
+  }
+
   return baseSignal(asset, "trend_momentum", label, score, asset.confidence, generatedAt, "medium", {
     momentum,
     nHourTrendWindowHours: 24,
@@ -522,6 +633,7 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
     breakoutPct,
     higherCloseRun,
     lowerCloseRun,
+    marketRegime: regime,
   }, [
     `Price moved ${round(momentum * 100, 2)}% across available history.`,
     `24h trend is ${round(hourlyWindow.momentum * 100, 2)}% across ${round(hourlyWindow.observedHours, 1)} observed hour(s).`,
@@ -531,10 +643,11 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string): QuantSigna
       ? `Recent-high breakout is ${round(breakoutPct * 100, 2)}% above the prior high.`
       : "No recent-high breakout is visible yet.",
     `Trailing close run is ${higherCloseRun} higher and ${lowerCloseRun} lower window(s).`,
+    regimeNote,
   ]);
 }
 
-function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
+function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string, regimeContext: MarketRegimeContext): QuantSignal {
   const series = prices(asset);
   const current = series[series.length - 1];
   const priorSeries = series.slice(0, -1);
@@ -545,13 +658,40 @@ function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): Qu
   const percentile = historicalPercentile(priorSeries.length ? priorSeries : series, current);
   const liquidity = assetLiquidityProfile(asset, current);
   const lowPriceSignal = zScore < -1.15 || percentile <= 0.2 ? 1 : 0;
-  const score = 50
+  const regime = regimeContext.regime;
+
+  let score = 50
     - zScore * 18
     + (0.35 - percentile) * 40
     + (liquidity.liquidityAcceptable ? asset.confidence * 8 : -12);
-  const label: QuantSignalLabel = lowPriceSignal && liquidity.liquidityAcceptable
+  let label: QuantSignalLabel = lowPriceSignal && liquidity.liquidityAcceptable
     ? "Accumulate Candidate"
     : zScore > 1.4 && percentile >= 0.8 ? "Avoid / Distribution Risk" : "Watch";
+  let regimeNote = "Market regime is neutral; baseline mean-reversion thresholds apply.";
+
+  if (regime === "expansion") {
+    if (lowPriceSignal) {
+      score -= 16;
+      const extremeCapitulation = zScore <= -1.8 && percentile === 0 && liquidity.liquidityAcceptable === 1 && asset.confidence >= 0.75;
+      label = extremeCapitulation ? "Watch" : "Experimental";
+    } else if (label === "Avoid / Distribution Risk" && !(zScore > 2.0 && percentile >= 0.9)) {
+      label = "Watch";
+    }
+    regimeNote = "Expansion regime dampens falling-knife dip buying to avoid obsolete items.";
+  } else if (regime === "mean_reverting" || regime === "contraction") {
+    if (lowPriceSignal && liquidity.liquidityAcceptable) {
+      score += 14;
+      label = asset.confidence >= 0.55 ? "Accumulate Candidate" : "Watch";
+    } else if (zScore <= -0.85 && percentile <= 0.25 && liquidity.liquidityAcceptable && asset.confidence >= 0.55) {
+      score += 8;
+      label = "Watch";
+    } else if (zScore > 1.25 && percentile >= 0.8) {
+      score += 10;
+      label = "Avoid / Distribution Risk";
+    }
+    regimeNote = `Regime (${regime}) prioritizes liquid oversold mean-reversion setups and overbought fades.`;
+  }
+
   return baseSignal(asset, "mean_reversion", label, score, asset.confidence, generatedAt, "medium", {
     zScore,
     mean,
@@ -565,16 +705,18 @@ function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string): Qu
     latestQuantity: liquidity.latestQuantity,
     averageQuantity: liquidity.averageQuantity,
     relativeLiquidity: liquidity.relativeLiquidity,
+    marketRegime: regime,
   }, [
     `Current price is ${round(zScore, 2)} standard deviations from the available mean.`,
     `Historical percentile is ${round(percentile * 100, 1)}% with distance from average at ${round(distanceFromMovingAverage * 100, 2)}%.`,
     liquidity.liquidityAcceptable
       ? `Liquidity gate is acceptable with relative liquidity ${round(liquidity.relativeLiquidity * 100, 1)}%.`
       : "Liquidity gate rejected the low-price setup.",
+    regimeNote,
   ]);
 }
 
-function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string): QuantSignal {
+function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string, regimeContext: MarketRegimeContext): QuantSignal {
   const series = prices(asset);
   const qty = quantities(asset);
   const priceMomentum = pctChange(series[series.length - 1], series[0]);
@@ -588,16 +730,40 @@ function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string): 
   const stablePriceVolumeSpike = volumeExpansion > 0.35 && Math.abs(latestPriceMove) <= 0.02 ? 1 : 0;
   const volumeCollapseWarning = volumeExpansion < -0.35 || relativeVolume < 0.5 ? 1 : 0;
   const lowVolumeNoise = latestQuantity < 10 || avgQuantity < 10 || (asset.confidence < 0.35 && Math.abs(priceMomentum) > 0.05) ? 1 : 0;
-  const score = 45
+  const regime = regimeContext.regime;
+
+  let score = 45
     + volumeExpansion * 70
     + Math.max(0, priceMomentum) * 90
     + priceIncreaseWithVolumeExpansion * 8
     + stablePriceVolumeSpike * 6
     - volumeCollapseWarning * 18
     - lowVolumeNoise * 20;
-  const label: QuantSignalLabel = volumeCollapseWarning
+  let label: QuantSignalLabel = volumeCollapseWarning
     ? "Avoid / Distribution Risk"
     : lowVolumeNoise ? "Experimental" : priceIncreaseWithVolumeExpansion || stablePriceVolumeSpike ? "Watch" : "Experimental";
+
+  if (regime === "expansion" && !volumeCollapseWarning && !lowVolumeNoise) {
+    if (priceIncreaseWithVolumeExpansion && asset.confidence >= 0.6) {
+      score += 12;
+      if (volumeExpansion > 0.3 && priceMomentum > 0.05 && asset.confidence >= 0.65) {
+        label = "Accumulate Candidate";
+      }
+    } else if (stablePriceVolumeSpike && asset.confidence >= 0.6) {
+      score += 8;
+    }
+  } else if (regime === "mean_reverting" && !volumeCollapseWarning && !lowVolumeNoise) {
+    if (priceIncreaseWithVolumeExpansion && asset.confidence >= 0.65) {
+      score += 8;
+    }
+  } else if (regime === "contraction" && !volumeCollapseWarning && !lowVolumeNoise) {
+    // In a contracting market, quantity surges frequently reflect supply dumping rather than demand.
+    score -= 10;
+    if (label === "Watch" && !(priceIncreaseWithVolumeExpansion && priceMomentum > 0.08 && asset.confidence >= 0.72)) {
+      label = "Experimental";
+    }
+  }
+
   return baseSignal(asset, "volume_expansion", label, score, asset.confidence, generatedAt, "short", {
     priceMomentum,
     latestPriceMove,
@@ -610,6 +776,7 @@ function volumeExpansionSignal(asset: MarketAssetSummary, generatedAt: string): 
     stablePriceVolumeSpike,
     volumeCollapseWarning,
     lowVolumeNoise,
+    marketRegime: regime,
   }, [
     `Latest quantity proxy is ${round(volumeExpansion * 100, 2)}% versus its available average.`,
     priceIncreaseWithVolumeExpansion ? "Price increase is confirmed by volume expansion." : "No confirmed price-and-volume expansion yet.",
@@ -634,7 +801,12 @@ function relativeStrengthLensText(label: string, value: number | null): string {
   return `${label} ${typeof value === "number" ? `${round(value * 100, 2)}pp` : "unavailable"}`;
 }
 
-function relativeStrengthSignal(asset: MarketAssetSummary, benchmarks: RelativeStrengthBenchmarks, generatedAt: string): QuantSignal {
+function relativeStrengthSignal(
+  asset: MarketAssetSummary,
+  benchmarks: RelativeStrengthBenchmarks,
+  generatedAt: string,
+  regimeContext: MarketRegimeContext,
+): QuantSignal {
   const series = prices(asset);
   const assetMomentum = pctChange(series[series.length - 1], series[0]);
   const primaryMomentum = momentumForAsset(benchmarks.primary);
@@ -646,10 +818,32 @@ function relativeStrengthSignal(asset: MarketAssetSummary, benchmarks: RelativeS
     divine.relativeStrength ?? chaos.relativeStrength ?? exalted.relativeStrength ?? relativeStrength;
   const availableBaseCurrencyBenchmarks = [benchmarks.divine, benchmarks.chaos, benchmarks.exalted]
     .filter(Boolean).length;
-  const score = 50 + purchasingPowerRelativeStrength * 170 + asset.confidence * 8;
-  const label: QuantSignalLabel = purchasingPowerRelativeStrength > 0.1
+  const regime = regimeContext.regime;
+
+  let score = 50 + purchasingPowerRelativeStrength * 170 + asset.confidence * 8;
+  let label: QuantSignalLabel = purchasingPowerRelativeStrength > 0.1
     ? "Watch"
     : purchasingPowerRelativeStrength < -0.16 ? "Avoid / Distribution Risk" : "Experimental";
+
+  if (regime === "expansion") {
+    if (purchasingPowerRelativeStrength > 0.2 && assetMomentum > 0.15 && asset.confidence >= 0.65) {
+      score += 10;
+      label = "Accumulate Candidate";
+    } else if (purchasingPowerRelativeStrength > 0.1 && asset.confidence >= 0.55) {
+      score += 6;
+    } else if (label === "Avoid / Distribution Risk" && purchasingPowerRelativeStrength > -0.3) {
+      label = "Experimental";
+    }
+  } else if (regime === "mean_reverting" || regime === "contraction") {
+    if (purchasingPowerRelativeStrength > 0.5 && assetMomentum > 0.35) {
+      label = "Avoid / Distribution Risk";
+      score = Math.min(score, 66);
+    } else if (purchasingPowerRelativeStrength > 0.1) {
+      score -= 14;
+      label = "Experimental";
+    }
+  }
+
   return baseSignal(asset, "relative_strength", label, score, asset.confidence, generatedAt, "medium", {
     assetMomentum,
     nominalExaltedMomentum: assetMomentum,
@@ -664,6 +858,7 @@ function relativeStrengthSignal(asset: MarketAssetSummary, benchmarks: RelativeS
     relativeStrengthVsChaos: chaos.relativeStrength,
     relativeStrengthVsExalted: exalted.relativeStrength,
     availableBaseCurrencyBenchmarks,
+    marketRegime: regime,
   }, [
     `Relative strength is ${round(relativeStrength * 100, 2)} percentage points versus ${benchmarks.primary?.assetName ?? "the benchmark"}.`,
     `Base-currency lenses: ${relativeStrengthLensText("Divine", divine.relativeStrength)}, ${relativeStrengthLensText("Chaos", chaos.relativeStrength)}, ${relativeStrengthLensText("Exalted", exalted.relativeStrength)}.`,
@@ -745,6 +940,7 @@ function seasonPhaseSignal(
   state: MarketState,
   benchmark: MarketAssetSummary | undefined,
   observedAgeHours: number,
+  regimeContext: MarketRegimeContext,
 ): QuantSignal {
   const category = asset.category.toLowerCase();
   const demandDriver = seasonDemandDriver(asset);
@@ -756,16 +952,40 @@ function seasonPhaseSignal(
   const benchmarkSeries = benchmark ? prices(benchmark) : [1, 1];
   const baseCurrencyMomentum = pctChange(benchmarkSeries[benchmarkSeries.length - 1], benchmarkSeries[0]);
   const purchasingPowerMomentum = momentum - baseCurrencyMomentum;
-  const score = isSeasonSensitive
+  const regime = regimeContext.regime;
+
+  let score = isSeasonSensitive
     ? 54 + momentum * 55 + purchasingPowerMomentum * 70 + phaseBias * 100 + asset.confidence * 8
     : 44 + purchasingPowerMomentum * 35 + asset.confidence * 5;
-  const label: QuantSignalLabel = purchasingPowerMomentum < -0.18
+  let label: QuantSignalLabel = purchasingPowerMomentum < -0.18
     ? "Avoid / Distribution Risk"
     : isSeasonSensitive && purchasingPowerMomentum > 0.16 && phaseBias >= 0.05 && asset.confidence > 0.45
       ? "Accumulate Candidate"
       : isSeasonSensitive && purchasingPowerMomentum > 0.03
         ? "Watch"
         : "Experimental";
+
+  if (regime === "expansion") {
+    if (isSeasonSensitive && purchasingPowerMomentum > 0.08) {
+      score += 6;
+    }
+    if (label === "Avoid / Distribution Risk" && purchasingPowerMomentum > -0.3) {
+      label = "Experimental";
+    }
+  } else if (regime === "mean_reverting") {
+    score -= 12;
+    if (label === "Accumulate Candidate") {
+      label = "Watch";
+    } else if (label === "Watch" && purchasingPowerMomentum < 0.2) {
+      label = "Experimental";
+    }
+  } else if (regime === "contraction") {
+    score -= 18;
+    if (label === "Accumulate Candidate" || label === "Watch") {
+      label = "Experimental";
+    }
+  }
+
   return baseSignal(asset, "season_phase", label, score, asset.confidence, state.refreshedAt, "season", {
     category,
     demandDriver: demandDriver ?? "none",
@@ -777,6 +997,7 @@ function seasonPhaseSignal(
     baseCurrencyBenchmark: benchmark?.assetName ?? "none",
     baseCurrencyMomentum,
     purchasingPowerMomentum,
+    marketRegime: regime,
   }, [
     demandDriver ? `Season demand driver: ${demandDriver.replace(/_/g, " ")} during observed ${seasonPhase} league context.` : "Category has no strong season-phase rule yet.",
     `Purchasing-power momentum is ${round(purchasingPowerMomentum * 100, 2)} percentage points versus ${benchmark?.assetName ?? "the base-currency benchmark"}.`,
@@ -855,7 +1076,7 @@ function crossSourceSignal(asset: MarketAssetSummary, generatedAt: string, profi
     + current.disagreement * 120
     + persistentDisagreement * 16
     + Math.max(0, disagreementChange) * 80
-    + sourceDisagreementOpportunity * 8
+    + sourceDisagreementOpportunity * 16
     - sourceDisagreementRisk * 6
     + asset.sourceCount * 4
     + asset.confidence * 4;
@@ -901,14 +1122,22 @@ function signalForFamilies(
   benchmarks: RelativeStrengthBenchmarks,
   sourcePriceIndex: Map<string, SourcePriceObservation[]>,
   observedAgeHours = observedMarketAgeHours(state),
+  regimeContext: MarketRegimeContext = {
+    regime: "neutral",
+    breadthUp: 0,
+    breadthDown: 0,
+    medianMomentum: 0,
+    medianRecentMomentum: 0,
+    sampleSize: 0,
+  },
 ): QuantSignal[] {
   return [
-    trendSignal(asset, state.refreshedAt),
-    meanReversionSignal(asset, state.refreshedAt),
-    volumeExpansionSignal(asset, state.refreshedAt),
-    relativeStrengthSignal(asset, benchmarks, state.refreshedAt),
+    trendSignal(asset, state.refreshedAt, regimeContext),
+    meanReversionSignal(asset, state.refreshedAt, regimeContext),
+    volumeExpansionSignal(asset, state.refreshedAt, regimeContext),
+    relativeStrengthSignal(asset, benchmarks, state.refreshedAt, regimeContext),
     volatilitySignal(asset, state.refreshedAt),
-    seasonPhaseSignal(asset, state, benchmarks.primary, observedAgeHours),
+    seasonPhaseSignal(asset, state, benchmarks.primary, observedAgeHours, regimeContext),
     crossSourceSignal(asset, state.refreshedAt, sourceProfileForAsset(asset, sourcePriceIndex)),
   ];
 }
@@ -921,7 +1150,9 @@ export function buildQuantSignalsForAsset(state: MarketState, assetKey: string):
   }
   const benchmarks = relativeStrengthBenchmarks(assets);
   const sourcePriceIndex = buildSourcePriceIndex(state);
-  return signalForFamilies(asset, state, benchmarks, sourcePriceIndex).sort((a, b) => b.score - a.score);
+  const regimeContext = detectMarketRegime(assets);
+  return signalForFamilies(asset, state, benchmarks, sourcePriceIndex, observedMarketAgeHours(state), regimeContext)
+    .sort((a, b) => b.score - a.score);
 }
 
 function countsBy<T extends string>(values: T[], all: readonly T[]): Record<T, number> {
@@ -940,13 +1171,14 @@ export function buildQuantSignalReport(state: MarketState, options: QuantSignalR
   const allAssets = marketAssets
     .filter((asset) => asset.priceEx > 0);
   const benchmarks = relativeStrengthBenchmarks(allAssets);
+  const regimeContext = detectMarketRegime(allAssets);
   const assets = allAssets
     .filter((asset) => (options.category ? asset.category === options.category : true))
     .slice(0, assetLimit);
   const sourcePriceIndex = buildSourcePriceIndex(state);
   const observedAgeHours = observedMarketAgeHours(state);
   const allSignals = assets
-    .flatMap((asset) => signalForFamilies(asset, state, benchmarks, sourcePriceIndex, observedAgeHours))
+    .flatMap((asset) => signalForFamilies(asset, state, benchmarks, sourcePriceIndex, observedAgeHours, regimeContext))
     .filter((signal) => (options.label ? signal.label === options.label : true))
     .sort((a, b) => {
       const labelWeight = (label: QuantSignalLabel) => label === "Accumulate Candidate" ? 3 : label === "Watch" ? 2 : label === "Avoid / Distribution Risk" ? 1 : 0;

@@ -924,7 +924,7 @@ describe("dry-run strategy scanner", () => {
     expect(byType.quadrilateral.drawdownEvidence.evidenceSource).toBe("unit_fixture");
     expect(byType.quadrilateral.drawdownEvidence.maxDrawdown).toBeGreaterThanOrEqual(0);
     expect(byType.quadrilateral.persistenceEvidence.status).toBe("persistent");
-    expect(byType.quadrilateral.persistenceEvidence.observedWindows).toBe(2);
+    expect(byType.quadrilateral.persistenceEvidence.observedWindows).toBe(4);
     expect(byType.quadrilateral.persistenceEvidence.requiredWindows).toBe(2);
     expect(byType.quadrilateral.promotionGate.minimumAverageLiquidityScore).toBe(60);
     expect(byType.quadrilateral.promotionGate.baselineMedianNetRoi).toBe(byType.triangular.netRoiMedian);

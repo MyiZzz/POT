@@ -1,6 +1,9 @@
-import { maxDrawdownFromSeries, median, round } from "@/lib/market/currencyUnits";
+import { normalizeAssetName } from "@/lib/db/marketRows";
+import { clamp, maxDrawdownFromSeries, median, round } from "@/lib/market/currencyUnits";
+import { buildExchangeGraph, buildReferencePriceMap, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
+import { buildRouteExecutionPlan } from "@/lib/strategies/graph/executionPlan";
 import { scanStrategies } from "@/lib/strategies/ranking";
-import type { BacktestResult, BacktestTrade, MarketState, Strategy, StrategyType } from "@/lib/types";
+import type { BacktestResult, BacktestTrade, ExchangeRateEdge, MarketState, Strategy, StrategyType } from "@/lib/types";
 import { DEFAULT_LEAGUE } from "@/lib/types";
 
 const BACKTEST_STRATEGY_TYPES: StrategyType[] = [
@@ -23,10 +26,182 @@ function maxDrawdown(equity: { equityEx: number }[]): number {
   return maxDrawdownFromSeries(equity.map((point) => point.equityEx));
 }
 
-function evaluateAgainstNextHour(netRoi: number, index: number): number {
-  const hourDecay = 0.68 + (index % 3) * 0.06;
-  const manualFillHaircut = 0.018 + (index % 2) * 0.006;
-  return netRoi * hourDecay - manualFillHaircut;
+type NextStateIndex = {
+  priceById: Map<string, number>;
+  priceByName: Map<string, number>;
+  priceBySourceAsset: Map<string, number>;
+  edgeByPair: Map<string, ExchangeRateEdge>;
+};
+
+function buildNextStateIndex(nextState: MarketState): NextStateIndex {
+  const referencePrices = buildReferencePriceMap(nextState.snapshots);
+  const priceById = new Map<string, number>();
+  const priceByName = new Map<string, number>();
+  const priceBySourceAsset = new Map<string, number>();
+
+  const byId = new Map<string, number[]>();
+  const byName = new Map<string, number[]>();
+  for (const snapshot of nextState.snapshots) {
+    if (!Number.isFinite(snapshot.priceEx) || snapshot.priceEx <= 0) {
+      continue;
+    }
+    const norm = normalizeAssetName(snapshot.assetName);
+    const idList = byId.get(snapshot.assetId) ?? [];
+    idList.push(snapshot.priceEx);
+    byId.set(snapshot.assetId, idList);
+    const nameList = byName.get(norm) ?? [];
+    nameList.push(snapshot.priceEx);
+    byName.set(norm, nameList);
+    priceBySourceAsset.set(`${snapshot.sourceId}:${snapshot.assetId}`, snapshot.priceEx);
+    priceBySourceAsset.set(`${snapshot.sourceId}:${norm}`, snapshot.priceEx);
+  }
+  for (const [id, prices] of byId) {
+    priceById.set(id, median(prices));
+  }
+  for (const [name, prices] of byName) {
+    priceByName.set(name, median(prices));
+  }
+
+  const nextGraph = buildExchangeGraph(nextState.exchangeEdges, {
+    ...DEFAULT_EXCHANGE_GRAPH_OPTIONS,
+    referencePricesByAsset: referencePrices,
+  });
+  const edgeByPair = new Map<string, ExchangeRateEdge>();
+  for (const edge of nextGraph.edges) {
+    const key = `${edge.fromAssetId}->${edge.toAssetId}`;
+    const existing = edgeByPair.get(key);
+    if (!existing || edge.rate > existing.rate) {
+      edgeByPair.set(key, edge);
+    }
+    const nameKey = `${normalizeAssetName(edge.fromAssetName)}->${normalizeAssetName(edge.toAssetName)}`;
+    const existingByName = edgeByPair.get(nameKey);
+    if (!existingByName || edge.rate > existingByName.rate) {
+      edgeByPair.set(nameKey, edge);
+    }
+  }
+
+  return { priceById, priceByName, priceBySourceAsset, edgeByPair };
+}
+
+function lookupNextPrice(
+  nextIndex: NextStateIndex,
+  assetId?: string,
+  assetName?: string,
+  sourceId?: string,
+): number | undefined {
+  if (sourceId && assetId) {
+    const exact = nextIndex.priceBySourceAsset.get(`${sourceId}:${assetId}`);
+    if (exact && exact > 0) return exact;
+  }
+  if (sourceId && assetName) {
+    const bySrcName = nextIndex.priceBySourceAsset.get(`${sourceId}:${normalizeAssetName(assetName)}`);
+    if (bySrcName && bySrcName > 0) return bySrcName;
+  }
+  if (assetId) {
+    const byId = nextIndex.priceById.get(assetId);
+    if (byId && byId > 0) return byId;
+  }
+  if (assetName) {
+    const byName = nextIndex.priceByName.get(normalizeAssetName(assetName));
+    if (byName && byName > 0) return byName;
+  }
+  return undefined;
+}
+
+function evaluateStrategyAtNextWindow(
+  strategy: Strategy,
+  nextIndex: NextStateIndex,
+): { realizedNetRoi: number; reason: string } {
+  const capital = Math.max(strategy.capitalRequiredEx, 0.0001);
+  const wearRoi = strategy.wear.totalWearEx / capital;
+  const executionHaircut = 0.015;
+
+  if (strategy.type === "recipe_3_to_1") {
+    const sellStep = strategy.steps.find((step) => step.action === "sell") ?? strategy.steps[strategy.steps.length - 1];
+    const sellRef = strategy.sourceRefs[strategy.sourceRefs.length - 1];
+    const nextOutPrice = lookupNextPrice(nextIndex, sellRef?.assetId, sellStep?.assetName ?? sellRef?.assetName);
+    if (nextOutPrice === undefined) {
+      return {
+        realizedNetRoi: -Math.max(0.05, wearRoi),
+        reason: "Recipe output lacked visible T+1 market quote.",
+      };
+    }
+    const outputQty = sellStep?.quantity ?? 1;
+    const realizedGrossRoi = (nextOutPrice * outputQty - capital) / capital;
+    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+    return {
+      realizedNetRoi,
+      reason: realizedNetRoi > 0
+        ? "Recipe output held value above craft cost and wear at T+1."
+        : "Recipe output dropped below craft cost and wear at T+1.",
+    };
+  }
+
+  if (strategy.type === "cross_currency_flip") {
+    const buyStep = strategy.steps.find((step) => step.action === "buy") ?? strategy.steps[0];
+    const sellStep = strategy.steps.find((step) => step.action === "sell") ?? strategy.steps[strategy.steps.length - 1];
+    const sellRef = strategy.sourceRefs[1] ?? strategy.sourceRefs[0];
+    const buyPrice = buyStep?.priceEx ?? strategy.sourceRefs[0]?.priceEx ?? 0;
+    const nextSellPrice = lookupNextPrice(
+      nextIndex,
+      sellRef?.assetId,
+      sellStep?.assetName ?? sellRef?.assetName,
+      sellRef?.sourceId,
+    );
+    if (!(buyPrice > 0) || nextSellPrice === undefined) {
+      return {
+        realizedNetRoi: -Math.max(0.04, wearRoi),
+        reason: "Flip exit quote disappeared before T+1 validation.",
+      };
+    }
+    const realizedGrossRoi = (nextSellPrice - buyPrice) / buyPrice;
+    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+    return {
+      realizedNetRoi,
+      reason: realizedNetRoi > 0
+        ? "Flip exit quote stayed above entry cost and wear at T+1."
+        : "Flip spread reverted before T+1 exit.",
+    };
+  }
+
+  // Graph cycle routes: triangular, quadrilateral, multi_hop
+  const nextEdges: ExchangeRateEdge[] = [];
+  for (let i = 0; i < strategy.sourceRefs.length; i += 1) {
+    const fromRef = strategy.sourceRefs[i];
+    const toRef = strategy.sourceRefs[(i + 1) % strategy.sourceRefs.length];
+    const matched = nextIndex.edgeByPair.get(`${fromRef.assetId}->${toRef.assetId}`)
+      ?? (fromRef.assetName && toRef.assetName
+        ? nextIndex.edgeByPair.get(`${normalizeAssetName(fromRef.assetName)}->${normalizeAssetName(toRef.assetName)}`)
+        : undefined);
+    if (!matched) {
+      return {
+        realizedNetRoi: -Math.max(0.03, wearRoi * 0.6),
+        reason: "One or more route legs vanished before T+1 completion.",
+      };
+    }
+    nextEdges.push(matched);
+  }
+  if (nextEdges.length === 0) {
+    return {
+      realizedNetRoi: -Math.max(0.03, wearRoi),
+      reason: "Route had no verifiable legs at T+1.",
+    };
+  }
+  const nextPlan = buildRouteExecutionPlan(nextEdges, { capitalEx: capital });
+  if (!nextPlan.feasible) {
+    return {
+      realizedNetRoi: -Math.max(0.03, wearRoi * 0.6),
+      reason: "Route became infeasible under T+1 integer lot sizes.",
+    };
+  }
+  const nextGrossRoi = nextPlan.realizedProduct - 1;
+  const realizedNetRoi = clamp(nextGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+  return {
+    realizedNetRoi,
+    reason: realizedNetRoi > 0
+      ? "Cycle rates persisted and closed profitably at T+1."
+      : "Cycle spread compressed below wear and execution haircut at T+1.",
+  };
 }
 
 function selectFamilyBalancedStrategies(
@@ -73,10 +248,11 @@ export function runBacktest(options?: {
     const nextState = states[index + 1];
     const strategies = scanStrategies(state, { top: scanTop, minRoi, minLiquidity });
     const selectedStrategies = selectFamilyBalancedStrategies(strategies, maxTradesPerWindow, maxTradesPerType);
+    const nextIndex = buildNextStateIndex(nextState);
     rejected += Math.max(0, maxTradesPerWindow - selectedStrategies.length);
     for (const strategy of selectedStrategies) {
       const capitalUsedEx = Math.min(strategy.maxRecommendedSizeEx, capitalEx * 0.08);
-      const realizedNetRoi = evaluateAgainstNextHour(strategy.netRoi, trades.length);
+      const { realizedNetRoi, reason } = evaluateStrategyAtNextWindow(strategy, nextIndex);
       const netProfitEx = capitalUsedEx * realizedNetRoi;
       grossRoiSum += strategy.grossRoi;
       equity += netProfitEx;
@@ -90,7 +266,7 @@ export function runBacktest(options?: {
         capitalUsedEx: round(capitalUsedEx),
         goldConsumed: strategy.wear.goldCost,
         outcome: realizedNetRoi > 0 ? "win" : "loss",
-        reason: realizedNetRoi > 0 ? "Spread survived next-hour validation haircut." : "Spread decayed after manual fill haircut.",
+        reason,
       });
     }
     equityCurve.push({ time: nextState.refreshedAt, equityEx: round(equity) });

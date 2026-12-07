@@ -1,6 +1,6 @@
 import { scanStrategies } from "@/lib/strategies/ranking";
 import { buildExchangeGraphAuditGuide } from "@/lib/strategies/graph/auditGuide";
-import { buildExchangeGraph, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
+import { buildExchangeGraph, buildReferencePriceMap, DEFAULT_EXCHANGE_GRAPH_OPTIONS } from "@/lib/strategies/graph/buildExchangeGraph";
 import type { ExchangeGraphAudit, ExchangeGraphAuditGuide } from "@/lib/strategies/graph/graphTypes";
 import {
   filterStrategiesForScanner,
@@ -77,6 +77,7 @@ export function buildDryRunEvidence(state: MarketState, strategies: Strategy[], 
     ...DEFAULT_EXCHANGE_GRAPH_OPTIONS,
     maxEdges: options.graphMaxEdges ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxEdges,
     maxOutgoing: options.graphMaxOutgoing ?? DEFAULT_EXCHANGE_GRAPH_OPTIONS.maxOutgoing,
+    referencePricesByAsset: buildReferencePriceMap(state.snapshots),
   }).audit;
   const graphAuditGuide = buildExchangeGraphAuditGuide(graphAudit);
   const refreshedAt = Date.parse(state.refreshedAt);

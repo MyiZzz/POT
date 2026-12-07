@@ -4,12 +4,34 @@ import { scanTriangularAndMultiHop } from "@/lib/strategies/triangularArbitrage"
 import type { MarketState, ScanOptions, Strategy } from "@/lib/types";
 
 const ROI_RANK_BUCKET = 0.002;
+const REFERENCE_PROFIT_PER_STEP_EX = 10;
+
+type RankableStrategy = Pick<Strategy, "id" | "netRoi" | "predictionScore"> & {
+  netProfitEx?: number;
+  fillProbabilityEstimate?: number;
+  steps?: Pick<Strategy, "steps">["steps"];
+};
+
+function strategyRankUtility(strategy: RankableStrategy): number {
+  const safeRoi = Number.isFinite(strategy.netRoi) ? Math.min(Math.max(strategy.netRoi, -1), 5) : -1;
+  if (strategy.netProfitEx === undefined || !Number.isFinite(strategy.netProfitEx)) {
+    return safeRoi;
+  }
+  const fillProb = strategy.fillProbabilityEstimate !== undefined && Number.isFinite(strategy.fillProbabilityEstimate)
+    ? Math.min(Math.max(strategy.fillProbabilityEstimate, 0.05), 1)
+    : 0.65;
+  const stepCount = Math.max(1, strategy.steps?.length ?? 2);
+  const expectedProfitPerStep = Math.max(0, strategy.netProfitEx) * fillProb / stepCount;
+  // Smooth diminishing-returns factor in [0.5, ~1.5] so tiny micro-trades do not outrank real Ex profit.
+  const sizeEfficiency = 0.5 + 0.5 * (Math.log1p(expectedProfitPerStep) / Math.log1p(REFERENCE_PROFIT_PER_STEP_EX));
+  return safeRoi * sizeEfficiency;
+}
 
 export function compareRankedStrategies(
-  a: Pick<Strategy, "id" | "netRoi" | "predictionScore">,
-  b: Pick<Strategy, "id" | "netRoi" | "predictionScore">,
+  a: RankableStrategy,
+  b: RankableStrategy,
 ): number {
-  const bucketDelta = Math.round(b.netRoi / ROI_RANK_BUCKET) - Math.round(a.netRoi / ROI_RANK_BUCKET);
+  const bucketDelta = Math.round(strategyRankUtility(b) / ROI_RANK_BUCKET) - Math.round(strategyRankUtility(a) / ROI_RANK_BUCKET);
   if (bucketDelta !== 0) {
     return bucketDelta;
   }

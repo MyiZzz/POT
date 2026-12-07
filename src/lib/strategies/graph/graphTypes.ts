@@ -44,14 +44,22 @@ export type ExchangeGraph = {
   audit: ExchangeGraphAudit;
 };
 
+export type ReferencePriceBand = {
+  min: number;
+  max: number;
+};
+
 export type BuildExchangeGraphOptions = {
   minConfidence?: number;
   maxEdges?: number;
   maxOutgoing?: number;
+  referencePricesByAsset?: ReadonlyMap<string, number | ReferencePriceBand>;
+  maxImpliedRateRatio?: number;
 };
 
 export type CycleSearchOptions = {
   length: number;
   seedLimit?: number;
   maxCycles?: number;
+  minProduct?: number;
 };
