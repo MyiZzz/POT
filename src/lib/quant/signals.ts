@@ -69,7 +69,7 @@ export function detectMarketRegime(assets: MarketAssetSummary[]): MarketRegimeCo
 
   let regime: MarketRegime = "neutral";
   if (sampleSize >= MIN_REGIME_SAMPLE_SIZE) {
-    if (breadthUp >= 0.55 && medianMomentum >= 0.05 && medianRecentMomentum >= 0.03) {
+    if (breadthUp >= 0.62 && medianMomentum >= 0.12 && medianRecentMomentum >= 0.06) {
       regime = "expansion";
     } else if (breadthDown >= 0.5 && medianMomentum <= -0.03) {
       regime = "contraction";
@@ -595,24 +595,26 @@ function trendSignal(asset: MarketAssetSummary, generatedAt: string, regimeConte
     }
     regimeNote = "Expansion regime favors liquid trend continuation with rising short average.";
   } else if (regime === "mean_reverting" || regime === "contraction") {
-    if (momentum > 0.55 && (lowerCloseRun >= 1 || shortAverageSlope <= 0)) {
+    if (momentum > 0.35 && maSpread > 0.06) {
+      // Across 94-104d league histories, sharp 7d pumps in non-expansion markets strongly mean-revert.
       label = "Avoid / Distribution Risk";
-      score = Math.min(score, 68);
+      score = Math.min(88, 60 + momentum * 30);
     } else if (momentum > 0.12) {
       score -= 18;
-      const freshLiquidBreakout = momentum <= 0.45
+      const freshLiquidBreakout = momentum <= 0.28
         && maSpread > 0.03
         && breakoutAboveRecentHigh === 1
         && higherCloseRun >= 2
         && liquidity.liquidityAcceptable === 1
-        && asset.confidence >= 0.72;
+        && asset.confidence >= 0.75;
       label = freshLiquidBreakout ? "Watch" : "Experimental";
-    } else if (momentum < -0.1 && regime === "mean_reverting") {
-      label = "Watch";
-    } else if (regime === "contraction" && label === "Watch" && momentum < 0.05) {
+    } else if (momentum < -0.1) {
+      // Oversold pullback in mean-reverting/contracting market: let mean_reversion own the long signal.
+      label = "Experimental";
+    } else if (label === "Watch") {
       label = "Experimental";
     }
-    regimeNote = `Regime (${regime}) dampens late trend chasing and requires fresh liquid breakouts.`;
+    regimeNote = `Regime (${regime}) dampens late trend chasing and flags parabolic 7d pumps as distribution risk.`;
   }
 
   return baseSignal(asset, "trend_momentum", label, score, asset.confidence, generatedAt, "medium", {
@@ -670,24 +672,29 @@ function meanReversionSignal(asset: MarketAssetSummary, generatedAt: string, reg
   let regimeNote = "Market regime is neutral; baseline mean-reversion thresholds apply.";
 
   if (regime === "expansion") {
-    if (lowPriceSignal) {
-      score -= 16;
-      const extremeCapitulation = zScore <= -1.8 && percentile === 0 && liquidity.liquidityAcceptable === 1 && asset.confidence >= 0.75;
-      label = extremeCapitulation ? "Watch" : "Experimental";
-    } else if (label === "Avoid / Distribution Risk" && !(zScore > 2.0 && percentile >= 0.9)) {
+    if (lowPriceSignal && liquidity.liquidityAcceptable && zScore <= -1.35 && asset.confidence >= 0.6) {
       label = "Watch";
+    } else if (lowPriceSignal) {
+      score -= 12;
+      label = "Experimental";
+    } else if (label === "Avoid / Distribution Risk" && !(zScore > 1.8 && percentile >= 0.88)) {
+      label = "Watch";
+    } else if (label === "Watch") {
+      label = "Experimental";
     }
-    regimeNote = "Expansion regime dampens falling-knife dip buying to avoid obsolete items.";
+    regimeNote = "Expansion regime keeps only deep liquid dips as Watch to avoid obsolete falling items.";
   } else if (regime === "mean_reverting" || regime === "contraction") {
     if (lowPriceSignal && liquidity.liquidityAcceptable) {
-      score += 14;
-      label = asset.confidence >= 0.55 ? "Accumulate Candidate" : "Watch";
-    } else if (zScore <= -0.85 && percentile <= 0.25 && liquidity.liquidityAcceptable && asset.confidence >= 0.55) {
-      score += 8;
+      score += 18;
+      label = asset.confidence >= 0.5 ? "Accumulate Candidate" : "Watch";
+    } else if (zScore <= -0.75 && percentile <= 0.3 && liquidity.liquidityAcceptable && asset.confidence >= 0.5) {
+      score += 12;
       label = "Watch";
-    } else if (zScore > 1.25 && percentile >= 0.8) {
-      score += 10;
+    } else if (zScore >= 1.15 && percentile >= 0.78) {
+      score += 14;
       label = "Avoid / Distribution Risk";
+    } else {
+      label = "Experimental";
     }
     regimeNote = `Regime (${regime}) prioritizes liquid oversold mean-reversion setups and overbought fades.`;
   }
@@ -966,22 +973,22 @@ function seasonPhaseSignal(
         : "Experimental";
 
   if (regime === "expansion") {
-    if (isSeasonSensitive && purchasingPowerMomentum > 0.08) {
+    if (isSeasonSensitive && purchasingPowerMomentum > 0.08 && purchasingPowerMomentum <= 0.45) {
       score += 6;
+    } else if (purchasingPowerMomentum > 0.55) {
+      // Avoid chasing vertical spikes even during expansion.
+      label = "Experimental";
+      score -= 12;
     }
     if (label === "Avoid / Distribution Risk" && purchasingPowerMomentum > -0.3) {
       label = "Experimental";
     }
-  } else if (regime === "mean_reverting") {
-    score -= 12;
-    if (label === "Accumulate Candidate") {
-      label = "Watch";
-    } else if (label === "Watch" && purchasingPowerMomentum < 0.2) {
-      label = "Experimental";
-    }
-  } else if (regime === "contraction") {
+  } else if (regime === "mean_reverting" || regime === "contraction") {
+    // Across 94-104d mature histories, chasing season_phase positive momentum severely underperforms.
     score -= 18;
-    if (label === "Accumulate Candidate" || label === "Watch") {
+    if (purchasingPowerMomentum > 0.45 && momentum > 0.35) {
+      label = "Avoid / Distribution Risk";
+    } else if (label === "Accumulate Candidate" || label === "Watch") {
       label = "Experimental";
     }
   }

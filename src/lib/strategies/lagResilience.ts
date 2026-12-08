@@ -90,8 +90,8 @@ function recipeHistoricalSurvivalRatio(strategy: Strategy, ctx: LagResilienceCon
   if (!buyStep || !sellStep || !(buyStep.quantity > 0) || !(sellStep.quantity > 0)) {
     return undefined;
   }
-  const buyRef = strategy.sourceRefs[0];
-  const sellRef = strategy.sourceRefs[strategy.sourceRefs.length - 1];
+  const buyRef = strategy.sourceRefs.find((ref) => ref.assetId && ref.assetName === buyStep.assetName) ?? strategy.sourceRefs[0];
+  const sellRef = strategy.sourceRefs.find((ref) => ref.assetId && ref.assetName === sellStep.assetName) ?? strategy.sourceRefs[1];
   const inSnap = lookupSnapshots(ctx, buyRef?.assetId, buyStep.assetName)[0];
   const outSnap = lookupSnapshots(ctx, sellRef?.assetId, sellStep.assetName)[0];
   if (!inSnap?.history?.length || !outSnap?.history?.length) {
@@ -132,7 +132,7 @@ function buildLiveBreakEven(strategy: Strategy): StrategyLiveBreakEven {
     const inQty = Math.max(1, buyStep?.quantity ?? 3);
     const outQty = Math.max(1, sellStep?.quantity ?? 1);
     const buyPrice = buyStep?.priceEx ?? strategy.sourceRefs[0]?.priceEx ?? 0;
-    const sellPrice = sellStep?.priceEx ?? strategy.sourceRefs[strategy.sourceRefs.length - 1]?.priceEx ?? 0;
+    const sellPrice = sellStep?.priceEx ?? strategy.sourceRefs[1]?.priceEx ?? strategy.sourceRefs[strategy.sourceRefs.length - 1]?.priceEx ?? 0;
     const maxBuyPriceEx = sellPrice > 0
       ? round(Math.max(0, (sellPrice * outQty - strategy.wear.totalWearEx) / (inQty * (1 + LIVE_PROFIT_FLOOR_ROI))), 4)
       : undefined;

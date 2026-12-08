@@ -120,7 +120,7 @@ function evaluateStrategyAtNextWindow(
 
   if (strategy.type === "recipe_3_to_1") {
     const sellStep = strategy.steps.find((step) => step.action === "sell") ?? strategy.steps[strategy.steps.length - 1];
-    const sellRef = strategy.sourceRefs[strategy.sourceRefs.length - 1];
+    const sellRef = strategy.sourceRefs.find((ref) => ref.assetId && ref.assetName === sellStep?.assetName) ?? strategy.sourceRefs[1];
     const nextOutPrice = lookupNextPrice(nextIndex, sellRef?.assetId, sellStep?.assetName ?? sellRef?.assetName);
     if (nextOutPrice === undefined) {
       return {
