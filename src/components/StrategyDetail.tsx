@@ -125,6 +125,57 @@ export function StrategyDetail({
           <div><small>{t.suggestedSize}</small><strong>{ex(strategy.maxRecommendedSizeEx)}</strong></div>
           <div><small>{t.roundingLoss}</small><strong>{ex(strategy.roundingLossEx)}</strong></div>
         </div>
+        {strategy.lagResilience ? (
+          <>
+            <h3>{t.lagResilience}</h3>
+            <div className="kpiGrid wide">
+              <div>
+                <small>{t.lagAdjustedRoi}</small>
+                <strong>{percent(strategy.lagResilience.lagAdjustedNetRoi)}</strong>
+              </div>
+              <div>
+                <small>{t.makerAdjustedRoi}</small>
+                <strong>{percent(strategy.lagResilience.makerAdjustedNetRoi)}</strong>
+              </div>
+              <div>
+                <small>{t.volatilityDrag}</small>
+                <strong>{percent(strategy.lagResilience.volatilityDragRoi)}</strong>
+              </div>
+              <div>
+                <small>{t.persistenceScore}</small>
+                <strong>{score(strategy.lagResilience.persistenceScore)}</strong>
+              </div>
+              {strategy.lagResilience.liveBreakEven.maxBuyPriceEx !== undefined ? (
+                <div>
+                  <small>{t.maxBuyLive}</small>
+                  <strong>{ex(strategy.lagResilience.liveBreakEven.maxBuyPriceEx)}</strong>
+                </div>
+              ) : null}
+              {strategy.lagResilience.liveBreakEven.minSellPriceEx !== undefined ? (
+                <div>
+                  <small>{t.minSellLive}</small>
+                  <strong>{ex(strategy.lagResilience.liveBreakEven.minSellPriceEx)}</strong>
+                </div>
+              ) : null}
+              {strategy.lagResilience.liveBreakEven.minLoopMultiplier !== undefined ? (
+                <div>
+                  <small>{t.minLoopLive}</small>
+                  <strong>{strategy.lagResilience.liveBreakEven.minLoopMultiplier.toFixed(4)}x</strong>
+                </div>
+              ) : null}
+              {strategy.lagResilience.liveBreakEven.maxSlippageTolerancePct !== undefined ? (
+                <div>
+                  <small>{t.maxDecayLive}</small>
+                  <strong>{strategy.lagResilience.liveBreakEven.maxSlippageTolerancePct.toFixed(1)}%</strong>
+                </div>
+              ) : null}
+            </div>
+            <ul className="plainList">
+              <li>{strategy.lagResilience.liveBreakEven.summary}</li>
+              <li>{strategy.lagResilience.rationale}</li>
+            </ul>
+          </>
+        ) : null}
         <h3>{t.manualPlaybook}</h3>
         <ol className="stepList">
           {strategy.manualExecution.map((step) => <li key={step}>{localizePhrase(step, locale)}</li>)}

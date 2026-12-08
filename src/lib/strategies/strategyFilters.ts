@@ -14,6 +14,7 @@ export type ScannerStrategyFilters = {
   family: StrategyFamilyFilter;
   sourceId: "all" | string;
   freshness: StrategyFreshnessFilter;
+  lagResilientOnly?: boolean;
 };
 
 export type ScannerStrategyGraphCaps = {
@@ -91,6 +92,10 @@ export function scannerStrategyFiltersFromParams(
   const family = paramValue(params, "family") ?? paramValue(params, "label");
   const sourceId = paramValue(params, "sourceId") ?? paramValue(params, "source");
   const freshness = paramValue(params, "freshness");
+  const lagResilientRaw = paramValue(params, "lagResilientOnly") ?? paramValue(params, "makerOnly");
+  const lagResilientOnly = lagResilientRaw !== undefined
+    ? ["1", "true", "yes", "on"].includes(lagResilientRaw.trim().toLowerCase())
+    : defaults.lagResilientOnly;
 
   return {
     minRoiPct: boundedNumber(minRoiPct, defaults.minRoiPct, 0, 500),
@@ -102,6 +107,7 @@ export function scannerStrategyFiltersFromParams(
     family: STRATEGY_FAMILIES.has(family as StrategyFamilyFilter) ? family as StrategyFamilyFilter : defaults.family,
     sourceId: sourceId?.trim() ? sourceId.trim() : defaults.sourceId,
     freshness: FRESHNESS_FILTERS.has(freshness as StrategyFreshnessFilter) ? freshness as StrategyFreshnessFilter : defaults.freshness,
+    ...(lagResilientOnly ? { lagResilientOnly: true } : {}),
   };
 }
 
@@ -181,6 +187,9 @@ export function filterStrategiesForScanner(
       return false;
     }
     if (filters.sourceId !== "all" && !strategySourceIds(strategy).includes(filters.sourceId)) {
+      return false;
+    }
+    if (filters.lagResilientOnly && strategy.lagResilience?.makerReady !== true) {
       return false;
     }
     return passesFreshness(strategy, filters.freshness, now);

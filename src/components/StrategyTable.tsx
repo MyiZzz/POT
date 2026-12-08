@@ -67,6 +67,9 @@ function scannerSearchParams(
     sourceId: filters.sourceId,
     freshness: filters.freshness,
   });
+  if (filters.lagResilientOnly) {
+    search.set("lagResilientOnly", "1");
+  }
   if (graphCaps.graphMaxEdges !== undefined) {
     search.set("graphMaxEdges", String(graphCaps.graphMaxEdges));
   }
@@ -280,6 +283,16 @@ export function StrategyTable({
               defaultValue={initialGraphCaps.graphMaxOutgoing ?? ""}
             />
           </label>
+          <label>
+            <input
+              type="checkbox"
+              name="lagResilientOnly"
+              value="1"
+              checked={Boolean(filters.lagResilientOnly)}
+              onChange={(event) => setFilter("lagResilientOnly", event.target.checked ? true : undefined)}
+            />
+            {t.lagResilientOnly}
+          </label>
           <button className="iconButton" type="submit"><SlidersHorizontal aria-hidden size={16} />{t.applyFilters}</button>
           <Link className="textLink" href={scannerExportHref("csv", locale, filters, initialGraphCaps, initialTop, initialPool)}>Export CSV</Link>
           <Link className="textLink" href={scannerExportHref("markdown", locale, filters, initialGraphCaps, initialTop, initialPool)}>Export Markdown</Link>
@@ -339,6 +352,17 @@ export function StrategyTable({
                   <td className={strategy.netRoi >= 0 ? "profitCell" : "lossCell"}>
                     {percent(strategy.netRoi)}
                     <small>{t.expectedNextHour} {percent(strategy.expectedNetRoiNext1h)} / {riskLabel(strategy.riskLevel, locale)}</small>
+                    {strategy.lagResilience ? (
+                      <small title={strategy.lagResilience.liveBreakEven.summary}>
+                        {strategy.lagResilience.executionMode === "maker_preferred"
+                          ? t.makerReadyBadge
+                          : strategy.lagResilience.executionMode === "hybrid_limit"
+                            ? t.hybridLimitBadge
+                            : t.verifyOnlyBadge}
+                        {" · "}
+                        {t.lagAdjustedRoi} {percent(strategy.lagResilience.lagAdjustedNetRoi)}
+                      </small>
+                    ) : null}
                     <small>{relativeTimeLabel(strategy.generatedAt, locale)}</small>
                   </td>
                   <td>{ex(strategy.netProfitEx)}</td>

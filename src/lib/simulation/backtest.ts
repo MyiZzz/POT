@@ -111,10 +111,12 @@ function lookupNextPrice(
 function evaluateStrategyAtNextWindow(
   strategy: Strategy,
   nextIndex: NextStateIndex,
+  executionStyle: "taker" | "maker" = "taker",
 ): { realizedNetRoi: number; reason: string } {
   const capital = Math.max(strategy.capitalRequiredEx, 0.0001);
   const wearRoi = strategy.wear.totalWearEx / capital;
-  const executionHaircut = 0.015;
+  const makerEdge = executionStyle === "maker" ? (strategy.lagResilience?.makerSpreadEdgeRoi ?? 0) : 0;
+  const executionHaircut = executionStyle === "maker" ? 0.006 : 0.015;
 
   if (strategy.type === "recipe_3_to_1") {
     const sellStep = strategy.steps.find((step) => step.action === "sell") ?? strategy.steps[strategy.steps.length - 1];
@@ -128,7 +130,7 @@ function evaluateStrategyAtNextWindow(
     }
     const outputQty = sellStep?.quantity ?? 1;
     const realizedGrossRoi = (nextOutPrice * outputQty - capital) / capital;
-    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut + makerEdge, -0.95, 3);
     return {
       realizedNetRoi,
       reason: realizedNetRoi > 0
@@ -155,7 +157,7 @@ function evaluateStrategyAtNextWindow(
       };
     }
     const realizedGrossRoi = (nextSellPrice - buyPrice) / buyPrice;
-    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+    const realizedNetRoi = clamp(realizedGrossRoi - wearRoi - executionHaircut + makerEdge, -0.95, 3);
     return {
       realizedNetRoi,
       reason: realizedNetRoi > 0
@@ -195,7 +197,7 @@ function evaluateStrategyAtNextWindow(
     };
   }
   const nextGrossRoi = nextPlan.realizedProduct - 1;
-  const realizedNetRoi = clamp(nextGrossRoi - wearRoi - executionHaircut, -0.95, 3);
+  const realizedNetRoi = clamp(nextGrossRoi - wearRoi - executionHaircut + makerEdge, -0.95, 3);
   return {
     realizedNetRoi,
     reason: realizedNetRoi > 0
@@ -227,6 +229,8 @@ export function runBacktest(options?: {
   minLiquidity?: number;
   maxTradesPerWindow?: number;
   maxTradesPerType?: number;
+  lagResilientOnly?: boolean;
+  executionStyle?: "taker" | "maker";
 }): BacktestResult {
   const states = options?.states ?? [];
   const from = options?.from ?? states[0]?.refreshedAt ?? "unavailable";
@@ -237,6 +241,8 @@ export function runBacktest(options?: {
   const minLiquidity = options?.minLiquidity ?? 10;
   const maxTradesPerWindow = options?.maxTradesPerWindow ?? 5;
   const maxTradesPerType = options?.maxTradesPerType ?? 1;
+  const lagResilientOnly = options?.lagResilientOnly ?? false;
+  const executionStyle = options?.executionStyle ?? "taker";
   const trades: BacktestTrade[] = [];
   const equityCurve = [{ time: from, equityEx: capitalEx }];
   let equity = capitalEx;
@@ -246,13 +252,13 @@ export function runBacktest(options?: {
   for (let index = 0; index < Math.max(0, states.length - 1); index += 1) {
     const state = states[index];
     const nextState = states[index + 1];
-    const strategies = scanStrategies(state, { top: scanTop, minRoi, minLiquidity });
+    const strategies = scanStrategies(state, { top: scanTop, minRoi, minLiquidity, lagResilientOnly });
     const selectedStrategies = selectFamilyBalancedStrategies(strategies, maxTradesPerWindow, maxTradesPerType);
     const nextIndex = buildNextStateIndex(nextState);
     rejected += Math.max(0, maxTradesPerWindow - selectedStrategies.length);
     for (const strategy of selectedStrategies) {
       const capitalUsedEx = Math.min(strategy.maxRecommendedSizeEx, capitalEx * 0.08);
-      const { realizedNetRoi, reason } = evaluateStrategyAtNextWindow(strategy, nextIndex);
+      const { realizedNetRoi, reason } = evaluateStrategyAtNextWindow(strategy, nextIndex, executionStyle);
       const netProfitEx = capitalUsedEx * realizedNetRoi;
       grossRoiSum += strategy.grossRoi;
       equity += netProfitEx;

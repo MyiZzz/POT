@@ -179,6 +179,30 @@ export type WearBreakdown = {
   totalWearEx: number;
 };
 
+export type StrategyLiveBreakEven = {
+  maxBuyPriceEx?: number;
+  minSellPriceEx?: number;
+  minLoopMultiplier?: number;
+  maxSlippageTolerancePct?: number;
+  summary: string;
+};
+
+export type StrategyLagResilience = {
+  tier: "high" | "medium" | "low";
+  makerReady: boolean;
+  executionMode: "maker_preferred" | "hybrid_limit" | "verify_only";
+  lagHorizonMinutes: number;
+  volatilityDragRoi: number;
+  lagAdjustedNetRoi: number;
+  lagAdjustedNetProfitEx: number;
+  makerSpreadEdgeRoi: number;
+  makerAdjustedNetRoi: number;
+  persistenceScore: number;
+  historicalSpreadSurvivalRatio?: number;
+  liveBreakEven: StrategyLiveBreakEven;
+  rationale: string;
+};
+
 export type Strategy = {
   id: string;
   type: StrategyType;
@@ -217,6 +241,7 @@ export type Strategy = {
   sourceRefs: SourceRef[];
   manualExecution: string[];
   rejectConditions: string[];
+  lagResilience?: StrategyLagResilience;
 };
 
 export type ScanOptions = {
@@ -229,6 +254,7 @@ export type ScanOptions = {
   maxSourceDisagreement?: number;
   graphMaxEdges?: number;
   graphMaxOutgoing?: number;
+  lagResilientOnly?: boolean;
 };
 
 export type BacktestTrade = {
