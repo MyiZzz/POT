@@ -270,6 +270,10 @@ function exchangeEdgeFromRow(row: ExchangePullRow): ExchangeRateEdge {
     toPriceEx: toNumber(rawJson.toPriceEx as number | string | null | undefined),
     volumeEx: toNumber(row.volume),
     stock: toNumber(row.stock),
+    fromVolumeTraded: toNumber(rawJson.fromVolumeTraded as number | string | null | undefined),
+    toVolumeTraded: toNumber(rawJson.toVolumeTraded as number | string | null | undefined),
+    fromHighestStock: toNumber(rawJson.fromHighestStock as number | string | null | undefined),
+    toHighestStock: toNumber(rawJson.toHighestStock as number | string | null | undefined),
     goldCost: toNumber(row.gold_cost),
     confidence: toRequiredNumber(row.confidence, 0),
   };

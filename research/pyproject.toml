@@ -1,0 +1,27 @@
+[project]
+name = "pot-research"
+version = "0.1.0"
+description = "Offline multi-season backtesting, ablation study, and Colab training toolkit for POT (PoE2)"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.27.0",
+  "lightgbm>=4.5.0",
+  "numpy>=1.26.0",
+  "polars>=1.19.0",
+  "pyarrow>=17.0.0",
+  "scikit-learn>=1.5.0",
+  "scipy>=1.14.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pot_research*"]

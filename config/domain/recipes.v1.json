@@ -1,0 +1,230 @@
+{
+  "schema_version": "1.0.0",
+  "version": "poe2-0.5.5-v1",
+  "notes": [
+    "Separates verified deterministic recipes (Method #1 / #3) from probabilistic Reforging Bench outcomes (Method #2).",
+    "Includes cross-league asset_id aliases (e.g., Distilled Emotions in 0.2-0.4 vs Liquid Emotions in 0.5.5) for 5-season backtesting."
+  ],
+  "deterministic_recipes": [
+    {
+      "id": "splinter:breach-300-to-1",
+      "family": "splinter_combine",
+      "station": "inventory_combine",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "breach-splinter", "aliases": ["breach-splinter"], "name": "Breach Splinter", "qty": 300 }
+      ],
+      "outputs": [
+        { "asset_id": "breachstone", "aliases": ["breachstone"], "name": "Breachstone", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "splinter:simulacrum-300-to-1",
+      "family": "splinter_combine",
+      "station": "inventory_combine",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "simulacrum-splinter", "aliases": ["simulacrum-splinter"], "name": "Simulacrum Splinter", "qty": 300 }
+      ],
+      "outputs": [
+        { "asset_id": "simulacrum", "aliases": ["simulacrum"], "name": "Simulacrum", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "shard:chance-10-to-1",
+      "family": "shard_combine",
+      "station": "inventory_combine",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "chance-shard", "aliases": ["chance-shard"], "name": "Chance Shard", "qty": 10 }
+      ],
+      "outputs": [
+        { "asset_id": "chance", "aliases": ["orb-of-chance", "chance"], "name": "Orb of Chance", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:ire-to-guilt",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "diluted-liquid-ire", "aliases": ["distilled-ire", "liquid-ire"], "name": "Diluted Liquid Ire", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "diluted-liquid-guilt", "aliases": ["distilled-guilt", "liquid-guilt"], "name": "Diluted Liquid Guilt", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:guilt-to-greed",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "diluted-liquid-guilt", "aliases": ["distilled-guilt", "liquid-guilt"], "name": "Diluted Liquid Guilt", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "diluted-liquid-greed", "aliases": ["distilled-greed", "liquid-greed"], "name": "Diluted Liquid Greed", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:greed-to-paranoia",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "diluted-liquid-greed", "aliases": ["distilled-greed", "liquid-greed"], "name": "Diluted Liquid Greed", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "liquid-paranoia", "aliases": ["distilled-paranoia"], "name": "Liquid Paranoia", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:paranoia-to-envy",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "liquid-paranoia", "aliases": ["distilled-paranoia"], "name": "Liquid Paranoia", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "liquid-envy", "aliases": ["distilled-envy"], "name": "Liquid Envy", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:envy-to-disgust",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "liquid-envy", "aliases": ["distilled-envy"], "name": "Liquid Envy", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "liquid-disgust", "aliases": ["distilled-disgust"], "name": "Liquid Disgust", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:disgust-to-despair",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "liquid-disgust", "aliases": ["distilled-disgust"], "name": "Liquid Disgust", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "liquid-despair", "aliases": ["distilled-despair"], "name": "Liquid Despair", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:despair-to-fear",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "liquid-despair", "aliases": ["distilled-despair"], "name": "Liquid Despair", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "concentrated-liquid-fear", "aliases": ["distilled-fear", "liquid-fear"], "name": "Concentrated Liquid Fear", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:fear-to-suffering",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "concentrated-liquid-fear", "aliases": ["distilled-fear", "liquid-fear"], "name": "Concentrated Liquid Fear", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "concentrated-liquid-suffering", "aliases": ["distilled-suffering", "liquid-suffering"], "name": "Concentrated Liquid Suffering", "qty": 1, "prob": 1.0 }
+      ]
+    },
+    {
+      "id": "delirium:suffering-to-isolation",
+      "family": "delirium_emotion_3to1",
+      "station": "reforging_bench",
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0,
+      "inputs": [
+        { "asset_id": "concentrated-liquid-suffering", "aliases": ["distilled-suffering", "liquid-suffering"], "name": "Concentrated Liquid Suffering", "qty": 3 }
+      ],
+      "outputs": [
+        { "asset_id": "concentrated-liquid-isolation", "aliases": ["distilled-isolation", "liquid-isolation"], "name": "Concentrated Liquid Isolation", "qty": 1, "prob": 1.0 }
+      ]
+    }
+  ],
+  "deterministic_pattern_rules": [
+    {
+      "id": "runes:lesser-to-base",
+      "family": "rune_3to1",
+      "category": "runes",
+      "input_prefix": "Lesser ",
+      "output_prefix": "",
+      "input_qty": 3,
+      "output_qty": 1,
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0
+    },
+    {
+      "id": "runes:base-to-greater",
+      "family": "rune_3to1",
+      "category": "runes",
+      "input_prefix": "",
+      "output_prefix": "Greater ",
+      "input_qty": 3,
+      "output_qty": 1,
+      "irreversible": true,
+      "verified": "verified_wiki",
+      "craft_gold_fee": 0
+    }
+  ],
+  "probabilistic_families": [
+    {
+      "id": "essences:3to1-reroll",
+      "category": "essences",
+      "station": "reforging_bench",
+      "input_qty": 3,
+      "output_qty": 1,
+      "notes": "3 identical essences yield a random essence with a small (~1-2%) tier upgrade chance; evaluated under Method #2, excluded from deterministic #1."
+    },
+    {
+      "id": "catalysts:3to1-reroll",
+      "category": "breach",
+      "station": "reforging_bench",
+      "input_qty": 3,
+      "output_qty": 1,
+      "notes": "3 identical catalysts yield a random catalyst; evaluated under Method #2."
+    },
+    {
+      "id": "soul-cores:3to1-reroll",
+      "category": "ultimatum",
+      "station": "reforging_bench",
+      "input_qty": 3,
+      "output_qty": 1,
+      "notes": "3 identical soul cores yield a random soul core; evaluated under Method #2."
+    }
+  ]
+}

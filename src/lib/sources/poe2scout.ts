@@ -210,7 +210,15 @@ function normalizedPairRates(pair: ScoutSnapshotPair): ScoutPairRates {
   };
 }
 
-function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: number; stock?: number; volume?: number } {
+function normalizedPairLiquidity(pair: ScoutSnapshotPair): {
+  skippedFields: number;
+  stock?: number;
+  volume?: number;
+  oneVolume?: number;
+  twoVolume?: number;
+  oneStock?: number;
+  twoStock?: number;
+} {
   const pairVolume = cleanOptionalNumber(pair.Volume);
   const oneVolume = cleanOptionalNumber(pair.CurrencyOneData?.VolumeTraded);
   const twoVolume = cleanOptionalNumber(pair.CurrencyTwoData?.VolumeTraded);
@@ -222,6 +230,10 @@ function normalizedPairLiquidity(pair: ScoutSnapshotPair): { skippedFields: numb
     skippedFields: pairVolume.skipped + oneVolume.skipped + twoVolume.skipped + oneStock.skipped + twoStock.skipped,
     stock: stockValues.length ? Math.max(...stockValues) : undefined,
     volume: pairVolume.value ?? (sideVolumeValues.length ? Math.max(...sideVolumeValues) : undefined),
+    oneVolume: oneVolume.value,
+    twoVolume: twoVolume.value,
+    oneStock: oneStock.value,
+    twoStock: twoStock.value,
   };
 }
 
@@ -531,6 +543,10 @@ function edgeFromPair(
   const liquidity = normalizedPairLiquidity(pair);
   const volumeEx = liquidity.volume ?? 0;
   const rate = (fromPriceEx / toPriceEx) * 0.995;
+  const fromVolumeTraded = direction === "one-to-two" ? liquidity.oneVolume : liquidity.twoVolume;
+  const toVolumeTraded = direction === "one-to-two" ? liquidity.twoVolume : liquidity.oneVolume;
+  const fromHighestStock = direction === "one-to-two" ? liquidity.oneStock : liquidity.twoStock;
+  const toHighestStock = direction === "one-to-two" ? liquidity.twoStock : liquidity.oneStock;
   return {
     edge: {
       sourceId: "poe2scout",
@@ -554,6 +570,10 @@ function edgeFromPair(
       toPriceEx,
       volumeEx: liquidity.volume,
       stock: liquidity.stock,
+      ...(fromVolumeTraded !== undefined ? { fromVolumeTraded } : {}),
+      ...(toVolumeTraded !== undefined ? { toVolumeTraded } : {}),
+      ...(fromHighestStock !== undefined ? { fromHighestStock } : {}),
+      ...(toHighestStock !== undefined ? { toHighestStock } : {}),
       confidence: Math.max(0.2, Math.min(0.95, 0.4 + Math.log10(volumeEx + 1) / 5)),
     },
     skippedLiquidityFields: liquidity.skippedFields,

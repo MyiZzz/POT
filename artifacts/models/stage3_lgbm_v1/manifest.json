@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0.0",
+  "model_id": "stage3_lgbm_recipe_quantile_v1",
+  "exported_at_utc": "2026-12-10T01:20:41.952458+00:00",
+  "feature_names": [
+    "obs_gross_spread",
+    "spread_zscore_24h",
+    "spread_change_6h",
+    "in_ret_6h",
+    "in_ret_24h",
+    "out_ret_6h",
+    "out_ret_24h",
+    "log_vol_in",
+    "log_vol_out",
+    "log_vol_ratio_in_out",
+    "hourly_vol_in",
+    "hourly_vol_out",
+    "day_ahead_pred_vol_ratio_in",
+    "day_ahead_pred_vol_ratio_out",
+    "gold_per_ex_buy",
+    "gold_per_ex_sell_opt",
+    "input_qty_log",
+    "days_since_launch",
+    "season_phase_num",
+    "sin_hod",
+    "cos_hod",
+    "sin_dow",
+    "cos_dow",
+    "mad_anomaly_in",
+    "mad_anomaly_out",
+    "chain_upstream_spread",
+    "chain_downstream_spread",
+    "family_median_spread",
+    "is_delirium_family",
+    "is_splinter_family"
+  ],
+  "train_leagues": [
+    "Dawn of the Hunt",
+    "Rise of the Abyssal",
+    "Fate of the Vaal",
+    "Runes of Aldur"
+  ],
+  "blind_test_league": "Forbidden Rites",
+  "oos_metrics": {
+    "n_train": 62518,
+    "n_test": 9651,
+    "oos_mae_q50": 0.1584,
+    "oos_corr_q50": 0.3665,
+    "oos_q10_empirical_tail_rate": 0.1135,
+    "oos_top20pct_mean_roi": 0.2939,
+    "oos_bot20pct_mean_roi": 0.0065
+  },
+  "top_features_by_gain": [
+    [
+      "obs_gross_spread",
+      75325.84
+    ],
+    [
+      "spread_zscore_24h",
+      11333.07
+    ],
+    [
+      "hourly_vol_in",
+      10614.42
+    ],
+    [
+      "log_vol_in",
+      6836.89
+    ],
+    [
+      "gold_per_ex_buy",
+      5383.43
+    ],
+    [
+      "hourly_vol_out",
+      5076.87
+    ],
+    [
+      "log_vol_out",
+      4159.24
+    ],
+    [
+      "days_since_launch",
+      3743.18
+    ],
+    [
+      "family_median_spread",
+      2391.93
+    ],
+    [
+      "log_vol_ratio_in_out",
+      2208.91
+    ],
+    [
+      "spread_change_6h",
+      1736.78
+    ],
+    [
+      "chain_downstream_spread",
+      1598.84
+    ],
+    [
+      "gold_per_ex_sell_opt",
+      907.96
+    ],
+    [
+      "input_qty_log",
+      862.4
+    ],
+    [
+      "chain_upstream_spread",
+      714.95
+    ]
+  ],
+  "files": [
+    "model_q50.json",
+    "model_q10.json",
+    "golden_fixtures.json"
+  ]
+}

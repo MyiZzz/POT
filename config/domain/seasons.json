@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "realm": "poe2",
+  "source": "poe2scout",
+  "phase_boundaries_days": {
+    "early_end": 7,
+    "mid_end": 35
+  },
+  "seasons": [
+    {
+      "slug": "dawn-of-the-hunt",
+      "league": "Dawn of the Hunt",
+      "short_name": "hunt",
+      "order": 1,
+      "mode": "softcore",
+      "reset_boundary": true,
+      "notes": "PoE2 0.2.0 major economy league"
+    },
+    {
+      "slug": "rise-of-the-abyssal",
+      "league": "Rise of the Abyssal",
+      "short_name": "abyssal",
+      "order": 2,
+      "mode": "softcore",
+      "reset_boundary": true,
+      "notes": "PoE2 0.3.0 major economy league"
+    },
+    {
+      "slug": "fate-of-the-vaal",
+      "league": "Fate of the Vaal",
+      "short_name": "vaal",
+      "order": 3,
+      "mode": "softcore",
+      "reset_boundary": true,
+      "notes": "PoE2 0.4.0 major economy league"
+    },
+    {
+      "slug": "runes-of-aldur",
+      "league": "Runes of Aldur",
+      "short_name": "runes",
+      "order": 4,
+      "mode": "softcore",
+      "reset_boundary": true,
+      "notes": "PoE2 0.5.0 major economy league"
+    },
+    {
+      "slug": "forbidden-rites",
+      "league": "Forbidden Rites",
+      "short_name": "forbiddenrites",
+      "order": 5,
+      "mode": "softcore",
+      "reset_boundary": true,
+      "is_target_league": true,
+      "notes": "PoE2 0.5.5 current target research league"
+    }
+  ]
+}

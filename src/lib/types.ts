@@ -107,6 +107,10 @@ export type ExchangeRateEdge = {
   toPriceEx?: number;
   volumeEx?: number;
   stock?: number;
+  fromVolumeTraded?: number;
+  toVolumeTraded?: number;
+  fromHighestStock?: number;
+  toHighestStock?: number;
   goldCost?: number;
   confidence: number;
 };

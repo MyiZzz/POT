@@ -17,5 +17,25 @@ services:
       timeout: 5s
       retries: 12
 
+  pot-hourly-collector:
+    profiles: ["collector"]
+    build:
+      context: .
+      dockerfile: Dockerfile.local-collector
+    container_name: pot-hourly-collector-local
+    restart: unless-stopped
+    depends_on:
+      pot-postgres:
+        condition: service_healthy
+    environment:
+      POT_LOCAL_DATABASE_URL: postgresql://pot:pot_local_dev@pot-postgres:5432/pot
+      POE2ARB_STORAGE: file
+      POE2ARB_USER_AGENT: POT-LocalCollector/0.1 contact:https://github.com/MyiZzz/POT
+      POT_COLLECTOR_INTERVAL_MINUTES: "60"
+      POT_COLLECTOR_ALIGN_HOUR: "1"
+      POT_COLLECTOR_OFFSET_SECONDS: "90"
+    volumes:
+      - ./data:/app/data
+
 volumes:
   pot-postgres-data:

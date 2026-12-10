@@ -139,6 +139,10 @@ function rawJsonFromEdge(edge: ExchangeRateEdge): Record<string, unknown> {
   return {
     fromPriceEx: edge.fromPriceEx,
     toPriceEx: edge.toPriceEx,
+    fromVolumeTraded: edge.fromVolumeTraded,
+    toVolumeTraded: edge.toVolumeTraded,
+    fromHighestStock: edge.fromHighestStock,
+    toHighestStock: edge.toHighestStock,
     fromIconUrl: edge.fromIconUrl,
     toIconUrl: edge.toIconUrl,
     fromMetadata: edge.fromMetadata,

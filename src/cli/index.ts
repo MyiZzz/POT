@@ -106,6 +106,15 @@ import {
 import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFilters } from "@/lib/quant/view";
+import { buildOnlineHourlyPlan, onlineHourlyPlanMarkdown, type OnlineAdvisorMode } from "@/lib/online/hourlyAdvisor";
+import {
+  appendCalibrationReceipt,
+  calibrationReportMarkdown,
+  defaultCalibrationLedgerPath,
+  readCalibrationReceipts,
+  summarizeCalibrationReceipts,
+} from "@/lib/online/calibrationLedger";
+import type { GoldRegime } from "@/lib/online/goldScheduler";
 import {
   loadLatestBacktest,
   loadMarketState,
@@ -193,6 +202,10 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- benchmark strategies --top 250 [--graph-max-edges 180] [--graph-max-outgoing 8] [--min-persistence-windows 2] [--no-backtest-evidence] --format markdown|json|csv",
   "npm run cli -- quant scan --top 120 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence] [--persist-postgres] --format markdown|json|csv",
   "npm run cli -- quant backtest --top 80 --horizon-hours 1 [--category runes] [--family trend_momentum] [--label watch] [--preset cross-source-persistence] [--persist-postgres] --format markdown|json|csv",
+  "npm run cli -- online plan [--capital-ex 1000] [--gold 150000] [--locked-gold 0] [--mode strict_tail_gate|guided] [--regime abundant|transition|tight] [--refresh] [--format markdown|json]",
+  "npm run cli -- calibration report [--ledger path] [--format markdown|json]",
+  "npm run cli -- calibration log --recipe <id> --est-gold <n> --actual-gold <n> --ordered-qty <n> --filled-qty <n> --est-roi <r> --actual-roi <r> [--pred-q10 <r>] [--settlement divine|chaos|exalted] [--est-sell-min <m>] [--actual-sell-min <m>] [--orphan] [--note <txt>] [--ledger path] [--format markdown|json]",
+  "npm run cli -- calibration reforge --pool <id> --input <assetId> --output <assetId> [--batches 1] [--note <txt>] [--ledger path] [--format markdown|json]",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-scheduler] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv",
@@ -4073,6 +4086,107 @@ async function run(): Promise<void> {
         backtestMarkdown(latestBacktest),
       ].join("\n"));
     }
+    return;
+  }
+
+  if (group === "online" && action === "plan") {
+    let state = await loadMarketState(true);
+    if (hasFlag(args, "--refresh")) {
+      state = await refreshMarketData({ league, realm });
+      await saveMarketState(state);
+    }
+    const modeRaw = argValue(args, "--mode", "strict_tail_gate");
+    const mode: OnlineAdvisorMode = modeRaw === "guided" ? "guided" : "strict_tail_gate";
+    const regimeRaw = argValue(args, "--regime", "transition");
+    const prevRegime: GoldRegime =
+      regimeRaw === "abundant" || regimeRaw === "tight" || regimeRaw === "transition" ? regimeRaw : "transition";
+    const ledgerPath = argValue(args, "--ledger");
+
+    const plan = buildOnlineHourlyPlan(state, {
+      capitalEx: numberArg(args, "--capital-ex", 1000),
+      goldBalance: numberArg(args, "--gold", 150_000),
+      lockedGold: numberArg(args, "--locked-gold", 0),
+      reserveExitGold: numberArg(args, "--reserve-gold", 25_000),
+      bufferGold: numberArg(args, "--buffer-gold", 15_000),
+      hourlyGoldIncome: numberArg(args, "--hourly-gold-income", 50_000 / 24),
+      prevRegime,
+      mode,
+      maxOrders: Math.max(1, Math.floor(numberArg(args, "--max-orders", 6))),
+      ...(ledgerPath ? { calibrationLedgerPath: ledgerPath } : {}),
+    });
+    print(format === "json" ? JSON.stringify({ ok: true, ...plan }, null, 2) : onlineHourlyPlanMarkdown(plan));
+    return;
+  }
+
+  if (group === "calibration" && action === "report") {
+    const ledgerPath = argValue(args, "--ledger") ?? defaultCalibrationLedgerPath();
+    const receipts = readCalibrationReceipts(ledgerPath);
+    const summary = summarizeCalibrationReceipts(receipts, ledgerPath);
+    print(format === "json" ? JSON.stringify({ ok: true, summary, recentReceipts: receipts.slice(-20) }, null, 2) : calibrationReportMarkdown(summary));
+    return;
+  }
+
+  if (group === "calibration" && action === "log") {
+    const ledgerPath = argValue(args, "--ledger") ?? defaultCalibrationLedgerPath();
+    const recipeId = argValue(args, "--recipe");
+    if (!recipeId) {
+      print("Missing required flag: --recipe <recipeId>");
+      process.exitCode = 1;
+      return;
+    }
+    const settleRaw = (argValue(args, "--settlement", "divine") ?? "divine").toLowerCase();
+    const settlementAssetId = settleRaw === "chaos" || settleRaw === "exalted" ? settleRaw : "divine";
+    const receipt = appendCalibrationReceipt(
+      {
+        kind: "trade",
+        recordedAtUtc: new Date().toISOString(),
+        league,
+        recipeId,
+        settlementAssetId,
+        estimatedGold: numberArg(args, "--est-gold", 0),
+        actualGold: numberArg(args, "--actual-gold", 0),
+        orderedInputQty: numberArg(args, "--ordered-qty", 0),
+        filledInputQty: numberArg(args, "--filled-qty", 0),
+        expectedSellMinutes: numberArg(args, "--est-sell-min", 60),
+        actualSellMinutes: numberArg(args, "--actual-sell-min", 60),
+        predictedQ50Roi: numberArg(args, "--est-roi", 0),
+        predictedQ10Roi: numberArg(args, "--pred-q10", -0.05),
+        realizedNetRoi: numberArg(args, "--actual-roi", 0),
+        hadOrphanLeg: hasFlag(args, "--orphan"),
+        ...(argValue(args, "--note") ? { note: argValue(args, "--note") } : {}),
+      },
+      ledgerPath,
+    );
+    const summary = summarizeCalibrationReceipts(readCalibrationReceipts(ledgerPath), ledgerPath);
+    print(format === "json" ? JSON.stringify({ ok: true, receipt, summary }, null, 2) : calibrationReportMarkdown(summary));
+    return;
+  }
+
+  if (group === "calibration" && action === "reforge") {
+    const ledgerPath = argValue(args, "--ledger") ?? defaultCalibrationLedgerPath();
+    const poolId = argValue(args, "--pool");
+    const inputAssetId = argValue(args, "--input");
+    const outputAssetId = argValue(args, "--output");
+    if (!poolId || !inputAssetId || !outputAssetId) {
+      print("Missing required flags: --pool <id> --input <assetId> --output <assetId>");
+      process.exitCode = 1;
+      return;
+    }
+    const receipt = appendCalibrationReceipt(
+      {
+        kind: "reforge_drop",
+        recordedAtUtc: new Date().toISOString(),
+        league,
+        poolId,
+        inputAssetId,
+        outputAssetId,
+        batches: Math.max(1, Math.floor(numberArg(args, "--batches", 1))),
+        ...(argValue(args, "--note") ? { note: argValue(args, "--note") } : {}),
+      },
+      ledgerPath,
+    );
+    const summary = summarizeCalibrationReceipts(readCalibrationReceipts(ledgerPath), ledgerPath);
+    print(format === "json" ? JSON.stringify({ ok: true, receipt, summary }, null, 2) : calibrationReportMarkdown(summary));
     return;
   }
 

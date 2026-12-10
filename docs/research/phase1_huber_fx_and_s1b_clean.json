@@ -1,0 +1,1736 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-10T01:06:36.245041+00:00",
+  "huber_fx_reports": [
+    {
+      "slug": "forbidden-rites-peak-20260908",
+      "node_count": 563,
+      "undirected_edge_count": 1355,
+      "divine_fair_ex": 173.976,
+      "chaos_fair_ex": 12.437,
+      "hub_deviations_pct": {
+        "divine": 9.825,
+        "chaos": 10.03
+      },
+      "top_anomalies": [
+        {
+          "from_id": "warding-rune-of-equinox",
+          "to_id": "exalted",
+          "from_name": "Warding Rune of Equinox",
+          "to_name": "Exalted Orb",
+          "observed_rate": 9.26315789,
+          "fitted_rate": 4080.8282360812755,
+          "residual_log": -6.088,
+          "residual_pct": -99.77,
+          "loo_residual_pct": -99.77,
+          "volume_ex": 176.0
+        },
+        {
+          "from_id": "ire-of-aldur",
+          "to_id": "exalted",
+          "from_name": "Ire of Aldur",
+          "to_name": "Exalted Orb",
+          "observed_rate": 3.14285714,
+          "fitted_rate": 682.3281158160431,
+          "residual_log": -5.3804,
+          "residual_pct": -99.54,
+          "loo_residual_pct": -99.55,
+          "volume_ex": 66.0
+        },
+        {
+          "from_id": "exalted",
+          "to_id": "thane-girts-rune-of-wildness",
+          "from_name": "Exalted Orb",
+          "to_name": "Thane Girt's Rune of Wildness",
+          "observed_rate": 0.37999999962,
+          "fitted_rate": 0.00224761936140094,
+          "residual_log": 5.1303,
+          "residual_pct": 16806.78,
+          "loo_residual_pct": 16986.5,
+          "volume_ex": 50.0
+        },
+        {
+          "from_id": "essence-of-opulence",
+          "to_id": "exalted",
+          "from_name": "Essence of Opulence",
+          "to_name": "Exalted Orb",
+          "observed_rate": 9.35294118,
+          "fitted_rate": 1211.896293601156,
+          "residual_log": -4.8643,
+          "residual_pct": -99.23,
+          "loo_residual_pct": -99.25,
+          "volume_ex": 159.0
+        },
+        {
+          "from_id": "fenumus-rune-of-draining",
+          "to_id": "exalted",
+          "from_name": "Fenumus' Rune of Draining",
+          "to_name": "Exalted Orb",
+          "observed_rate": 2.77272727,
+          "fitted_rate": 257.3776241609393,
+          "residual_log": -4.5307,
+          "residual_pct": -98.92,
+          "loo_residual_pct": -98.94,
+          "volume_ex": 61.0
+        },
+        {
+          "from_id": "ancient-rune-of-splinters",
+          "to_id": "exalted",
+          "from_name": "Ancient Rune of Splinters",
+          "to_name": "Exalted Orb",
+          "observed_rate": 3.45454545,
+          "fitted_rate": 275.262911797145,
+          "residual_log": -4.378,
+          "residual_pct": -98.75,
+          "loo_residual_pct": -98.79,
+          "volume_ex": 114.0
+        },
+        {
+          "from_id": "einhars-beastrite",
+          "to_id": "exalted",
+          "from_name": "Einhar's Beastrite",
+          "to_name": "Exalted Orb",
+          "observed_rate": 1.0,
+          "fitted_rate": 69.23100277986913,
+          "residual_log": -4.2374,
+          "residual_pct": -98.56,
+          "loo_residual_pct": -98.59,
+          "volume_ex": 10.0
+        },
+        {
+          "from_id": "omen-of-refreshment",
+          "to_id": "exalted",
+          "from_name": "Omen of Refreshment",
+          "to_name": "Exalted Orb",
+          "observed_rate": 0.57,
+          "fitted_rate": 32.801801019902214,
+          "residual_log": -4.0526,
+          "residual_pct": -98.26,
+          "loo_residual_pct": -98.79,
+          "volume_ex": 114.0
+        },
+        {
+          "from_id": "idol-of-oak",
+          "to_id": "exalted",
+          "from_name": "Idol of Oak",
+          "to_name": "Exalted Orb",
+          "observed_rate": 1.55384615,
+          "fitted_rate": 86.00181716835073,
+          "residual_log": -4.0136,
+          "residual_pct": -98.19,
+          "loo_residual_pct": -99.25,
+          "volume_ex": 101.0
+        },
+        {
+          "from_id": "zalatls-soul-core-of-insulation",
+          "to_id": "exalted",
+          "from_name": "Zalatl's Soul Core of Insulation",
+          "to_name": "Exalted Orb",
+          "observed_rate": 2.33333333,
+          "fitted_rate": 121.49003331443036,
+          "residual_log": -3.9525,
+          "residual_pct": -98.08,
+          "loo_residual_pct": -98.12,
+          "volume_ex": 49.0
+        },
+        {
+          "from_id": "farruls-rune-of-grace",
+          "to_id": "exalted",
+          "from_name": "Farrul's Rune of Grace",
+          "to_name": "Exalted Orb",
+          "observed_rate": 1.78571429,
+          "fitted_rate": 77.1136430470157,
+          "residual_log": -3.7655,
+          "residual_pct": -97.68,
+          "loo_residual_pct": -97.7,
+          "volume_ex": 25.0
+        },
+        {
+          "from_id": "idol-of-greust",
+          "to_id": "exalted",
+          "from_name": "Idol of Greust",
+          "to_name": "Exalted Orb",
+          "observed_rate": 4.57142857,
+          "fitted_rate": 196.77894086518802,
+          "residual_log": -3.7623,
+          "residual_pct": -97.68,
+          "loo_residual_pct": -97.73,
+          "volume_ex": 64.0
+        }
+      ],
+      "route_benchmarks": [
+        {
+          "query": "2x concentrated-liquid-isolation -> concentrated-liquid-suffering",
+          "best_route": {
+            "path": [
+              "concentrated-liquid-isolation",
+              "chaos",
+              "concentrated-liquid-suffering"
+            ],
+            "hops": 2,
+            "output_units": 6.5415,
+            "implied_value_loss_pct": 2.237,
+            "total_gold": 16718,
+            "total_friction_ex": 38.147
+          },
+          "worst_route": {
+            "path": [
+              "concentrated-liquid-isolation",
+              "divine",
+              "concentrated-liquid-suffering"
+            ],
+            "hops": 2,
+            "output_units": 5.8256,
+            "implied_value_loss_pct": 12.936,
+            "total_gold": 4287,
+            "total_friction_ex": 128.183
+          },
+          "gold_saved_vs_worst": -12431,
+          "all_options": [
+            {
+              "path": [
+                "concentrated-liquid-isolation",
+                "chaos",
+                "concentrated-liquid-suffering"
+              ],
+              "hops": 2,
+              "output_units": 6.5415,
+              "implied_value_loss_pct": 2.237,
+              "total_gold": 16718,
+              "total_friction_ex": 38.147
+            },
+            {
+              "path": [
+                "concentrated-liquid-isolation",
+                "exalted",
+                "concentrated-liquid-suffering"
+              ],
+              "hops": 2,
+              "output_units": 7.4488,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 104413,
+              "total_friction_ex": 104.413
+            },
+            {
+              "path": [
+                "concentrated-liquid-isolation",
+                "divine",
+                "concentrated-liquid-suffering"
+              ],
+              "hops": 2,
+              "output_units": 5.8256,
+              "implied_value_loss_pct": 12.936,
+              "total_gold": 4287,
+              "total_friction_ex": 128.183
+            }
+          ]
+        },
+        {
+          "query": "3x breachstone -> breach-splinter",
+          "best_route": {
+            "path": [
+              "breachstone",
+              "divine",
+              "breach-splinter"
+            ],
+            "hops": 2,
+            "output_units": 1266.1628,
+            "implied_value_loss_pct": 0.0,
+            "total_gold": 33087,
+            "total_friction_ex": 33.087
+          },
+          "worst_route": {
+            "path": [
+              "breachstone",
+              "exalted",
+              "breach-splinter"
+            ],
+            "hops": 2,
+            "output_units": 1150.4426,
+            "implied_value_loss_pct": 5.067,
+            "total_gold": 77918,
+            "total_friction_ex": 99.071
+          },
+          "gold_saved_vs_worst": 44831,
+          "all_options": [
+            {
+              "path": [
+                "breachstone",
+                "divine",
+                "breach-splinter"
+              ],
+              "hops": 2,
+              "output_units": 1266.1628,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 33087,
+              "total_friction_ex": 33.087
+            },
+            {
+              "path": [
+                "breachstone",
+                "chaos",
+                "breach-splinter"
+              ],
+              "hops": 2,
+              "output_units": 1469.0189,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 43535,
+              "total_friction_ex": 43.535
+            },
+            {
+              "path": [
+                "breachstone",
+                "exalted",
+                "breach-splinter"
+              ],
+              "hops": 2,
+              "output_units": 1150.4426,
+              "implied_value_loss_pct": 5.067,
+              "total_gold": 77918,
+              "total_friction_ex": 99.071
+            }
+          ]
+        },
+        {
+          "query": "2x omen-of-light -> divine",
+          "best_route": {
+            "path": [
+              "omen-of-light",
+              "divine"
+            ],
+            "hops": 1,
+            "output_units": 4.8805,
+            "implied_value_loss_pct": 0.517,
+            "total_gold": 2929,
+            "total_friction_ex": 7.339
+          },
+          "worst_route": {
+            "path": [
+              "omen-of-light",
+              "exalted",
+              "divine"
+            ],
+            "hops": 2,
+            "output_units": 4.4795,
+            "implied_value_loss_pct": 8.692,
+            "total_gold": 105911,
+            "total_friction_ex": 180.094
+          },
+          "gold_saved_vs_worst": 102982,
+          "all_options": [
+            {
+              "path": [
+                "omen-of-light",
+                "divine"
+              ],
+              "hops": 1,
+              "output_units": 4.8805,
+              "implied_value_loss_pct": 0.517,
+              "total_gold": 2929,
+              "total_friction_ex": 7.339
+            },
+            {
+              "path": [
+                "omen-of-light",
+                "chaos",
+                "divine"
+              ],
+              "hops": 2,
+              "output_units": 4.6974,
+              "implied_value_loss_pct": 4.249,
+              "total_gold": 16362,
+              "total_friction_ex": 52.631
+            },
+            {
+              "path": [
+                "omen-of-light",
+                "exalted",
+                "divine"
+              ],
+              "hops": 2,
+              "output_units": 4.4795,
+              "implied_value_loss_pct": 8.692,
+              "total_gold": 105911,
+              "total_friction_ex": 180.094
+            }
+          ]
+        },
+        {
+          "query": "5x divine -> chaos",
+          "best_route": {
+            "path": [
+              "divine",
+              "chaos"
+            ],
+            "hops": 1,
+            "output_units": 71.3569,
+            "implied_value_loss_pct": 0.0,
+            "total_gold": 14272,
+            "total_friction_ex": 14.272
+          },
+          "worst_route": {
+            "path": [
+              "divine",
+              "exalted",
+              "chaos"
+            ],
+            "hops": 2,
+            "output_units": 69.1144,
+            "implied_value_loss_pct": 1.182,
+            "total_gold": 127892,
+            "total_friction_ex": 138.175
+          },
+          "gold_saved_vs_worst": 113620,
+          "all_options": [
+            {
+              "path": [
+                "divine",
+                "chaos"
+              ],
+              "hops": 1,
+              "output_units": 71.3569,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 14272,
+              "total_friction_ex": 14.272
+            },
+            {
+              "path": [
+                "divine",
+                "exalted",
+                "chaos"
+              ],
+              "hops": 2,
+              "output_units": 69.1144,
+              "implied_value_loss_pct": 1.182,
+              "total_gold": 127892,
+              "total_friction_ex": 138.175
+            }
+          ]
+        },
+        {
+          "query": "2x simulacrum -> exalted",
+          "best_route": {
+            "path": [
+              "simulacrum",
+              "exalted"
+            ],
+            "hops": 1,
+            "output_units": 706.538,
+            "implied_value_loss_pct": 0.0,
+            "total_gold": 84785,
+            "total_friction_ex": 84.785
+          },
+          "worst_route": {
+            "path": [
+              "simulacrum",
+              "chaos",
+              "exalted"
+            ],
+            "hops": 2,
+            "output_units": 710.2924,
+            "implied_value_loss_pct": 0.0,
+            "total_gold": 95669,
+            "total_friction_ex": 95.669
+          },
+          "gold_saved_vs_worst": 10884,
+          "all_options": [
+            {
+              "path": [
+                "simulacrum",
+                "exalted"
+              ],
+              "hops": 1,
+              "output_units": 706.538,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 84785,
+              "total_friction_ex": 84.785
+            },
+            {
+              "path": [
+                "simulacrum",
+                "divine",
+                "exalted"
+              ],
+              "hops": 2,
+              "output_units": 733.7254,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 90364,
+              "total_friction_ex": 90.364
+            },
+            {
+              "path": [
+                "simulacrum",
+                "chaos",
+                "exalted"
+              ],
+              "hops": 2,
+              "output_units": 710.2924,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 95669,
+              "total_friction_ex": 95.669
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "standard",
+      "node_count": 393,
+      "undirected_edge_count": 519,
+      "divine_fair_ex": 624.286,
+      "chaos_fair_ex": 145.523,
+      "hub_deviations_pct": {
+        "divine": 119.569,
+        "chaos": -1.973
+      },
+      "top_anomalies": [
+        {
+          "from_id": "exalted",
+          "to_id": "omen-of-sinistral-necromancy",
+          "from_name": "Exalted Orb",
+          "to_name": "Omen of Sinistral Necromancy",
+          "observed_rate": 0.9090909090909091,
+          "fitted_rate": 0.0013538168107323008,
+          "residual_log": 6.5095,
+          "residual_pct": 67050.22,
+          "loo_residual_pct": 56489.03,
+          "volume_ex": 11.0
+        },
+        {
+          "from_id": "greater-storm-rune",
+          "to_id": "exalted",
+          "from_name": "Greater Storm Rune",
+          "to_name": "Exalted Orb",
+          "observed_rate": 1.0,
+          "fitted_rate": 618.9237054911682,
+          "residual_log": -6.428,
+          "residual_pct": -99.84,
+          "loo_residual_pct": -99.84,
+          "volume_ex": 16.0
+        },
+        {
+          "from_id": "uncut-spirit-gem-16",
+          "to_id": "exalted",
+          "from_name": "Uncut Spirit Gem (Level 16)",
+          "to_name": "Exalted Orb",
+          "observed_rate": 5.0,
+          "fitted_rate": 2496.518963515945,
+          "residual_log": -6.2132,
+          "residual_pct": -99.8,
+          "loo_residual_pct": -99.8,
+          "volume_ex": 15.0
+        },
+        {
+          "from_id": "greater-vision-rune",
+          "to_id": "exalted",
+          "from_name": "Greater Vision Rune",
+          "to_name": "Exalted Orb",
+          "observed_rate": 1.0,
+          "fitted_rate": 465.12816151506183,
+          "residual_log": -6.1423,
+          "residual_pct": -99.79,
+          "loo_residual_pct": -99.79,
+          "volume_ex": 11.0
+        },
+        {
+          "from_id": "rune-of-accumulation",
+          "to_id": "exalted",
+          "from_name": "Rune of Accumulation",
+          "to_name": "Exalted Orb",
+          "observed_rate": 10.0,
+          "fitted_rate": 3119.3344798980365,
+          "residual_log": -5.7428,
+          "residual_pct": -99.68,
+          "loo_residual_pct": -99.68,
+          "volume_ex": 10.0
+        },
+        {
+          "from_id": "uncut-spirit-gem-18",
+          "to_id": "exalted",
+          "from_name": "Uncut Spirit Gem (Level 18)",
+          "to_name": "Exalted Orb",
+          "observed_rate": 0.23170731707317074,
+          "fitted_rate": 70.94827049471554,
+          "residual_log": -5.7242,
+          "residual_pct": -99.67,
+          "loo_residual_pct": -99.67,
+          "volume_ex": 19.0
+        },
+        {
+          "from_id": "uncut-support-gem-3",
+          "to_id": "exalted",
+          "from_name": "Uncut Support Gem (Level 3)",
+          "to_name": "Exalted Orb",
+          "observed_rate": 0.3181818181818182,
+          "fitted_rate": 62.34952591724028,
+          "residual_log": -5.2779,
+          "residual_pct": -99.49,
+          "loo_residual_pct": -99.49,
+          "volume_ex": 14.0
+        },
+        {
+          "from_id": "eshs-catalyst",
+          "to_id": "exalted",
+          "from_name": "Esh's Catalyst",
+          "to_name": "Exalted Orb",
+          "observed_rate": 2.0,
+          "fitted_rate": 256.29437399286553,
+          "residual_log": -4.8532,
+          "residual_pct": -99.22,
+          "loo_residual_pct": -99.22,
+          "volume_ex": 10.0
+        },
+        {
+          "from_id": "chaos",
+          "to_id": "reaver-catalyst",
+          "from_name": "Chaos Orb",
+          "to_name": "Reaver Catalyst",
+          "observed_rate": 18.0,
+          "fitted_rate": 0.14089018119497562,
+          "residual_log": 4.8501,
+          "residual_pct": 12675.91,
+          "loo_residual_pct": 12683.96,
+          "volume_ex": 285.3
+        },
+        {
+          "from_id": "courtesan-mannans-rune-of-cruelty",
+          "to_id": "exalted",
+          "from_name": "Courtesan Mannan's Rune of Cruelty",
+          "to_name": "Exalted Orb",
+          "observed_rate": 25.0,
+          "fitted_rate": 3117.2665437840174,
+          "residual_log": -4.8258,
+          "residual_pct": -99.2,
+          "loo_residual_pct": -99.2,
+          "volume_ex": 25.0
+        },
+        {
+          "from_id": "thane-grannells-rune-of-mastery",
+          "to_id": "exalted",
+          "from_name": "Thane Grannell's Rune of Mastery",
+          "to_name": "Exalted Orb",
+          "observed_rate": 24.333333333333332,
+          "fitted_rate": 2909.3246565789004,
+          "residual_log": -4.7838,
+          "residual_pct": -99.16,
+          "loo_residual_pct": -99.17,
+          "volume_ex": 73.0
+        },
+        {
+          "from_id": "farruls-rune-of-the-chase",
+          "to_id": "exalted",
+          "from_name": "Farrul's Rune of the Chase",
+          "to_name": "Exalted Orb",
+          "observed_rate": 22.0,
+          "fitted_rate": 2490.744476005496,
+          "residual_log": -4.7293,
+          "residual_pct": -99.12,
+          "loo_residual_pct": -99.12,
+          "volume_ex": 22.0
+        }
+      ],
+      "route_benchmarks": [
+        {
+          "query": "1x omen-of-light -> omen-of-whittling",
+          "best_route": {
+            "path": [
+              "omen-of-light",
+              "divine",
+              "omen-of-whittling"
+            ],
+            "hops": 2,
+            "output_units": 0.5693,
+            "implied_value_loss_pct": 1.011,
+            "total_gold": 30757,
+            "total_friction_ex": 353.051
+          },
+          "worst_route": {
+            "path": [
+              "omen-of-light",
+              "divine",
+              "omen-of-whittling"
+            ],
+            "hops": 2,
+            "output_units": 0.5693,
+            "implied_value_loss_pct": 1.011,
+            "total_gold": 30757,
+            "total_friction_ex": 353.051
+          },
+          "gold_saved_vs_worst": 0,
+          "all_options": [
+            {
+              "path": [
+                "omen-of-light",
+                "divine",
+                "omen-of-whittling"
+              ],
+              "hops": 2,
+              "output_units": 0.5693,
+              "implied_value_loss_pct": 1.011,
+              "total_gold": 30757,
+              "total_friction_ex": 353.051
+            }
+          ]
+        },
+        {
+          "query": "1x mirror -> chaos",
+          "best_route": {
+            "path": [
+              "mirror",
+              "divine",
+              "chaos"
+            ],
+            "hops": 2,
+            "output_units": 50588.7037,
+            "implied_value_loss_pct": 3.587,
+            "total_gold": 17318244,
+            "total_friction_ex": 291200.435
+          },
+          "worst_route": {
+            "path": [
+              "mirror",
+              "divine",
+              "chaos"
+            ],
+            "hops": 2,
+            "output_units": 50588.7037,
+            "implied_value_loss_pct": 3.587,
+            "total_gold": 17318244,
+            "total_friction_ex": 291200.435
+          },
+          "gold_saved_vs_worst": 0,
+          "all_options": [
+            {
+              "path": [
+                "mirror",
+                "divine",
+                "chaos"
+              ],
+              "hops": 2,
+              "output_units": 50588.7037,
+              "implied_value_loss_pct": 3.587,
+              "total_gold": 17318244,
+              "total_friction_ex": 291200.435
+            }
+          ]
+        },
+        {
+          "query": "5x divine -> chaos",
+          "best_route": {
+            "path": [
+              "divine",
+              "chaos"
+            ],
+            "hops": 1,
+            "output_units": 21.0772,
+            "implied_value_loss_pct": 1.737,
+            "total_gold": 4216,
+            "total_friction_ex": 58.423
+          },
+          "worst_route": {
+            "path": [
+              "divine",
+              "exalted",
+              "chaos"
+            ],
+            "hops": 2,
+            "output_units": 47.5655,
+            "implied_value_loss_pct": 0.0,
+            "total_gold": 827844,
+            "total_friction_ex": 827.844
+          },
+          "gold_saved_vs_worst": 823628,
+          "all_options": [
+            {
+              "path": [
+                "divine",
+                "chaos"
+              ],
+              "hops": 1,
+              "output_units": 21.0772,
+              "implied_value_loss_pct": 1.737,
+              "total_gold": 4216,
+              "total_friction_ex": 58.423
+            },
+            {
+              "path": [
+                "divine",
+                "exalted",
+                "chaos"
+              ],
+              "hops": 2,
+              "output_units": 47.5655,
+              "implied_value_loss_pct": 0.0,
+              "total_gold": 827844,
+              "total_friction_ex": 827.844
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "s1b_clean_aggregates": [
+    {
+      "gold_scenario": "mapping_50k_per_day",
+      "variant": "S1b_all_42_recipes",
+      "mean_real_basket_roi": 5.0291,
+      "median_real_basket_roi": 3.1385,
+      "mean_real_gain_per_100k_gold": 68.028,
+      "mean_win_rate": 0.7879,
+      "mean_max_dd_real": 0.1075,
+      "total_trades_5_seasons": 26966
+    },
+    {
+      "gold_scenario": "mapping_50k_per_day",
+      "variant": "S1b_clean_12_no_runes",
+      "mean_real_basket_roi": 7.7963,
+      "median_real_basket_roi": 4.2159,
+      "mean_real_gain_per_100k_gold": 104.406,
+      "mean_win_rate": 0.8174,
+      "mean_max_dd_real": 0.0448,
+      "total_trades_5_seasons": 27029
+    },
+    {
+      "gold_scenario": "mapping_50k_per_day",
+      "variant": "S1b_clean_plus_mad22",
+      "mean_real_basket_roi": 7.6799,
+      "median_real_basket_roi": 4.4879,
+      "mean_real_gain_per_100k_gold": 104.474,
+      "mean_win_rate": 0.825,
+      "mean_max_dd_real": 0.0457,
+      "total_trades_5_seasons": 26181
+    },
+    {
+      "gold_scenario": "zero_income_2m",
+      "variant": "S1b_all_42_recipes",
+      "mean_real_basket_roi": 0.6729,
+      "median_real_basket_roi": 0.3245,
+      "mean_real_gain_per_100k_gold": 33.807,
+      "mean_win_rate": 0.8903,
+      "mean_max_dd_real": 0.0095,
+      "total_trades_5_seasons": 7305
+    },
+    {
+      "gold_scenario": "zero_income_2m",
+      "variant": "S1b_clean_12_no_runes",
+      "mean_real_basket_roi": 0.6741,
+      "median_real_basket_roi": 0.326,
+      "mean_real_gain_per_100k_gold": 33.865,
+      "mean_win_rate": 0.8813,
+      "mean_max_dd_real": 0.0091,
+      "total_trades_5_seasons": 6623
+    },
+    {
+      "gold_scenario": "zero_income_2m",
+      "variant": "S1b_clean_plus_mad22",
+      "mean_real_basket_roi": 0.6772,
+      "median_real_basket_roi": 0.3526,
+      "mean_real_gain_per_100k_gold": 34.017,
+      "mean_win_rate": 0.8831,
+      "mean_max_dd_real": 0.0099,
+      "total_trades_5_seasons": 6531
+    }
+  ],
+  "s1b_clean_runs": [
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6011,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6011,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 593,
+      "regime_hours": {
+        "abundant": 54,
+        "transition": 392,
+        "tight": 3004
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1851.38,
+      "real_basket_roi": 0.8514,
+      "nominal_ex_roi": 140.0307,
+      "total_gold_spent": 7323308,
+      "final_gold_balance": 14192,
+      "real_basket_gain_per_100k_gold": 11.626,
+      "win_rate": 0.8157,
+      "mean_trade_roi": 0.0967,
+      "max_drawdown_real": 0.0186,
+      "notes": []
+    },
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 5783,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 5783,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 599,
+      "regime_hours": {
+        "abundant": 62,
+        "transition": 400,
+        "tight": 2988
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1921.93,
+      "real_basket_roi": 0.9219,
+      "nominal_ex_roi": 145.4051,
+      "total_gold_spent": 7324234,
+      "final_gold_balance": 13266,
+      "real_basket_gain_per_100k_gold": 12.587,
+      "win_rate": 0.8229,
+      "mean_trade_roi": 0.0872,
+      "max_drawdown_real": 0.0127,
+      "notes": []
+    },
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 5622,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 5622,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 653,
+      "regime_hours": {
+        "abundant": 62,
+        "transition": 484,
+        "tight": 2904
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1907.72,
+      "real_basket_roi": 0.9077,
+      "nominal_ex_roi": 144.3223,
+      "total_gold_spent": 7320329,
+      "final_gold_balance": 17171,
+      "real_basket_gain_per_100k_gold": 12.4,
+      "win_rate": 0.8212,
+      "mean_trade_roi": 0.0866,
+      "max_drawdown_real": 0.0153,
+      "notes": []
+    },
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 1526,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 1526,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3227,
+      "regime_hours": {
+        "abundant": 192,
+        "transition": 16,
+        "tight": 3242
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1112.95,
+      "real_basket_roi": 0.113,
+      "nominal_ex_roi": 83.7804,
+      "total_gold_spent": 1989694,
+      "final_gold_balance": 10306,
+      "real_basket_gain_per_100k_gold": 5.677,
+      "win_rate": 0.8644,
+      "mean_trade_roi": 0.0622,
+      "max_drawdown_real": 0.0109,
+      "notes": []
+    },
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 861,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 861,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3264,
+      "regime_hours": {
+        "abundant": 141,
+        "transition": 15,
+        "tight": 3294
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1094.98,
+      "real_basket_roi": 0.095,
+      "nominal_ex_roi": 82.4113,
+      "total_gold_spent": 1989957,
+      "final_gold_balance": 10043,
+      "real_basket_gain_per_100k_gold": 4.773,
+      "win_rate": 0.7967,
+      "mean_trade_roi": 0.0254,
+      "max_drawdown_real": 0.0085,
+      "notes": []
+    },
+    {
+      "league": "Dawn of the Hunt",
+      "slug": "dawn-of-the-hunt",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 921,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 921,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3260,
+      "regime_hours": {
+        "abundant": 146,
+        "transition": 20,
+        "tight": 3284
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1099.21,
+      "real_basket_roi": 0.0992,
+      "nominal_ex_roi": 82.7333,
+      "total_gold_spent": 1989911,
+      "final_gold_balance": 10089,
+      "real_basket_gain_per_100k_gold": 4.986,
+      "win_rate": 0.8089,
+      "mean_trade_roi": 0.0274,
+      "max_drawdown_real": 0.0085,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 5018,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 5018,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 214,
+      "regime_hours": {
+        "abundant": 31,
+        "transition": 18,
+        "tight": 2371
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 2370.33,
+      "real_basket_roi": 1.3703,
+      "nominal_ex_roi": 57.4893,
+      "total_gold_spent": 5181215,
+      "final_gold_balance": 10452,
+      "real_basket_gain_per_100k_gold": 26.448,
+      "win_rate": 0.9181,
+      "mean_trade_roi": 0.3256,
+      "max_drawdown_real": 0.0623,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 5043,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 5043,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 204,
+      "regime_hours": {
+        "abundant": 31,
+        "transition": 18,
+        "tight": 2371
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3173.82,
+      "real_basket_roi": 2.1738,
+      "nominal_ex_roi": 77.3159,
+      "total_gold_spent": 5181391,
+      "final_gold_balance": 10276,
+      "real_basket_gain_per_100k_gold": 41.954,
+      "win_rate": 0.9395,
+      "mean_trade_roi": 0.3374,
+      "max_drawdown_real": 0.017,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 4993,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 4993,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 217,
+      "regime_hours": {
+        "abundant": 31,
+        "transition": 18,
+        "tight": 2371
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3104.56,
+      "real_basket_roi": 2.1046,
+      "nominal_ex_roi": 75.6069,
+      "total_gold_spent": 5181519,
+      "final_gold_balance": 10148,
+      "real_basket_gain_per_100k_gold": 40.617,
+      "win_rate": 0.9347,
+      "mean_trade_roi": 0.3225,
+      "max_drawdown_real": 0.0168,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2865,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2865,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2034,
+      "regime_hours": {
+        "abundant": 361,
+        "transition": 12,
+        "tight": 2047
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1324.52,
+      "real_basket_roi": 0.3245,
+      "nominal_ex_roi": 31.6833,
+      "total_gold_spent": 1990009,
+      "final_gold_balance": 9991,
+      "real_basket_gain_per_100k_gold": 16.307,
+      "win_rate": 0.962,
+      "mean_trade_roi": 0.227,
+      "max_drawdown_real": 0.0009,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2865,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2865,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2032,
+      "regime_hours": {
+        "abundant": 361,
+        "transition": 12,
+        "tight": 2047
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1325.97,
+      "real_basket_roi": 0.326,
+      "nominal_ex_roi": 31.7192,
+      "total_gold_spent": 1989957,
+      "final_gold_balance": 10043,
+      "real_basket_gain_per_100k_gold": 16.381,
+      "win_rate": 0.9627,
+      "mean_trade_roi": 0.2273,
+      "max_drawdown_real": 0.0009,
+      "notes": []
+    },
+    {
+      "league": "Rise of the Abyssal",
+      "slug": "rise-of-the-abyssal",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2802,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2802,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2014,
+      "regime_hours": {
+        "abundant": 355,
+        "transition": 11,
+        "tight": 2054
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1352.59,
+      "real_basket_roi": 0.3526,
+      "nominal_ex_roi": 32.376,
+      "total_gold_spent": 1989672,
+      "final_gold_balance": 10328,
+      "real_basket_gain_per_100k_gold": 17.721,
+      "win_rate": 0.9586,
+      "mean_trade_roi": 0.2159,
+      "max_drawdown_real": 0.0009,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6750,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6750,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 475,
+      "regime_hours": {
+        "abundant": 39,
+        "transition": 29,
+        "tight": 3867
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 17050.91,
+      "real_basket_roi": 16.0509,
+      "nominal_ex_roi": 73.1015,
+      "total_gold_spent": 8335732,
+      "final_gold_balance": 12184,
+      "real_basket_gain_per_100k_gold": 192.555,
+      "win_rate": 0.7447,
+      "mean_trade_roi": 0.2439,
+      "max_drawdown_real": 0.1734,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6749,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6749,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 493,
+      "regime_hours": {
+        "abundant": 39,
+        "transition": 29,
+        "tight": 3867
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 27577.88,
+      "real_basket_roi": 26.5779,
+      "nominal_ex_roi": 118.8506,
+      "total_gold_spent": 8335683,
+      "final_gold_balance": 12234,
+      "real_basket_gain_per_100k_gold": 318.845,
+      "win_rate": 0.773,
+      "mean_trade_roi": 0.2368,
+      "max_drawdown_real": 0.0438,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6654,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6654,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 494,
+      "regime_hours": {
+        "abundant": 39,
+        "transition": 29,
+        "tight": 3867
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 26100.56,
+      "real_basket_roi": 25.1006,
+      "nominal_ex_roi": 112.4304,
+      "total_gold_spent": 8336362,
+      "final_gold_balance": 11555,
+      "real_basket_gain_per_100k_gold": 301.097,
+      "win_rate": 0.7771,
+      "mean_trade_roi": 0.2306,
+      "max_drawdown_real": 0.0681,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2124,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2124,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3557,
+      "regime_hours": {
+        "abundant": 281,
+        "transition": 10,
+        "tight": 3644
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1381.9,
+      "real_basket_roi": 0.3819,
+      "nominal_ex_roi": 5.0056,
+      "total_gold_spent": 1989806,
+      "final_gold_balance": 10194,
+      "real_basket_gain_per_100k_gold": 19.193,
+      "win_rate": 0.8178,
+      "mean_trade_roi": 0.0452,
+      "max_drawdown_real": 0.0077,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2115,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2115,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3532,
+      "regime_hours": {
+        "abundant": 279,
+        "transition": 11,
+        "tight": 3645
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1385.1,
+      "real_basket_roi": 0.3851,
+      "nominal_ex_roi": 5.0195,
+      "total_gold_spent": 1992734,
+      "final_gold_balance": 7266,
+      "real_basket_gain_per_100k_gold": 19.325,
+      "win_rate": 0.8213,
+      "mean_trade_roi": 0.0469,
+      "max_drawdown_real": 0.0077,
+      "notes": []
+    },
+    {
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 2026,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2026,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3364,
+      "regime_hours": {
+        "abundant": 274,
+        "transition": 6,
+        "tight": 3655
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1369.75,
+      "real_basket_roi": 0.3697,
+      "nominal_ex_roi": 4.9528,
+      "total_gold_spent": 1994717,
+      "final_gold_balance": 5283,
+      "real_basket_gain_per_100k_gold": 18.536,
+      "win_rate": 0.8223,
+      "mean_trade_roi": 0.0467,
+      "max_drawdown_real": 0.0118,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6092,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6092,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 608,
+      "regime_hours": {
+        "abundant": 234,
+        "transition": 107,
+        "tight": 4264
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 4138.51,
+      "real_basket_roi": 3.1385,
+      "nominal_ex_roi": 213.7089,
+      "total_gold_spent": 9719491,
+      "final_gold_balance": 24259,
+      "real_basket_gain_per_100k_gold": 32.291,
+      "win_rate": 0.7672,
+      "mean_trade_roi": 0.2297,
+      "max_drawdown_real": 0.1788,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6397,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6397,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 553,
+      "regime_hours": {
+        "abundant": 239,
+        "transition": 106,
+        "tight": 4260
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 5215.85,
+      "real_basket_roi": 4.2159,
+      "nominal_ex_roi": 269.6025,
+      "total_gold_spent": 9720338,
+      "final_gold_balance": 23412,
+      "real_basket_gain_per_100k_gold": 43.371,
+      "win_rate": 0.8079,
+      "mean_trade_roi": 0.2685,
+      "max_drawdown_real": 0.1111,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 6015,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 6015,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 662,
+      "regime_hours": {
+        "abundant": 487,
+        "transition": 110,
+        "tight": 4008
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 5487.88,
+      "real_basket_roi": 4.4879,
+      "nominal_ex_roi": 283.7155,
+      "total_gold_spent": 9273993,
+      "final_gold_balance": 469757,
+      "real_basket_gain_per_100k_gold": 48.392,
+      "win_rate": 0.8204,
+      "mean_trade_roi": 0.1867,
+      "max_drawdown_real": 0.0967,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 409,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 409,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3903,
+      "regime_hours": {
+        "abundant": 60,
+        "transition": 2,
+        "tight": 4543
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1314.04,
+      "real_basket_roi": 0.314,
+      "nominal_ex_roi": 67.1733,
+      "total_gold_spent": 1993466,
+      "final_gold_balance": 6534,
+      "real_basket_gain_per_100k_gold": 15.753,
+      "win_rate": 0.9462,
+      "mean_trade_roi": 0.1711,
+      "max_drawdown_real": 0.0062,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 409,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 409,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3900,
+      "regime_hours": {
+        "abundant": 60,
+        "transition": 2,
+        "tight": 4543
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1314.04,
+      "real_basket_roi": 0.314,
+      "nominal_ex_roi": 67.1733,
+      "total_gold_spent": 1993466,
+      "final_gold_balance": 6534,
+      "real_basket_gain_per_100k_gold": 15.753,
+      "win_rate": 0.9462,
+      "mean_trade_roi": 0.1711,
+      "max_drawdown_real": 0.0062,
+      "notes": []
+    },
+    {
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 409,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 409,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 3602,
+      "regime_hours": {
+        "abundant": 60,
+        "transition": 2,
+        "tight": 4543
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 1314.04,
+      "real_basket_roi": 0.314,
+      "nominal_ex_roi": 67.1733,
+      "total_gold_spent": 1993466,
+      "final_gold_balance": 6534,
+      "real_basket_gain_per_100k_gold": 15.753,
+      "win_rate": 0.9462,
+      "mean_trade_roi": 0.1711,
+      "max_drawdown_real": 0.0062,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 3095,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 3095,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 560,
+      "regime_hours": {
+        "abundant": 26,
+        "transition": 5,
+        "tight": 2224
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 4734.39,
+      "real_basket_roi": 3.7344,
+      "nominal_ex_roi": 46.868,
+      "total_gold_spent": 4835994,
+      "final_gold_balance": 11923,
+      "real_basket_gain_per_100k_gold": 77.221,
+      "win_rate": 0.694,
+      "mean_trade_roi": 0.2277,
+      "max_drawdown_real": 0.1045,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 3057,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 3057,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 634,
+      "regime_hours": {
+        "abundant": 26,
+        "transition": 5,
+        "tight": 2224
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 6092.05,
+      "real_basket_roi": 5.092,
+      "nominal_ex_roi": 60.5948,
+      "total_gold_spent": 4837066,
+      "final_gold_balance": 10850,
+      "real_basket_gain_per_100k_gold": 105.271,
+      "win_rate": 0.7439,
+      "mean_trade_roi": 0.1982,
+      "max_drawdown_real": 0.0392,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2897,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 2897,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 722,
+      "regime_hours": {
+        "abundant": 26,
+        "transition": 5,
+        "tight": 2224
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 6798.86,
+      "real_basket_roi": 5.7989,
+      "nominal_ex_roi": 67.7412,
+      "total_gold_spent": 4837787,
+      "final_gold_balance": 10130,
+      "real_basket_gain_per_100k_gold": 119.866,
+      "win_rate": 0.7715,
+      "mean_trade_roi": 0.1987,
+      "max_drawdown_real": 0.0316,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_all_42_recipes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 381,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 381,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2184,
+      "regime_hours": {
+        "abundant": 64,
+        "transition": 2,
+        "tight": 2189
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3230.94,
+      "real_basket_roi": 2.2309,
+      "nominal_ex_roi": 31.6671,
+      "total_gold_spent": 1990021,
+      "final_gold_balance": 9979,
+      "real_basket_gain_per_100k_gold": 112.107,
+      "win_rate": 0.8609,
+      "mean_trade_roi": 0.2003,
+      "max_drawdown_real": 0.022,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_clean_12_no_runes",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 373,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 373,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2185,
+      "regime_hours": {
+        "abundant": 64,
+        "transition": 2,
+        "tight": 2189
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3250.55,
+      "real_basket_roi": 2.2506,
+      "nominal_ex_roi": 31.8653,
+      "total_gold_spent": 1990037,
+      "final_gold_balance": 9963,
+      "real_basket_gain_per_100k_gold": 113.091,
+      "win_rate": 0.8794,
+      "mean_trade_roi": 0.2049,
+      "max_drawdown_real": 0.022,
+      "notes": []
+    },
+    {
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "S1b_clean_plus_mad22",
+      "gold_scenario": "zero_income_2m",
+      "trades_executed": 373,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 373,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 2164,
+      "regime_hours": {
+        "abundant": 64,
+        "transition": 2,
+        "tight": 2189
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3250.55,
+      "real_basket_roi": 2.2506,
+      "nominal_ex_roi": 31.8653,
+      "total_gold_spent": 1990037,
+      "final_gold_balance": 9963,
+      "real_basket_gain_per_100k_gold": 113.091,
+      "win_rate": 0.8794,
+      "mean_trade_roi": 0.2049,
+      "max_drawdown_real": 0.022,
+      "notes": []
+    }
+  ]
+}

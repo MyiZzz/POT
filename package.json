@@ -14,7 +14,10 @@
     "db:local:up": "docker compose -f docker-compose.local.yml up -d pot-postgres",
     "db:local:down": "docker compose -f docker-compose.local.yml down",
     "db:local:ps": "docker compose -f docker-compose.local.yml ps",
-    "db:local:config": "docker compose -f docker-compose.local.yml config"
+    "db:local:config": "docker compose -f docker-compose.local.yml config",
+    "collector:local:up": "docker compose -f docker-compose.local.yml --profile collector up -d --build pot-postgres pot-hourly-collector",
+    "collector:local:down": "docker compose -f docker-compose.local.yml --profile collector stop pot-hourly-collector",
+    "collector:local:logs": "docker compose -f docker-compose.local.yml --profile collector logs -f --tail 100 pot-hourly-collector"
   },
   "dependencies": {
     "@vercel/blob": "^2.4.0",

@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "clock": {
+    "bar_minutes": 60,
+    "decision_visible_lag_bars": 1,
+    "execution_entry_lag_bars": 1,
+    "decay_curve_delays_hours": [0, 1, 2, 3],
+    "notes": "At hour t, only bars <= t-1 are visible; earliest execution proxy is bar t+1 (2-bar span from latest visible close to fill)."
+  },
+  "slippage_model": {
+    "base_half_spread_bps": 40,
+    "volatility_multiplier": 0.35,
+    "liquidity_impact_bps_at_cap": 60,
+    "max_slippage_bps": 600,
+    "max_hourly_volume_participation": 0.10
+  },
+  "execution_branches": {
+    "high_liquidity": {
+      "min_hourly_volume_ex": 2000,
+      "full_fill_prob": 0.72,
+      "partial_fill_prob": 0.20,
+      "zero_fill_prob": 0.08,
+      "partial_fill_ratio": 0.50,
+      "orphan_unwind_extra_slippage_bps": 120
+    },
+    "medium_liquidity": {
+      "min_hourly_volume_ex": 300,
+      "full_fill_prob": 0.52,
+      "partial_fill_prob": 0.30,
+      "zero_fill_prob": 0.18,
+      "partial_fill_ratio": 0.40,
+      "orphan_unwind_extra_slippage_bps": 200
+    },
+    "low_liquidity": {
+      "min_hourly_volume_ex": 0,
+      "full_fill_prob": 0.30,
+      "partial_fill_prob": 0.35,
+      "zero_fill_prob": 0.35,
+      "partial_fill_ratio": 0.30,
+      "orphan_unwind_extra_slippage_bps": 350
+    }
+  },
+  "consumption_basket": {
+    "description": "Fixed purchasing-power numeraire basket to prevent Exalted Orb inflation from distorting nominal ROI.",
+    "weights": [
+      { "asset_id": "divine", "weight": 0.50 },
+      { "asset_id": "chaos", "weight": 0.30 },
+      { "asset_id": "exalted", "weight": 0.20 }
+    ]
+  },
+  "account_profiles": {
+    "gold_abundant": {
+      "initial_capital_ex": 1000.0,
+      "initial_gold": 2000000,
+      "hourly_passive_gold_income": 0,
+      "max_capital_fraction_per_trade": 0.10,
+      "max_concurrent_trades_per_hour": 3
+    },
+    "gold_constrained": {
+      "initial_capital_ex": 1000.0,
+      "initial_gold": 150000,
+      "hourly_passive_gold_income": 0,
+      "max_capital_fraction_per_trade": 0.10,
+      "max_concurrent_trades_per_hour": 3
+    }
+  },
+  "no_short_selling": true
+}
