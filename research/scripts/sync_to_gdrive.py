@@ -101,6 +101,7 @@ def main() -> None:
     stage1_rep_id = ensure_folder(acct, "stage1", reports_id, reports_children)
     stage2_rep_id = ensure_folder(acct, "stage2", reports_id, reports_children)
     stage3_rep_id = ensure_folder(acct, "stage3", reports_id, reports_children)
+    stage4_rep_id = ensure_folder(acct, "stage4", reports_id, reports_children)
 
     # 1. Sync manifest and top-level catalog/pair Parquets
     for top_name in ("dataset_manifest.json", "currency_exchange_catalog.parquet", "exchange_pairs_snapshot.parquet"):
@@ -158,10 +159,17 @@ def main() -> None:
             sync_file(acct, rf, stage3_rep_id, rep3_children)
             time.sleep(1.5)
 
-    catalog_md = Path("docs/research/poe2scout_currency_exchange_catalog.md")
-    if catalog_md.exists():
-        sync_file(acct, catalog_md, reports_id, reports_children)
-        time.sleep(1.5)
+    for doc_name in ("poe2scout_currency_exchange_catalog.md", "route_a_online_deployment_and_calibration.md"):
+        doc_p = Path("docs/research") / doc_name
+        if doc_p.exists():
+            sync_file(acct, doc_p, reports_id, reports_children)
+            time.sleep(1.5)
+
+    rep4_children = list_children(acct, stage4_rep_id)
+    for rf in [Path("docs/research/stage4_deep_ablation_report.md"), Path("docs/research/stage4_deep_ablation_report.json")]:
+        if rf.exists():
+            sync_file(acct, rf, stage4_rep_id, rep4_children)
+            time.sleep(1.5)
 
     # 5. Sync SSOT domain configs
     cfg_children = list_children(acct, config_id)

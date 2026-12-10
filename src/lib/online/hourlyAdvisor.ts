@@ -33,6 +33,11 @@ import {
   summarizeCalibrationReceipts,
   type CalibrationSummary,
 } from "@/lib/online/calibrationLedger";
+import {
+  defaultEventsLedgerPath,
+  readMarketEvents,
+  summarizeMarketEvents,
+} from "@/lib/online/eventMonitor";
 
 export const CORE_CLEAN_RECIPE_FAMILIES = new Set([
   "delirium_emotion_3to1",
@@ -56,6 +61,7 @@ export type OnlineAdvisorOptions = {
   configDir?: string;
   modelDir?: string;
   calibrationLedgerPath?: string;
+  eventsLedgerPath?: string;
   bundleOverride?: LgbmQuantileBundle;
   feeScheduleOverride?: GoldFeeScheduleConfig;
   recipesOverride?: RecipesDomainConfig;
@@ -264,6 +270,12 @@ export function buildOnlineHourlyPlan(
 
   const ledgerPath = options.calibrationLedgerPath ?? defaultCalibrationLedgerPath();
   const calSummary = summarizeCalibrationReceipts(readCalibrationReceipts(ledgerPath), ledgerPath);
+  const eventsPath = options.eventsLedgerPath ?? defaultEventsLedgerPath();
+  const eventSummary = summarizeMarketEvents(readMarketEvents(eventsPath), eventsPath);
+  const frozenRecipeIds = new Set<string>();
+  for (const alert of eventSummary.activeFreezeAlerts) {
+    for (const rid of alert.impactedRecipeIds) frozenRecipeIds.add(rid);
+  }
   const goldCalMult =
     options.applyCalibrationMultiplier !== false && calSummary.tradeSampleCount >= 5
       ? calSummary.goldCalibration.recommendedMultiplier
@@ -461,7 +473,8 @@ export function buildOnlineHourlyPlan(
     const madFlag = r.inAnomaly || r.outAnomaly;
 
     let gatedOutReason: string | null = null;
-    if (r.obsSpread <= 0.01) gatedOutReason = "negative_or_flat_spread_use_method_3_buy_finished";
+    if (frozenRecipeIds.has(r.cfg.id)) gatedOutReason = "method_21_rule_change_freeze";
+    else if (r.obsSpread <= 0.01) gatedOutReason = "negative_or_flat_spread_use_method_3_buy_finished";
     else if (r.obsSpread > 2.5) gatedOutReason = "extreme_spread_outlier_gt_250pct";
     else if (Math.min(vIn, vOut) < 50) gatedOutReason = "hourly_volume_below_50_ex";
     else if (madFlag) gatedOutReason = "method_22_mad_anomaly_guard";

@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Database, Languages, LayoutDashboard, RefreshCw, ScanLine, Search, TrendingUp } from "lucide-react";
+import { BarChart3, BookOpen, Cpu, Database, Languages, LayoutDashboard, RefreshCw, ScanLine, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { DEFAULT_LEAGUE } from "@/lib/types";
 import type { ReactNode } from "react";
@@ -7,7 +7,7 @@ import { localeHref, oppositeLocale, uiText } from "@/lib/i18n";
 
 type AppChromeProps = {
   locale: Locale;
-  active: "dashboard" | "scanner" | "backtest" | "detail" | "market" | "quant" | "sources";
+  active: "dashboard" | "scanner" | "backtest" | "detail" | "market" | "quant" | "sources" | "online";
   league?: string;
   updatedAt?: string;
   children: ReactNode;
@@ -25,7 +25,9 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
         ? localeHref("/market", oppositeLocale(locale))
         : active === "quant"
           ? localeHref("/quant", oppositeLocale(locale))
-          : active === "sources"
+          : active === "online"
+            ? localeHref("/online", oppositeLocale(locale))
+            : active === "sources"
             ? localeHref("/sources", oppositeLocale(locale))
             : active === "scanner"
               ? localeHref("/scanner", oppositeLocale(locale))
@@ -65,6 +67,10 @@ export function AppChrome({ locale, active, league, updatedAt, children, actions
           <Link className={active === "quant" ? "active" : ""} href={localeHref("/quant", locale)}>
             <TrendingUp aria-hidden size={18} />
             <span>Quant</span>
+          </Link>
+          <Link className={active === "online" ? "active" : ""} href={localeHref("/online", locale)}>
+            <Cpu aria-hidden size={18} />
+            <span>Online ML</span>
           </Link>
           <Link className={active === "sources" ? "active" : ""} href={localeHref("/sources", locale)}>
             <Database aria-hidden size={18} />

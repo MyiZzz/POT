@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "version": "poe2-0.5.5-v1",
+  "notes": [
+    "Method #21 External Patch / KOL NLP Event Lexicon (shared SSOT between TypeScript online monitor and Python research).",
+    "Strictly records system first_known_utc on ingestion to enforce anti-lookahead discipline."
+  ],
+  "direction_patterns": {
+    "rule_change_freeze": [
+      "gold cost",
+      "gold fee",
+      "currency exchange",
+      "reforging bench",
+      "3-to-1",
+      "3:1",
+      "vendor recipe",
+      "recipe changed",
+      "disabled trading",
+      "exchange fee",
+      "hotfix deployed",
+      "patch notes",
+      "金币消耗",
+      "重铸台",
+      "配方修改",
+      "热修",
+      "市集税"
+    ],
+    "supply_down": [
+      "drop rate reduced",
+      "drop rate lowered",
+      "less common",
+      "decreased drop",
+      "fixed an exploit",
+      "fixed a bug where too many",
+      "loot nerfed",
+      "nerfed drop",
+      "掉率降低",
+      "爆率削弱",
+      "修复刷取漏洞"
+    ],
+    "supply_up": [
+      "drop rate increased",
+      "more common",
+      "increased drop",
+      "buffed drop",
+      "doubled drops",
+      "more frequently",
+      "掉率提高",
+      "爆率提升",
+      "掉落增加"
+    ],
+    "demand_up": [
+      "new meta",
+      "broken build",
+      "build guide",
+      "showcase",
+      "best crafting",
+      "insane profit",
+      "must craft",
+      "buffed",
+      "爆火bd",
+      "做装攻略",
+      "喊单",
+      "起飞"
+    ],
+    "demand_down": [
+      "nerfed skill",
+      "no longer works",
+      "fixed interaction",
+      "gutted",
+      "dead build",
+      "削弱",
+      "修复机制",
+      "废了"
+    ]
+  },
+  "category_keywords": {
+    "delirium": ["delirium", "distilled", "liquid emotion", "simulacrum", "迷雾", "精馏", "液态情绪"],
+    "breach": ["breach", "breachstone", "catalyst", "裂隙", "催化剂"],
+    "essences": ["essence", "精华"],
+    "ultimatum": ["soul core", "ultimatum", "灵魂核心"],
+    "ritual": ["omen", "ritual", "预兆", "仪式"],
+    "runes": ["rune", "符文"],
+    "fragments": ["fragment", "crisis", "calamity", "audience with the king", "碎片"],
+    "currency": ["divine orb", "chaos orb", "exalted orb", "mirror of kalandra", "hinekoras lock", "神圣石", "混沌石", "崇高石"]
+  }
+}
