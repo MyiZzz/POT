@@ -15,11 +15,13 @@ import {
   greedyScheduleBatches,
   legGoldCost,
   loadGoldFeeSchedule,
+  scheduleBatchesCvar95,
 } from "@/lib/online/goldScheduler";
 import { buildOnlineHourlyPlan, detectAssetMadAnomaly, onlineHourlyPlanMarkdown } from "@/lib/online/hourlyAdvisor";
 import { buildOnlineFxEdges, findLowestFrictionFxRoutes, fitOnlineHuberFxNetwork } from "@/lib/online/huberFx";
 import {
   defaultStage3ModelDir,
+  defaultStage6ModelDir,
   loadLgbmQuantileBundle,
   predictLgbmQuantiles,
   type LgbmGoldenFixture,
@@ -50,6 +52,67 @@ describe("Route A Online Inference Pipeline (#4, #12, #16-#19, #22, #28)", () =>
     }
     expect(maxErrQ50).toBeLessThan(1e-6);
     expect(maxErrQ10).toBeLessThan(1e-6);
+  });
+
+  it("matches Stage 6 3-seed bagged + conformal q10 Python LightGBM v2 within 1e-6 across all 50 golden fixtures", () => {
+    const modelDir = defaultStage6ModelDir();
+    const bundle = loadLgbmQuantileBundle(modelDir);
+    const fixtures = JSON.parse(
+      readFileSync(path.join(modelDir, "golden_fixtures.json"), "utf8"),
+    ) as LgbmGoldenFixture[];
+
+    expect(bundle.manifest.model_id).toBe("stage6_lgbm_v2_bagged3_conformal");
+    expect(bundle.manifest.feature_names.length).toBe(35);
+    expect(bundle.modelsQ50.length).toBe(3);
+    expect(fixtures.length).toBe(50);
+
+    for (const fx of fixtures) {
+      const { predQ50, predQ10 } = predictLgbmQuantiles(bundle, fx.features);
+      expect(Math.abs(predQ50 - fx.pred_q50), `Stage6 q50 mismatch at ${fx.index}`).toBeLessThan(1e-6);
+      expect(Math.abs(predQ10 - fx.pred_q10), `Stage6 q10 mismatch at ${fx.index}`).toBeLessThan(1e-6);
+    }
+
+    // Verify TypeScript Method #20 discrete CVaR-95% optimizer respects gold & favors cleaner tail
+    const cvarPlan = scheduleBatchesCvar95(
+      [
+        {
+          id: "risky",
+          recipeId: "r_risky",
+          family: "splinter_combine",
+          inputAssetId: "breach-splinter",
+          outputAssetId: "breachstone",
+          settlementAssetId: "divine",
+          maxBatches: 4,
+          capitalPerBatchEx: 100,
+          expectedProfitPerBatchEx: 25,
+          goldPerBatch: 9_000,
+          predQ50: 0.25,
+          predQ10: -0.35, // severe downside tail
+        },
+        {
+          id: "safe",
+          recipeId: "r_safe",
+          family: "delirium_emotion_3to1",
+          inputAssetId: "liquid-despair",
+          outputAssetId: "concentrated-liquid-fear",
+          settlementAssetId: "divine",
+          maxBatches: 4,
+          capitalPerBatchEx: 100,
+          expectedProfitPerBatchEx: 24,
+          goldPerBatch: 1_500,
+          predQ50: 0.24,
+          predQ10: 0.08, // clean tail
+        },
+      ],
+      {
+        availableCapitalEx: 400,
+        goldState: { balanceGold: 20_000, lockedGold: 0, reserveExitGold: 2_000, bufferGold: 2_000, hourlyGoldIncome: 1000 },
+        gammaCvar: 0.5,
+      },
+    );
+    expect(cvarPlan.orders[0]?.id).toBe("safe");
+    expect(cvarPlan.orders[0]?.rankingMode).toBe("cvar95_milp");
+    expect(cvarPlan.orders.reduce((acc, o) => acc + o.totalGoldCost, 0)).toBeLessThanOrEqual(16_000);
   });
 
   it("enforces Method #16 receive-side gold asymmetry and #17-#19 hysteresis + greedy switching", () => {
@@ -351,7 +414,7 @@ describe("Route A Online Inference Pipeline (#4, #12, #16-#19, #22, #28)", () =>
         calibrationLedgerPath: path.join(tempDir, "empty-cal.jsonl"),
       });
 
-      expect(plan.modelId).toBe("stage3_lgbm_recipe_quantile_v1");
+      expect(plan.modelId).toBe("stage6_lgbm_v2_bagged3_conformal");
       expect(plan.huberFx.divineFairEx).toBeCloseTo(200, 0);
       const isoCand = plan.evaluatedCandidates.find((c) => c.recipeId === "delirium:suffering-to-isolation");
       expect(isoCand?.madAnomalyFlag).toBe(true);

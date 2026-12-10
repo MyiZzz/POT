@@ -8,6 +8,7 @@ import {
   loadGoldFeeSchedule,
   loadRecipesDomainConfig,
   loadSeasonsDomainConfig,
+  scheduleBatchesCvar95,
   type BatchScheduleCandidate,
   type GoldFeeScheduleConfig,
   type GoldRegime,
@@ -22,7 +23,7 @@ import {
   type OnlineFxRouteOption,
 } from "@/lib/online/huberFx";
 import {
-  defaultStage3ModelDir,
+  defaultProductionModelDir,
   loadLgbmQuantileBundle,
   predictLgbmQuantiles,
   type LgbmQuantileBundle,
@@ -46,6 +47,7 @@ export const CORE_CLEAN_RECIPE_FAMILIES = new Set([
 ]);
 
 export type OnlineAdvisorMode = "strict_tail_gate" | "guided";
+export type OnlineSchedulerKind = "cvar95_milp" | "greedy";
 
 export type OnlineAdvisorOptions = {
   capitalEx?: number;
@@ -56,6 +58,7 @@ export type OnlineAdvisorOptions = {
   hourlyGoldIncome?: number;
   prevRegime?: GoldRegime;
   mode?: OnlineAdvisorMode;
+  scheduler?: OnlineSchedulerKind;
   maxOrders?: number;
   applyCalibrationMultiplier?: boolean;
   configDir?: string;
@@ -263,7 +266,8 @@ export function buildOnlineHourlyPlan(
   const hourlyGoldIncome = options.hourlyGoldIncome ?? 50_000 / 24;
   const configDir = options.configDir ?? defaultDomainConfigDir();
 
-  const bundle = options.bundleOverride ?? loadLgbmQuantileBundle(options.modelDir ?? defaultStage3ModelDir());
+  const bundle = options.bundleOverride ?? loadLgbmQuantileBundle(options.modelDir ?? defaultProductionModelDir());
+  const schedulerKind: OnlineSchedulerKind = options.scheduler ?? "cvar95_milp";
   const feeSchedule = options.feeScheduleOverride ?? loadGoldFeeSchedule(configDir);
   const recipesCfg = options.recipesOverride ?? loadRecipesDomainConfig(configDir);
   const seasonsCfg = loadSeasonsDomainConfig(configDir);
@@ -379,10 +383,20 @@ export function buildOnlineHourlyPlan(
     byInputId.set(r.inSnap.assetId.toLowerCase(), r);
   }
 
-  // Gating thresholds matching Stage 3 winning variants
+  // Gating thresholds matching Stage 6 winning variants + Method #24 Rule #6 late-season taper
+  const eosCapMult = daysSinceLaunch >= 75 ? 0.5 : daysSinceLaunch >= 55 ? 0.75 : 1.0;
   const q10TailWeight = mode === "strict_tail_gate" ? 0.4 : 0.25;
-  const minPredQ50 = mode === "strict_tail_gate" ? 0.03 : 0.015;
+  const baseMinQ50 = mode === "strict_tail_gate" ? 0.03 : 0.015;
+  const minPredQ50 = daysSinceLaunch >= 75 ? Math.max(baseMinQ50, 0.05) : daysSinceLaunch >= 55 ? Math.max(baseMinQ50, 0.04) : baseMinQ50;
   const minPredQ10 = mode === "strict_tail_gate" ? -0.06 : -0.15;
+
+  // Approximate 24h basket return from Divine/Chaos/Exalted history
+  const divHist = byId.get("divine") ? extractSeries(byId.get("divine")!).prices : [];
+  const chaosHist = byId.get("chaos") ? extractSeries(byId.get("chaos")!).prices : [];
+  const basketRet24h = clip(0.5 * safeLogRet(divHist, 24) + 0.3 * safeLogRet(chaosHist, 24), -1, 1);
+
+  const ewmaW12 = Array.from({ length: 12 }, (_, idx) => Math.exp(-(11 - idx) / 4));
+  const ewmaW12Sum = ewmaW12.reduce((a, b) => a + b, 0);
 
   const evaluatedCandidates: EvaluatedRecipeCandidate[] = [];
   const scheduleCandidates: BatchScheduleCandidate[] = [];
@@ -431,11 +445,29 @@ export function buildOnlineHourlyPlan(
       sHist.length >= 4 ? clip((r.obsSpread - mean(sHist)) / Math.max(stdDev(sHist), 0.01), -6, 6) : 0;
     const sChg6 = sHist.length >= 7 ? r.obsSpread - sHist[sHist.length - 7] : 0;
 
+    // 5 Stage 6 causal features (strictly <= latest bar)
+    const s12 = Array.from({ length: 12 }, (_, idx) => {
+      const pos = sHist.length - 12 + idx;
+      return pos >= 0 ? sHist[pos] : r.obsSpread;
+    });
+    const ewma12 = s12.reduce((acc, val, idx) => acc + val * ewmaW12[idx], 0) / ewmaW12Sum;
+    const spreadEwmaRatio12h = clip((r.obsSpread + 0.05) / Math.max(ewma12 + 0.05, 0.02), 0.1, 5.0);
+    const posStreak24h = sHist.length > 0 ? sHist.filter((s) => s > 0.05).length / sHist.length : 0;
+
+    const vLen = Math.min(r.inSeries.vols.length, r.outSeries.vols.length);
+    const vMin24: number[] = [];
+    for (let k = Math.max(0, vLen - 24); k < vLen; k += 1) {
+      vMin24.push(Math.min(r.inSeries.vols[r.inSeries.vols.length - vLen + k] ?? 0, r.outSeries.vols[r.outSeries.vols.length - vLen + k] ?? 0));
+    }
+    const volStab24h = clip(Math.min(vIn, vOut) / Math.max(median(vMin24), 50), 0.05, 5.0);
+    const obsGrossProfit = Math.max(unitOutEx - unitInEx, 1.0);
+    const goldToProfitRatio = clip(Math.log1p((buyGold + optSettle.sellGoldCost) / obsGrossProfit), 0, 12);
+
     const upPeer = byOutputId.get(r.inSnap.assetId.toLowerCase());
     const dnPeer = byInputId.get(r.outSnap.assetId.toLowerCase());
     const famMed = median(famSpreads.get(r.cfg.family) ?? [r.obsSpread]);
 
-    const features: number[] = [
+    const features35: number[] = [
       r.obsSpread,
       sZ24,
       sChg6,
@@ -466,7 +498,13 @@ export function buildOnlineHourlyPlan(
       famMed,
       r.cfg.family === "delirium_emotion_3to1" ? 1 : 0,
       r.cfg.family === "splinter_combine" ? 1 : 0,
+      spreadEwmaRatio12h,
+      posStreak24h,
+      volStab24h,
+      basketRet24h,
+      goldToProfitRatio,
     ];
+    const features = bundle.manifest.feature_names.length <= 30 ? features35.slice(0, 30) : features35;
 
     const { predQ50, predQ10 } = predictLgbmQuantiles(bundle, features);
     const riskAdjRoi = predQ50 + q10TailWeight * Math.min(0, predQ10);
@@ -509,8 +547,28 @@ export function buildOnlineHourlyPlan(
     if (!gatedOutReason) {
       const capPerBatch = unitInEx * 1.03; // conservative 3% buy slippage reserve
       const maxByVol = Math.max(1, Math.floor((Math.min(vIn, vOut) * 0.12) / Math.max(unitInEx, 1e-6)));
-      const maxByCap = Math.max(0, Math.floor((capitalEx * 0.25) / Math.max(capPerBatch, 1e-6)));
-      const maxBatches = Math.min(20, maxByVol, maxByCap);
+      let maxByCap = Math.max(0, Math.floor((capitalEx * 0.25 * eosCapMult) / Math.max(capPerBatch, 1e-6)));
+
+      // Method #24 Rule #6: 14d worst joint 1H jump stress-backsolved single-trade cap (<= 2.5% equity per jump)
+      if (r.inSeries.prices.length >= 24 && r.outSeries.prices.length >= 24) {
+        const inJumps: number[] = [];
+        for (let k = Math.max(1, r.inSeries.prices.length - 336); k < r.inSeries.prices.length; k += 1) {
+          inJumps.push(Math.max(0, Math.log(r.inSeries.prices[k] / Math.max(r.inSeries.prices[k - 1], 1e-9))));
+        }
+        const outDrops: number[] = [];
+        for (let k = Math.max(1, r.outSeries.prices.length - 336); k < r.outSeries.prices.length; k += 1) {
+          outDrops.push(Math.max(0, -Math.log(r.outSeries.prices[k] / Math.max(r.outSeries.prices[k - 1], 1e-9))));
+        }
+        inJumps.sort((a, b) => a - b);
+        outDrops.sort((a, b) => a - b);
+        const p99In = inJumps[Math.min(inJumps.length - 1, Math.floor(inJumps.length * 0.99))] ?? 0.05;
+        const p99Out = outDrops[Math.min(outDrops.length - 1, Math.floor(outDrops.length * 0.99))] ?? 0.05;
+        const worstJumpFrac = clip(p99In + p99Out, 0.08, 0.8);
+        const stressCapBatches = Math.max(1, Math.floor((capitalEx * 0.025) / worstJumpFrac / Math.max(capPerBatch, 1e-6)));
+        maxByCap = Math.min(maxByCap, stressCapBatches);
+      }
+
+      const maxBatches = Math.min(6, maxByVol, maxByCap);
       if (maxBatches >= 1) {
         scheduleCandidates.push({
           id: r.cfg.id,
@@ -532,7 +590,7 @@ export function buildOnlineHourlyPlan(
 
   evaluatedCandidates.sort((a, b) => b.riskAdjustedRoi - a.riskAdjustedRoi);
 
-  // 3. Method #17/#18/#19 Gold Scheduler
+  // 3. Method #20 CVaR-95% Optimizer (default) or Method #17/#18/#19 Greedy Scheduler
   const goldState = {
     balanceGold: goldBalance,
     lockedGold,
@@ -541,12 +599,22 @@ export function buildOnlineHourlyPlan(
     hourlyGoldIncome,
   };
   const freeGoldBefore = computeFreeGold(goldState);
-  const scheduled = greedyScheduleBatches(scheduleCandidates, {
-    availableCapitalEx: capitalEx,
-    goldState,
-    initialRegime: options.prevRegime ?? "transition",
-    maxOrders: options.maxOrders ?? 6,
-  });
+  const scheduled =
+    schedulerKind === "cvar95_milp"
+      ? scheduleBatchesCvar95(scheduleCandidates, {
+          availableCapitalEx: capitalEx * 0.25 * eosCapMult,
+          goldState,
+          initialRegime: options.prevRegime ?? "transition",
+          gammaCvar: 0.5,
+          maxTotalBatches: 8,
+          maxOrders: options.maxOrders ?? 6,
+        })
+      : greedyScheduleBatches(scheduleCandidates, {
+          availableCapitalEx: capitalEx * eosCapMult,
+          goldState,
+          initialRegime: options.prevRegime ?? "transition",
+          maxOrders: options.maxOrders ?? 6,
+        });
 
   // 4. Sample low-gold FX routes using current shadow price lambda_t
   const routeQueries: Array<[string, string, number]> = [

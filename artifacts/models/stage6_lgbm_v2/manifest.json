@@ -1,0 +1,73 @@
+{
+  "schema_version": "2.0.0",
+  "model_id": "stage6_lgbm_v2_bagged3_conformal",
+  "exported_at_utc": "2026-12-10T02:38:02.503200+00:00",
+  "feature_names": [
+    "obs_gross_spread",
+    "spread_zscore_24h",
+    "spread_change_6h",
+    "in_ret_6h",
+    "in_ret_24h",
+    "out_ret_6h",
+    "out_ret_24h",
+    "log_vol_in",
+    "log_vol_out",
+    "log_vol_ratio_in_out",
+    "hourly_vol_in",
+    "hourly_vol_out",
+    "day_ahead_pred_vol_ratio_in",
+    "day_ahead_pred_vol_ratio_out",
+    "gold_per_ex_buy",
+    "gold_per_ex_sell_opt",
+    "input_qty_log",
+    "days_since_launch",
+    "season_phase_num",
+    "sin_hod",
+    "cos_hod",
+    "sin_dow",
+    "cos_dow",
+    "mad_anomaly_in",
+    "mad_anomaly_out",
+    "chain_upstream_spread",
+    "chain_downstream_spread",
+    "family_median_spread",
+    "is_delirium_family",
+    "is_splinter_family",
+    "spread_ewma_ratio_12h",
+    "spread_positive_streak_24h",
+    "vol_stability_24h",
+    "basket_ret_24h",
+    "recipe_gold_to_profit_ratio"
+  ],
+  "num_seeds": 3,
+  "conformal_shift_q10": -0.048317028308427254,
+  "train_leagues": [
+    "Dawn of the Hunt",
+    "Rise of the Abyssal",
+    "Fate of the Vaal",
+    "Runes of Aldur"
+  ],
+  "blind_test_league": "Forbidden Rites",
+  "oos_metrics": {
+    "device": "cpu",
+    "n_train": 62518,
+    "n_test": 9651,
+    "conformal_shift_q10": -0.0483,
+    "oos_mae_q50": 0.1565,
+    "oos_corr_q50": 0.3783,
+    "oos_q10_empirical_tail_rate": 0.0613,
+    "oos_top20pct_mean_roi": 0.2978,
+    "oos_bot20pct_mean_roi": -0.0052
+  },
+  "q50_files": [
+    "model_q50_seed0.json",
+    "model_q50_seed1.json",
+    "model_q50_seed2.json"
+  ],
+  "q10_files": [
+    "model_q10_seed0.json",
+    "model_q10_seed1.json",
+    "model_q10_seed2.json"
+  ],
+  "golden_fixtures_file": "golden_fixtures.json"
+}
