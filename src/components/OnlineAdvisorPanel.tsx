@@ -49,6 +49,7 @@ export function OnlineAdvisorPanel({
   const [eventSource, setEventSource] = useState("ggg_patch_notes");
   const [eventText, setEventText] = useState("");
   const [submittingEvent, setSubmittingEvent] = useState(false);
+  const [fetchingPatches, setFetchingPatches] = useState(false);
 
   async function recomputePlan() {
     setLoadingPlan(true);
@@ -152,6 +153,37 @@ export function OnlineAdvisorPanel({
       setStatusMessage(err instanceof Error ? err.message : "Failed to ingest event");
     } finally {
       setSubmittingEvent(false);
+    }
+  }
+
+  async function fetchOfficialPatches() {
+    setFetchingPatches(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/online/events/fetch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ count: 10 }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        fetchedCount?: number;
+        newlyRecordedCount?: number;
+        errorMessage?: string;
+        summary?: EventMonitorSummary;
+      };
+      if (!data.ok || !data.summary) {
+        throw new Error(data.errorMessage ?? "Failed to fetch official PoE2 patch announcements");
+      }
+      setEvents(data.summary);
+      setStatusMessage(
+        `Fetched ${data.fetchedCount ?? 0} official PoE2 announcements (${data.newlyRecordedCount ?? 0} new).`,
+      );
+      await recomputePlan();
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Failed to fetch patch notes");
+    } finally {
+      setFetchingPatches(false);
     }
   }
 
@@ -428,9 +460,20 @@ export function OnlineAdvisorPanel({
               placeholder="Paste patch/KOL text (e.g. Reforging Bench gold cost increased for Breach Splinter 300:1)..."
               style={{ width: "100%", padding: "0.45rem", background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: "6px", color: "var(--ink)", fontFamily: "inherit" }}
             />
-            <button type="submit" disabled={submittingEvent} className="iconButton" style={{ justifySelf: "end", padding: "0.4rem 0.9rem" }}>
-              {submittingEvent ? "Analyzing..." : "Extract & Record Event"}
-            </button>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={fetchOfficialPatches}
+                disabled={fetchingPatches}
+                className="iconButton"
+                style={{ padding: "0.4rem 0.85rem" }}
+              >
+                {fetchingPatches ? "Fetching PoE2 News..." : "Fetch Official PoE2 Patches"}
+              </button>
+              <button type="submit" disabled={submittingEvent} className="iconButton" style={{ padding: "0.4rem 0.9rem" }}>
+                {submittingEvent ? "Analyzing..." : "Extract & Record Event"}
+              </button>
+            </div>
           </form>
 
           {events.recentEvents.length > 0 ? (

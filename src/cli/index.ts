@@ -107,6 +107,7 @@ import { runQuantSignalBacktest } from "@/lib/quant/backtest";
 import { buildQuantSignalReport } from "@/lib/quant/signals";
 import { filterQuantSignalReport, MAX_QUANT_VIEW_SOURCE_SIGNALS, parseQuantSignalFilters } from "@/lib/quant/view";
 import { buildOnlineHourlyPlan, onlineHourlyPlanMarkdown, type OnlineAdvisorMode } from "@/lib/online/hourlyAdvisor";
+import { fetchOfficialPoe2PatchEvents } from "@/lib/online/patchFetcher";
 import {
   appendCalibrationReceipt,
   calibrationReportMarkdown,
@@ -206,6 +207,7 @@ const CLI_USAGE_COMMANDS = [
   "npm run cli -- calibration report [--ledger path] [--format markdown|json]",
   "npm run cli -- calibration log --recipe <id> --est-gold <n> --actual-gold <n> --ordered-qty <n> --filled-qty <n> --est-roi <r> --actual-roi <r> [--pred-q10 <r>] [--settlement divine|chaos|exalted] [--est-sell-min <m>] [--actual-sell-min <m>] [--orphan] [--note <txt>] [--ledger path] [--format markdown|json]",
   "npm run cli -- calibration reforge --pool <id> --input <assetId> --output <assetId> [--batches 1] [--note <txt>] [--ledger path] [--format markdown|json]",
+  "npm run cli -- events fetch [--count 10] [--ledger path] [--format markdown|json]",
   "npm run cli -- phase verify [--strict] [--local-only] [--include-unit-tests] [--include-scheduler] [--include-env] [--include-failure-log] [--refresh-cache] [--production-url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--concurrency 2] --format markdown|json|csv",
   "npm run cli -- deploy env [--url https://pot.vercel.app|POT_PRODUCTION_URL|REFRESH_URL] [--expected-git-sha HEAD_SHA] [--vercel-evidence-json path] [--repo owner/name] [--include-scheduler] [--include-failure-log] [--proxy http://127.0.0.1:7890] [--retry-count 2] [--retry-delay-ms 750] [--strict] --format markdown|json|csv",
   "npm run cli -- deploy scheduler [--repo owner/name] [--workflow refresh-market-cache.yml] [--max-age-minutes 60] [--include-failure-log] [--strict] --format markdown|json|csv",
@@ -4187,6 +4189,34 @@ async function run(): Promise<void> {
     );
     const summary = summarizeCalibrationReceipts(readCalibrationReceipts(ledgerPath), ledgerPath);
     print(format === "json" ? JSON.stringify({ ok: true, receipt, summary }, null, 2) : calibrationReportMarkdown(summary));
+    return;
+  }
+
+  if (group === "events" && action === "fetch") {
+    const ledgerPath = argValue(args, "--ledger");
+    const count = Math.max(1, Math.min(20, Math.floor(numberArg(args, "--count", 10))));
+    const result = await fetchOfficialPoe2PatchEvents({
+      count,
+      ...(ledgerPath ? { ledgerPath } : {}),
+    });
+    if (format === "json") {
+      print(JSON.stringify(result, null, 2));
+    } else {
+      const lines = [
+        "# Method #21 Official PoE2 Patch/News Fetch",
+        "",
+        `- Status: ${result.ok ? "OK" : `FAILED (${result.errorMessage ?? "unknown"})`}`,
+        `- Fetched: ${result.fetchedCount} | Newly Recorded: ${result.newlyRecordedCount} | Deduplicated: ${result.deduplicatedCount}`,
+        `- Active #24 Rule-Change Freeze Alerts (24h): ${result.summary.activeFreezeAlerts.length}`,
+        "",
+        ...result.events.map(
+          (ev) =>
+            `- **[${ev.direction}]** ${ev.title}${ev.triggerHardFreeze ? " (**FREEZE**)" : ""}${ev.impactedRecipeIds.length ? ` -> \`${ev.impactedRecipeIds.join(", ")}\`` : ""}`,
+        ),
+      ];
+      print(lines.join("\n"));
+    }
+    if (!result.ok) process.exitCode = 1;
     return;
   }
 

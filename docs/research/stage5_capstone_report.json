@@ -1,0 +1,749 @@
+{
+  "schema_version": "1.0.0",
+  "stage": "stage-5-capstone-cvar-milp-subpaths-rule24-decay",
+  "generated_at_utc": "2026-12-10T02:07:11.034446+00:00",
+  "cvar_vs_greedy_runs": [
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "mean_solve_ms": 0.05,
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M18_19_greedy_scheduler",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 4835,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 4835,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 380,
+      "regime_hours": {
+        "abundant": 1390,
+        "transition": 163,
+        "tight": 2358
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 40523.01,
+      "real_basket_roi": 39.523,
+      "nominal_ex_roi": 175.1088,
+      "total_gold_spent": 7038540,
+      "final_gold_balance": 1259376,
+      "real_basket_gain_per_100k_gold": 561.523,
+      "win_rate": 0.8751,
+      "mean_trade_roi": 0.2441,
+      "max_drawdown_real": 0.0296,
+      "notes": []
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "mean_solve_ms": 1.274,
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M20_cvar95_milp_g0.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2727,
+      "subpath_counts": {
+        "no_inv_craft": 2727
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 44829.7672,
+      "real_basket_roi": 43.8298,
+      "nominal_ex_roi": 193.8255,
+      "total_gold_spent": 6736595,
+      "final_gold_balance": 1561322,
+      "real_basket_gain_per_100k_gold": 650.622,
+      "win_rate": 0.879,
+      "mean_trade_roi": 0.2071,
+      "max_drawdown_real": 0.0282,
+      "notes": []
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "mean_solve_ms": 0.893,
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M20_cvar95_milp_g1.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2048,
+      "subpath_counts": {
+        "no_inv_craft": 2048
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 44802.8722,
+      "real_basket_roi": 43.8029,
+      "nominal_ex_roi": 193.7087,
+      "total_gold_spent": 6597502,
+      "final_gold_balance": 1700415,
+      "real_basket_gain_per_100k_gold": 663.931,
+      "win_rate": 0.8799,
+      "mean_trade_roi": 0.2766,
+      "max_drawdown_real": 0.023,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "mean_solve_ms": 0.05,
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M18_19_greedy_scheduler",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 4849,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 4849,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 540,
+      "regime_hours": {
+        "abundant": 2120,
+        "transition": 60,
+        "tight": 2401
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 5307.96,
+      "real_basket_roi": 4.308,
+      "nominal_ex_roi": 274.3812,
+      "total_gold_spent": 6312768,
+      "final_gold_balance": 3380982,
+      "real_basket_gain_per_100k_gold": 68.242,
+      "win_rate": 0.9037,
+      "mean_trade_roi": 0.1247,
+      "max_drawdown_real": 0.0227,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "mean_solve_ms": 0.874,
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M20_cvar95_milp_g0.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2150,
+      "subpath_counts": {
+        "no_inv_craft": 2150
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 5848.9352,
+      "real_basket_roi": 4.8489,
+      "nominal_ex_roi": 302.4474,
+      "total_gold_spent": 6297406,
+      "final_gold_balance": 3396344,
+      "real_basket_gain_per_100k_gold": 76.999,
+      "win_rate": 0.8926,
+      "mean_trade_roi": 0.1567,
+      "max_drawdown_real": 0.0205,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "mean_solve_ms": 0.465,
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M20_cvar95_milp_g1.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1529,
+      "subpath_counts": {
+        "no_inv_craft": 1529
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 5043.8435,
+      "real_basket_roi": 4.0438,
+      "nominal_ex_roi": 260.6786,
+      "total_gold_spent": 6277098,
+      "final_gold_balance": 3416652,
+      "real_basket_gain_per_100k_gold": 64.422,
+      "win_rate": 0.93,
+      "mean_trade_roi": 0.2583,
+      "max_drawdown_real": 0.024,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "mean_solve_ms": 0.05,
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M18_19_greedy_scheduler",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1745,
+      "subpath_counts": {
+        "inv_output_sell_first": 0,
+        "inv_input_craft": 0,
+        "no_inv_craft": 1745,
+        "neg_spread_substitute": 0
+      },
+      "gold_blocked_hours": 1159,
+      "regime_hours": {
+        "abundant": 6,
+        "transition": 3,
+        "tight": 2222
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 8970.56,
+      "real_basket_roi": 7.9706,
+      "nominal_ex_roi": 89.6986,
+      "total_gold_spent": 4779591,
+      "final_gold_balance": 18326,
+      "real_basket_gain_per_100k_gold": 166.762,
+      "win_rate": 0.9295,
+      "mean_trade_roi": 0.2257,
+      "max_drawdown_real": 0.0098,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "mean_solve_ms": 0.419,
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M20_cvar95_milp_g0.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1052,
+      "subpath_counts": {
+        "no_inv_craft": 1052
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 10331.8522,
+      "real_basket_roi": 9.3319,
+      "nominal_ex_roi": 103.4621,
+      "total_gold_spent": 4775314,
+      "final_gold_balance": 22602,
+      "real_basket_gain_per_100k_gold": 195.419,
+      "win_rate": 0.9373,
+      "mean_trade_roi": 0.2001,
+      "max_drawdown_real": 0.011,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "mean_solve_ms": 0.342,
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M20_cvar95_milp_g1.5",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 921,
+      "subpath_counts": {
+        "no_inv_craft": 921
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 9774.0512,
+      "real_basket_roi": 8.7741,
+      "nominal_ex_roi": 97.8224,
+      "total_gold_spent": 4770386,
+      "final_gold_balance": 27531,
+      "real_basket_gain_per_100k_gold": 183.927,
+      "win_rate": 0.9501,
+      "mean_trade_roi": 0.2193,
+      "max_drawdown_real": 0.0108,
+      "notes": []
+    }
+  ],
+  "subpath_and_rule24_runs": [
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M1_sell_finished_then_restock",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1973,
+      "subpath_counts": {
+        "sell_finished_then_restock": 1973
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 43650.8274,
+      "real_basket_roi": 42.6508,
+      "nominal_ex_roi": 188.702,
+      "total_gold_spent": 6462222,
+      "final_gold_balance": 1835694,
+      "real_basket_gain_per_100k_gold": 660.002,
+      "win_rate": 0.8784,
+      "mean_trade_roi": 0.2738,
+      "max_drawdown_real": 0.0268,
+      "notes": []
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M1_raw_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2363,
+      "subpath_counts": {
+        "raw_inv_craft": 2363
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 86076.2674,
+      "real_basket_roi": 85.0763,
+      "nominal_ex_roi": 373.0786,
+      "total_gold_spent": 5255919,
+      "final_gold_balance": 3041998,
+      "real_basket_gain_per_100k_gold": 1618.676,
+      "win_rate": 0.9492,
+      "mean_trade_roi": 0.3597,
+      "max_drawdown_real": 0.0049,
+      "notes": []
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M1_no_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1721,
+      "subpath_counts": {
+        "no_inv_craft": 1721
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 35689.8261,
+      "real_basket_roi": 34.6898,
+      "nominal_ex_roi": 154.1043,
+      "total_gold_spent": 6613930,
+      "final_gold_balance": 1683987,
+      "real_basket_gain_per_100k_gold": 524.496,
+      "win_rate": 0.8611,
+      "mean_trade_roi": 0.2712,
+      "max_drawdown_real": 0.0371,
+      "notes": []
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "slug": "fate-of-the-vaal",
+      "variant": "M1_no_inv_craft_plus_rule24_stress_eos",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1932,
+      "subpath_counts": {
+        "no_inv_craft": 1932
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 3937,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 31872.3257,
+      "real_basket_roi": 30.8723,
+      "nominal_ex_roi": 137.5138,
+      "total_gold_spent": 5995843,
+      "final_gold_balance": 2302074,
+      "real_basket_gain_per_100k_gold": 514.896,
+      "win_rate": 0.8644,
+      "mean_trade_roi": 0.2557,
+      "max_drawdown_real": 0.0109,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M1_sell_finished_then_restock",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 562,
+      "subpath_counts": {
+        "sell_finished_then_restock": 562
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 4130.4569,
+      "real_basket_roi": 3.1305,
+      "nominal_ex_roi": 213.2914,
+      "total_gold_spent": 5737299,
+      "final_gold_balance": 3956451,
+      "real_basket_gain_per_100k_gold": 54.563,
+      "win_rate": 0.9217,
+      "mean_trade_roi": 0.4464,
+      "max_drawdown_real": 0.0286,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M1_raw_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 2444,
+      "subpath_counts": {
+        "raw_inv_craft": 2444
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 29973.7971,
+      "real_basket_roi": 28.9738,
+      "nominal_ex_roi": 1554.0644,
+      "total_gold_spent": 2821798,
+      "final_gold_balance": 6871952,
+      "real_basket_gain_per_100k_gold": 1026.785,
+      "win_rate": 0.9873,
+      "mean_trade_roi": 0.6524,
+      "max_drawdown_real": 0.0025,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M1_no_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 475,
+      "subpath_counts": {
+        "no_inv_craft": 475
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3376.9738,
+      "real_basket_roi": 2.377,
+      "nominal_ex_roi": 174.2001,
+      "total_gold_spent": 6313918,
+      "final_gold_balance": 3379832,
+      "real_basket_gain_per_100k_gold": 37.647,
+      "win_rate": 0.9116,
+      "mean_trade_roi": 0.4273,
+      "max_drawdown_real": 0.0375,
+      "notes": []
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "slug": "runes-of-aldur",
+      "variant": "M1_no_inv_craft_plus_rule24_stress_eos",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 482,
+      "subpath_counts": {
+        "no_inv_craft": 482
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 4607,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 3316.7646,
+      "real_basket_roi": 2.3168,
+      "nominal_ex_roi": 171.0764,
+      "total_gold_spent": 6304464,
+      "final_gold_balance": 3389286,
+      "real_basket_gain_per_100k_gold": 36.748,
+      "win_rate": 0.9087,
+      "mean_trade_roi": 0.4186,
+      "max_drawdown_real": 0.0383,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M1_sell_finished_then_restock",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 584,
+      "subpath_counts": {
+        "sell_finished_then_restock": 584
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 11377.986,
+      "real_basket_roi": 10.378,
+      "nominal_ex_roi": 114.0393,
+      "total_gold_spent": 4787578,
+      "final_gold_balance": 10339,
+      "real_basket_gain_per_100k_gold": 216.769,
+      "win_rate": 0.9401,
+      "mean_trade_roi": 0.3052,
+      "max_drawdown_real": 0.0109,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M1_raw_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 1469,
+      "subpath_counts": {
+        "raw_inv_craft": 1469
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 57231.2651,
+      "real_basket_roi": 56.2313,
+      "nominal_ex_roi": 577.6475,
+      "total_gold_spent": 4486719,
+      "final_gold_balance": 311197,
+      "real_basket_gain_per_100k_gold": 1253.282,
+      "win_rate": 0.9843,
+      "mean_trade_roi": 0.3562,
+      "max_drawdown_real": 0.0013,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M1_no_inv_craft",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 490,
+      "subpath_counts": {
+        "no_inv_craft": 490
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 8838.5297,
+      "real_basket_roi": 7.8385,
+      "nominal_ex_roi": 88.3636,
+      "total_gold_spent": 4791343,
+      "final_gold_balance": 6574,
+      "real_basket_gain_per_100k_gold": 163.598,
+      "win_rate": 0.9388,
+      "mean_trade_roi": 0.3065,
+      "max_drawdown_real": 0.0131,
+      "notes": []
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "slug": "forbidden-rites",
+      "variant": "M1_no_inv_craft_plus_rule24_stress_eos",
+      "gold_scenario": "mapping_50k_per_day",
+      "trades_executed": 576,
+      "subpath_counts": {
+        "no_inv_craft": 576
+      },
+      "gold_blocked_hours": 0,
+      "regime_hours": {
+        "abundant": 0,
+        "transition": 2257,
+        "tight": 0
+      },
+      "initial_basket_units": 1000.0,
+      "final_basket_units": 8692.1716,
+      "real_basket_roi": 7.6922,
+      "nominal_ex_roi": 86.8838,
+      "total_gold_spent": 4792964,
+      "final_gold_balance": 4952,
+      "real_basket_gain_per_100k_gold": 160.489,
+      "win_rate": 0.9427,
+      "mean_trade_roi": 0.2952,
+      "max_drawdown_real": 0.0136,
+      "notes": []
+    }
+  ],
+  "champion_decay_curve": [
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "delay_hours": 0,
+      "trades": 4871,
+      "real_basket_roi": 41.2179,
+      "real_gain_per_100k_gold": 583.719,
+      "win_rate": 0.8945,
+      "mean_trade_roi": 0.2395,
+      "max_drawdown_real": 0.0247
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "delay_hours": 1,
+      "trades": 4835,
+      "real_basket_roi": 39.523,
+      "real_gain_per_100k_gold": 561.523,
+      "win_rate": 0.8751,
+      "mean_trade_roi": 0.2441,
+      "max_drawdown_real": 0.0296
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "delay_hours": 2,
+      "trades": 4787,
+      "real_basket_roi": 36.7714,
+      "real_gain_per_100k_gold": 523.036,
+      "win_rate": 0.8793,
+      "mean_trade_roi": 0.2227,
+      "max_drawdown_real": 0.0427
+    },
+    {
+      "fold": "fold1_oos_fate_of_the_vaal",
+      "league": "Fate of the Vaal",
+      "delay_hours": 3,
+      "trades": 4813,
+      "real_basket_roi": 33.3932,
+      "real_gain_per_100k_gold": 479.263,
+      "win_rate": 0.8739,
+      "mean_trade_roi": 0.2333,
+      "max_drawdown_real": 0.0599
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "delay_hours": 0,
+      "trades": 4828,
+      "real_basket_roi": 4.3972,
+      "real_gain_per_100k_gold": 73.057,
+      "win_rate": 0.9198,
+      "mean_trade_roi": 0.1201,
+      "max_drawdown_real": 0.0057
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "delay_hours": 1,
+      "trades": 4849,
+      "real_basket_roi": 4.308,
+      "real_gain_per_100k_gold": 68.242,
+      "win_rate": 0.9037,
+      "mean_trade_roi": 0.1247,
+      "max_drawdown_real": 0.0227
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "delay_hours": 2,
+      "trades": 4804,
+      "real_basket_roi": 4.1173,
+      "real_gain_per_100k_gold": 68.778,
+      "win_rate": 0.8863,
+      "mean_trade_roi": 0.1276,
+      "max_drawdown_real": 0.0161
+    },
+    {
+      "fold": "fold2_oos_runes_of_aldur",
+      "league": "Runes of Aldur",
+      "delay_hours": 3,
+      "trades": 4786,
+      "real_basket_roi": 4.1382,
+      "real_gain_per_100k_gold": 67.763,
+      "win_rate": 0.8847,
+      "mean_trade_roi": 0.1168,
+      "max_drawdown_real": 0.0139
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "delay_hours": 0,
+      "trades": 1727,
+      "real_basket_roi": 7.9394,
+      "real_gain_per_100k_gold": 165.944,
+      "win_rate": 0.927,
+      "mean_trade_roi": 0.1898,
+      "max_drawdown_real": 0.006
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "delay_hours": 1,
+      "trades": 1745,
+      "real_basket_roi": 7.9706,
+      "real_gain_per_100k_gold": 166.762,
+      "win_rate": 0.9295,
+      "mean_trade_roi": 0.2257,
+      "max_drawdown_real": 0.0098
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "delay_hours": 2,
+      "trades": 1704,
+      "real_basket_roi": 7.7784,
+      "real_gain_per_100k_gold": 162.841,
+      "win_rate": 0.8985,
+      "mean_trade_roi": 0.1844,
+      "max_drawdown_real": 0.0099
+    },
+    {
+      "fold": "fold3_blind_forbidden_rites",
+      "league": "Forbidden Rites",
+      "delay_hours": 3,
+      "trades": 1716,
+      "real_basket_roi": 7.608,
+      "real_gain_per_100k_gold": 159.306,
+      "win_rate": 0.9015,
+      "mean_trade_roi": 0.1735,
+      "max_drawdown_real": 0.0114
+    }
+  ]
+}
